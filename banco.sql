@@ -887,6 +887,61 @@ $p28$;
 end $passo$;
 
 -- =====================================================================
+-- Passo 29: Cerâmicas: corrigir entrega incluindo outros locais
+-- =====================================================================
+do $passo$ begin
+  if (select versao from public.banco_versao) >= 29 then return; end if;
+  execute $p29$
+create or replace function public.cer_mov_ao_gravar() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare s int; pc int; outra record; v_em timestamptz; v_por text;
+begin
+  perform 1 from public.cer_pallets where id = new.pallet for update;
+  select obra into new.obra from public.cer_pallets where id = new.pallet;
+  if new.tipo <> 'ajuste' and new.pecas <= 0 then raise exception 'Informe a quantidade.'; end if;
+  if tg_op = 'INSERT' then
+    new.por := lower(coalesce(auth.jwt() ->> 'email', new.por)); new.em := now();
+    -- local incluído numa entrega já feita (correção da Engenharia): fica com a data e a pessoa da entrega
+    if new.entrega is not null and coalesce(public.perfil_atual() in ('admin', 'engenharia'), false) then
+      select em, por into v_em, v_por from public.cer_movs where entrega = new.entrega and id <> new.id order by em limit 1;
+      if found then new.em := v_em; new.por := v_por; end if;
+    end if;
+    s := public.cer_saldo(new.pallet);
+  else
+    new.por := old.por; new.em := old.em;
+    s := public.cer_saldo(new.pallet) + case when old.tipo in ('entrega', 'quebra') then old.pecas else -old.pecas end;
+  end if;
+  if (new.tipo in ('entrega', 'quebra') and new.pecas > s) or (new.tipo = 'ajuste' and s + new.pecas < 0) then
+    select pr.pecas_cx into pc from public.cer_pallets pl join public.cer_produtos pr on pr.id = pl.produto where pl.id = new.pallet;
+    raise exception 'O pallet tem só % caixa(s)% no saldo.', s / pc, case when s % pc > 0 then ' e ' || (s % pc) || ' peça(s)' else '' end;
+  end if;
+  -- uma partida por andar: outra tonalidade/tamanho/lote do mesmo produto não entra
+  -- (só a Engenharia libera, com justificativa)
+  new.excecao := nullif(trim(coalesce(new.excecao, '')), '');
+  if new.tipo = 'entrega' and new.pavimento is not null then
+    select * into outra from public.cer_outras_partidas(new.obra, new.pavimento, new.pallet, case when tg_op = 'UPDATE' then old.id end) limit 1;
+    if found then
+      if new.excecao is null or not coalesce(public.perfil_atual() in ('admin', 'engenharia'), false) then
+        raise exception 'O % já recebeu outra partida deste produto (TON % · TAM % · Lote %). Não é permitido misturar partidas no mesmo andar.',
+          new.pavimento, coalesce(outra.tonalidade, '—'), coalesce(outra.tamanho, '—'), coalesce(outra.lote, '—');
+      end if;
+    else
+      new.excecao := null;
+    end if;
+  else
+    new.excecao := null;
+  end if;
+  if new.funcionario is not null and coalesce(new.funcionario_nome, '') = '' then
+    select nome into new.funcionario_nome from public.pend_funcionarios where id = new.funcionario;
+  end if;
+  return new;
+end $$;
+$p29$;
+  update public.banco_versao set versao = 29, atualizado_em = now();
+  raise notice 'Passo 29 aplicado: correção de entregas de cerâmica com mais locais';
+end $passo$;
+
+-- =====================================================================
 -- Conferência final
 -- =====================================================================
 do $fim$ begin

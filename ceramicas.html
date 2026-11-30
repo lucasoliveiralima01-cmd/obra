@@ -213,6 +213,12 @@ table.fr th:first-child,table.fr td:first-child{text-align:left;position:sticky;
 .ap{display:grid;gap:1px;text-align:left;background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:8px;padding:6px 8px;color:inherit;min-width:0}
 .ap:hover{border-color:var(--accent)}
 .ap b{font:700 .88rem var(--f-body)} .ap small{font-size:.74rem;color:var(--muted);overflow-wrap:anywhere}
+.corl{display:grid;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 10px}
+.corl .cor-de small{display:block;color:var(--muted);font-size:.78rem}
+.cor-para{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cor-para .l{font:700 .72rem var(--f-body);text-transform:uppercase;letter-spacing:.04em;color:var(--muted);width:100%}
+.cor-para select{flex:1 1 130px;min-width:0;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
+.cor-q{display:flex;align-items:center;gap:4px} .cor-q input{width:74px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
 .mvsel{display:flex;gap:10px;align-items:flex-start;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px 10px;cursor:pointer}
 .mvsel input{margin-top:3px;width:18px;height:18px;flex:none} .mvsel small{display:block;color:var(--muted);font-size:.78rem}
 .ap small.et{color:var(--ink)} .ap small.et .okk{color:var(--ok);font-weight:700}
@@ -561,56 +567,84 @@ function fichaDestino(pav, un, amb) {
 }
 
 /* ---------------- Corrigir o destino (e a etapa) de entregas já feitas ----------------
-   Para quando o material foi usado em outro lugar do que o registrado (ex.: entregue para o
-   401, assentado no 407). Só Engenharia e administradores. O banco confere de novo o saldo e a
-   regra de uma partida por andar; a observação guarda de onde veio. */
+   Para quando o material foi usado em outro lugar do que o registrado (ex.: entregue para
+   401 a 404, assentado em 407 a 410). Só Engenharia e administradores.
+   - Cada local da entrega tem o seu "foi para" (pavimento e apartamento/ambiente).
+   - Entregas do mesmo pallet: dá para mudar as peças de cada local e incluir mais locais;
+     o total tem que continuar o mesmo (o que saiu do pallet não muda).
+   - O banco confere de novo o saldo e a regra de uma partida por andar; a observação guarda de onde veio. */
 function corrigirDestino(ids) {
   const movs = ids.map(id => MOV.find(m => m.id === id)).filter(Boolean); if (!movs.length) return;
-  const m0 = movs[0], prod = (palDe(m0.pallet) || {}).produto;
-  const f = { sel: new Set(movs.map(m => m.id)), pav: m0.pavimento || '', un: m0.unidade || '', amb: m0.ambiente || '', etapa: 'manter' };
+  const m0 = movs[0], pal0 = palDe(m0.pallet) || {}, prod = pal0.produto, np = pcx(pal0);
+  const ents = movs.filter(m => m.tipo === 'entrega');
+  // somar/repartir só quando tudo é entrega do mesmo pallet (o total do pallet não muda)
+  const reparte = ents.length === movs.length && movs.every(m => m.pallet === m0.pallet);
+  const totalOrig = ents.reduce((a, m) => a + m.pecas, 0);
+  const L = movs.map(m => ({ orig: m, pav: m.pavimento || '', un: m.unidade || '', amb: m.ambiente || '', pc: m.pecas }));
+  let etapa = 'manter';
+  const locais = pav => { const o = []; for (const u of unidadesDe(pav)) { const as = ambientesDe(u, prod); for (const e of as) o.push([u, e.ambiente, u + (as.length > 1 ? ' · ' + (e.ambiente.replace(/^Banheiro\s*/i, '') || e.ambiente) : '')]); }
+    for (const e of ambientesDe(null, prod)) o.push(['', e.ambiente, e.ambiente]); return o; };
   const desenhar = () => {
-    const uns = f.pav ? unidadesDe(f.pav) : [], ambs = f.pav ? ambientesDe(f.un || null, prod) : [];
-    if (ambs.length === 1) f.amb = ambs[0].ambiente; else if (ambs.length && !ambs.some(e => e.ambiente === f.amb)) f.amb = '';
-    const escolhidos = movs.filter(m => f.sel.has(m.id)), q = escolhidos.reduce((a, m) => a + (m.tipo === 'entrega' ? m.pecas : -m.pecas), 0), np = pcx(palDe(m0.pallet) || {});
-    const mesmo = escolhidos.length && escolhidos.every(m => m.pavimento === f.pav && (m.unidade || '') === (f.un || '') && m.ambiente === f.amb);
-    const x = f.pav && f.amb ? faltas(f.pav, f.un, f.amb, prod) : null;
-    const depois = x ? x.d.pecas + (mesmo ? 0 : q) : 0;
-    openSheet('Corrigir destino', `<div style="display:grid;gap:12px">
-      <p class="muted" style="margin:0">Use quando o material foi usado em outro lugar do que o registrado. A entrega continua com a mesma data, pessoa e pallet; muda só para onde foi${movs.some(m => m.tipo === 'entrega') ? ' (e, se quiser, a etapa)' : ''}.</p>
-      <div class="fld"><span class="l">Entregas a corrigir</span><div style="display:grid;gap:6px">${movs.map(m => `<label class="mvsel"><input type="checkbox" data-m="${esc(m.id)}" ${f.sel.has(m.id) ? 'checked' : ''}>
-        <span><b>${esc(destTxt(m))}</b>${m.etapa ? ' <span class="tag">' + ETAPAS[m.etapa] + '</span>' : ''}<small>${TIPOS[m.tipo]} · ${fmtD(m.em)}${m.funcionario_nome ? ' · ' + esc(m.funcionario_nome) : ''} · ${fmtQ(m.pecas, np)}</small></span></label>`).join('')}</div></div>
-      <div class="fld"><span class="l">Foi usado em (pavimento)</span><div class="opts">${CFG.pavimentos.map(x => `<button type="button" class="opt" data-pav="${esc(x.nome)}" aria-pressed="${f.pav === x.nome}">${esc(x.nome)}</button>`).join('')}</div></div>
-      ${f.pav && (uns.length || ambientesDe(null, prod).length) ? `<div class="fld"><span class="l">Apartamento</span><div class="opts">${uns.map(u => `<button type="button" class="opt" data-un="${esc(u)}" aria-pressed="${f.un === u}">${esc(u)}</button>`).join('')}${ambientesDe(null, prod).length ? `<button type="button" class="opt" data-un="" aria-pressed="${!f.un}">Áreas do pavimento</button>` : ''}</div></div>` : ''}
-      ${ambs.length > 1 ? `<div class="fld"><span class="l">Ambiente</span><div class="opts">${ambs.map(e => `<button type="button" class="opt" data-amb="${esc(e.ambiente)}" aria-pressed="${f.amb === e.ambiente}">${esc(e.ambiente)}</button>`).join('')}</div></div>` : ''}
-      ${movs.some(m => m.tipo === 'entrega') ? `<div class="fld"><span class="l">Etapa</span><div class="opts">${[['manter', 'Manter como está'], ['piso', 'Piso'], ['parede', 'Parede'], ['sem', 'Banheiro completo']].map(([k, t]) => `<button type="button" class="opt" data-et="${k}" aria-pressed="${f.etapa === k}">${t}</button>`).join('')}</div></div>` : ''}
-      ${x ? `<div class="tot"><span>${esc(f.un ? 'Apto ' + f.un : f.pav)} · ${esc(f.amb)}: estimado <b>${fmtQ(x.tot, np)}</b> · já tem <b>${fmtQ(x.d.pecas, np)}</b></span><span>Depois da correção: <b>${fmtQ(depois, np)}</b>${depois > limCx(x.tot, np) ? ' · <b style="color:var(--bad)">acima do estimado</b>' : ''}</span></div>` : ''}
+    const soma = L.reduce((a, l) => a + (l.orig && l.orig.tipo !== 'entrega' ? 0 : (+l.pc || 0)), 0);
+    const linha = (l, i) => { const ops = l.pav ? locais(l.pav) : [], val = JSON.stringify([l.un, l.amb]);
+      const tem = ops.some(o => JSON.stringify([o[0], o[1]]) === val);
+      // quanto o novo local já tem (sem contar esta linha, se ela já está lá)
+      const x = l.pav && l.amb ? faltas(l.pav, l.un, l.amb, prod) : null, ja = x ? x.d.pecas - (l.orig && destK(l.orig.pavimento, l.orig.unidade, l.orig.ambiente) === destK(l.pav, l.un, l.amb) ? (l.orig.tipo === 'entrega' ? l.orig.pecas : -l.orig.pecas) : 0) : 0;
+      return `<div class="corl">
+        <div class="cor-de">${l.orig ? `<b>${esc(destTxt(l.orig))}</b>${l.orig.etapa ? ' <span class="tag">' + ETAPAS[l.orig.etapa] + '</span>' : ''}<small>${TIPOS[l.orig.tipo]} · ${fmtD(l.orig.em)}${l.orig.funcionario_nome ? ' · ' + esc(l.orig.funcionario_nome) : ''} · ${fmtQ(l.orig.pecas, np)}</small>` : '<b>Novo local</b><button type="button" class="lnk" data-rm="' + i + '" style="padding:0 4px">Tirar</button>'}</div>
+        <div class="cor-para"><span class="l">Foi para</span>
+          <select data-i="${i}" data-k="pav" aria-label="Pavimento">${l.pav ? '' : '<option value="">Pavimento…</option>'}${CFG.pavimentos.map(x => `<option ${x.nome === l.pav ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>
+          <select data-i="${i}" data-k="loc" aria-label="Local">${tem ? '' : `<option value='${esc(val)}'>${l.un || l.amb ? esc(l.un ? l.un + (l.amb ? ' · ' + l.amb : '') : l.amb) : 'Local…'}</option>`}${ops.map(o => `<option value='${esc(JSON.stringify([o[0], o[1]]))}' ${JSON.stringify([o[0], o[1]]) === val ? 'selected' : ''}>${esc(o[2])}</option>`).join('')}</select>
+          ${reparte ? `<span class="cor-q"><input type="number" min="0" inputmode="numeric" data-i="${i}" data-k="pc" value="${l.pc}" aria-label="Peças"> pç</span>` : ''}</div>
+        ${x && (+l.pc || 0) > 0 ? `<small class="muted">${esc(l.un ? 'Apto ' + l.un : l.pav)}: estimado ${fmtQ(x.tot, np)} · já tem ${fmtQ(Math.max(0, ja), np)} · com esta: <b>${fmtQ(Math.max(0, ja) + (+l.pc || 0), np)}</b>${Math.max(0, ja) + (+l.pc || 0) > limCx(x.tot, np) ? ' <b style="color:var(--bad)">acima do estimado</b>' : ''}</small>` : ''}
+        ${reparte && l.orig && !(+l.pc) ? '<small style="color:var(--bad)">Com 0 peças, este local sai da entrega.</small>' : ''}</div>`; };
+    openSheet('Corrigir destino', `<div style="display:grid;gap:10px">
+      <p class="muted" style="margin:0">Para cada local registrado, escolha onde o material foi usado de fato.${reparte ? ' Dá para mudar as peças de cada um e incluir mais locais; o total continua o mesmo.' : ''} Data, pessoa e pallet não mudam.</p>
+      ${L.map(linha).join('')}
+      ${reparte ? `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><button type="button" class="btn ghost sm" id="cMais">+ Incluir outro local</button>
+        <span class="${soma === totalOrig ? 'muted' : ''}" style="${soma === totalOrig ? '' : 'color:var(--bad);font-weight:700'}">Distribuído ${fmtQ(soma, np)} de ${fmtQ(totalOrig, np)}${soma < totalOrig ? ' · faltam ' + (totalOrig - soma) + ' peças' : soma > totalOrig ? ' · sobram ' + (soma - totalOrig) + ' peças' : ' ✓'}</span></div>` : ''}
+      ${ents.length ? `<div class="fld"><span class="l">Etapa</span><div class="opts">${[['manter', 'Manter como está'], ['piso', 'Piso'], ['parede', 'Parede'], ['sem', 'Banheiro completo']].map(([k, t]) => `<button type="button" class="opt" data-et="${k}" aria-pressed="${etapa === k}">${t}</button>`).join('')}</div></div>` : ''}
     </div>`, `<span class="msg" id="cMsg"></span><button class="btn" type="button" id="cOk">Salvar correção</button>`, true);
     const B = $('ovlB'), re = () => { const y = B.scrollTop; desenhar(); $('ovlB').scrollTop = y; };
-    B.querySelectorAll('[data-m]').forEach(c => c.onchange = () => { if (c.checked) f.sel.add(c.dataset.m); else f.sel.delete(c.dataset.m); re(); });
-    B.querySelectorAll('[data-pav]').forEach(b => b.onclick = () => { if (f.pav !== b.dataset.pav) { f.pav = b.dataset.pav; f.un = ''; f.amb = ''; } re(); });
-    B.querySelectorAll('[data-un]').forEach(b => b.onclick = () => { f.un = b.dataset.un; f.amb = ''; re(); });
-    B.querySelectorAll('[data-amb]').forEach(b => b.onclick = () => { f.amb = b.dataset.amb; re(); });
-    B.querySelectorAll('[data-et]').forEach(b => b.onclick = () => { f.etapa = b.dataset.et; re(); });
+    B.querySelectorAll('select[data-k="pav"]').forEach(x => x.onchange = () => { const l = L[+x.dataset.i]; l.pav = x.value; const o = locais(l.pav); [l.un, l.amb] = o.length === 1 ? [o[0][0], o[0][1]] : ['', '']; re(); });
+    B.querySelectorAll('select[data-k="loc"]').forEach(x => x.onchange = () => { const l = L[+x.dataset.i]; [l.un, l.amb] = JSON.parse(x.value); re(); });
+    B.querySelectorAll('input[data-k="pc"]').forEach(x => x.onchange = () => { L[+x.dataset.i].pc = Math.max(0, parseInt(x.value, 10) || 0); setTimeout(re, 0); });   // fora do evento (o change vem junto do blur)
+    B.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { L.splice(+b.dataset.rm, 1); re(); });
+    B.querySelectorAll('[data-et]').forEach(b => b.onclick = () => { etapa = b.dataset.et; re(); });
+    if ($('cMais')) $('cMais').onclick = () => { const ult = L[L.length - 1]; const soma = L.reduce((a, l) => a + (+l.pc || 0), 0); L.push({ orig: null, pav: ult.pav, un: '', amb: '', pc: Math.max(0, totalOrig - soma) }); re(); };
     $('cOk').onclick = async () => {
       const erro = t => { $('cMsg').className = 'msg err'; $('cMsg').textContent = t; };
-      const lista = movs.filter(m => f.sel.has(m.id));
-      if (!lista.length) return erro('Marque ao menos uma entrega.');
-      if (!f.pav || (unidadesDe(f.pav).length && !f.un && !ambientesDe(null, prod).length)) return erro('Escolha o apartamento.');
-      if (ambientesDe(f.un || null, prod).length && !f.amb) return erro('Escolha o ambiente.');
-      $('cOk').disabled = true; let feitas = 0;
-      const hoje = new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }), quem = nomeDe(NV.usuario.email);
-      for (const m of lista) {
-        const muda = m.pavimento !== f.pav || (m.unidade || '') !== (f.un || '') || (m.ambiente || null) !== (f.amb || null);
-        const c = { pavimento: f.pav, unidade: f.un || null, ambiente: f.amb || null };
-        if (m.tipo === 'entrega' && f.etapa !== 'manter') c.etapa = f.etapa === 'sem' ? null : f.etapa;
-        if (muda) c.obs = [m.obs, 'Corrigido em ' + hoje + ' por ' + quem + ' (era ' + destTxt(m) + ')'].filter(Boolean).join(' · ');
-        if (!muda && !('etapa' in c && c.etapa !== (m.etapa || null))) { feitas++; continue; }
-        const { error } = await sb.from('cer_movs').update(c).eq('id', m.id);
-        if (error) { $('cOk').disabled = false; await recarregar(); return erro((feitas ? feitas + ' corrigida(s); parou em ' + destTxt(m) + ': ' : '') + (/etapa/i.test(error.message || '') ? 'falta atualizar o banco (rode o banco.sql).' : erroMsg(error))); }
-        feitas++;
+      for (const l of L) { if (reparte && !(+l.pc)) continue; if (!l.pav) return erro('Escolha o pavimento de todos os locais.'); if (locais(l.pav).length && !l.amb) return erro('Escolha o apartamento/ambiente de todos os locais (' + l.pav + ').'); }
+      if (reparte) { const soma = L.reduce((a, l) => a + (+l.pc || 0), 0); if (soma !== totalOrig) return erro('O total tem que continuar ' + fmtQ(totalOrig, np) + ' (' + totalOrig + ' peças). Agora: ' + soma + ' peças.'); }
+      const novaEt = etapa === 'manter' ? undefined : etapa === 'sem' ? null : etapa;
+      const hoje = new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }), quem = nomeDe(NV.usuario.email), nota = 'Corrigido em ' + hoje + ' por ' + quem;
+      // locais novos precisam de um grupo de entrega (para ficarem com a data e a pessoa da entrega original)
+      const grupo = L.some(l => !l.orig && +l.pc) ? (m0.entrega || uuid()) : null;
+      const ops = [];
+      for (const l of L) { const m = l.orig; if (!m) continue;
+        const pc = reparte ? +l.pc || 0 : m.pecas;
+        if (reparte && !pc) { ops.push({ ord: 0, f: () => sb.from('cer_movs').delete().eq('id', m.id), t: destTxt(m) }); continue; }
+        const c = {}, muda = m.pavimento !== l.pav || (m.unidade || '') !== (l.un || '') || (m.ambiente || '') !== (l.amb || '');
+        if (muda) Object.assign(c, { pavimento: l.pav, unidade: l.un || null, ambiente: l.amb || null, obs: [m.obs, nota + ' (era ' + destTxt(m) + ')'].filter(Boolean).join(' · ') });
+        if (pc !== m.pecas) { c.pecas = pc; if (!c.obs) c.obs = [m.obs, nota + ' (eram ' + m.pecas + ' peças)'].filter(Boolean).join(' · '); }
+        if (m.tipo === 'entrega' && novaEt !== undefined && novaEt !== (m.etapa || null)) c.etapa = novaEt;
+        // o grupo vai antes de tudo (o banco dá ao local incluído a data e a pessoa da entrega)
+        if (grupo && m.entrega !== grupo) ops.push({ ord: 0.5, f: () => sb.from('cer_movs').update({ entrega: grupo }).eq('id', m.id), t: destTxt(m) });
+        if (Object.keys(c).length) ops.push({ ord: pc > m.pecas ? 4 : 1, f: () => sb.from('cer_movs').update(c).eq('id', m.id), t: destTxt(m) });
       }
+      for (const l of L) { if (l.orig || !(+l.pc)) continue;
+        const row = { id: uuid(), obra: OBRA, pallet: m0.pallet, tipo: 'entrega', pecas: +l.pc, pavimento: l.pav, unidade: l.un || null, ambiente: l.amb || null, entrega: grupo,
+          funcionario: m0.funcionario || null, funcionario_nome: m0.funcionario_nome || null, etapa: novaEt !== undefined ? novaEt : (m0.etapa || null), obs: nota + ' (incluído)' };
+        ops.push({ ord: 3, f: () => sb.from('cer_movs').insert(row), t: (l.un ? 'Apto ' + l.un : l.pav) }); }
+      if (!ops.length) { closeSheet(); toast('Nada mudou.'); return; }
+      // ordem: primeiro o que libera peças do pallet (apagar, diminuir), depois incluir e aumentar
+      ops.sort((a, b) => a.ord - b.ord);
+      $('cOk').disabled = true; let feitas = 0;
+      for (const o of ops) { const { error } = await o.f();
+        if (error) { await recarregar(); $('cOk').disabled = false; return erro((feitas ? feitas + ' alteração(ões) feitas; parou em ' + o.t + ': ' : '') + (/etapa/i.test(error.message || '') ? 'falta atualizar o banco (rode o banco.sql).' : erroMsg(error))); }
+        feitas++; }
       delete $('ovl').dataset.form; closeSheet(); await recarregar();
-      toast(feitas + ' entrega(s) corrigida(s) para ' + (f.un ? 'Apto ' + f.un : f.pav) + (f.amb ? ' · ' + f.amb : '') + '.', 6000);
+      toast('Entrega corrigida: ' + L.filter(l => !reparte || +l.pc).map(l => l.un || l.amb || l.pav).join(', ') + '.', 6000);
     };
   };
   desenhar();
