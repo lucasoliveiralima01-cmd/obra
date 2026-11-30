@@ -38,6 +38,17 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 24px;display:grid;gap:14px
 .tab:hover{border-color:var(--accent)}
 .tab[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .tab b{font-family:var(--f-body);margin-left:4px;opacity:.85}
+/* painel */
+.pleg{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:.88rem}
+.pleg i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px}
+.pp{display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}
+.pp h3{margin:0;font:700 .9rem var(--f-body);color:var(--ink)}
+.pps{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:5px}
+.pq{display:grid;place-items:center;gap:0;border:0;border-radius:7px;padding:7px 2px;min-height:44px;cursor:pointer;line-height:1.1}
+.pq b{font:700 .95rem var(--f-body)} .pq small{font-size:.62rem;opacity:.9}
+.pq.sem{background:#d9dee3;color:#5d6b78} .pq.fazer{background:#e04b3c;color:#fff} .pq.conferir{background:#f0b429;color:#3b2a00} .pq.ok{background:#2e9d5b;color:#fff}
+.pq:hover{outline:2px solid var(--accent);outline-offset:1px}
+@media (max-width:640px){ .pp{grid-template-columns:1fr} .pps{grid-template-columns:repeat(auto-fill,minmax(52px,1fr))} }
 .muted{color:var(--muted);font-size:.88rem}
 .btn{background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent);border-radius:7px;padding:8px 14px;font:600 .9rem var(--f-body);white-space:nowrap}
 .btn.ghost{background:none;color:var(--accent)}
@@ -234,6 +245,7 @@ const ciencia = (p, sv) => (p.pers_ciencias || []).find(c => c.servico === sv);
 const faltas = p => p.status === 'aprovada' ? (p.itens || []).filter(i => !ciencia(p, i.servico)) : [];
 const minhaFalta = p => faltas(p).some(i => meusOficios().includes(i.oficio));
 const podeCiente = (p, i) => p.status === 'aprovada' && !ciencia(p, i.servico) && (edita() || meusOficios().includes(i.oficio));
+const emUso = (caminho, exceto) => PERS.some(x => x.id !== exceto && (x.arquivos || []).some(a => a.caminho === caminho));
 const rotLocal = p => [p.pavimento, 'Apto ' + p.unidade, p.comodo].filter(Boolean).join(' · ');
 const ordPav = n => { const i = CFG.pavimentos.findIndex(x => x.nome === n); return i < 0 ? 999 : i; };
 const unidadesDe = pav => ((CFG.pavimentos.find(x => x.nome === pav) || {}).unidades) || [];
@@ -278,15 +290,15 @@ function render() {
   const m = $('main'), risco = frentesEmRisco(), minhas = PERS.filter(minhaFalta);
   const nAtivas = PERS.filter(p => ['solicitada', 'aprovada', 'executada'].includes(p.status)).length;
   m.innerHTML = `<nav class="crumbs" aria-label="Caminho"><a href="index.html">Obras</a><span>›</span><a href="index.html?obra=${encodeURIComponent(OBRA)}">${esc(OBRA_NOME)}</a><span>›</span><span>Modificações</span></nav>
-    <div class="tabs"><div class="seg"><button type="button" class="tab" data-tab="lista" aria-pressed="true">Modificações<b>${nAtivas}</b></button><a class="tab" href="planejamento.html?obra=${encodeURIComponent(OBRA)}&aba=frentes" style="text-decoration:none" title="As frentes de trabalho ficam no Planejamento">Frentes de trabalho ↗</a></div></div>
+    <div class="tabs"><div class="seg"><button type="button" class="tab" data-tab="lista" aria-pressed="${TAB !== 'painel'}">Modificações<b>${nAtivas}</b></button><button type="button" class="tab" data-tab="painel" aria-pressed="${TAB === 'painel'}">Painel</button><a class="tab" href="planejamento.html?obra=${encodeURIComponent(OBRA)}&aba=frentes" style="text-decoration:none" title="As frentes de trabalho ficam no Planejamento">Frentes de trabalho ↗</a></div></div>
     ${risco.length || minhas.length ? `<div class="alertas">${risco.slice(0, 6).map(({ f, fa }) => `<button type="button" class="alerta" data-fr='${esc(JSON.stringify([f.servico, f.pavimento]))}'><span class="ic">!</span><span><b>${esc(f.servico)} · ${esc(f.pavimento)}</b> ${f.previsto < hoje() ? 'devia ter começado em' : 'começa em'} ${fmtD(f.previsto)} e falta a ciência da equipe em ${nPers(fa.length)}<small>${fa.map(p => 'Apto ' + esc(p.unidade) + ': ' + esc(p.titulo)).join(' · ')}</small></span></button>`).join('')}
       ${minhas.length && !edita() ? `<button type="button" class="alerta info" data-minhas><span class="ic">✓</span><span><b>${nPers(minhas.length)} ${minhas.length > 1 ? 'aguardam' : 'aguarda'} o seu “Estou ciente”</b><small>Leia o que muda em cada apartamento antes de montar.</small></span></button>` : ''}</div>` : ''}
     <div id="tabBody"></div>`;
   m.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { TAB = b.dataset.tab; render(); });
   m.querySelectorAll('[data-fr]').forEach(b => b.onclick = () => { const [s, p] = JSON.parse(b.dataset.fr); fichaFrente(s, p); });
   if (m.querySelector('[data-minhas]')) m.querySelector('[data-minhas]').onclick = () => { TAB = 'lista'; F.falta = true; F.sit = 'ativas'; render(); };
-  renderLista();
-  $('fab').hidden = !edita();
+  if (TAB === 'painel') renderPainel(); else renderLista();
+  $('fab').hidden = !edita() || TAB === 'painel';
 }
 
 function filtrar() {
@@ -326,6 +338,85 @@ function renderLista() {
   b.querySelectorAll('[data-p]').forEach(x => x.onclick = () => ficha(x.dataset.p));
 }
 
+/* ---------------- Painel: cada apartamento, andar por andar ----------------
+   Cinza: sem modificação · Vermelho: tem serviço a fazer (aguardando aprovação ou aprovada)
+   Amarelo: executada, falta conferir · Verde: tudo conferido (feito conforme). Canceladas não contam. */
+const PSIT = { sem: ['Sem modificação', '#d9dee3', '#5d6b78'], fazer: ['Serviço a fazer', '#e04b3c', '#ffffff'], conferir: ['Executada, falta conferir', '#f0b429', '#3b2a00'], ok: ['Concluída (conferida)', '#2e9d5b', '#ffffff'] };
+function sitApto(pav, un) {
+  const ms = PERS.filter(p => p.pavimento === pav && String(p.unidade) === String(un) && p.status !== 'cancelada');
+  const k = !ms.length ? 'sem' : ms.some(p => ['solicitada', 'aprovada'].includes(p.status)) ? 'fazer' : ms.some(p => p.status === 'executada') ? 'conferir' : 'ok';
+  return { k, ms };
+}
+// do andar mais alto para o mais baixo, como o prédio visto de frente
+const pavsPainel = () => CFG.pavimentos.filter(x => (x.unidades || []).length || PERS.some(p => p.pavimento === x.nome)).slice().reverse();
+const unsPainel = pv => { const u = (pv.unidades || []).map(String); PERS.forEach(p => { if (p.pavimento === pv.nome && !u.includes(String(p.unidade))) u.push(String(p.unidade)); }); return u.sort((a, b) => a.localeCompare(b, 'pt', { numeric: true })); };
+function renderPainel() {
+  const pavs = pavsPainel(), cont = { sem: 0, fazer: 0, conferir: 0, ok: 0 };
+  const html = pavs.map(pv => `<section class="pp"><h3>${esc(pv.nome)}</h3><div class="pps">${unsPainel(pv).map(u => { const s2 = sitApto(pv.nome, u); cont[s2.k]++;
+    return `<button type="button" class="pq ${s2.k}" data-ap='${esc(JSON.stringify([pv.nome, u]))}' title="${esc(PSIT[s2.k][0])}"><b>${esc(u)}</b>${s2.ms.length ? `<small>${nPers(s2.ms.length)}</small>` : ''}</button>`; }).join('')}</div></section>`).join('');
+  const tot = cont.sem + cont.fazer + cont.conferir + cont.ok;
+  $('tabBody').innerHTML = `<div class="pleg">${Object.entries(PSIT).map(([k, v]) => `<span><i style="background:${v[1]}"></i>${v[0]} <b>${cont[k]}</b></span>`).join('')}
+      <button type="button" class="btn" id="bPdfPainel" style="margin-left:auto">Exportar PDF</button></div>
+    <p class="muted" style="margin:0">${tot} apartamentos · ${tot - cont.sem} com modificação. Toque num apartamento para ver as modificações dele.</p>
+    ${html || '<div class="vazio"><h3>Nenhum apartamento cadastrado</h3><p class="muted" style="margin:0">Os apartamentos de cada pavimento vêm do cadastro das Pendências (Listas e regras → Pavimentos).</p></div>'}`;
+  $('tabBody').querySelectorAll('[data-ap]').forEach(b => b.onclick = () => { const [pv, u] = JSON.parse(b.dataset.ap); fichaApto(pv, u); });
+  $('bPdfPainel').onclick = pdfPainel;
+}
+function fichaApto(pav, un) {
+  const s2 = sitApto(pav, un);
+  openSheet('Apto ' + un + ' · ' + pav, `<div style="display:grid;gap:10px"><div class="pleg"><span><i style="background:${PSIT[s2.k][1]}"></i>${PSIT[s2.k][0]}</span></div>
+    ${s2.ms.length ? `<div class="lista">${s2.ms.map(cardHtml).join('')}</div>` : '<p class="muted" style="margin:0">Este apartamento não tem modificação.</p>'}</div>`,
+    edita() ? `<button class="btn" type="button" id="aNova">+ Nova modificação neste apartamento</button>` : '');
+  $('ovlB').querySelectorAll('[data-p]').forEach(x => x.onclick = () => ficha(x.dataset.p));
+  if ($('aNova')) $('aNova').onclick = () => { formPers(null, { pavimento: pav, unidade: un }); };
+}
+// PDF para imprimir e colar na parede: página 1 o painel; depois a lista dos apartamentos modificados
+async function pdfPainel() {
+  const b = $('bPdfPainel'); b.disabled = true; b.textContent = 'Gerando…';
+  try {
+    if (!window.jspdf) await AppObra.lib('jspdf');
+    const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
+    const W = 297, H = 210, M = 12, cor = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+    const pavs = pavsPainel(), cont = { sem: 0, fazer: 0, conferir: 0, ok: 0 };
+    pavs.forEach(pv => unsPainel(pv).forEach(u => cont[sitApto(pv.nome, u).k]++));
+    const cab = (titulo, sub) => { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(17); pdf.setTextColor(16, 52, 84); pdf.text(titulo, M, M + 6);
+      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(90, 104, 118); pdf.text(sub, M, M + 12);
+      pdf.text('Emitido em ' + new Date().toLocaleDateString('pt-BR'), W - M, M + 6, { align: 'right' }); pdf.setDrawColor(16, 52, 84); pdf.setLineWidth(0.6); pdf.line(M, M + 15, W - M, M + 15); };
+    cab('Modificações dos apartamentos · ' + OBRA_NOME, 'Situação de cada apartamento, andar por andar');
+    // legenda
+    let lx = M; const ly = M + 22; pdf.setFontSize(9.5);
+    Object.entries(PSIT).forEach(([k, v]) => { pdf.setFillColor(...cor(v[1])); pdf.roundedRect(lx, ly - 3.6, 5, 5, 1, 1, 'F'); pdf.setTextColor(40, 50, 60); const t = v[0] + ' (' + cont[k] + ')'; pdf.text(t, lx + 7, ly); lx += 12 + pdf.getTextWidth(t); });
+    // grade: uma linha por andar
+    const maxU = Math.max(1, ...pavs.map(pv => unsPainel(pv).length)), labW = 30, top = ly + 7, areaH = H - top - M;
+    const g = 1.6, cw = Math.min(26, (W - 2 * M - labW - g * (maxU - 1)) / maxU), rh = Math.min(15, (areaH - g * (pavs.length - 1)) / Math.max(1, pavs.length));
+    pavs.forEach((pv, r) => { const y = top + r * (rh + g);
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(Math.min(9.5, rh * 0.75)); pdf.setTextColor(16, 52, 84); pdf.text(pv.nome, M, y + rh / 2 + 1.2);
+      unsPainel(pv).forEach((u, i) => { const x = M + labW + i * (cw + g), s2 = sitApto(pv.nome, u), c = PSIT[s2.k];
+        pdf.setFillColor(...cor(c[1])); pdf.roundedRect(x, y, cw, rh, 1.4, 1.4, 'F');
+        pdf.setTextColor(...cor(c[2])); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(Math.min(11, rh * 0.7)); pdf.text(String(u), x + cw / 2, y + rh / 2 + (s2.ms.length && rh > 9 ? 0 : 1.4), { align: 'center' });
+        if (s2.ms.length && rh > 9) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.text(nPers(s2.ms.length), x + cw / 2, y + rh / 2 + 4, { align: 'center' }); } }); });
+    // lista dos modificados (o que muda em cada um)
+    const mods = []; pavs.slice().reverse().forEach(pv => unsPainel(pv).forEach(u => { const s2 = sitApto(pv.nome, u); if (s2.ms.length) mods.push([pv.nome, u, s2]); }));
+    if (mods.length) {
+      pdf.addPage(); cab('Apartamentos modificados · ' + OBRA_NOME, mods.length + ' apartamentos com modificação (sem as canceladas)');
+      let y = M + 23; const col = (W - 2 * M - 8) / 2; let cx = M;
+      const nova = () => { if (cx === M) { cx = M + col + 8; y = M + 23; } else { pdf.addPage(); cab('Apartamentos modificados · ' + OBRA_NOME, '(continuação)'); cx = M; y = M + 23; } };
+      for (const [pv, u, s2] of mods) {
+        const linhas = s2.ms.map(m => { pdf.setFontSize(8.6); return { m, ls: pdf.splitTextToSize('#' + (m.numero || '—') + ' ' + m.titulo + (m.comodo ? ' (' + m.comodo + ')' : '') + ' — ' + ST[m.status], col - 6) }; });
+        const h = 7 + linhas.reduce((a, l) => a + l.ls.length * 3.7, 0) + 2; if (y + h > H - M) nova();
+        const c = PSIT[s2.k]; pdf.setFillColor(...cor(c[1])); pdf.roundedRect(cx, y, 3, h - 2, 1, 1, 'F');
+        pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(16, 52, 84); pdf.text('Apto ' + u + '  ·  ' + pv, cx + 5, y + 4.5);
+        let yy = y + 9; pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.6); pdf.setTextColor(40, 50, 60);
+        linhas.forEach(l => { pdf.text(l.ls, cx + 5, yy); yy += l.ls.length * 3.7; }); y += h + 2;
+      }
+    }
+    const tot = pdf.getNumberOfPages(); for (let k = 1; k <= tot; k++) { pdf.setPage(k); pdf.setFontSize(8); pdf.setTextColor(140, 150, 160); pdf.text('Página ' + k + ' de ' + tot, W - M, H - 5, { align: 'right' }); }
+    const u = URL.createObjectURL(pdf.output('blob')), a = document.createElement('a'); a.href = u; a.download = 'Painel_modificacoes_' + String(OBRA_NOME).replace(/[^\wÀ-ú]+/g, '_') + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+    toast('PDF gerado.');
+  } catch (e) { console.error(e); toast('Não foi possível gerar o PDF: ' + (e.message || e)); }
+  finally { b.disabled = false; b.textContent = 'Exportar PDF'; }
+}
+
 /* ======================= janelas ======================= */
 function openSheet(t, body, foot, form) { const o = $('ovl'); delete o.dataset.det; delete o.dataset.fr; $('ovlT').textContent = t; $('ovlB').innerHTML = body; $('ovlF').innerHTML = foot || ''; o.hidden = false; if (form) o.dataset.form = '1'; else delete o.dataset.form; $('ovlB').scrollTop = 0; }
 function closeSheet() { const o = $('ovl'); o.hidden = true; $('ovlB').innerHTML = ''; $('ovlF').innerHTML = ''; delete o.dataset.form; delete o.dataset.det; delete o.dataset.fr; render(); }
@@ -356,7 +447,7 @@ function ficha(id, manter) {
           : p.status === 'aprovada' ? `Falta a ciência da equipe${podeCiente(p, i) ? ` <button type="button" class="btn sm ${edita() ? 'ghost' : 'ok'}" data-ci="${esc(i.servico)}">${edita() ? 'Registrar que a equipe foi avisada' : 'Estou ciente'}</button>` : ''}` : '<span>A ciência é pedida depois da aprovação.</span>'}</div></div>`; }).join('')}
     ${imgs.length ? `<h4>Arquivos</h4><div class="arqs">${imgs.map(a => /^image\//.test(a.tipo || '') ? `<span class="arq"><img data-zoom data-arq="${esc(a.caminho)}" alt="${esc(a.nome || 'imagem')}"></span>` : `<button type="button" class="arq" data-abrir="${esc(a.caminho)}">📄<br>${esc(a.nome || 'arquivo')}</button>`).join('')}</div>` : ''}
     <p class="muted" style="margin:0">Alterada em ${fmtDH(p.atualizado_em)} por ${esc(nomeDe(p.atualizado_por))}</p></div>`,
-    edita() ? `<span class="msg" id="dMsg"></span>${p.status !== 'cancelada' && p.status !== 'conferida' ? '<button class="btn ghost danger" id="dCanc" type="button">Cancelar</button>' : ''}${['solicitada', 'cancelada'].includes(p.status) ? '<button class="btn ghost danger" id="dDel" type="button">Excluir</button>' : ''}${p.status === 'cancelada' ? '<button class="btn ghost" id="dReat" type="button">Reativar</button>' : ''}<button class="btn ghost" id="dEd" type="button">Editar</button>${prox ? `<button class="btn ${prox[0] === 'aprovada' ? '' : 'ok'}" id="dProx" type="button">${prox[1]}</button>` : ''}` : '<span class="msg" id="dMsg"></span>');
+    edita() ? `<span class="msg" id="dMsg"></span>${p.status !== 'cancelada' && p.status !== 'conferida' ? '<button class="btn ghost danger" id="dCanc" type="button">Cancelar</button>' : ''}${['solicitada', 'cancelada'].includes(p.status) ? '<button class="btn ghost danger" id="dDel" type="button">Excluir</button>' : ''}${p.status === 'cancelada' ? '<button class="btn ghost" id="dReat" type="button">Reativar</button>' : ''}<button class="btn ghost" id="dDup" type="button">Duplicar</button><button class="btn ghost" id="dEd" type="button">Editar</button>${prox ? `<button class="btn ${prox[0] === 'aprovada' ? '' : 'ok'}" id="dProx" type="button">${prox[1]}</button>` : ''}` : '<span class="msg" id="dMsg"></span>');
   $('ovl').dataset.det = id; if (rol) $('ovlB').scrollTop = rol;
   $('ovlB').querySelectorAll('img[data-arq]').forEach(img => NV.blobUrl(img.dataset.arq).then(u => { img.src = u; }).catch(() => { img.replaceWith(Object.assign(document.createElement('span'), { textContent: 'não carregou' })); }));
   $('ovlB').querySelectorAll('[data-abrir]').forEach(b => b.onclick = async () => { try { const u = await NV.blobUrl(b.dataset.abrir); window.open(u, '_blank'); } catch (e) { toast('Não foi possível abrir o arquivo.'); } });
@@ -370,12 +461,64 @@ function ficha(id, manter) {
   const mudar = async (st, txt) => { const { error } = await sb.from('personalizacoes').update({ status: st }).eq('id', p.id); if (error) { msg('Não foi possível: ' + erroMsg(error)); return; } toast(txt); await recarregar(); };
   if ($('dProx')) $('dProx').onclick = () => mudar(prox[0], prox[0] === 'aprovada' ? 'Aprovada. As equipes dos serviços afetados foram avisadas.' : 'Situação atualizada.');
   if ($('dEd')) $('dEd').onclick = () => formPers(p.id);
+  if ($('dDup')) $('dDup').onclick = () => duplicar(p.id);
   if ($('dCanc')) $('dCanc').onclick = () => { if (confirm('Cancelar esta modificação? Ela deixa de cobrar ciência e de travar as frentes.')) mudar('cancelada', 'Modificação cancelada.'); };
   if ($('dReat')) $('dReat').onclick = () => mudar('solicitada', 'Reativada: aguardando aprovação.');
   if ($('dDel')) $('dDel').onclick = async () => { if (!confirm('Excluir de vez a modificação #' + p.numero + '?')) return;
     const { error } = await sb.from('personalizacoes').delete().eq('id', p.id); if (error) { msg('Não foi possível: ' + erroMsg(error)); return; }
-    const cam = (p.arquivos || []).map(a => a.caminho); if (cam.length) sb.storage.from('arquivos').remove(cam).catch(() => {});
+    const cam = (p.arquivos || []).map(a => a.caminho).filter(c => !emUso(c, p.id)); if (cam.length) sb.storage.from('arquivos').remove(cam).catch(() => {});
     closeSheet(); toast('Modificação excluída.'); await recarregar(); };
+}
+
+/* ---------------- duplicar para outros apartamentos ----------------
+   Mesmo "o que muda", cômodo, detalhes, serviços (com equipe e instrução) e arquivos (copiados). */
+function duplicar(id) {
+  const p = PERS.find(x => x.id === id); if (!p) return;
+  const sel = new Set(); let pav = p.pavimento, aprovar = p.status !== 'solicitada', copiaSol = false;
+  const k = (pv, u) => pv + '|' + u;
+  const desenhar = () => {
+    const uns = unidadesDe(pav).map(String);
+    const jaTem = u => PERS.some(x => x.pavimento === pav && String(x.unidade) === u && x.status !== 'cancelada' && x.titulo.trim().toLowerCase() === p.titulo.trim().toLowerCase());
+    $('ovlB').innerHTML = `<div style="display:grid;gap:12px">
+      <div class="alerta info" style="cursor:default"><span class="ic">⧉</span><span><b>#${p.numero} · ${esc(p.titulo)}</b><small>Apto ${esc(p.unidade)} · ${esc(p.pavimento)} · ${(p.itens || []).map(i => esc(i.servico)).join(', ')}${(p.arquivos || []).length ? ' · ' + p.arquivos.length + ' arquivo(s)' : ''}</small></span></div>
+      <div class="fld"><span class="l">Pavimento</span><div class="opts">${CFG.pavimentos.map(x => { const n = [...sel].filter(s2 => s2.startsWith(x.nome + '|')).length; return `<button type="button" class="opt" data-pav="${esc(x.nome)}" aria-pressed="${pav === x.nome}">${esc(x.nome)}${n ? ' <b>(' + n + ')</b>' : ''}</button>`; }).join('')}</div></div>
+      <div class="fld"><span class="l">Para quais apartamentos <span class="req">*</span></span>${uns.length ? `<div class="opts">${uns.map(u => { const orig = pav === p.pavimento && u === String(p.unidade), on = sel.has(k(pav, u));
+          return `<button type="button" class="opt" data-un="${esc(u)}" aria-pressed="${on}" ${orig ? 'disabled style="opacity:.45" title="É o apartamento original"' : jaTem(u) ? 'title="Já tem uma modificação com este mesmo título"' : ''}>${esc(u)}${!orig && jaTem(u) ? ' ⚠' : ''}</button>`; }).join('')}</div>
+        <div class="opts"><button type="button" class="lnk" id="uTodos">Marcar todos deste andar</button><button type="button" class="lnk" id="uFinal">Mesmo final em todos os andares</button></div>`
+        : '<p class="muted" style="margin:0">Este pavimento não tem apartamentos cadastrados.</p>'}</div>
+      ${sel.size ? `<p class="muted" style="margin:0"><b>${sel.size} apartamento(s):</b> ${[...sel].map(s2 => s2.split('|')[1]).join(', ')}</p>` : ''}
+      <label class="chk"><input type="checkbox" id="uSol" ${copiaSol ? 'checked' : ''}> Copiar também o "Pedido de" (${esc(p.solicitante || 'vazio')})</label>
+      <label class="chk"><input type="checkbox" id="uApr" ${aprovar ? 'checked' : ''}> Já aprovadas: avisar as equipes agora</label></div>`;
+    const B = $('ovlB');
+    B.querySelectorAll('[data-pav]').forEach(b => b.onclick = () => { pav = b.dataset.pav; desenhar(); });
+    B.querySelectorAll('[data-un]').forEach(b => b.onclick = () => { const kk = k(pav, b.dataset.un); if (sel.has(kk)) sel.delete(kk); else sel.add(kk); desenhar(); });
+    if ($('uTodos')) $('uTodos').onclick = () => { uns.forEach(u => { if (!(pav === p.pavimento && u === String(p.unidade))) sel.add(k(pav, u)); }); desenhar(); };
+    if ($('uFinal')) $('uFinal').onclick = () => { const fin = LO.finalDe(String(p.unidade)); CFG.pavimentos.forEach(x => (x.unidades || []).map(String).forEach(u => { if (LO.finalDe(u) === fin && !(x.nome === p.pavimento && u === String(p.unidade))) sel.add(k(x.nome, u)); })); desenhar(); };
+    $('uSol').onchange = e => { copiaSol = e.target.checked; }; $('uApr').onchange = e => { aprovar = e.target.checked; };
+  };
+  openSheet('Duplicar modificação #' + p.numero, '', `<span class="msg" id="uMsg"></span><button class="btn ghost" id="uC" type="button">Voltar</button><button class="btn" id="uOk" type="button">Duplicar</button>`, true);
+  desenhar();
+  $('uC').onclick = () => { delete $('ovl').dataset.form; ficha(p.id); };
+  $('uOk').onclick = async () => {
+    const msg = t => { $('uMsg').className = 'msg err'; $('uMsg').textContent = t; };
+    if (!sel.size) return msg('Marque ao menos um apartamento.');
+    $('uOk').disabled = true; let feitos = 0; const nums = [];
+    for (const s2 of sel) {
+      const [pv, u] = s2.split('|'), nid = uuid(); $('uMsg').className = 'msg'; $('uMsg').textContent = 'Criando ' + (feitos + 1) + ' de ' + sel.size + '…';
+      // arquivos: uma cópia para cada modificação (assim apagar uma não apaga as outras)
+      const arquivos = [];
+      for (const a of p.arquivos || []) { const ext = String(a.caminho).split('.').pop(), dest = 'personalizacoes/' + OBRA + '/' + nid + '/' + uuid() + '.' + ext;
+        let r; try { r = await sb.storage.from('arquivos').copy(a.caminho, dest); } catch (e) { r = { error: e }; }
+        arquivos.push(r && r.error ? a : Object.assign({}, a, { caminho: dest })); }   // se a cópia falhar, aponta para o mesmo arquivo
+      const row = { id: nid, obra: OBRA, status: aprovar ? 'aprovada' : 'solicitada', pavimento: pv, unidade: u, comodo: p.comodo, titulo: p.titulo, descricao: p.descricao,
+        solicitante: copiaSol ? p.solicitante : null, itens: (p.itens || []).map(i => ({ servico: i.servico, oficio: i.oficio, instrucao: i.instrucao })), arquivos };
+      const { error } = await sb.from('personalizacoes').insert(row);
+      if (error) { $('uOk').disabled = false; await recarregar(); return msg((feitos ? feitos + ' criada(s); parou no ' + u + ': ' : 'Não foi possível: ') + erroMsg(error)); }
+      feitos++; nums.push(u);
+    }
+    delete $('ovl').dataset.form; closeSheet(); await recarregar();
+    toast('Duplicada para ' + feitos + ' apartamento(s): ' + nums.join(', ') + (aprovar ? '. As equipes foram avisadas.' : '. Aguardando aprovação.'), 6000);
+  };
 }
 
 /* ---------------- cadastro / edição ---------------- */
@@ -387,9 +530,9 @@ async function reduzir(arq) {
     const b = await new Promise(r => { try { cv.toBlob(r, 'image/jpeg', .82); } catch (e) { r(null); } }); cv.width = cv.height = 0; if (b) return b; }
   return arq;
 }
-function formPers(id) {
+function formPers(id, ini) {
   const ed = id ? PERS.find(x => x.id === id) : null;
-  const f = ed ? JSON.parse(JSON.stringify(ed)) : { pavimento: F.pav || '', unidade: '', comodo: '', titulo: '', descricao: '', solicitante: '', itens: [{ servico: '', oficio: '', instrucao: '' }], arquivos: [] };
+  const f = ed ? JSON.parse(JSON.stringify(ed)) : { pavimento: (ini && ini.pavimento) || F.pav || '', unidade: (ini && ini.unidade) || '', comodo: '', titulo: '', descricao: '', solicitante: '', itens: [{ servico: '', oficio: '', instrucao: '' }], arquivos: [] };
   if (!f.itens || !f.itens.length) f.itens = [{ servico: '', oficio: '', instrucao: '' }];
   let aprovar = !ed; const novos = [], tirar = [];
   const grupo = (lista, val, attr) => `<div class="opts" role="group">${lista.map(v => `<button type="button" class="opt" data-f="${attr}" data-v="${esc(v)}" aria-pressed="${val === v}">${esc(v)}</button>`).join('')}</div>`;
@@ -449,7 +592,7 @@ function formPers(id) {
       const row = { pavimento: f.pavimento, unidade: String(f.unidade).trim(), comodo: f.comodo || null, titulo: String(f.titulo).trim(), descricao: String(f.descricao || '').trim() || null, solicitante: String(f.solicitante || '').trim() || null, itens, arquivos };
       const r = ed ? await sb.from('personalizacoes').update(row).eq('id', pid) : await sb.from('personalizacoes').insert(Object.assign({ id: pid, obra: OBRA, status: aprovar ? 'aprovada' : 'solicitada' }, row));
       if (r.error) throw r.error;
-      const cam = tirar.map(a => a.caminho); if (cam.length) sb.storage.from('arquivos').remove(cam).catch(() => {});
+      const cam = tirar.map(a => a.caminho).filter(c => !emUso(c, pid)); if (cam.length) sb.storage.from('arquivos').remove(cam).catch(() => {});
       novos.forEach(a => a.url && URL.revokeObjectURL(a.url));
       delete $('ovl').dataset.form; await carregar(); render(); ficha(pid);
       toast(ed ? 'Modificação salva.' : aprovar ? 'Registrada e aprovada: as equipes foram avisadas.' : 'Registrada: aguardando aprovação.', 5000);
