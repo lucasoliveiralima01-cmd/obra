@@ -824,6 +824,69 @@ $p27$;
 end $passo$;
 
 -- =====================================================================
+-- Passo 28: Aviso das 8h só em dia útil (segunda a sexta, fora feriados)
+-- =====================================================================
+do $passo$ begin
+  if (select versao from public.banco_versao) >= 28 then return; end if;
+  execute $p28$
+-- feriados a mais (emendas, recesso, feriado municipal de outra cidade...): insira aqui
+--   insert into public.feriados (data, nome) values ('2026-12-24', 'Véspera de Natal (recesso)');
+create table if not exists public.feriados (
+  data date primary key,
+  nome text not null
+);
+alter table public.feriados enable row level security;
+drop policy if exists "ve feriados" on public.feriados;
+drop policy if exists "admin feriados" on public.feriados;
+create policy "ve feriados" on public.feriados for select to authenticated using (true);
+create policy "admin feriados" on public.feriados for all to authenticated using (public.eh_admin()) with check (public.eh_admin());
+
+-- domingo de Páscoa (cálculo gregoriano)
+create or replace function public.pascoa(p_ano int) returns date
+language plpgsql immutable as $$
+declare a int; b int; c int; d int; e int; f int; g int; h int; i int; k int; l int; m int; mes int; dia int;
+begin
+  a := p_ano % 19; b := p_ano / 100; c := p_ano % 100; d := b / 4; e := b % 4; f := (b + 8) / 25; g := (b - f + 1) / 3;
+  h := (19 * a + b - d - g + 15) % 30; i := c / 4; k := c % 4; l := (32 + 2 * e + 2 * i - h - k) % 7; m := (a + 11 * h + 22 * l) / 451;
+  mes := (h + l - 7 * m + 114) / 31; dia := ((h + l - 7 * m + 114) % 31) + 1;
+  return make_date(p_ano, mes, dia);
+end $$;
+
+-- nome do feriado (nacional, Rio Grande do Sul, Porto Alegre, Carnaval, Paixão, Corpus Christi ou da tabela), ou null
+create or replace function public.feriado(p_dia date) returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce(
+    (select nome from public.feriados where data = p_dia),
+    case to_char(p_dia, 'MM-DD')
+      when '01-01' then 'Confraternização Universal' when '02-02' then 'Nossa Senhora dos Navegantes (Porto Alegre)'
+      when '04-21' then 'Tiradentes' when '05-01' then 'Dia do Trabalho' when '09-07' then 'Independência'
+      when '09-20' then 'Revolução Farroupilha (RS)' when '10-12' then 'Nossa Senhora Aparecida' when '11-02' then 'Finados'
+      when '11-15' then 'Proclamação da República' when '11-20' then 'Consciência Negra' when '12-25' then 'Natal' end,
+    case p_dia - public.pascoa(extract(year from p_dia)::int)
+      when -48 then 'Carnaval' when -47 then 'Carnaval' when -2 then 'Sexta-feira Santa' when 60 then 'Corpus Christi' end)
+$$;
+create or replace function public.dia_util(p_dia date) returns boolean
+language sql stable security definer set search_path = public as $$
+  select extract(isodow from p_dia) between 1 and 5 and public.feriado(p_dia) is null
+$$;
+grant execute on function public.feriado(date), public.dia_util(date) to authenticated;
+
+-- o aviso das 8h (vencidas e resumo) só sai em dia útil, no horário de Brasília
+create or replace function public.push_diario() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.dia_util((now() at time zone 'America/Sao_Paulo')::date) then return; end if;
+  perform public.push_chamar(jsonb_build_object('tipo', 'diario'));
+end $$;
+revoke all on function public.push_diario() from public, anon, authenticated;
+do $$ begin perform cron.unschedule('pendencias-diario'); exception when others then null; end $$;
+select cron.schedule('pendencias-diario', '0 11 * * 1-5', 'select public.push_diario()');
+$p28$;
+  update public.banco_versao set versao = 28, atualizado_em = now();
+  raise notice 'Passo 28 aplicado: aviso das 8h só em dia útil';
+end $passo$;
+
+-- =====================================================================
 -- Conferência final
 -- =====================================================================
 do $fim$ begin
