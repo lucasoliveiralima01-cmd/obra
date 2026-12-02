@@ -1615,6 +1615,11 @@ async function prepararPend(p, comPlanta, contar) {
   const ord = (a, b) => String(a.em || '').localeCompare(String(b.em || ''));
   const carregar = async f => { const im = await fotoParaPdf(f, 1200).catch(() => null); if (!im) { contar(); return { erro: true }; } return im; };
   const antes = p.fotos.filter(f => f.tipo === 'antes').sort(ord), depois = p.fotos.filter(f => f.tipo === 'depois').sort(ord);
+  // reinspeção: as fotos da mais recente (o mesmo dia), que mostram como está hoje
+  const quando = f => f.tirada_em || f.em || '', dia = f => String(quando(f)).slice(0, 10);
+  const ri = p.fotos.filter(f => f.tipo === 'reinspecao').sort((a, b) => String(quando(a)).localeCompare(String(quando(b))));
+  const diaR = ri.length ? dia(ri[ri.length - 1]) : '', riUlt = ri.filter(f => dia(f) === diaR);
+  const nReinsp = (p.eventos || []).filter(e => e.acao === 'reinspecao').length;
   // o que vale é o que aconteceu depois da última reabertura ou reprovação
   const evs = (p.eventos || []).slice().sort(ord); let ini = 0;
   evs.forEach((e, i) => { if (e.acao === 'status' && e.para === 'aberta' && (e.de === 'corrigida' || e.de === 'fechada')) ini = i + 1; });
@@ -1632,8 +1637,8 @@ async function prepararPend(p, comPlanta, contar) {
     prazoTxt: p.prazo ? 'Prazo ' + fmtD(p.prazo).slice(0, 5) : '',
     respOficio: p.disciplina && p.disciplina !== A_DEFINIR ? p.disciplina : 'A definir', respNome: p.responsavel_nome || (p.equipe ? EQUIPE[p.equipe] : ''),
     atrasada: !!(p.prazo && p.status !== 'fechada' && p.status !== 'corrigida' && p.prazo < hoje()),
-    fotos: { antes: await Promise.all(antes.map(carregar)), depois: await Promise.all(depois.map(carregar)) },
-    dataAntes: antes.length && antes[0].em ? fmtD(antes[0].em) : '', dataDepois: depois.length && depois[0].em ? fmtD(depois[0].em) : '',
+    fotos: { antes: await Promise.all(antes.map(carregar)), depois: await Promise.all(depois.map(carregar)), reinsp: await Promise.all(riUlt.map(carregar)) },
+    dataAntes: antes.length && quando(antes[0]) ? fmtD(quando(antes[0])) : '', dataReinsp: diaR ? fmtD(diaR) : '', nReinsp, dataDepois: depois.length && depois[0].em ? fmtD(depois[0].em) : '',
     planta, plantaMsg: p.ponto ? 'Planta indisponível' : 'Local não marcado na planta',
     correcao: cor ? { texto: String(cor.comentario || '').trim(), por: nomeDe(cor.por), em: fmtDH(cor.em) } : null,
     fechamento: fec ? { por: nomeDe(fec.por), em: fmtDH(fec.em) } : null

@@ -155,9 +155,13 @@
     }
   }
   // fotos além das 4 do quadro principal
+  const VERM = [178, 46, 34];
+  const curta = d => String(d || '').slice(0, 5);   // 02/12
+  const tituloReinsp = p => (p.nReinsp > 1 ? p.nReinsp + 'ª REINSPEÇÃO' : 'REINSPEÇÃO') + (p.dataReinsp ? ' · ' + curta(p.dataReinsp) : '');
+  const temReinsp = p => !!(p.fotos.reinsp && p.fotos.reinsp.length);
   function excedentes(p) {
     const r = [];
-    for (const [k, rot] of [['antes', 'Antes'], ['depois', 'Depois']]) p.fotos[k].slice(4).forEach((im, i) => r.push({ tipo: 'foto', rot: rot + ' ' + (i + 5) + ' de ' + p.fotos[k].length, im }));
+    for (const [k, rot] of [['antes', 'Antes'], ['reinsp', 'Reinspeção'], ['depois', 'Depois']]) (p.fotos[k] || []).slice(4).forEach((im, i) => r.push({ tipo: 'foto', rot: rot + ' ' + (i + 5) + ' de ' + p.fotos[k].length, im }));
     return r;
   }
 
@@ -281,10 +285,10 @@
   }
   function semFotos(pdf, x, y, w, h, txt) { fonte(pdf, 'normal', 8.4, [150, 160, 170]); pdf.text(txt, x + w / 2, y + h / 2 + 1, { align: 'center' }); }
   // painel com título e fotos: em fileira (até 4 lado a lado) ou em grade (1, 2 lado a lado, 2×2)
-  function painelFotos(pdf, tit, fotos, x, y, w, h, modo) {
-    pdf.setFillColor(...C2.painel); pdf.setDrawColor(222, 229, 235); pdf.setLineWidth(0.3); pdf.roundedRect(x, y, w, h, 2.5, 2.5, 'FD');
+  function painelFotos(pdf, tit, fotos, x, y, w, h, modo, cor) {
+    pdf.setFillColor(...C2.painel); pdf.setDrawColor(...(cor ? [232, 196, 190] : [222, 229, 235])); pdf.setLineWidth(0.3); pdf.roundedRect(x, y, w, h, 2.5, 2.5, 'FD');
     const mais = fotos.length > 4 ? '   +' + (fotos.length - 4) + ' nos anexos' : '';
-    fonte(pdf, 'bold', 8.8, C2.navy); pdf.text(tit, x + 4, y + 5.6); if (mais) { const tw = pdf.getTextWidth(tit); fonte(pdf, 'normal', 7.4, C2.cinza); pdf.text(mais, x + 4 + tw, y + 5.6); }
+    fonte(pdf, 'bold', 8.8, cor || C2.navy); pdf.text(uma(pdf, tit, w - 8), x + 4, y + 5.6); if (mais) { const tw = pdf.getTextWidth(tit); fonte(pdf, 'normal', 7.4, C2.cinza); pdf.text(mais, x + 4 + tw, y + 5.6); }
     const ax = x + 3, ay = y + 8, aw = w - 6, ah = h - 11, L = fotos.slice(0, 4), g = 3;
     if (!L.length) return semFotos(pdf, ax, ay, aw, ah, 'Sem registro fotográfico');
     // 1 ou 2 fotos (ou em fileira): lado a lado, cada uma no seu formato; 3 e 4: duas fileiras
@@ -313,7 +317,11 @@
     const H = L2.cardH, ix = PG.M + 5.5, iw = PG.L - 11;
     moldura(pdf, y, H); const dy = topoCard(pdf, p, y, ix, iw, anexos);
     faixa(pdf, ix, y + 19 + dy, iw, 12, colsPend(p), anexos);
-    painelFotos(pdf, 'REGISTRO FOTOGRÁFICO  /  ANTES', p.fotos.antes, ix, y + 33.5 + dy, iw, H - 37.5 - dy, 'fileira');
+    if (temReinsp(p)) {   // reinspecionada: como estava × como está (ainda não conforme)
+      const g = 5, w2 = (iw - g) / 2, fy = y + 33.5 + dy, fh = H - 37.5 - dy;
+      painelFotos(pdf, '1ª INSPEÇÃO' + (p.dataAntes ? ' · ' + curta(p.dataAntes) : ''), p.fotos.antes, ix, fy, w2, fh, 'grade');
+      painelFotos(pdf, tituloReinsp(p) + ' · NÃO CONFORME', p.fotos.reinsp, ix + w2 + g, fy, w2, fh, 'grade', VERM);
+    } else painelFotos(pdf, 'REGISTRO FOTOGRÁFICO  /  ANTES', p.fotos.antes, ix, y + 33.5 + dy, iw, H - 37.5 - dy, 'fileira');
     return { y0: y, y1: y + H };
   }
   function cardPos(pdf, p, y, anexos) {
@@ -386,6 +394,19 @@
     pdf.setFillColor(255, 255, 255); pdf.roundedRect(ax + (aw - iw) / 2 - 1, ay + (ah - ih) / 2 - 1, iw + 2, ih + 2, 1.2, 1.2, 'F');
     pdf.addImage(pl.d, 'JPEG', ax + (aw - iw) / 2, ay + (ah - ih) / 2, iw, ih);
   }
+  // "Antes" com duas faixas: a 1ª inspeção e a reinspeção, cada uma com o seu rótulo em cima das fotos
+  function painelAntesReinsp(pdf, p, x, y, w, h) {
+    pdf.setFillColor(...C2.painel); pdf.setDrawColor(222, 229, 235); pdf.setLineWidth(0.3); pdf.roundedRect(x, y, w, h, 2.5, 2.5, 'FD');
+    fonte(pdf, 'bold', 8.8, C2.navy); pdf.text('ANTES', x + 4, y + 5.6);
+    const ax = x + 3, aw = w - 6, top = y + 8, lab = 5, g = 3, fh = (h - 8 - 3 - 2 * lab - g) / 2;
+    const faixa2 = (rot, fotos, yy, cor) => {
+      fonte(pdf, 'bold', 7.4, cor || C2.rot); pdf.text(uma(pdf, rot, aw), ax + 1, yy + 3.6);
+      const L = fotos.slice(0, 3); if (!L.length) return semFotos(pdf, ax, yy + lab, aw, fh, 'Sem foto');
+      fileira(pdf, L, ax, yy + lab, aw, fh, g); };
+    faixa2('1ª INSPEÇÃO' + (p.dataAntes ? ' · ' + curta(p.dataAntes) : ''), p.fotos.antes, top);
+    pdf.setDrawColor(...C2.borda); pdf.setLineWidth(0.25); pdf.line(ax, top + lab + fh + g / 2, ax + aw, top + lab + fh + g / 2);
+    faixa2(tituloReinsp(p) + ' · ainda não conforme', p.fotos.reinsp, top + lab + fh + g, VERM);
+  }
   function paginaIndividual2(pdf, o, p, anexos) {
     const y = L2.card1, H = L2.rodLinha - 5 - y, ix = PG.M + 5.5, iw = PG.L - 11;
     moldura(pdf, y, H); const dy = topoCard(pdf, p, y, ix, iw, null);
@@ -402,7 +423,10 @@
       return linhas.reduce((tot, ln) => { const rs = ln.map(im => im && !im.erro && im.w ? im.w / im.h : 4 / 3), sr = rs.reduce((a, r) => a + r, 0); const hh = Math.min(lh, (aw - 3 * (ln.length - 1)) / sr); return tot + rs.reduce((a, r) => a + r * hh * hh, 0); }, 0); };
     const hv = (fh - g) / 2, lado = areaFotos(p.fotos.antes, w2, fh) + areaFotos(p.fotos.depois, w2, fh), pilha = areaFotos(p.fotos.antes, iw, hv) + areaFotos(p.fotos.depois, iw, hv);
     const ta = 'ANTES' + (p.dataAntes ? '  ·  ' + p.dataAntes : ''), td = 'DEPOIS' + (p.dataDepois ? '  ·  ' + p.dataDepois : '');
-    if (pilha > lado * 1.05) { painelFotos(pdf, ta, p.fotos.antes, ix, fy, iw, hv, 'ind'); painelFotos(pdf, td, p.fotos.depois, ix, fy + hv + g, iw, hv, 'ind'); }
+    // reinspecionada: o "Antes" traz a 1ª inspeção e a reinspeção; sem foto do depois ainda, ele usa a largura toda
+    if (temReinsp(p) && !p.fotos.depois.length) painelAntesReinsp(pdf, p, ix, fy, iw, fh);
+    else if (temReinsp(p)) { painelAntesReinsp(pdf, p, ix, fy, w2, fh); painelFotos(pdf, td, p.fotos.depois, ix + w2 + g, fy, w2, fh, 'ind'); }
+    else if (pilha > lado * 1.05) { painelFotos(pdf, ta, p.fotos.antes, ix, fy, iw, hv, 'ind'); painelFotos(pdf, td, p.fotos.depois, ix, fy + hv + g, iw, hv, 'ind'); }
     else { painelFotos(pdf, ta, p.fotos.antes, ix, fy, w2, fh, 'ind'); painelFotos(pdf, td, p.fotos.depois, ix + w2 + g, fy, w2, fh, 'ind'); }
     if (plH) painelPlanta(pdf, p.planta, p.plantaMsg, ix, fy + fh + 4, iw, plH);
     pdf.setDrawColor(...C2.borda); pdf.setLineWidth(0.3); pdf.line(ix, sep, ix + iw, sep);
@@ -429,6 +453,7 @@
     for (const p of pends) {
       // grupos de fotos desta pendência
       const grupos = [{ rot: 'ANTES', fotos: p.fotos.antes }];
+      if (temReinsp(p)) grupos.push({ rot: tituloReinsp(p), fotos: p.fotos.reinsp, ri: true });
       if (o.depois && p.fotos.depois.length) grupos.push({ rot: 'DEPOIS', fotos: p.fotos.depois });
       const linhas = []; grupos.forEach(gp => { linhas.push({ tipo: 'grupo', rot: gp.rot + '  (' + gp.fotos.length + ')', vazio: !gp.fotos.length });
         for (let k = 0; k < gp.fotos.length; k += F3.col) linhas.push({ tipo: 'fotos', fotos: gp.fotos.slice(k, k + F3.col), rot: gp.rot, ini: k }); });
@@ -451,7 +476,7 @@
           if (l.tipo === 'grupo') { fonte(pdf, 'bold', 9, C2.navy); pdf.text(l.rot, ix, cy + 5); pdf.setDrawColor(...C2.borda); pdf.setLineWidth(0.3); pdf.line(ix + pdf.getTextWidth(l.rot) + 3, cy + 4, ix + iw, cy + 4);
             if (l.vazio) { fonte(pdf, 'normal', 8.4, [150, 160, 170]); pdf.text('Sem registro fotográfico', ix, cy + 11.5); } }
           else if (l.tipo === 'fotos') { const fr = fileira(pdf, l.fotos, ix, cy, iw, F3.fotoH, F3.g); let fx = fr.x;
-            l.fotos.forEach((im, m) => { fonte(pdf, 'normal', 7.4, C2.cinza); pdf.text(p.numeroTxt + '  ·  ' + (l.rot === 'ANTES' ? 'Antes ' : 'Depois ') + (l.ini + m + 1), fx + fr.ws[m] / 2, cy + F3.fotoH + 3.8, { align: 'center' }); fx += fr.ws[m] + F3.g; }); }
+            l.fotos.forEach((im, m) => { fonte(pdf, 'normal', 7.4, C2.cinza); pdf.text(p.numeroTxt + '  ·  ' + (l.rot === 'ANTES' ? 'Antes ' : l.rot === 'DEPOIS' ? 'Depois ' : 'Reinspeção ') + (l.ini + m + 1), fx + fr.ws[m] / 2, cy + F3.fotoH + 3.8, { align: 'center' }); fx += fr.ws[m] + F3.g; }); }
           else painelPlanta(pdf, p.planta, p.plantaMsg, ix, cy + 1, iw, 45);
           cy += alt(l); }
         layout.push({ pend: p.numeroTxt, pagina: pdf.getNumberOfPages(), y0, y1: y0 + h });
