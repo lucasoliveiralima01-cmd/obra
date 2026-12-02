@@ -186,7 +186,9 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 24px;display:grid;gap:14px
 .fotos .ft .ft-dt{position:absolute;right:4px;top:4px;z-index:1;background:rgba(0,0,0,.66);color:#fff;border-radius:6px;padding:1px 6px;font:700 .7rem/1.4 var(--f-body);pointer-events:none}
 .fi-fb.ri.continua{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 5%,transparent)} .fi-fb.ri.continua .fi-fl b{color:var(--bad)}
 .fi-fb.ri.resolvida{border-color:var(--ok)} .fi-fb.ri.resolvida .fi-fl b{color:var(--ok)}
-.ri-top{display:grid;gap:3px} .ri-top .fotos .ft{width:96px;height:96px}
+.ri-top{display:grid;gap:3px}
+.ri-prog{display:grid;gap:6px;font-size:.86rem;color:var(--muted)} .ri-prog b{color:var(--ink)}
+.ri-trilha{display:flex;gap:3px} .ri-trilha i{flex:1;height:6px;border-radius:3px;background:var(--line)} .ri-trilha i.feito{background:var(--ok)} .ri-trilha i.aqui{background:var(--accent)} .ri-top .fotos .ft{width:96px;height:96px}
 .ri-res{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .ri-b{border:2px solid var(--line);background:var(--panel);color:var(--ink);border-radius:12px;padding:16px 8px;font:700 1rem var(--f-body);cursor:pointer}
 .ri-b.nao[aria-pressed="true"]{background:var(--bad);border-color:var(--bad);color:#fff} .ri-b.sim[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:#fff}
@@ -1421,6 +1423,7 @@ function formReinsp(ids, i) {
   const nReinsp = p.eventos.filter(e => e.acao === 'reinspecao').length;
   const desenhar = () => {
     $('ovlB').innerHTML = `<div style="display:grid;gap:12px">
+      ${seq ? `<div class="ri-prog"><span>${esc(p.pavimento)}: local <b>${nLugar} de ${lugares.length}</b> · pendência <b>${i + 1} de ${ids.length}</b></span><span class="ri-trilha">${lugares.map((l, k) => `<i class="${k + 1 < nLugar ? 'feito' : k + 1 === nLugar ? 'aqui' : ''}" title="${esc(l)}"></i>`).join('')}</span></div>` : ''}
       <div class="ri-top"><b>${p.numero ? '#' + p.numero : 'Pendência'} · ${esc(String(p.descricao || '').trim() || p.tipo)}</b><span class="muted">${esc(rotLocal(p))} · ${esc(p.disciplina || '')}</span>
         <span class="muted">Inspecionada em ${fmtD(p.criado_em)}${nReinsp ? ' · ' + nReinsp + ' reinspeção(ões) antes' : ''} · ${ST[p.status]}${p.prazo ? ' · prazo ' + fmtD(p.prazo) : ''}</span>
         ${ult.length ? `<div class="fotos">${ult.map(x => `<span class="ft"><span class="ph muted" style="display:grid;place-items:center;height:100%;font-size:.7rem">…</span>${dataFoto(x) ? `<span class="ft-dt">${dataFoto(x)}</span>` : ''}<img data-zoom alt="Foto" data-foto='${esc(JSON.stringify(x))}' hidden></span>`).join('')}</div>` : ''}</div>
@@ -1444,7 +1447,11 @@ function formReinsp(ids, i) {
     B.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { ler(); const x = novas.splice(+b.dataset.rm, 1)[0]; URL.revokeObjectURL(x.url); desenhar(); });
   };
   const fimSeq = () => { novas.forEach(x => URL.revokeObjectURL(x.url)); delete $('ovl').dataset.form; };
-  openSheet('Reinspeção' + (seq ? ' · ' + (i + 1) + ' de ' + ids.length : ''), '',
+  // no andar: em que apartamento está e quantas pendências dele faltam
+  const lugar = x => x.local_tipo === 'Apartamento' && x.unidade ? 'Apto ' + x.unidade : [x.local_tipo, x.unidade].filter(Boolean).join(' ') || x.pavimento;
+  const todos = seq ? ids.map(id => itens().find(x => x.id === id)).filter(Boolean) : [], doLugar = todos.filter(x => lugar(x) === lugar(p));
+  const lugares = [...new Set(todos.map(lugar))], nLugar = lugares.indexOf(lugar(p)) + 1, kLugar = doLugar.findIndex(x => x.id === p.id) + 1;
+  openSheet(seq ? 'Reinspeção · ' + lugar(p) + ' · ' + kLugar + ' de ' + doLugar.length : 'Reinspeção', '',
     `<span class="msg" id="riMsg"></span>${seq ? `<button class="btn ghost" id="riPula" type="button">${i + 1 < ids.length ? 'Pular' : 'Terminar'}</button>` : '<button class="btn ghost" id="riC" type="button">Voltar</button>'}<button class="btn" id="riOk" type="button">${seq && i + 1 < ids.length ? 'Salvar e próxima' : 'Salvar'}</button>`, true);
   desenhar();
   if ($('riC')) $('riC').onclick = () => { fimSeq(); detalhe(p.id); };
@@ -1463,7 +1470,8 @@ function formReinsp(ids, i) {
     } catch (e) { $('riOk').disabled = false; return erro('Não foi possível salvar: ' + ((e && e.message) || e)); }
     delete $('ovl').dataset.form;
     toast((p.numero ? '#' + p.numero + ': ' : '') + (f.res === 'resolvida' ? 'resolvida e fechada.' : 'continua pendente' + (prazo ? ', prazo ' + fmtD(prazo).slice(0, 5) : '') + '.'), 3500);
-    if (seq && i + 1 < ids.length) formReinsp(ids, i + 1); else if (seq) { closeSheet(); toast('Reinspeção do andar terminada.'); } else detalhe(p.id);
+    if (seq && i + 1 < ids.length) { const prox = itens().find(x => x.id === ids[i + 1]); if (prox && lugar(prox) !== lugar(p)) setTimeout(() => toast(lugar(p) + ' concluído. Agora: ' + lugar(prox) + '.', 3000), 50); formReinsp(ids, i + 1); }
+    else if (seq) { closeSheet(); toast('Reinspeção do andar terminada.'); } else detalhe(p.id);
   };
 }
 function formComentario(p, titulo, rotulo, botao, para) {
