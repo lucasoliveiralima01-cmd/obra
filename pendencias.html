@@ -183,6 +183,15 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 24px;display:grid;gap:14px
 .fi-fb .fotos{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;width:100%}
 .fi-fb .fotos .ft{width:100%;height:170px}
 .fi-fb .fotos .ft img{object-fit:cover}
+.fotos .ft .ft-dt{position:absolute;right:4px;top:4px;z-index:1;background:rgba(0,0,0,.66);color:#fff;border-radius:6px;padding:1px 6px;font:700 .7rem/1.4 var(--f-body);pointer-events:none}
+.fi-fb.ri.continua{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 5%,transparent)} .fi-fb.ri.continua .fi-fl b{color:var(--bad)}
+.fi-fb.ri.resolvida{border-color:var(--ok)} .fi-fb.ri.resolvida .fi-fl b{color:var(--ok)}
+.ri-top{display:grid;gap:3px} .ri-top .fotos .ft{width:96px;height:96px}
+.ri-res{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ri-b{border:2px solid var(--line);background:var(--panel);color:var(--ink);border-radius:12px;padding:16px 8px;font:700 1rem var(--f-body);cursor:pointer}
+.ri-b.nao[aria-pressed="true"]{background:var(--bad);border-color:var(--bad);color:#fff} .ri-b.sim[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:#fff}
+.ri-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--accent);border-radius:var(--r);padding:10px 12px}
+.sub.ri-continua{color:var(--bad);font-weight:600} .sub.ri-resolvida{color:var(--ok);font-weight:600}
 .fi-sem{align-self:center;margin:auto 0}
 .fi-add{width:100%}
 .fi-sub{margin:-4px 0 0}
@@ -518,6 +527,8 @@ async function comprimir(arq) {
   if (/jpe?g/i.test(arq.type) && arq.size < 8e6) return arq;
   throw new Error('não foi possível reduzir a foto');
 }
+// data em que a foto foi tirada (marca na foto) ou enviada
+const dataFoto = f => { const d = f && (f.tirada_em || f.em); return d ? fmtD(d).slice(0, 5) : ''; };
 const URLS = new Map();   // caminho/fid -> objectURL
 async function urlFoto(f) {
   const k = f.fid || f.caminho; if (URLS.has(k)) return URLS.get(k);
@@ -713,14 +724,16 @@ const incompleta = p => !String(p.descricao || '').trim();
 const vencida = p => !!p.prazo && (p.status === 'aberta' || p.status === 'em_correcao') && p.prazo < hoje();
 // junta o que veio do servidor com o que ainda está na fila deste aparelho
 function itens() {
-  const m = new Map(PEND.map(p => [p.id, Object.assign(clone(p), { fotos: (p.pendencia_fotos || []).map(f => ({ id: f.id, tipo: f.tipo, caminho: f.caminho, em: f.criado_em })), eventos: (p.pendencia_eventos || []).slice() })]));
+  const m = new Map(PEND.map(p => [p.id, Object.assign(clone(p), { fotos: (p.pendencia_fotos || []).map(f => ({ id: f.id, tipo: f.tipo, caminho: f.caminho, em: f.criado_em, tirada_em: f.tirada_em || null, endereco: f.endereco || null, lat: f.lat ?? null, lng: f.lng ?? null })), eventos: (p.pendencia_eventos || []).slice() })]));
   for (const op of FILA) {
     let p = m.get(op.id);
     if (op.op === 'criar' && !p) { const st = op.row.status === 'avaliacao' ? 'avaliacao' : 'aberta'; p = Object.assign(clone(op.row), { numero: null, status: st, criado_por: NV.usuario.email, criado_em: op.em, fotos: [], eventos: [{ em: op.em, por: NV.usuario.email, acao: 'criada', para: st }] }); m.set(op.id, p); }
     if (!p) continue;
     p._fila = true; if (op.erro) p._erro = op.erro;
     if (op.op === 'editar') Object.assign(p, op.campos);
-    if (op.op === 'criar' || op.op === 'fotos') for (const f of op.fotos || []) p.fotos.push({ fid: f.fid, tipo: f.tipo, local: true });
+    if (op.op === 'criar' || op.op === 'fotos' || op.op === 'reinspecao') for (const f of op.fotos || []) p.fotos.push({ fid: f.fid, tipo: f.tipo, local: true, em: op.em, tirada_em: f.tirada_em || op.em });
+    if (op.op === 'reinspecao') { p.eventos.push({ em: op.em, por: NV.usuario.email, acao: 'reinspecao', de: p.status, para: op.resultado, comentario: op.comentario, local: true });
+      p.status = op.resultado === 'resolvida' ? 'fechada' : p.status === 'corrigida' ? 'aberta' : p.status; if (op.resultado === 'continua' && op.prazo) p.prazo = op.prazo; }
     if (op.op === 'status' && op.para === 'recusada') { m.delete(op.id); continue; }
     if (op.op === 'status') { p.eventos.push({ em: op.em, por: NV.usuario.email, acao: 'status', de: p.status, para: op.para, comentario: op.comentario, local: true }); p.status = op.para; }
     if (op.op === 'comentario') p.eventos.push({ em: op.em, por: NV.usuario.email, acao: 'comentario', comentario: op.texto, local: true });
@@ -801,6 +814,9 @@ async function executar(op) {
   } else if (op.op === 'fotos') await enviarFotos(op);
   else if (op.op === 'editar') { const c = Object.assign({}, op.campos); let { error } = await sb.from('pendencias').update(c).eq('id', op.id);
     for (let k = 0; k < 2 && error && semEquipe(error); k++) { tiraNovas(c, error); ({ error } = await sb.from('pendencias').update(c).eq('id', op.id)); } if (error) throw error; }
+  else if (op.op === 'reinspecao') { await enviarFotos(op);
+    const { error } = await sb.rpc('pendencia_reinspecionar', { p_id: op.id, p_resultado: op.resultado, p_comentario: op.comentario || null, p_prazo: op.prazo || null });
+    if (error) { if (/pendencia_reinspecionar|reinspecao|schema cache/i.test(error.message || '')) error.message = 'Falta atualizar o banco (rode o banco.sql no Supabase) para registrar reinspeções.'; throw error; } }
   else if (op.op === 'status') { const { error } = await sb.rpc('pendencia_mudar', { p_id: op.id, p_para: op.para, p_comentario: op.comentario || null }); if (error) throw error; }
   else if (op.op === 'comentario') { const { error } = await sb.rpc('pendencia_comentar', { p_id: op.id, p_texto: op.texto }); if (error) throw error; }
   else if (op.op === 'excluir') {
@@ -960,12 +976,16 @@ function renderLista(its) {
       <div class="frow so-cel rol">${sit !== 'andamento' ? `<button type="button" class="chip" data-tira="st" aria-pressed="true">${(SIT.find(s => s[0] === sit) || [0, 'Situação'])[1]} ✕</button>` : '<span class="chip" aria-pressed="true">Em andamento</span>'}${rapidosHtml(its, ['venc', 'blq', 'meu'])}</div>
     </div>
     <div class="lhead"><h2>${titulo}</h2><span class="lh-d so-pc">${ativos.length ? '<button type="button" class="lnk" data-limpar>Limpar filtros</button>' : ''}<select class="fsel ford" data-ord aria-label="Ordenar">${Object.entries(ORDENS).map(([k, v]) => `<option value="${k}" ${F.ord === k ? 'selected' : ''}>${v}</option>`).join('')}</select></span><button type="button" class="lnk so-cel" id="bOrd">${ORDENS[F.ord]}</button></div>
+    ${(() => { if (!F.pav) return ''; const rs = its.filter(x => x.pavimento === F.pav && podeReinsp(x)); return rs.length ? `<div class="ri-bar"><span><b>${rs.length}</b> pendência(s) para reinspecionar no ${esc(F.pav)}</span><button type="button" class="btn" id="bReinsp">Reinspecionar o andar</button></div>` : ''; })()}
     ${vis.length ? `<div class="lista">${vis.map(cardHtml).join('')}</div>` : `<div class="vazio"><h3>${its.length ? 'Nenhuma pendência com estes filtros' : 'Nenhuma pendência registrada'}</h3><p class="muted" style="margin:0">${its.length ? 'Mude ou limpe os filtros.' : podeCriar() ? 'Toque em “+ Nova pendência” para registrar a primeira.' : 'Quando houver pendências do seu ofício, elas aparecem aqui.'}</p>${ativos.length ? '<button type="button" class="btn ghost" data-limpar>Limpar filtros</button>' : ''}</div>`}`;
   const b = $('tabBody');
   ligarFiltros(b, render);
   $('bFil').onclick = $('bFilPc').onclick = abrirFiltros; $('bOrd').onclick = abrirFiltros;
   $('fQ').oninput = e => { F.q = e.target.value; clearTimeout(renderLista.t); renderLista.t = setTimeout(() => { render(); const q = $('fQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }, 250); };
   b.querySelectorAll('[data-p]').forEach(x => x.onclick = () => detalhe(x.dataset.p));
+  if ($('bReinsp')) $('bReinsp').onclick = () => { const aptoN = x => { const m = /(\d+)/.exec(String(x.unidade || '')); return m ? +m[1] : 1e9; };
+    const ids = itens().filter(x => x.pavimento === F.pav && podeReinsp(x)).sort((a, c) => aptoN(a) - aptoN(c) || String(a.comodo || '').localeCompare(String(c.comodo || '')) || (a.numero || 1e9) - (c.numero || 1e9)).map(x => x.id);
+    formReinsp(ids, 0); };
   pintarFotos(b);
 }
 // celular: todos os filtros numa janela; cada mudança já vale para a lista atrás
@@ -995,6 +1015,8 @@ function cardHtml(p) {
       <span class="loc">${esc(rotLocal(p))}</span>
       <span class="sub">${esc(p.tipo)}</span>
       <span class="sub">${esc(quemC)}</span>
+      ${(() => { const r = (p.eventos || p.pendencia_eventos || []).filter(e => e.acao === 'reinspecao').sort((a, c) => String(c.em).localeCompare(String(a.em)))[0];
+        return r ? `<span class="sub ri-${r.para}">${r.para === 'resolvida' ? '✓ Resolvida' : '✗ Continua'} na reinspeção de ${fmtD(r.em).slice(0, 5)}</span>` : ''; })()}
     </span>
     <span class="cr"><span class="prib pri-${p.prioridade}">${PRI[p.prioridade][0]}</span><span class="chev" aria-hidden="true">›</span></span>
     <span class="cft"><span>${prazo}${p._erro ? ' <span class="tag err">erro ao enviar</span>' : p._fila ? ' <span class="tag fila">aguardando envio</span>' : ''}</span>${nb ? `<span class="muted">Bloqueia ${nb} serviço${nb > 1 ? 's' : ''}</span>` : ''}</span>
@@ -1267,10 +1289,12 @@ function detalhe(id, mantemRolagem) {
   const rol = mantemRolagem ? $('ovlB').scrollTop : 0;
   const op = FILA.find(o => o.id === id && o.erro);
   const fotos = t => p.fotos.filter(x => x.tipo === t);
-  const galeria = arr => arr.length ? `<div class="fotos">${arr.map(x => `<span class="ft"><span class="ph muted" style="display:grid;place-items:center;height:100%;font-size:.7rem">${x.local ? 'no aparelho' : 'carregando'}</span><img data-zoom alt="Foto" data-foto='${esc(JSON.stringify(x))}' hidden style="position:absolute;inset:0"></span>`).join('')}</div>` : '<span class="muted">Nenhuma.</span>';
+  const galeria = arr => arr.length ? `<div class="fotos">${arr.map(x => `<span class="ft"><span class="ph muted" style="display:grid;place-items:center;height:100%;font-size:.7rem">${x.local ? 'no aparelho' : 'carregando'}</span>${dataFoto(x) ? `<span class="ft-dt">${dataFoto(x)}</span>` : ''}<img data-zoom alt="Foto" data-foto='${esc(JSON.stringify(x))}' hidden style="position:absolute;inset:0"></span>`).join('')}</div>` : '<span class="muted">Nenhuma.</span>';
   const evTxt = e => e.acao === 'criada' ? (e.para === 'avaliacao' ? (p.seguranca ? 'registrou e mandou para a Segurança avaliar' : 'sugeriu a pendência') : 'registrou a pendência')
     : e.acao === 'status' && e.de === 'avaliacao' && e.para === 'aberta' ? 'aprovou e encaminhou para correção'
-    : e.acao === 'status' && e.para === 'recusada' ? 'não aprovou' : e.acao === 'editada' ? 'editou os dados' : e.acao === 'foto' ? 'anexou foto do ' + e.para
+    : e.acao === 'status' && e.para === 'recusada' ? 'não aprovou' : e.acao === 'editada' ? 'editou os dados' : e.acao === 'foto' ? (e.para === 'reinspecao' ? 'anexou foto da reinspeção' : 'anexou foto do ' + e.para)
+    : e.acao === 'reinspecao' ? (e.para === 'resolvida' ? 'reinspecionou: resolvida' : 'reinspecionou: continua pendente')
+    : e.acao === 'status' && /reinspeção/i.test(e.comentario || '') ? 'mudou para “' + (ST[e.para] || e.para) + '”'
     : e.acao === 'comentario' ? 'comentou' : e.acao === 'excluida' ? (/restaurada/.test(e.comentario || '') ? 'restaurou da lixeira' : 'mandou para a lixeira')
     : (e.para === 'aberta' && (e.de === 'corrigida' || e.de === 'fechada')) ? (e.de === 'fechada' ? 'reabriu' : 'reprovou a correção') : 'mudou para “' + (ST[e.para] || e.para) + '”';
   const evs = p.eventos.slice().sort((a, b) => String(b.em).localeCompare(String(a.em)));
@@ -1279,7 +1303,8 @@ function detalhe(id, mantemRolagem) {
   const pode = { iniciar: tem && p.status === 'aberta', corrigir: tem && (p.status === 'aberta' || p.status === 'em_correcao'), fechar: p.status === 'corrigida' && fecha(p), reprovar: p.status === 'corrigida' && fecha(p), reabrir: p.status === 'fechada' && fecha(p),
     encaminhar: aval && fecha(p), recusar: aval && fecha(p), editar: editor(p) && p.status !== 'fechada' && !(aval && fecha(p)), excluir: editor(p) && !aval };
   // ações: as do status ficam no rodapé; Editar vai junto quando cabe; o resto vai para o "⋯"
-  const BT = { iniciar: ['dIni', 'ghost', 'Iniciar correção'], corrigir: ['dCor', '', 'Marcar como corrigida'], reprovar: ['dRep', 'danger', 'Reprovar'], fechar: ['dFec', 'ok', 'Aprovar e fechar'],
+  pode.reinsp = ['aberta', 'em_correcao', 'corrigida'].includes(p.status) && fecha(p);
+  const BT = { reinsp: ['dRei', 'ghost', 'Reinspecionar'], iniciar: ['dIni', 'ghost', 'Iniciar correção'], corrigir: ['dCor', '', 'Marcar como corrigida'], reprovar: ['dRep', 'danger', 'Reprovar'], fechar: ['dFec', 'ok', 'Aprovar e fechar'],
     reabrir: ['dReab', 'ghost', 'Reabrir'], recusar: ['dRec', 'danger', 'Não aprovar'], encaminhar: ['dEnc', 'ok', 'Encaminhar para correção'] };
   const doStatus = Object.keys(BT).filter(k => pode[k]);
   const editarNoRodape = pode.editar && doStatus.length < 2;
@@ -1288,6 +1313,11 @@ function detalhe(id, mantemRolagem) {
   const desc = String(p.descricao || '').trim(), descTitulo = desc && desc.length <= 90 && !desc.includes('\n');
   const prazoTxt = p.status === 'fechada' ? '' : vencida(p) ? `<b class="ruim">Venceu em ${fmtD(p.prazo)}</b>` : p.prazo ? `<span>Prazo ${fmtD(p.prazo)}</span>` : '<span class="muted">Sem prazo</span>';
   const caixaFotos = (t, rot, botao) => { const arr = fotos(t); return `<div class="fi-fb"><span class="fi-fl">${rot}</span>${arr.length ? galeria(arr) : `<span class="muted fi-sem">Sem foto do ${t}</span>`}${botao || ''}</div>`; };
+  // reinspeções: uma caixa por dia, com o resultado (continua / resolvida) e as fotos daquele dia
+  const reinsp = p.eventos.filter(e => e.acao === 'reinspecao').sort((a, b) => String(a.em).localeCompare(String(b.em)));
+  const caixasReinsp = reinsp.map((e, i) => { const dia = String(e.em).slice(0, 10), arr = fotos('reinspecao').filter(f => String(f.tirada_em || f.em || '').slice(0, 10) === dia || (f.local && e.local));
+    return `<div class="fi-fb ri ${e.para}"><span class="fi-fl">${i + 1}ª reinspeção · ${fmtD(e.em)} · <b>${e.para === 'resolvida' ? '✓ resolvida' : '✗ continua'}</b></span>${arr.length ? galeria(arr) : '<span class="muted fi-sem">Sem foto</span>'}${e.comentario ? `<span class="muted" style="justify-self:start">${esc(e.comentario)}</span>` : ''}</div>`; }).join('');
+  const insp = fotos('antes')[0], dIns = insp ? fmtD(insp.tirada_em || insp.em || p.criado_em) : fmtD(p.criado_em);
   const kv = [
     ['Bloqueia', (p.bloqueios || []).length ? p.bloqueios.map(b => b.servico + (b.local ? ' (' + b.local + ')' : '')).join('; ') : ''],
     ['Observações', p.observacoes], ['Registrada', fmtDH(p.criado_em) + ' por ' + nomeDe(p.criado_por)]
@@ -1306,7 +1336,7 @@ function detalhe(id, mantemRolagem) {
     ${aval ? `<div class="aviso info">${fecha(p) ? (p.seguranca ? 'Pendência de segurança para você avaliar.' : 'Sugestão para você avaliar.') + ' Escolha quem corrige e encaminhe, ou não aprove.' : 'Aguardando ' + quemAvalia(p) + ' avaliar.'}</div>` : ''}
     ${op ? `<div class="aviso">Não foi enviado: ${esc(op.erro)}<div class="acts" style="margin-top:6px"><button class="btn sm" id="dRetry" type="button">Tentar de novo</button><button class="btn sm danger" id="dDescartar" type="button">Descartar esta alteração</button></div></div>` : ''}
     <div class="fi-meio${temPlanta ? '' : ' so'}">
-      <section><h3>Fotos</h3><div class="fi-fotos">${caixaFotos('antes', 'Antes')}${caixaFotos('depois', 'Depois', pode.corrigir ? '<button type="button" class="btn ghost fi-add" id="dCor2">+ Adicionar foto</button>' : '')}</div></section>
+      <section><h3>Fotos</h3><div class="fi-fotos">${caixaFotos('antes', reinsp.length ? 'Inspeção · ' + dIns : 'Antes')}${caixasReinsp}${caixaFotos('depois', 'Depois', pode.corrigir ? '<button type="button" class="btn ghost fi-add" id="dCor2">+ Adicionar foto</button>' : '')}</div></section>
       ${temPlanta ? `<section><h3>Local na planta</h3><p class="muted fi-sub">${esc(rotLocal(p))}</p><div class="fi-pl">${plantaBox(p.ponto.pav, [{ u: p.ponto.u, v: p.ponto.v, cor: COR_ST[p.status] }], 'ficha')}<button type="button" class="btn sm fi-amp" id="dAmp">Ampliar planta</button></div></section>` : ''}
     </div>
     <section class="fi-at"><h3>Atividade</h3>
@@ -1336,6 +1366,7 @@ function detalhe(id, mantemRolagem) {
   if (op) { B('dRetry').onclick = async () => { delete op.erro; await idbPut('fila', op.k, op); await carregarFila(); sincronizar(); closeSheet(); };
     B('dDescartar').onclick = async () => { if (!confirm('Descartar esta alteração? Ela não será enviada.')) return; const ops = FILA.filter(o => o.id === id && o.seq >= op.seq); for (const o of ops) { for (const f of o.fotos || []) await idbDel('blobs', f.fid); await idbDel('fila', o.k); } await carregarFila(); closeSheet(); }; }
   if (B('dEd')) B('dEd').onclick = () => formPend(id);
+  if (B('dRei')) B('dRei').onclick = () => formReinsp([p.id], 0);
   if (B('dPdf')) B('dPdf').onclick = () => exportarIndividual(p);
   if (B('dIni')) B('dIni').onclick = async () => { await enfileirar({ op: 'status', id, para: 'em_correcao' }); toast('Correção iniciada.'); detalhe(id); };
   if (B('dCor')) B('dCor').onclick = () => formCorrigida(p);
@@ -1377,6 +1408,62 @@ function formCorrigida(p) {
     await enfileirar({ op: 'status', id: p.id, para: 'corrigida', comentario: String(desenhar.c || '').trim() || null });
     } catch (e) { console.error(e); $('cOk').disabled = false; $('cMsg').className = 'msg err'; $('cMsg').textContent = 'Não foi possível salvar: ' + ((e && e.message) || e) + '. Tente de novo.'; return; }
     delete $('ovl').dataset.form; toast('Marcada como corrigida. ' + (p.seguranca ? 'A Segurança' : 'A Engenharia') + ' vai conferir.', 5000); detalhe(p.id);
+  };
+}
+/* ---------------- Reinspeção ----------------
+   Voltar ao local e dizer, para cada pendência: continua (com foto do dia e, se quiser, prazo novo)
+   ou resolvida (fecha). No andar inteiro, uma pendência depois da outra. */
+const podeReinsp = p => ['aberta', 'em_correcao', 'corrigida'].includes(p.status) && fecha(p);
+function formReinsp(ids, i) {
+  const p = itens().find(x => x.id === ids[i]); if (!p) { if (i + 1 < ids.length) return formReinsp(ids, i + 1); closeSheet(); return; }
+  const novas = [], f = { res: '', prazo: 'manter', data: '', com: '' };
+  const seq = ids.length > 1, ult = (() => { const ri = p.fotos.filter(x => x.tipo === 'reinspecao'); return (ri.length ? ri : p.fotos.filter(x => x.tipo === 'antes')).slice(-3); })();
+  const nReinsp = p.eventos.filter(e => e.acao === 'reinspecao').length;
+  const desenhar = () => {
+    $('ovlB').innerHTML = `<div style="display:grid;gap:12px">
+      <div class="ri-top"><b>${p.numero ? '#' + p.numero : 'Pendência'} · ${esc(String(p.descricao || '').trim() || p.tipo)}</b><span class="muted">${esc(rotLocal(p))} · ${esc(p.disciplina || '')}</span>
+        <span class="muted">Inspecionada em ${fmtD(p.criado_em)}${nReinsp ? ' · ' + nReinsp + ' reinspeção(ões) antes' : ''} · ${ST[p.status]}${p.prazo ? ' · prazo ' + fmtD(p.prazo) : ''}</span>
+        ${ult.length ? `<div class="fotos">${ult.map(x => `<span class="ft"><span class="ph muted" style="display:grid;place-items:center;height:100%;font-size:.7rem">…</span>${dataFoto(x) ? `<span class="ft-dt">${dataFoto(x)}</span>` : ''}<img data-zoom alt="Foto" data-foto='${esc(JSON.stringify(x))}' hidden></span>`).join('')}</div>` : ''}</div>
+      <div class="ri-res"><button type="button" class="ri-b nao" data-res="continua" aria-pressed="${f.res === 'continua'}">✗ Continua pendente</button><button type="button" class="ri-b sim" data-res="resolvida" aria-pressed="${f.res === 'resolvida'}">✓ Resolvida</button></div>
+      <div class="fld"><span class="l">Foto de hoje ${f.res === 'resolvida' ? '(do resolvido)' : '(como está)'}</span><div class="fotos">${novas.map((x, k) => `<span class="ft"><img data-zoom alt="Foto" src="${x.url}" data-geo='${esc(JSON.stringify(x.geo || {}))}'><button type="button" data-rm="${k}" aria-label="Remover">×</button></span>`).join('')}</div>
+        <div class="addft"><label>📷 Tirar foto<input type="file" accept="image/*" capture="environment" id="riCam"></label><label>🖼 Da galeria<input type="file" accept="image/*" multiple id="riGal"></label></div></div>
+      ${f.res === 'continua' ? `<div class="fld"><span class="l">Prazo</span><div class="opts">
+        <button type="button" class="opt" data-pz="manter" aria-pressed="${f.prazo === 'manter'}">Manter${p.prazo ? ' (' + fmtD(p.prazo).slice(0, 5) + ')' : ''}</button>
+        ${[2, 7].map(n => `<button type="button" class="opt" data-pz="${n}" aria-pressed="${f.prazo === String(n)}">+${n} dias (${fmtD(somaDias(hoje(), n)).slice(0, 5)})</button>`).join('')}
+        <button type="button" class="opt" data-pz="data" aria-pressed="${f.prazo === 'data'}">Outra data</button></div>
+        ${f.prazo === 'data' ? `<input type="date" id="riData" value="${esc(f.data)}" min="${hoje()}" style="max-width:200px">` : ''}</div>` : ''}
+      ${f.res ? `<div class="fld"><label for="riCom">Comentário (opcional)</label><input id="riCom" value="${esc(f.com)}" placeholder="${f.res === 'continua' ? 'Ex.: fizeram só metade' : 'Ex.: conferido com o mestre'}"></div>` : ''}
+    </div>`;
+    const B = $('ovlB');
+    pintarFotos(B);
+    const ler = () => { if ($('riCom')) f.com = $('riCom').value; if ($('riData')) f.data = $('riData').value; };
+    B.querySelectorAll('[data-res]').forEach(b => b.onclick = () => { ler(); f.res = b.dataset.res; desenhar(); });
+    B.querySelectorAll('[data-pz]').forEach(b => b.onclick = () => { ler(); f.prazo = b.dataset.pz; desenhar(); });
+    const add = async (files, origem) => { ler(); if (files.length) toast('Preparando a foto (data e local)…', 4000); for (const a of files) { try { const { blob, geo } = await fotoNova(a, origem); novas.push({ fid: uuid(), blob, url: URL.createObjectURL(blob), geo }); } catch (e) { toast('Não foi possível ler a foto.'); } } fimPreparo(); desenhar(); };
+    $('riCam').onchange = e => add([...e.target.files], 'camera'); $('riGal').onchange = e => add([...e.target.files], 'galeria');
+    B.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { ler(); const x = novas.splice(+b.dataset.rm, 1)[0]; URL.revokeObjectURL(x.url); desenhar(); });
+  };
+  const fimSeq = () => { novas.forEach(x => URL.revokeObjectURL(x.url)); delete $('ovl').dataset.form; };
+  openSheet('Reinspeção' + (seq ? ' · ' + (i + 1) + ' de ' + ids.length : ''), '',
+    `<span class="msg" id="riMsg"></span>${seq ? `<button class="btn ghost" id="riPula" type="button">${i + 1 < ids.length ? 'Pular' : 'Terminar'}</button>` : '<button class="btn ghost" id="riC" type="button">Voltar</button>'}<button class="btn" id="riOk" type="button">${seq && i + 1 < ids.length ? 'Salvar e próxima' : 'Salvar'}</button>`, true);
+  desenhar();
+  if ($('riC')) $('riC').onclick = () => { fimSeq(); detalhe(p.id); };
+  if ($('riPula')) $('riPula').onclick = () => { fimSeq(); if (i + 1 < ids.length) formReinsp(ids, i + 1); else { closeSheet(); toast('Reinspeção do andar terminada.'); } };
+  $('riOk').onclick = async () => {
+    if ($('riCom')) f.com = $('riCom').value; if ($('riData')) f.data = $('riData').value;
+    const erro = t => { $('riMsg').className = 'msg err'; $('riMsg').textContent = t; };
+    if (!f.res) return erro('Escolha: continua pendente ou resolvida.');
+    const prazo = f.res !== 'continua' || f.prazo === 'manter' ? null : f.prazo === 'data' ? f.data : somaDias(hoje(), +f.prazo);
+    if (f.res === 'continua' && f.prazo === 'data' && !f.data) return erro('Escolha a data do prazo.');
+    $('riOk').disabled = true;
+    try {
+      for (const x of novas) { await idbPut('blobs', x.fid, x.blob); URLS.set(x.fid, x.url); }
+      await enfileirar({ op: 'reinspecao', id: p.id, resultado: f.res, comentario: f.com.trim() || null, prazo,
+        fotos: novas.map(x => Object.assign({ fid: x.fid, tipo: f.res === 'resolvida' ? 'depois' : 'reinspecao' }, geoDe(x))) });
+    } catch (e) { $('riOk').disabled = false; return erro('Não foi possível salvar: ' + ((e && e.message) || e)); }
+    delete $('ovl').dataset.form;
+    toast((p.numero ? '#' + p.numero + ': ' : '') + (f.res === 'resolvida' ? 'resolvida e fechada.' : 'continua pendente' + (prazo ? ', prazo ' + fmtD(prazo).slice(0, 5) : '') + '.'), 3500);
+    if (seq && i + 1 < ids.length) formReinsp(ids, i + 1); else if (seq) { closeSheet(); toast('Reinspeção do andar terminada.'); } else detalhe(p.id);
   };
 }
 function formComentario(p, titulo, rotulo, botao, para) {

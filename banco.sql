@@ -942,6 +942,53 @@ $p29$;
 end $passo$;
 
 -- =====================================================================
+-- Passo 30: Reinspeção de pendências (continua ou resolvida, com fotos e data)
+-- =====================================================================
+do $passo$ begin
+  if (select versao from public.banco_versao) >= 30 then return; end if;
+  execute $p30$
+-- foto da reinspeção: como estava no dia (a pendência continua)
+alter table public.pendencia_fotos drop constraint if exists pendencia_fotos_tipo_check;
+alter table public.pendencia_fotos add constraint pendencia_fotos_tipo_check check (tipo in ('antes', 'depois', 'reinspecao'));
+
+-- reinspeção: quem fecha a pendência (Engenharia, ou Segurança nas de segurança) volta ao local
+--   continua: fica em aberto (se estava "corrigida", volta para "aberta"); pode ganhar prazo novo
+--   resolvida: fecha
+create or replace function public.pendencia_reinspecionar(p_id uuid, p_resultado text, p_comentario text default null, p_prazo date default null)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.pendencias; eu text := lower(auth.jwt() ->> 'email'); novo text;
+begin
+  select * into p from public.pendencias where id = p_id and excluida_em is null for update;
+  if not found then raise exception 'Pendência não encontrada.'; end if;
+  if not public.pend_decide(p.obra, p.seguranca) then
+    raise exception '%', case when p.seguranca then 'Quem reinspeciona esta pendência é a Segurança do Trabalho.' else 'Quem reinspeciona é a Engenharia.' end using errcode = '42501';
+  end if;
+  if p.status not in ('aberta', 'em_correcao', 'corrigida') then raise exception 'Só dá para reinspecionar pendência em aberto, em correção ou corrigida.'; end if;
+  if p_resultado not in ('continua', 'resolvida') then raise exception 'Resultado inválido.'; end if;
+  novo := case when p_resultado = 'resolvida' then 'fechada' when p.status = 'corrigida' then 'aberta' else p.status end;
+  insert into public.pendencia_eventos (pendencia, por, acao, de, para, comentario)
+  values (p_id, eu, 'reinspecao', p.status, p_resultado, nullif(trim(coalesce(p_comentario, '')), ''));
+  if novo <> p.status then
+    perform set_config('app.mudanca_status', '1', true);
+    update public.pendencias set status = novo where id = p_id;
+    perform set_config('app.mudanca_status', '', true);
+    insert into public.pendencia_eventos (pendencia, por, acao, de, para, comentario)
+    values (p_id, eu, 'status', p.status, novo, case when novo = 'fechada' then 'Resolvida na reinspeção' else 'Continua pendente na reinspeção' end);
+  end if;
+  if p_resultado = 'continua' and p_prazo is not null and p_prazo is distinct from p.prazo then
+    perform set_config('app.renomeando', '1', true);   -- prazo novo sem gerar "editou os dados"
+    update public.pendencias set prazo = p_prazo where id = p_id;
+    perform set_config('app.renomeando', '', true);
+  end if;
+end $$;
+grant execute on function public.pendencia_reinspecionar(uuid, text, text, date) to authenticated;
+$p30$;
+  update public.banco_versao set versao = 30, atualizado_em = now();
+  raise notice 'Passo 30 aplicado: reinspeção de pendências';
+end $passo$;
+
+-- =====================================================================
 -- Conferência final
 -- =====================================================================
 do $fim$ begin
