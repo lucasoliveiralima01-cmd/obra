@@ -164,8 +164,11 @@
   // pavs: lista de nomes cadastrados (na ordem do prédio). Devolve { pavs: [...], geral: bool } ou null (não entendeu)
   function numPav(nome) { const m = norm(nome).match(/(\d+)/); return m ? +m[1] : null; }
   function tokenPav(tok, pavs) {
-    const t = norm(tok).replace(/[º°ª.]/g, '').trim();
+    // "2º PAV", "PAV 3", "3º PAVIMENTO", "4º ANDAR": tira a palavra e fica o número
+    const t = norm(tok).replace(/[º°ª.]/g, ' ').replace(/\b(PAVIMENTOS?|PAVTOS?|PAVS?|ANDARES|ANDAR|PISO)\b/g, ' ').replace(/\s+/g, ' ').trim();
     if (!t) return null;
+    // "TIPO": os pavimentos tipo (os numerados, sem térreo, subsolo e cobertura)
+    if (/^(TIPO|TIPOS|PAV TIPO)$/.test(t)) { const ps = pavs.filter(x => numPav(x) != null && !/SUBSOLO|GARAGEM|TERREO|COBERTURA|ROOF|ATICO/.test(norm(x))); return ps.length ? ps : null; }
     if (/^\d+$/.test(t)) { const n = +t; const p = pavs.find(x => numPav(x) === n && !/SUBSOLO|GARAGEM G/.test(norm(x))); return p ? [p] : null; }
     if (/^(TERREO|TER|TERR)$/.test(t)) { const p = pavs.find(x => /TERREO/.test(norm(x))); return p ? [p] : null; }
     if (/^(ROOF|ROOFTOP|ROOFT|COB|COBERT|COBERTURA|ATICO)$/.test(t)) { const p = pavs.find(x => /COBERTURA|ROOF|ATICO/.test(norm(x))); return p ? [p] : null; }

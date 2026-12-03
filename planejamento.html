@@ -834,12 +834,30 @@ $('arqPdf').onchange = async e => {
   } catch (err) { console.error(err); toast('Não foi possível ler o PDF: ' + (err.message || err), 8000); }
 };
 // serviço sugerido: o nome do serviço aparece na disciplina (1º) ou na atividade
+// palavras do médio prazo que querem dizer o mesmo serviço (com outro nome)
+const SINONIMOS = { IMPERMEABILIZACAO: ['IMPERMEABILIZACAO', 'IMPERMEABILIZANTE'], IMPERMEAB: ['IMPERMEABILIZACAO'], MURETA: ['IMPERMEABILIZACAO', 'MURETA'],
+  GAS: ['GAS', 'REDE DE GAS'], HIDROGAS: ['GAS'], SPLIT: ['AR CONDICIONADO', 'AR-CONDICIONADO', 'CLIMATIZACAO', 'SPLIT'], DRENO: ['AR CONDICIONADO', 'HIDRAULICA'],
+  FACHADEIRO: ['ANDAIME', 'FACHADA'], ANDAIME: ['ANDAIME', 'FACHADA'], GESSO: ['FORRO', 'GESSO', 'DRYWALL'], FORRO: ['FORRO', 'GESSO'],
+  CONTRAPISO: ['CONTRAPISO', 'REGULARIZACAO'], REGULARIZACOES: ['REBOCO', 'REGULARIZACAO'], EMBOCO: ['REBOCO'], CHAPISCO: ['REBOCO'],
+  PORCELANATO: ['CERAMICA', 'REVESTIMENTO', 'PORCELANATO'], AZULEJO: ['CERAMICA', 'REVESTIMENTO'], REVESTIMENTO: ['CERAMICA', 'REVESTIMENTO'],
+  EXAUSTAO: ['VENTILACAO', 'EXAUSTAO'], VENTILACAO: ['VENTILACAO', 'EXAUSTAO'], GUARDA: ['GUARDA CORPO', 'GUARDA-CORPO', 'SERRALHERIA'],
+  ESQUADRIA: ['ESQUADRIAS', 'ESQUADRIA', 'ALUMINIO'], ESQUADRIAS: ['ESQUADRIAS', 'ESQUADRIA', 'ALUMINIO'], SPDA: ['ELETRICA', 'SPDA'], BUSWAY: ['ELETRICA'],
+  ELETROCALHA: ['ELETRICA'], ELETROCALHAS: ['ELETRICA'], FIACAO: ['ELETRICA'], TELEFONIA: ['ELETRICA', 'TELEFONIA'], PISCINAS: ['PISCINA'] };
 function sugerirServico(grupo, atividade) {
   const svs = ativos('servico'); const tok = s => norm(s).replace(/[^A-Z0-9 ]/g, ' ').split(' ').filter(w => w.length >= 3);
+  // 1º o que a Engenharia já ligou: a mesma atividade em outro grupo, ou o serviço mais usado neste grupo
+  const lig = Object.entries(MAPA.servico || {}).filter(([, v]) => typeof v === 'string' && svs.includes(v));
+  const mesmaAtv = lig.filter(([k]) => k.split('|')[1] === norm(atividade)).map(([, v]) => v)[0];
+  if (mesmaAtv) return mesmaAtv;
+  const doGrupo = {}; lig.filter(([k]) => k.split('|')[0] === norm(grupo)).forEach(([, v]) => { doGrupo[v] = (doGrupo[v] || 0) + 1; });
+  const maisUsado = Object.entries(doGrupo).sort((a, b) => b[1] - a[1])[0];
+  if (maisUsado && maisUsado[1] >= 2) return maisUsado[0];
   const acha = txt => { const t = ' ' + norm(txt).replace(/[^A-Z0-9 ]/g, ' ') + ' '; const ok = svs.filter(s => { const w = tok(s); return w.length && w.every(x => t.includes(' ' + x + ' ') || t.includes(' ' + x)); });
     return ok.sort((a, b) => tok(b).length - tok(a).length)[0] || ''; };
   const pa = acha(norm(atividade).split(' ')[0]);   // pela atividade, só se o serviço é a 1ª palavra (ex.: "CERÂMICA", "PINTURA")
-  return acha(grupo) || pa;
+  // sinônimos: palavras do grupo (ou da atividade) que apontam para o nome do serviço
+  const porSin = txt => { for (const w of norm(txt).replace(/[^A-Z0-9 ]/g, ' ').split(' ')) for (const alvo of SINONIMOS[w] || []) { const r = acha(alvo); if (r) return r; } return ''; };
+  return acha(grupo) || pa || porSin(grupo) || porSin(atividade);
 }
 const chaveAtv = (g, a) => norm(g) + '|' + norm(a);
 function revisarMP(R, nomeArq) {
