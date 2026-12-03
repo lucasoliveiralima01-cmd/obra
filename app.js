@@ -241,12 +241,15 @@
   // ao voltar para o app. Se a pessoa começou a preencher algo, tirar foto ou conferir,
   // não recarrega: a versão nova entra ao abrir a próxima tela.
   const abriuEm = Date.now(); let temNova = false, mexeu = false, tocou = false;
-  const campo = el => el && el.closest && el.closest('input,textarea,select,[contenteditable="true"]');
+  const campo = el => el && el.closest && el.closest('input,textarea,select,label,[contenteditable="true"]');   // label: "Tirar foto" abre a câmera
   document.addEventListener('focusin', ev => { if (campo(ev.target)) mexeu = true; }, true);
   document.addEventListener('input', () => { mexeu = true; }, true);
   document.addEventListener('pointerdown', ev => { tocou = true; if (campo(ev.target)) mexeu = true; }, true);
   function podeRecarregar() {
     if (mexeu || document.visibilityState !== 'visible') return false;
+    // janela aberta (formulário, reinspeção, ficha…): não recarrega por cima do que a pessoa está fazendo
+    const ovl = document.getElementById('ovl'); if (ovl && !ovl.hidden) return false;
+    if (document.querySelector('.anot, dialog[open]')) return false;
     try { if (typeof window.paginaOcupada === 'function' && window.paginaOcupada()) return false; } catch (e) { return false; }
     try { const k = 'app_recarga', u = +sessionStorage.getItem(k) || 0; if (Date.now() - u < 60000) return false; sessionStorage.setItem(k, String(Date.now())); } catch (e) {}
     return true;

@@ -192,6 +192,8 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 24px;display:grid;gap:14px
 .ri-res{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .ri-b{border:2px solid var(--line);background:var(--panel);color:var(--ink);border-radius:12px;padding:16px 8px;font:700 1rem var(--f-body);cursor:pointer}
 .ri-b.nao[aria-pressed="true"]{background:var(--bad);border-color:var(--bad);color:#fff} .ri-b.sim[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:#fff}
+.ri-ja{border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-size:.88rem;background:var(--bg)} .ri-ja.hoje{border-color:var(--warn);background:var(--warn-soft)}
+.ri-bar.and{border-color:var(--warn);background:var(--warn-soft)}
 .ri-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--accent);border-radius:var(--r);padding:10px 12px}
 .sub.ri-continua{color:var(--bad);font-weight:600} .sub.ri-resolvida{color:var(--ok);font-weight:600}
 .fi-sem{align-self:center;margin:auto 0}
@@ -978,16 +980,19 @@ function renderLista(its) {
       <div class="frow so-cel rol">${sit !== 'andamento' ? `<button type="button" class="chip" data-tira="st" aria-pressed="true">${(SIT.find(s => s[0] === sit) || [0, 'Situação'])[1]} ✕</button>` : '<span class="chip" aria-pressed="true">Em andamento</span>'}${rapidosHtml(its, ['venc', 'blq', 'meu'])}</div>
     </div>
     <div class="lhead"><h2>${titulo}</h2><span class="lh-d so-pc">${ativos.length ? '<button type="button" class="lnk" data-limpar>Limpar filtros</button>' : ''}<select class="fsel ford" data-ord aria-label="Ordenar">${Object.entries(ORDENS).map(([k, v]) => `<option value="${k}" ${F.ord === k ? 'selected' : ''}>${v}</option>`).join('')}</select></span><button type="button" class="lnk so-cel" id="bOrd">${ORDENS[F.ord]}</button></div>
-    ${(() => { if (!F.pav) return ''; const rs = its.filter(x => x.pavimento === F.pav && podeReinsp(x)); return rs.length ? `<div class="ri-bar"><span><b>${rs.length}</b> pendência(s) para reinspecionar no ${esc(F.pav)}</span><button type="button" class="btn" id="bReinsp">Reinspecionar o andar</button></div>` : ''; })()}
+    ${(() => { const ses = riLer(); if (ses && ses.pav && ses.i < ses.ids.length) { const q = its.find(x => x.id === ses.ids[ses.i]);
+        return `<div class="ri-bar and"><span>Reinspeção do <b>${esc(ses.pav)}</b> em andamento · parou em <b>${esc(q ? lugarDe(q) : '—')}</b> (${ses.i + 1} de ${ses.ids.length})</span><span style="display:flex;gap:6px"><button type="button" class="btn ghost" id="bReinspFim">Encerrar</button><button type="button" class="btn" id="bReinspCont">Continuar</button></span></div>`; }
+      if (!F.pav) return ''; const rs = its.filter(x => x.pavimento === F.pav && podeReinsp(x)), hj = rs.filter(reinspHoje).length;
+      return rs.length ? `<div class="ri-bar"><span><b>${rs.length}</b> pendência(s) para reinspecionar no ${esc(F.pav)}${hj ? ' · <b>' + hj + '</b> já reinspecionada(s) hoje' : ''}</span><button type="button" class="btn" id="bReinsp">Reinspecionar o andar</button></div>` : ''; })()}
     ${vis.length ? `<div class="lista">${vis.map(cardHtml).join('')}</div>` : `<div class="vazio"><h3>${its.length ? 'Nenhuma pendência com estes filtros' : 'Nenhuma pendência registrada'}</h3><p class="muted" style="margin:0">${its.length ? 'Mude ou limpe os filtros.' : podeCriar() ? 'Toque em “+ Nova pendência” para registrar a primeira.' : 'Quando houver pendências do seu ofício, elas aparecem aqui.'}</p>${ativos.length ? '<button type="button" class="btn ghost" data-limpar>Limpar filtros</button>' : ''}</div>`}`;
   const b = $('tabBody');
   ligarFiltros(b, render);
   $('bFil').onclick = $('bFilPc').onclick = abrirFiltros; $('bOrd').onclick = abrirFiltros;
   $('fQ').oninput = e => { F.q = e.target.value; clearTimeout(renderLista.t); renderLista.t = setTimeout(() => { render(); const q = $('fQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }, 250); };
   b.querySelectorAll('[data-p]').forEach(x => x.onclick = () => detalhe(x.dataset.p));
-  if ($('bReinsp')) $('bReinsp').onclick = () => { const aptoN = x => { const m = /(\d+)/.exec(String(x.unidade || '')); return m ? +m[1] : 1e9; };
-    const ids = itens().filter(x => x.pavimento === F.pav && podeReinsp(x)).sort((a, c) => aptoN(a) - aptoN(c) || String(a.comodo || '').localeCompare(String(c.comodo || '')) || (a.numero || 1e9) - (c.numero || 1e9)).map(x => x.id);
-    formReinsp(ids, 0); };
+  if ($('bReinsp')) $('bReinsp').onclick = () => iniciarAndar(F.pav);
+  if ($('bReinspCont')) $('bReinspCont').onclick = () => { const ses = riLer(); if (ses) formReinsp(ses.ids, ses.i); };
+  if ($('bReinspFim')) $('bReinspFim').onclick = () => { if (confirm('Encerrar a reinspeção do andar? O que já foi salvo continua salvo.')) { const ses = riLer(); if (ses && ses.rasc) (ses.rasc.fotos || []).forEach(x => idbDel('blobs', x.fid).catch(() => {})); riGravar(null); render(); } };
   pintarFotos(b);
 }
 // celular: todos os filtros numa janela; cada mudança já vale para a lista atrás
@@ -1018,7 +1023,7 @@ function cardHtml(p) {
       <span class="sub">${esc(p.tipo)}</span>
       <span class="sub">${esc(quemC)}</span>
       ${(() => { const r = (p.eventos || p.pendencia_eventos || []).filter(e => e.acao === 'reinspecao').sort((a, c) => String(c.em).localeCompare(String(a.em)))[0];
-        return r ? `<span class="sub ri-${r.para}">${r.para === 'resolvida' ? '✓ Resolvida' : '✗ Continua'} na reinspeção de ${fmtD(r.em).slice(0, 5)}</span>` : ''; })()}
+        return r ? `<span class="sub ri-${r.para}">${r.para === 'resolvida' ? '✓ Resolvida' : '✗ Continua'} na reinspeção ${diaLocal(r.em) === hoje() ? 'de hoje' : 'de ' + fmtD(r.em).slice(0, 5)}${r.local ? ' · aguardando envio' : ''}</span>` : ''; })()}
     </span>
     <span class="cr"><span class="prib pri-${p.prioridade}">${PRI[p.prioridade][0]}</span><span class="chev" aria-hidden="true">›</span></span>
     <span class="cft"><span>${prazo}${p._erro ? ' <span class="tag err">erro ao enviar</span>' : p._fila ? ' <span class="tag fila">aguardando envio</span>' : ''}</span>${nb ? `<span class="muted">Bloqueia ${nb} serviço${nb > 1 ? 's' : ''}</span>` : ''}</span>
@@ -1416,16 +1421,56 @@ function formCorrigida(p) {
    Voltar ao local e dizer, para cada pendência: continua (com foto do dia e, se quiser, prazo novo)
    ou resolvida (fecha). No andar inteiro, uma pendência depois da outra. */
 const podeReinsp = p => ['aberta', 'em_correcao', 'corrigida'].includes(p.status) && fecha(p);
-function formReinsp(ids, i) {
-  const p = itens().find(x => x.id === ids[i]); if (!p) { if (i + 1 < ids.length) return formReinsp(ids, i + 1); closeSheet(); return; }
-  const novas = [], f = { res: '', prazo: 'manter', data: '', com: '' };
-  const seq = ids.length > 1, ult = (() => { const ri = p.fotos.filter(x => x.tipo === 'reinspecao'); return (ri.length ? ri : p.fotos.filter(x => x.tipo === 'antes')).slice(-3); })();
-  const nReinsp = p.eventos.filter(e => e.acao === 'reinspecao').length;
+// andamento salvo no aparelho: se o navegador recarregar (ou fechar a aba), a reinspeção continua de onde parou
+const RI_K = () => 'reinsp:' + OBRA;
+function riLer() { try { const x = JSON.parse(localStorage.getItem(RI_K()) || 'null'); return x && x.ids && Date.now() - x.em < 864e5 ? x : null; } catch (e) { return null; } }
+function riGravar(x) { try { if (x) { x.em = Date.now(); localStorage.setItem(RI_K(), JSON.stringify(x)); } else localStorage.removeItem(RI_K()); } catch (e) {} }
+const diaLocal = s2 => { const d = new Date(s2); return isNaN(d) ? '' : iso(d); };
+const ultReinsp = p => (p.eventos || []).filter(e => e.acao === 'reinspecao').sort((a, c) => String(a.em).localeCompare(String(c.em))).pop() || null;
+const reinspHoje = p => { const r = ultReinsp(p); return !!r && diaLocal(r.em) === hoje(); };
+const lugarDe = x => x.local_tipo === 'Apartamento' && x.unidade ? 'Apto ' + x.unidade : [x.local_tipo, x.unidade].filter(Boolean).join(' ') || x.pavimento;
+const aptoN = x => { const m = /(\d+)/.exec(String(x.unidade || '')); return m ? +m[1] : 1e9; };
+const ordReinsp = (a, c) => aptoN(a) - aptoN(c) || String(a.comodo || '').localeCompare(String(c.comodo || '')) || (a.numero || 1e9) - (c.numero || 1e9);
+// "Reinspecionar o andar": continua a que parou, ou escolhe entre só as que faltam hoje e todas
+function iniciarAndar(pav) {
+  const ses = riLer();
+  const comecar = ids => { if (!ids.length) { toast('Nada para reinspecionar.'); return; } riGravar({ pav, ids, i: 0, feitos: {} }); formReinsp(ids, 0); };
+  const escolher = () => {
+    const todas = itens().filter(x => x.pavimento === pav && podeReinsp(x)).sort(ordReinsp), feitas = todas.filter(reinspHoje), faltam = todas.filter(x => !reinspHoje(x));
+    if (!feitas.length) return comecar(todas.map(x => x.id));
+    openSheet('Reinspecionar o ' + pav, `<div style="display:grid;gap:10px"><p style="margin:0"><b>${feitas.length} de ${todas.length}</b> pendências deste andar já foram reinspecionadas hoje.</p>
+      <p class="muted" style="margin:0">${feitas.map(x => (x.numero ? '#' + x.numero : '') + ' ' + esc(lugarDe(x))).join(' · ')}</p></div>`,
+      `${faltam.length ? `<button class="btn" id="aFal" type="button">Só as ${faltam.length} que faltam</button>` : ''}<button class="btn ghost" id="aTod" type="button">Todas as ${todas.length}</button>`);
+    if ($('aFal')) $('aFal').onclick = () => comecar(faltam.map(x => x.id)); $('aTod').onclick = () => comecar(todas.map(x => x.id));
+  };
+  if (ses && ses.pav === pav && ses.i < ses.ids.length) {
+    const p = itens().find(x => x.id === ses.ids[ses.i]);
+    openSheet('Reinspecionar o ' + pav, `<p style="margin:0">Há uma reinspeção deste andar em andamento: parou em <b>${esc(p ? lugarDe(p) : '—')}</b> (pendência ${ses.i + 1} de ${ses.ids.length}).</p>`,
+      `<button class="btn ghost" id="aNova" type="button">Começar de novo</button><button class="btn" id="aCont" type="button">Continuar de onde parei</button>`);
+    $('aCont').onclick = () => formReinsp(ses.ids, ses.i); $('aNova').onclick = () => { riGravar(null); escolher(); };
+  } else escolher();
+}
+async function formReinsp(ids, i) {
+  const seq = ids.length > 1, ses = riLer() || {};
+  const p = itens().find(x => x.id === ids[i]);
+  if (!p || !podeReinsp(p) && !(ses.feitos || {})[ids[i]]) { if (i + 1 < ids.length) return formReinsp(ids, i + 1); fimAndar(); return; }
+  // guarda onde está (e o rascunho desta pendência, com as fotos já no aparelho)
+  const sv = { pav: seq ? (ses.pav || p.pavimento) : null, ids, i, feitos: ses.feitos || {}, rasc: ses.rasc && ses.rasc.id === p.id ? ses.rasc : null };
+  riGravar(sv);
+  const r0 = sv.rasc, f = r0 ? { res: r0.res || '', prazo: r0.prazo || 'manter', data: r0.data || '', com: r0.com || '' } : { res: '', prazo: 'manter', data: '', com: '' };
+  const novas = [];
+  if (r0 && r0.fotos) for (const x of r0.fotos) { const b = await idbGet('blobs', x.fid).catch(() => null); if (b) novas.push({ fid: x.fid, blob: b, url: URL.createObjectURL(b), geo: x.geo || null }); }
+  const rascunho = () => { sv.rasc = { id: p.id, res: f.res, prazo: f.prazo, data: f.data, com: f.com, fotos: novas.map(x => ({ fid: x.fid, geo: x.geo })) }; riGravar(sv); };
+  const ult = (() => { const ri = p.fotos.filter(x => x.tipo === 'reinspecao'); return (ri.length ? ri.slice(-3) : p.fotos.filter(x => x.tipo === 'antes').slice(0, 3)); })();
+  const evR = (p.eventos || []).filter(e => e.acao === 'reinspecao').sort((a, c) => String(a.em).localeCompare(String(c.em))), ur = evR[evR.length - 1];
+  const todos = seq ? ids.map(id => itens().find(x => x.id === id)).filter(Boolean) : [], doLugar = todos.filter(x => lugarDe(x) === lugarDe(p));
+  const lugares = [...new Set(todos.map(lugarDe))], nLugar = lugares.indexOf(lugarDe(p)) + 1, kLugar = doLugar.findIndex(x => x.id === p.id) + 1;
   const desenhar = () => {
     $('ovlB').innerHTML = `<div style="display:grid;gap:12px">
       ${seq ? `<div class="ri-prog"><span>${esc(p.pavimento)}: local <b>${nLugar} de ${lugares.length}</b> · pendência <b>${i + 1} de ${ids.length}</b></span><span class="ri-trilha">${lugares.map((l, k) => `<i class="${k + 1 < nLugar ? 'feito' : k + 1 === nLugar ? 'aqui' : ''}" title="${esc(l)}"></i>`).join('')}</span></div>` : ''}
       <div class="ri-top"><b>${p.numero ? '#' + p.numero : 'Pendência'} · ${esc(String(p.descricao || '').trim() || p.tipo)}</b><span class="muted">${esc(rotLocal(p))} · ${esc(p.disciplina || '')}</span>
-        <span class="muted">Inspecionada em ${fmtD(p.criado_em)}${nReinsp ? ' · ' + nReinsp + ' reinspeção(ões) antes' : ''} · ${ST[p.status]}${p.prazo ? ' · prazo ' + fmtD(p.prazo) : ''}</span>
+        <span class="muted">Inspecionada em ${fmtD(p.criado_em)} · ${ST[p.status]}${p.prazo ? ' · prazo ' + fmtD(p.prazo) : ''}</span>
+        ${ur ? `<div class="ri-ja${diaLocal(ur.em) === hoje() ? ' hoje' : ''}">${diaLocal(ur.em) === hoje() ? '<b>Já reinspecionada hoje</b>' : 'Última reinspeção em <b>' + fmtD(ur.em) + '</b>'} às ${new Date(ur.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${ur.para === 'resolvida' ? '✓ resolvida' : '✗ continua'}${evR.length > 1 ? ' · ' + evR.length + ' reinspeções' : ''}${ur.local ? ' · <i>aguardando envio</i>' : ''}${ur.comentario ? '<br><span class="muted">“' + esc(ur.comentario) + '”</span>' : ''}</div>` : ''}
         ${ult.length ? `<div class="fotos">${ult.map(x => `<span class="ft"><span class="ph muted" style="display:grid;place-items:center;height:100%;font-size:.7rem">…</span>${dataFoto(x) ? `<span class="ft-dt">${dataFoto(x)}</span>` : ''}<img data-zoom alt="Foto" data-foto='${esc(JSON.stringify(x))}' hidden></span>`).join('')}</div>` : ''}</div>
       <div class="ri-res"><button type="button" class="ri-b nao" data-res="continua" aria-pressed="${f.res === 'continua'}">✗ Continua pendente</button><button type="button" class="ri-b sim" data-res="resolvida" aria-pressed="${f.res === 'resolvida'}">✓ Resolvida</button></div>
       <div class="fld"><span class="l">Foto de hoje ${f.res === 'resolvida' ? '(do resolvido)' : '(como está)'}</span><div class="fotos">${novas.map((x, k) => `<span class="ft"><img data-zoom alt="Foto" src="${x.url}" data-geo='${esc(JSON.stringify(x.geo || {}))}'><button type="button" data-rm="${k}" aria-label="Remover">×</button></span>`).join('')}</div>
@@ -1440,22 +1485,24 @@ function formReinsp(ids, i) {
     const B = $('ovlB');
     pintarFotos(B);
     const ler = () => { if ($('riCom')) f.com = $('riCom').value; if ($('riData')) f.data = $('riData').value; };
-    B.querySelectorAll('[data-res]').forEach(b => b.onclick = () => { ler(); f.res = b.dataset.res; desenhar(); });
-    B.querySelectorAll('[data-pz]').forEach(b => b.onclick = () => { ler(); f.prazo = b.dataset.pz; desenhar(); });
-    const add = async (files, origem) => { ler(); if (files.length) toast('Preparando a foto (data e local)…', 4000); for (const a of files) { try { const { blob, geo } = await fotoNova(a, origem); novas.push({ fid: uuid(), blob, url: URL.createObjectURL(blob), geo }); } catch (e) { toast('Não foi possível ler a foto.'); } } fimPreparo(); desenhar(); };
+    if ($('riCom')) $('riCom').oninput = () => { ler(); rascunho(); }; if ($('riData')) $('riData').onchange = () => { ler(); rascunho(); };
+    B.querySelectorAll('[data-res]').forEach(b => b.onclick = () => { ler(); f.res = b.dataset.res; rascunho(); desenhar(); });
+    B.querySelectorAll('[data-pz]').forEach(b => b.onclick = () => { ler(); f.prazo = b.dataset.pz; rascunho(); desenhar(); });
+    // a foto vai para o aparelho na hora (não se perde se o navegador recarregar)
+    const add = async (files, origem) => { ler(); if (files.length) toast('Preparando a foto (data e local)…', 4000);
+      for (const a of files) { try { const { blob, geo } = await fotoNova(a, origem); const x = { fid: uuid(), blob, url: URL.createObjectURL(blob), geo }; await idbPut('blobs', x.fid, blob); novas.push(x); } catch (e) { toast('Não foi possível ler a foto.'); } }
+      fimPreparo(); rascunho(); desenhar(); };
     $('riCam').onchange = e => add([...e.target.files], 'camera'); $('riGal').onchange = e => add([...e.target.files], 'galeria');
-    B.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { ler(); const x = novas.splice(+b.dataset.rm, 1)[0]; URL.revokeObjectURL(x.url); desenhar(); });
+    B.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { ler(); const x = novas.splice(+b.dataset.rm, 1)[0]; URL.revokeObjectURL(x.url); idbDel('blobs', x.fid).catch(() => {}); rascunho(); desenhar(); });
   };
-  const fimSeq = () => { novas.forEach(x => URL.revokeObjectURL(x.url)); delete $('ovl').dataset.form; };
-  // no andar: em que apartamento está e quantas pendências dele faltam
-  const lugar = x => x.local_tipo === 'Apartamento' && x.unidade ? 'Apto ' + x.unidade : [x.local_tipo, x.unidade].filter(Boolean).join(' ') || x.pavimento;
-  const todos = seq ? ids.map(id => itens().find(x => x.id === id)).filter(Boolean) : [], doLugar = todos.filter(x => lugar(x) === lugar(p));
-  const lugares = [...new Set(todos.map(lugar))], nLugar = lugares.indexOf(lugar(p)) + 1, kLugar = doLugar.findIndex(x => x.id === p.id) + 1;
-  openSheet(seq ? 'Reinspeção · ' + lugar(p) + ' · ' + kLugar + ' de ' + doLugar.length : 'Reinspeção', '',
+  const largar = () => { novas.forEach(x => URL.revokeObjectURL(x.url)); delete $('ovl').dataset.form; };
+  openSheet(seq ? 'Reinspeção · ' + lugarDe(p) + ' · ' + kLugar + ' de ' + doLugar.length : 'Reinspeção', '',
     `<span class="msg" id="riMsg"></span>${seq ? `<button class="btn ghost" id="riPula" type="button">${i + 1 < ids.length ? 'Pular' : 'Terminar'}</button>` : '<button class="btn ghost" id="riC" type="button">Voltar</button>'}<button class="btn" id="riOk" type="button">${seq && i + 1 < ids.length ? 'Salvar e próxima' : 'Salvar'}</button>`, true);
   desenhar();
-  if ($('riC')) $('riC').onclick = () => { fimSeq(); detalhe(p.id); };
-  if ($('riPula')) $('riPula').onclick = () => { fimSeq(); if (i + 1 < ids.length) formReinsp(ids, i + 1); else { closeSheet(); toast('Reinspeção do andar terminada.'); } };
+  const proxima = () => { const prox = itens().find(x => x.id === ids[i + 1]); if (prox && lugarDe(prox) !== lugarDe(p)) setTimeout(() => toast(lugarDe(p) + ' concluído. Agora: ' + lugarDe(prox) + '.', 3000), 50); formReinsp(ids, i + 1); };
+  if ($('riC')) $('riC').onclick = () => { for (const x of novas) idbDel('blobs', x.fid).catch(() => {}); riGravar(null); largar(); detalhe(p.id); };
+  if ($('riPula')) $('riPula').onclick = () => { for (const x of novas) idbDel('blobs', x.fid).catch(() => {}); largar(); sv.feitos[p.id] = 'pulada'; sv.rasc = null; sv.i = i + 1; riGravar(sv);
+    if (i + 1 < ids.length) proxima(); else fimAndar(); };
   $('riOk').onclick = async () => {
     if ($('riCom')) f.com = $('riCom').value; if ($('riData')) f.data = $('riData').value;
     const erro = t => { $('riMsg').className = 'msg err'; $('riMsg').textContent = t; };
@@ -1464,15 +1511,21 @@ function formReinsp(ids, i) {
     if (f.res === 'continua' && f.prazo === 'data' && !f.data) return erro('Escolha a data do prazo.');
     $('riOk').disabled = true;
     try {
-      for (const x of novas) { await idbPut('blobs', x.fid, x.blob); URLS.set(x.fid, x.url); }
+      for (const x of novas) URLS.set(x.fid, x.url);
       await enfileirar({ op: 'reinspecao', id: p.id, resultado: f.res, comentario: f.com.trim() || null, prazo,
         fotos: novas.map(x => Object.assign({ fid: x.fid, tipo: f.res === 'resolvida' ? 'depois' : 'reinspecao' }, geoDe(x))) });
     } catch (e) { $('riOk').disabled = false; return erro('Não foi possível salvar: ' + ((e && e.message) || e)); }
     delete $('ovl').dataset.form;
+    sv.feitos[p.id] = f.res; sv.rasc = null; sv.i = i + 1; riGravar(seq ? sv : null);
     toast((p.numero ? '#' + p.numero + ': ' : '') + (f.res === 'resolvida' ? 'resolvida e fechada.' : 'continua pendente' + (prazo ? ', prazo ' + fmtD(prazo).slice(0, 5) : '') + '.'), 3500);
-    if (seq && i + 1 < ids.length) { const prox = itens().find(x => x.id === ids[i + 1]); if (prox && lugar(prox) !== lugar(p)) setTimeout(() => toast(lugar(p) + ' concluído. Agora: ' + lugar(prox) + '.', 3000), 50); formReinsp(ids, i + 1); }
-    else if (seq) { closeSheet(); toast('Reinspeção do andar terminada.'); } else detalhe(p.id);
+    if (seq && i + 1 < ids.length) proxima(); else if (seq) fimAndar(); else detalhe(p.id);
   };
+}
+// fim do andar: resumo do que foi feito
+function fimAndar() {
+  const ses = riLer(); riGravar(null); closeSheet();
+  const v = Object.values((ses && ses.feitos) || {}), n = k => v.filter(x => x === k).length;
+  toast('Reinspeção do andar terminada: ' + n('continua') + ' continuam, ' + n('resolvida') + ' resolvida(s)' + (n('pulada') ? ', ' + n('pulada') + ' pulada(s)' : '') + '.', 6000);
 }
 function formComentario(p, titulo, rotulo, botao, para) {
   openSheet(titulo, `<p style="margin:0"><b>${p.numero ? '#' + p.numero : 'Pendência'}</b> · ${esc(rotLocal(p))}</p><div class="fld"><label for="rCom">${esc(rotulo)}</label><textarea id="rCom"></textarea></div>`,
@@ -1820,6 +1873,10 @@ async function formAvisos() {
   $('fab').textContent = sugere() ? '+ Sugerir pendência' : '+ Nova pendência';
   render();
   sincronizar();
+  // a página recarregou no meio de uma reinspeção: volta para ela
+  { const ses = riLer(); if (ses && ses.i < ses.ids.length && (ses.pav || Date.now() - ses.em < 18e5) && itens().some(x => x.id === ses.ids[ses.i])) { toast('Voltando à reinspeção de onde parou…', 3000); formReinsp(ses.ids, ses.i); } }
+  // atualização do app não recarrega a tela com uma janela aberta (reinspeção, formulário…)
+  window.paginaOcupada = () => !$('ovl').hidden || !!document.querySelector('.anot');
   // veio de um aviso: abre a pendência direto
   const pAviso = new URLSearchParams(location.search).get('p');
   if (pAviso) { if (itens().some(x => x.id === pAviso)) detalhe(pAviso); else toast('Esta pendência não está mais disponível para você.'); history.replaceState(null, '', location.pathname + '?obra=' + encodeURIComponent(OBRA)); }
