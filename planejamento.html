@@ -172,6 +172,30 @@ main>*,#tabBody>*{min-width:0}
 .tabs .seg{flex-wrap:wrap}
 .tab.erro b{color:var(--bad)} .tab[aria-pressed="true"].erro b{color:#fff}
 .semnav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+/* quadro da semana: atividades × dias */
+.qd{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:clip}
+.qd table{width:100%;border-collapse:collapse;table-layout:fixed}
+.qd col.d{width:46px}
+.qd th,.qd td{border-bottom:1px solid var(--line-2);padding:0}
+.qd thead th{position:sticky;top:0;z-index:1;background:var(--panel);border-bottom:1px solid var(--line);font:700 .8rem var(--f-body);color:var(--muted);padding:7px 1px;text-align:center;line-height:1.15}
+.qd thead th:first-child{text-align:left;padding-left:12px}
+.qd thead th b{display:block;color:var(--ink);font-size:.95rem}
+.qd thead th small{display:block;font-weight:600;font-size:.7rem}
+.qd thead th.hj,.qd thead th.hj b{color:var(--accent)}
+.qd thead th.fer small{color:var(--bad)}
+.qd tr.g td{background:var(--bg);font:700 .74rem var(--f-body);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:6px 12px}
+.qd tr[data-a]{cursor:pointer}
+.qd tr[data-a]:hover td{background:var(--accent-soft)}
+.qd td.nm{padding:7px 6px 7px 12px;font:600 .88rem/1.25 var(--f-body);color:var(--ink);overflow-wrap:anywhere}
+.qd td.nm small{display:block;color:var(--muted);font-weight:400;font-size:.76rem;margin-top:1px}
+.qd td.c{text-align:center;vertical-align:middle}
+.qd td.c span{display:block;height:26px;margin:0;line-height:26px;font:700 .95rem var(--f-body)}
+.qd td.c.on span{background:var(--accent-soft);color:var(--accent)}
+.qd td.c.i span{margin-left:5px;border-radius:7px 0 0 7px}
+.qd td.c.f span{margin-right:5px;border-radius:0 7px 7px 0}
+.qd td.c.i.f span{border-radius:7px}
+.qd td.c.fer{background:repeating-linear-gradient(135deg,transparent 0 5px,var(--line-2) 5px 7px)}
+.qd .vz{display:block;padding:16px 12px}
 .semnav h2{margin:0;font:700 1.15rem var(--f-disp);flex:1;min-width:180px}
 .semnav .btn{min-width:40px}
 .secao{display:grid;gap:8px}
@@ -295,6 +319,8 @@ details.box.atr>summary b{color:var(--bad)}
      anexa cada versão nova, revisa o que o sistema não reconheceu e importa.
    - Semana: o que começa, termina e está no PCP em cada dia, o que preparar
      para a semana seguinte e o que está atrasado.
+   - Quadro: atividades do médio prazo × dias (seg a sex, fora feriados) de
+     cada semana, começando pela próxima; exporta em PDF.
    - Médio prazo: todas as atividades, com situação, avisos de cada disciplina,
      histórico de datas (reprogramações) e ligação com serviço e pavimento.
    - Frentes de trabalho (serviço × pavimento): a data prevista vem do
@@ -329,7 +355,7 @@ const plural = (n, s, p) => n + ' ' + (n === 1 ? s : (p || s + 's'));
 let NV = null, sb = null, OBRA = null, OBRA_NOME = '';
 let L = { servico: [] }, CFG = { pavimentos: [] };
 let VERS = [], ATV = [], HIST = null, PCP = [], MAPA = { servico: {}, local: {}, aviso: {} }, FRENTES = [], PERS = [];
-let TAB = 'semana', SEM = segunda(hoje()), COLS_EXTRA = [];
+let TAB = 'semana', SEM = segunda(hoje()), COLS_EXTRA = [], FERIADOS = {};
 const F = { q: '', grupo: '', pav: '', sit: '' };
 
 const edita = () => NV && ['admin', 'engenharia'].includes(NV.perfil);
@@ -359,13 +385,15 @@ async function carregar() {
   // PCP: a versão mais nova de cada semana (as 8 últimas semanas)
   const semanas = new Map(); VERS.filter(v => v.tipo === 'pcp').forEach(v => { if (!semanas.has(v.referencia)) semanas.set(v.referencia, v); });
   const ids = [...semanas.values()].slice(0, 8).map(v => v.id);
-  const [lpc, lfr, lpe] = await Promise.all([
+  const [lpc, lfr, lpe, lfe] = await Promise.all([
     ids.length ? sb.from('plan_pcp').select('*').in('versao', ids).order('ordem') : Promise.resolve({ data: [] }),
     sb.from('frentes').select('*').eq('obra', OBRA),
-    sb.from('personalizacoes').select('*, pers_ciencias(*)').eq('obra', OBRA)
+    sb.from('personalizacoes').select('*, pers_ciencias(*)').eq('obra', OBRA),
+    sb.from('feriados').select('data,nome')
   ]);
   PCP = (lpc.data || []).map(i => Object.assign(i, { v: VERS.find(v => v.id === i.versao) }));
   FRENTES = lfr.error ? [] : (lfr.data || []); PERS = lpe.error ? [] : (lpe.data || []);
+  FERIADOS = {}; ((lfe && !lfe.error && lfe.data) || []).forEach(f => { FERIADOS[f.data] = f.nome; });
   HIST = null; AV_CACHE = null;
 }
 async function recarregar() { try { await carregar(); render(); } catch (e) { toast('Não foi possível atualizar: ' + (e.message || e)); } }
@@ -494,7 +522,7 @@ function render() {
   const m = $('main'), av = avisosAtuais(), nErr = av.filter(x => x.nivel === 'erro').length, nAt = av.filter(x => x.nivel === 'atencao').length;
   const v = ultimaMP();
   m.innerHTML = `<nav class="crumbs" aria-label="Caminho"><a href="index.html">Obras</a><span>›</span><a href="index.html?obra=${encodeURIComponent(OBRA)}">${esc(OBRA_NOME)}</a><span>›</span><span>Planejamento</span></nav>
-    <div class="tabs"><div class="seg">${[['semana', 'Semana'], ['mp', 'Médio prazo'], ['frentes', 'Frentes'], ['revisar', 'Revisar', nErr + nAt], ['hist', 'Histórico']]
+    <div class="tabs"><div class="seg">${[['semana', 'Semana'], ['quadro', 'Quadro'], ['mp', 'Médio prazo'], ['frentes', 'Frentes'], ['revisar', 'Revisar', nErr + nAt], ['hist', 'Histórico']]
       .map(([k, t, n]) => `<button type="button" class="tab${k === 'revisar' && nErr ? ' erro' : ''}" data-tab="${k}" aria-pressed="${TAB === k}">${t}${n ? `<b>${n}</b>` : ''}</button>`).join('')}</div></div>
     ${v || edita() ? `<div class="topo">${v ? `<p class="muted" style="margin:0">Médio prazo da reunião de <b>${fmtD(v.referencia)}</b>${v.proxima ? ' · próxima em ' + fmtD(v.proxima) : ''} · importado ${fmtDH(v.criado_em)} por ${esc(nomeDe(v.criado_por))}</p>` : '<span></span>'}${edita() && VERS.length ? '<button class="btn sm" type="button" id="bImp">⇪ Importar PDF</button>' : ''}</div>` : ''}
     <div id="tabBody" style="display:grid;gap:14px"></div>`;
@@ -502,7 +530,7 @@ function render() {
   if ($('bImp')) $('bImp').onclick = () => $('arqPdf').click();
   if (!VERS.length) { $('tabBody').innerHTML = `<div class="vazio"><h3>Nenhum planejamento importado</h3><p class="muted" style="margin:0">${edita() ? 'Anexe o PDF do <b>médio prazo</b> (e, se quiser, o do <b>PCP</b> da semana). O sistema lê as atividades e as datas, aponta os erros e liga cada atividade às frentes e às modificações.' : 'Quando a Engenharia importar o médio prazo, ele aparece aqui.'}</p>${edita() ? '<button class="btn" type="button" id="bImp0">⇪ Importar PDF</button>' : ''}</div>`;
     if ($('bImp0')) $('bImp0').onclick = () => $('arqPdf').click(); }
-  else ({ semana: renderSemana, mp: renderMP, frentes: renderFrentes, revisar: renderRevisar, hist: renderHist }[TAB] || renderSemana)();
+  else ({ semana: renderSemana, quadro: renderQuadro, mp: renderMP, frentes: renderFrentes, revisar: renderRevisar, hist: renderHist }[TAB] || renderSemana)();
 }
 const grupoUtil = a => { const g = norm(a.grupo).split(/[ /]/)[0]; return a.grupo && !norm(a.atividade).includes(g) ? a.grupo.length > 26 ? a.grupo.slice(0, 24) + '…' : a.grupo : ''; };
 const linhaAtv = (a, mk, extra) => { const [k] = situacao(a); const av = avisosDe(a.chave);
@@ -589,6 +617,95 @@ function renderSemana() {
   if ($('sHoje')) $('sHoje').onclick = () => { SEM = segunda(hoje()); DIA = null; renderSemana.escolheu = false; renderSemana(); };
   $('tabBody').querySelectorAll('[data-dia]').forEach(b => b.onclick = () => { DIA = b.dataset.dia === '' ? null : +b.dataset.dia; renderSemana.escolheu = true; renderSemana(); });
   ligarCliques($('tabBody'));
+}
+/* ---------------- Quadro: o que acontece em cada dia da semana ---------------- */
+// feriados: os nacionais, os de RS e Porto Alegre e os cadastrados na tabela feriados (mesma regra do aviso das 8h)
+function pascoa(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
+  h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), n = h + l - 7 * m + 114;
+  return iso(new Date(y, Math.floor(n / 31) - 1, n % 31 + 1)); }
+const FIXOS = { '01-01': 'Confraternização', '02-02': 'Navegantes', '04-21': 'Tiradentes', '05-01': 'Dia do Trabalho', '09-07': 'Independência', '09-20': 'Farroupilha',
+  '10-12': 'N. S. Aparecida', '11-02': 'Finados', '11-15': 'República', '11-20': 'Consciência Negra', '12-25': 'Natal' };
+const feriado = d => FERIADOS[d] || FIXOS[d.slice(5)] || ({ '-48': 'Carnaval', '-47': 'Carnaval', '-2': 'Sexta-feira Santa', '60': 'Corpus Christi' })[difDias(pascoa(+d.slice(0, 4)), d)] || null;
+let QSEM = null, QPAV = '';
+// atividades da semana com os dias úteis em que cada uma acontece
+function quadroDados(si) {
+  const dias = UTEIS.map(k => somaDias(si, k)), fer = dias.map(feriado);
+  const ini0 = a => uIni(a.inicio || a.termino), fim0 = a => uFim(a.termino || a.inicio);
+  const grupos = [...new Set(ATV.filter(a => a.ativa).map(a => a.grupo))];
+  const linhas = ATV.filter(a => a.ativa && !a.concluida && ini0(a) && (!QPAV || (a.pavimentos || []).includes(QPAV)))
+    .map(a => ({ a, i: ini0(a), f: fim0(a), on: dias.map((d, k) => !fer[k] && ini0(a) <= d && d <= fim0(a)) }))
+    .filter(x => x.on.some(Boolean))
+    .sort((x, y) => grupos.indexOf(x.a.grupo) - grupos.indexOf(y.a.grupo) || x.i.localeCompare(y.i) || String(x.a.local || '').localeCompare(String(y.a.local || ''), 'pt', { numeric: true }));
+  const G = new Map(); linhas.forEach(x => { const g = x.a.grupo || 'Outros'; if (!G.has(g)) G.set(g, []); G.get(g).push(x); });
+  return { dias, fer, linhas, G };
+}
+function renderQuadro() {
+  const h = hoje(), proxSeg = somaDias(segunda(h), 7); if (!QSEM) QSEM = proxSeg;
+  const si = QSEM, { dias, fer, linhas, G } = quadroDados(si);
+  const pavs = pavNomes().filter(p => ATV.some(a => a.ativa && !a.concluida && (a.pavimentos || []).includes(p)));
+  const nDia = k => linhas.filter(x => x.on[k]).length;
+  const nomeSem = si === segunda(h) ? 'Esta semana' : si === proxSeg ? 'Próxima semana' : '';
+  const per = x => (x.i === x.f ? fmtDs(x.i) : fmtDs(x.i) + ' → ' + fmtDs(x.f));
+  $('tabBody').innerHTML = `<div class="semnav"><button class="btn ghost sm" id="qAnt" type="button" aria-label="Semana anterior">‹</button><h2>${nomeSem ? nomeSem + ' · ' : ''}${fmtDs(si)} a ${fmtD(dias[4])}</h2>${si !== proxSeg ? '<button class="btn ghost sm" id="qProx2" type="button">Próxima</button>' : ''}${si !== segunda(h) ? '<button class="btn ghost sm" id="qHoje" type="button">Esta</button>' : ''}<button class="btn ghost sm" id="qProx" type="button" aria-label="Semana seguinte">›</button></div>
+    <div class="filtros" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select class="fsel${QPAV ? ' on' : ''}" id="qPav" aria-label="Pavimento"><option value="">Todos os pavimentos</option>${pavs.map(p => `<option${p === QPAV ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select>
+      <span class="muted" style="flex:1 1 160px">${plural(linhas.length, 'atividade')} nesta semana</span>${linhas.length ? '<button class="btn ghost sm" id="qPdf" type="button">⇩ PDF</button>' : ''}</div>
+    <div class="qd"><table><colgroup><col>${dias.map(() => '<col class="d">').join('')}</colgroup>
+      <thead><tr><th>Atividade</th>${dias.map((d, k) => `<th class="${d === h ? 'hj' : ''}${fer[k] ? ' fer' : ''}"${fer[k] ? ` title="${esc(fer[k])}"` : ''}>${DSEM[k].slice(0, 3)}<b>${d.slice(8)}</b><small>${fer[k] ? 'feriado' : nDia(k) || '–'}</small></th>`).join('')}</tr></thead>
+      <tbody>${linhas.length ? [...G.entries()].map(([g, L2]) => `<tr class="g"><td colspan="6">${esc(g)}</td></tr>` + L2.map(x => `<tr data-a="${esc(x.a.id)}"><td class="nm">${esc(rotAtv(x.a))}<small>${[x.a.equipe, per(x)].filter(Boolean).map(esc).join(' · ')}</small></td>${dias.map((d, k) => {
+        const c = x.on[k] ? 'on' + (d === x.i || !x.on[k - 1] ? ' i' : '') + (d === x.f || !x.on[k + 1] ? ' f' : '') : fer[k] ? 'fer' : '';
+        return `<td class="c ${c}">${x.on[k] ? '<span aria-label="sim">✕</span>' : ''}</td>`; }).join('')}</tr>`).join('')).join('')
+        : `<tr><td colspan="6"><span class="vz">Nenhuma atividade do médio prazo nesta semana${QPAV ? ' em ' + esc(QPAV) : ''}.</span></td></tr>`}</tbody></table></div>
+    <p class="muted" style="margin:0">✕ = dia em que a atividade está em execução pelo médio prazo (de segunda a sexta, fora feriados; começo ou término no fim de semana contam como segunda ou sexta). Toque numa linha para ver a atividade.${fer.some(Boolean) ? ' Feriado: ' + dias.map((d, k) => fer[k] ? fmtDs(d) + ' ' + fer[k] : '').filter(Boolean).join(', ') + '.' : ''}</p>`;
+  const ir = n => { QSEM = n; renderQuadro(); };
+  $('qAnt').onclick = () => ir(somaDias(si, -7)); $('qProx').onclick = () => ir(somaDias(si, 7));
+  if ($('qHoje')) $('qHoje').onclick = () => ir(segunda(h));
+  if ($('qProx2')) $('qProx2').onclick = () => ir(proxSeg);
+  $('qPav').onchange = e => { QPAV = e.target.value; renderQuadro(); };
+  if ($('qPdf')) $('qPdf').onclick = () => pdfQuadro(si);
+  ligarCliques($('tabBody'));
+}
+// PDF do quadro (A4 deitado) para imprimir ou mandar no grupo
+async function pdfQuadro(si) {
+  try { await AppObra.lib('jspdf'); } catch (e) { toast('Sem internet para gerar o PDF.'); return; }
+  const { dias, fer, linhas, G } = quadroDados(si);
+  const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape', compress: true });
+  const W = 297, M = 10, CD = 22, X0 = M, XD = W - M - CD * 5, NAV = [34, 66, 92], AZ = [220, 235, 242], AZT = [7, 70, 105];
+  let y = M, pag = 1;
+  const cab = () => {
+    pdf.setFillColor(...NAV); pdf.rect(0, 0, W, 18, 'F'); pdf.setTextColor(255); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(14);
+    pdf.text('Atividades da semana · ' + fmtDs(si) + ' a ' + fmtD(dias[4]), M, 11.5);
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.text(OBRA_NOME + (QPAV ? ' · ' + QPAV : '') + (ultimaMP() ? ' · médio prazo de ' + fmtD(ultimaMP().referencia) : ''), W - M, 11.5, { align: 'right' });
+    y = 24; pdf.setTextColor(20, 34, 46); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9);
+    pdf.text('Atividade', X0 + 2, y + 5);
+    dias.forEach((d, k) => { const x = XD + k * CD + CD / 2; pdf.text(DSEM[k] + ' ' + fmtDs(d), x, y + 3.5, { align: 'center' });
+      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.5); pdf.setTextColor(fer[k] ? 194 : 90, fer[k] ? 59 : 107, fer[k] ? 47 : 120);
+      pdf.text(fer[k] ? fer[k] : linhas.filter(l => l.on[k]).length + ' ativ.', x, y + 7, { align: 'center' }); pdf.setTextColor(20, 34, 46); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); });
+    y += 9; pdf.setDrawColor(150); pdf.line(M, y, W - M, y);
+  };
+  const fimPag = () => { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.5); pdf.setTextColor(120); pdf.text('Página ' + pag + ' · gerado em ' + fmtDH(new Date().toISOString()), W - M, 205, { align: 'right' }); };
+  const cabe = alt => { if (y + alt > 200) { fimPag(); pdf.addPage(); pag++; cab(); } };
+  cab();
+  for (const [g, L2] of G) {
+    cabe(7 + 8); pdf.setFillColor(238, 242, 245); pdf.rect(M, y, W - 2 * M, 6, 'F'); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.setTextColor(90, 107, 120);
+    pdf.text(String(g).toUpperCase(), M + 2, y + 4.2); y += 6;
+    for (const x of L2) {
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); const t = pdf.splitTextToSize(rotAtv(x.a), XD - X0 - 4);
+      const alt = Math.max(9, t.length * 3.8 + 5); cabe(alt);
+      pdf.setTextColor(20, 34, 46); pdf.text(t, X0 + 2, y + 4);
+      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.5); pdf.setTextColor(90, 107, 120);
+      pdf.text([x.a.equipe, x.i === x.f ? fmtDs(x.i) : fmtDs(x.i) + ' a ' + fmtDs(x.f)].filter(Boolean).join(' · '), X0 + 2, y + t.length * 3.8 + 3);
+      dias.forEach((d, k) => { const cx = XD + k * CD;
+        if (fer[k]) { pdf.setFillColor(240, 240, 240); pdf.rect(cx, y, CD, alt, 'F'); }
+        if (x.on[k]) { pdf.setFillColor(...AZ); pdf.rect(cx + (x.on[k - 1] ? 0 : 1.5), y + alt / 2 - 3, CD - (x.on[k - 1] ? 0 : 1.5) - (x.on[k + 1] ? 0 : 1.5), 6, 'F');
+          pdf.setTextColor(...AZT); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11); pdf.text('X', cx + CD / 2, y + alt / 2 + 1.5, { align: 'center' }); } });
+      y += alt; pdf.setDrawColor(215); pdf.line(M, y, W - M, y);
+    }
+  }
+  fimPag();
+  const nome = 'Atividades_semana_' + si.slice(8) + '-' + si.slice(5, 7) + '.pdf';
+  const blob = pdf.output('blob'), arq = new File([blob], nome, { type: 'application/pdf' });
+  if (navigator.canShare && navigator.canShare({ files: [arq] })) { try { await navigator.share({ files: [arq], title: nome }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 function pcpHtml(i) {
   const l = ligacaoPCP(i);
@@ -1068,7 +1185,7 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('ovl'
   }
   $('obraNome').textContent = OBRA_NOME; document.title = OBRA_NOME + ' · Planejamento';
   const q = new URLSearchParams(location.search);
-  if (['semana', 'mp', 'frentes', 'revisar', 'hist'].includes(q.get('aba'))) TAB = q.get('aba');
+  if (['semana', 'quadro', 'mp', 'frentes', 'revisar', 'hist'].includes(q.get('aba'))) TAB = q.get('aba');
   render();
   if (edita() && window.AppObra && window.AppObra.itemMenu) {
     window.AppObra.itemMenu('Ligações de serviços e locais…', () => { if (!ATV.length) { toast('Importe um médio prazo primeiro.'); return; } ligacoes(); });
