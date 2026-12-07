@@ -577,7 +577,7 @@ function formPers(id, ini) {
           <button type="button" class="btn sm ghost" data-irm="${k}" aria-label="Tirar este serviço" ${f.itens.length < 2 ? 'disabled' : ''}>×</button>
           <textarea data-ii="${k}" placeholder="Instrução para a equipe (ex.: montar a estrutura e as placas já com a porta 2 fechada)">${esc(i.instrucao || '')}</textarea></div>`).join('')}</div>
         <button type="button" class="btn sm ghost" id="pIAdd" style="justify-self:start">+ Serviço afetado</button></div>
-      <div class="fld"><span class="l">Projeto, croqui e fotos <span class="muted" style="text-transform:none;letter-spacing:0">(o projeto em PDF vai com a qualidade original)</span></span>
+      <div class="fld"><span class="l">Projeto, croqui e fotos <span class="muted" style="text-transform:none;letter-spacing:0">(o PDF do projeto vai na qualidade original)</span></span>
         <div class="arqs">${(f.arquivos || []).map((a, k) => /^image\//.test(a.tipo || '') ? `<span class="arq"><img data-arq="${esc(a.caminho)}" alt=""><button type="button" class="rm" data-arm="${k}" aria-label="Tirar">×</button></span>`
             : `<span class="arq pdf"><i>PDF</i><span>${esc(a.nome || 'arquivo')}<small>${tamTxt(a.tam)}</small></span><button type="button" class="rm" data-arm="${k}" aria-label="Tirar">×</button></span>`).join('')}
           ${novos.map((a, k) => a.url ? `<span class="arq"><img src="${a.url}" alt=""><button type="button" class="rm" data-nrm="${k}" aria-label="Tirar">×</button></span>`
