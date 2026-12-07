@@ -535,12 +535,16 @@ function formPers(id, ini) {
   const f = ed ? JSON.parse(JSON.stringify(ed)) : { pavimento: (ini && ini.pavimento) || F.pav || '', unidade: (ini && ini.unidade) || '', comodo: '', titulo: '', descricao: '', solicitante: '', itens: [{ servico: '', oficio: '', instrucao: '' }], arquivos: [] };
   if (!f.itens || !f.itens.length) f.itens = [{ servico: '', oficio: '', instrucao: '' }];
   let aprovar = !ed; const novos = [], tirar = [];
+  // cômodos: pode marcar vários (gravados juntos, separados por vírgula) e digitar outro
+  const coms = String(f.comodo || '').split(/\s*,\s*/).filter(Boolean); let comOutro = '';
   const grupo = (lista, val, attr) => `<div class="opts" role="group">${lista.map(v => `<button type="button" class="opt" data-f="${attr}" data-v="${esc(v)}" aria-pressed="${val === v}">${esc(v)}</button>`).join('')}</div>`;
   const desenhar = () => {
     const uns = (f.pavimento && unidadesDe(f.pavimento)) || [];
     $('ovlB').innerHTML = `<div class="fld"><span class="l">Pavimento <span class="req">*</span></span>${grupo(comAtual(CFG.pavimentos.map(x => x.nome), f.pavimento), f.pavimento, 'pavimento')}</div>
       <div class="fld"><span class="l">Apartamento <span class="req">*</span></span>${uns.length ? grupo(comAtual(uns, f.unidade), f.unidade, 'unidade') : `<input id="pUn" placeholder="Número do apartamento" value="${esc(f.unidade || '')}">`}</div>
-      <div class="fld"><label for="pCom">Cômodo</label><input id="pCom" list="dlCom" value="${esc(f.comodo || '')}" placeholder="Ex.: Banheiro suíte"><datalist id="dlCom">${comodosDe(f.unidade).map(v => `<option value="${esc(v)}">`).join('')}</datalist></div>
+      <div class="fld"><span class="l">Cômodos <span class="muted" style="text-transform:none;letter-spacing:0">(pode marcar mais de um)</span></span>
+        <div class="opts" role="group" aria-label="Cômodos">${[...new Set([...comodosDe(f.unidade), ...coms])].map(v => `<button type="button" class="opt" data-com="${esc(v)}" aria-pressed="${coms.includes(v)}">${esc(v)}</button>`).join('')}</div>
+        <input id="pComO" value="${esc(comOutro)}" placeholder="Outro cômodo (opcional)" style="margin-top:6px"></div>
       <div class="fld"><label for="pTit">O que muda <span class="req">*</span></label><input id="pTit" maxlength="140" value="${esc(f.titulo || '')}" placeholder="Ex.: Fechar uma das duas portas do banheiro"></div>
       <div class="fld"><label for="pDesc">Detalhes</label><textarea id="pDesc" placeholder="Medidas, posição, o que fica e o que sai">${esc(f.descricao || '')}</textarea></div>
       <div class="fld"><label for="pSol">Pedido de (comprador / contrato)</label><input id="pSol" value="${esc(f.solicitante || '')}" placeholder="Ex.: Maria Souza · aditivo nº 12"></div>
@@ -558,6 +562,7 @@ function formPers(id, ini) {
       ${!ed ? `<label class="chk"><input type="checkbox" id="pApr" ${aprovar ? 'checked' : ''}> Já aprovada: avisar as equipes agora</label>` : ''}`;
     const B = $('ovlB');
     B.querySelectorAll('img[data-arq]').forEach(img => NV.blobUrl(img.dataset.arq).then(u => { img.src = u; }).catch(() => {}));
+    B.querySelectorAll('[data-com]').forEach(b => b.onclick = () => { const v = b.dataset.com, i = coms.indexOf(v); if (i >= 0) coms.splice(i, 1); else coms.push(v); b.setAttribute('aria-pressed', i < 0); });
     B.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { ler(); const k = b.dataset.f, v = b.dataset.v; if (k === 'pavimento' && f.pavimento !== v) f.unidade = ''; f[k] = f[k] === v ? '' : v; desenhar(); });
     $('pIAdd').onclick = () => { ler(); f.itens.push({ servico: '', oficio: '', instrucao: '' }); desenhar(); };
     B.querySelectorAll('[data-irm]').forEach(b => b.onclick = () => { ler(); f.itens.splice(+b.dataset.irm, 1); desenhar(); });
@@ -570,7 +575,8 @@ function formPers(id, ini) {
     if ($('pApr')) $('pApr').onchange = e => { aprovar = e.target.checked; };
   };
   const ler = () => { const g = i => $(i) ? $(i).value : null;
-    if (g('pUn') != null) f.unidade = g('pUn').trim(); if (g('pCom') != null) f.comodo = g('pCom').trim(); if (g('pTit') != null) f.titulo = g('pTit'); if (g('pDesc') != null) f.descricao = g('pDesc'); if (g('pSol') != null) f.solicitante = g('pSol');
+    if (g('pUn') != null) f.unidade = g('pUn').trim(); if (g('pComO') != null) comOutro = g('pComO').trim(); const ord = comodosDe(f.unidade), pos = v => { const i = ord.indexOf(v); return i < 0 ? 999 : i; };
+    f.comodo = [...coms.slice().sort((x, y) => pos(x) - pos(y)), ...comOutro.split(/\s*,\s*/)].filter((v, i, a) => v && a.indexOf(v) === i).join(', '); if (g('pTit') != null) f.titulo = g('pTit'); if (g('pDesc') != null) f.descricao = g('pDesc'); if (g('pSol') != null) f.solicitante = g('pSol');
     $('ovlB').querySelectorAll('[data-is]').forEach(s => { f.itens[+s.dataset.is].servico = s.value; }); $('ovlB').querySelectorAll('[data-io]').forEach(s => { f.itens[+s.dataset.io].oficio = s.value; });
     $('ovlB').querySelectorAll('[data-ii]').forEach(s => { f.itens[+s.dataset.ii].instrucao = s.value; }); };
   openSheet(ed ? 'Editar modificação #' + ed.numero : 'Nova modificação', '', `<span class="msg" id="pMsg"></span><button class="btn ghost" id="pC" type="button">Cancelar</button><button class="btn" id="pOk" type="button">${ed ? 'Salvar' : 'Registrar'}</button>`, true);
