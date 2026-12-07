@@ -183,10 +183,14 @@ main>*,#tabBody>*{min-width:0}
 .qd thead th small{display:block;font-weight:600;font-size:.7rem}
 .qd thead th.hj,.qd thead th.hj b{color:var(--accent)}
 .qd thead th.fer small{color:var(--bad)}
-.qd tr.g td{background:var(--bg);font:700 .74rem var(--f-body);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:6px 12px}
+.qd tr.g td{background:var(--navy);color:#fff;font:700 .86rem var(--f-disp);letter-spacing:.05em;text-transform:uppercase;padding:9px 12px;border-top:10px solid var(--panel);border-bottom:0}
+.qd tbody tr.g:first-child td{border-top:0}
+.qd tr.g td small{font:600 .74rem var(--f-body);letter-spacing:0;text-transform:none;opacity:.75;margin-left:6px}
 .qd tr[data-a]{cursor:pointer}
 .qd tr[data-a]:hover td{background:var(--accent-soft)}
-.qd td.nm{padding:7px 6px 7px 12px;font:600 .88rem/1.25 var(--f-body);color:var(--ink);overflow-wrap:anywhere}
+.qd td.nm{padding:7px 6px 7px 14px;font:600 .86rem/1.25 var(--f-body);color:var(--ink);overflow-wrap:anywhere;border-left:4px solid var(--navy)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .qd td.nm{border-left-color:var(--accent)}}
+:root[data-theme="dark"] .qd td.nm{border-left-color:var(--accent)}
 .qd td.nm small{display:block;color:var(--muted);font-weight:400;font-size:.76rem;margin-top:1px}
 .qd td.c{text-align:center;vertical-align:middle}
 .qd td.c span{display:block;height:26px;margin:0;line-height:26px;font:700 .95rem var(--f-body)}
@@ -651,7 +655,7 @@ function renderQuadro() {
       <span class="muted" style="flex:1 1 160px">${plural(linhas.length, 'atividade')} nesta semana</span>${linhas.length ? '<button class="btn ghost sm" id="qPdf" type="button">⇩ Baixar PDF</button>' : ''}</div>
     <div class="qd"><table><colgroup><col>${dias.map(() => '<col class="d">').join('')}</colgroup>
       <thead><tr><th>Atividade</th>${dias.map((d, k) => `<th class="${d === h ? 'hj' : ''}${fer[k] ? ' fer' : ''}"${fer[k] ? ` title="${esc(fer[k])}"` : ''}>${DSEM[k].slice(0, 3)}<b>${d.slice(8)}</b><small>${fer[k] ? 'feriado' : nDia(k) || '–'}</small></th>`).join('')}</tr></thead>
-      <tbody>${linhas.length ? [...G.entries()].map(([g, L2]) => `<tr class="g"><td colspan="6">${esc(g)}</td></tr>` + L2.map(x => `<tr data-a="${esc(x.a.id)}"><td class="nm">${esc(rotAtv(x.a))}<small>${[x.a.equipe, per(x)].filter(Boolean).map(esc).join(' · ')}</small></td>${dias.map((d, k) => {
+      <tbody>${linhas.length ? [...G.entries()].map(([g, L2]) => `<tr class="g"><td colspan="6">${esc(g)}<small>${plural(L2.length, 'atividade')}</small></td></tr>` + L2.map(x => `<tr data-a="${esc(x.a.id)}"><td class="nm">${esc(rotAtv(x.a))}<small>${[x.a.equipe, per(x)].filter(Boolean).map(esc).join(' · ')}</small></td>${dias.map((d, k) => {
         const c = x.on[k] ? 'on' + (d === x.i || !x.on[k - 1] ? ' i' : '') + (d === x.f || !x.on[k + 1] ? ' f' : '') : fer[k] ? 'fer' : '';
         return `<td class="c ${c}">${x.on[k] ? '<span aria-label="sim">✕</span>' : ''}</td>`; }).join('')}</tr>`).join('')).join('')
         : `<tr><td colspan="6"><span class="vz">Nenhuma atividade do médio prazo nesta semana${QPAV ? ' em ' + esc(QPAV) : ''}.</span></td></tr>`}</tbody></table></div>
@@ -686,14 +690,15 @@ async function pdfQuadro(si) {
   const cabe = alt => { if (y + alt > 200) { fimPag(); pdf.addPage(); pag++; cab(); } };
   cab();
   for (const [g, L2] of G) {
-    cabe(7 + 8); pdf.setFillColor(238, 242, 245); pdf.rect(M, y, W - 2 * M, 6, 'F'); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.setTextColor(90, 107, 120);
+    cabe(7 + 8); y += 2; pdf.setFillColor(...NAV); pdf.rect(M, y, W - 2 * M, 6, 'F'); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(255);
     pdf.text(String(g).toUpperCase(), M + 2, y + 4.2); y += 6;
     for (const x of L2) {
       pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); const t = pdf.splitTextToSize(rotAtv(x.a), XD - X0 - 4);
       const alt = Math.max(9, t.length * 3.8 + 5); cabe(alt);
-      pdf.setTextColor(20, 34, 46); pdf.text(t, X0 + 2, y + 4);
+      pdf.setFillColor(...NAV); pdf.rect(M, y + 0.6, 1.2, alt - 1.2, 'F');
+      pdf.setTextColor(20, 34, 46); pdf.text(t, X0 + 3.5, y + 4);
       pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.5); pdf.setTextColor(90, 107, 120);
-      pdf.text([x.a.equipe, x.i === x.f ? fmtDs(x.i) : fmtDs(x.i) + ' a ' + fmtDs(x.f)].filter(Boolean).join(' · '), X0 + 2, y + t.length * 3.8 + 3);
+      pdf.text([x.a.equipe, x.i === x.f ? fmtDs(x.i) : fmtDs(x.i) + ' a ' + fmtDs(x.f)].filter(Boolean).join(' · '), X0 + 3.5, y + t.length * 3.8 + 3);
       dias.forEach((d, k) => { const cx = XD + k * CD;
         if (fer[k]) { pdf.setFillColor(240, 240, 240); pdf.rect(cx, y, CD, alt, 'F'); }
         if (x.on[k]) { pdf.setFillColor(...AZ); pdf.rect(cx + (x.on[k - 1] ? 0 : 1.5), y + alt / 2 - 3, CD - (x.on[k - 1] ? 0 : 1.5) - (x.on[k + 1] ? 0 : 1.5), 6, 'F');
