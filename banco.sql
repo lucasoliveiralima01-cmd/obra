@@ -989,6 +989,25 @@ $p30$;
 end $passo$;
 
 -- =====================================================================
+-- Passo 31: Conferências (FVQ) só para o Administrador
+-- =====================================================================
+do $passo$ begin
+  if (select versao from public.banco_versao) >= 31 then return; end if;
+  execute $p31$
+create or replace function public.fvq_ve(p_obra text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.obra_ok(p_obra) and coalesce(public.perfil_atual() = 'admin', false)
+$$;
+create or replace function public.fvq_edita(p_obra text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.obra_ok(p_obra) and coalesce(public.perfil_atual() = 'admin', false)
+$$;
+$p31$;
+  update public.banco_versao set versao = 31, atualizado_em = now();
+  raise notice 'Passo 31 aplicado: conferências só para o Administrador';
+end $passo$;
+
+-- =====================================================================
 -- Conferência final
 -- =====================================================================
 do $fim$ begin
