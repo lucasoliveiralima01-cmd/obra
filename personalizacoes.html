@@ -144,6 +144,17 @@ table.fr th:first-child,table.fr td:first-child{text-align:left;position:sticky;
 .arq .rm{position:absolute;top:3px;right:3px;background:rgba(0,0,0,.6);color:#fff;border:0;border-radius:50%;width:24px;height:24px;line-height:22px;padding:0}
 .addarq{display:inline-flex;align-items:center;gap:6px;background:var(--accent-soft);border:1px dashed var(--accent);border-radius:8px;padding:9px 13px;font:600 .9rem var(--f-body);color:var(--ink);cursor:pointer}
 .addarq input{display:none}
+.addbts{display:flex;flex-wrap:wrap;gap:8px}
+.arq.pdf{width:auto;min-width:150px;max-width:240px;height:96px;display:flex;align-items:center;gap:8px;padding:8px 30px 8px 10px;text-align:left;color:var(--ink);font-size:.8rem;line-height:1.2;overflow-wrap:anywhere}
+.arq.pdf i{flex:none;font-style:normal;background:var(--bad);color:#fff;border-radius:5px;padding:4px 6px;font:700 .72rem var(--f-body)}
+.arq.pdf small{display:block;color:var(--muted);font-size:.72rem;margin-top:2px}
+.projs{display:grid;gap:8px}
+.proj{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--bad);border-radius:8px;padding:10px 12px;color:var(--ink);font:600 .92rem var(--f-body)}
+.proj:hover{border-color:var(--accent);border-left-color:var(--bad)}
+.proj i{flex:none;font-style:normal;background:var(--bad);color:#fff;border-radius:5px;padding:5px 7px;font:700 .75rem var(--f-body)}
+.proj span{flex:1;min-width:0;overflow-wrap:anywhere}
+.proj small{display:block;color:var(--muted);font-weight:400;font-size:.78rem}
+.proj b{flex:none;color:var(--accent);font-size:.86rem}
 /* ficha */
 .fi-tit{margin:0;font:700 1.4rem/1.2 var(--f-disp);overflow-wrap:anywhere}
 .fi-loc{margin:0;font:600 .98rem var(--f-body);color:var(--accent)}
@@ -245,6 +256,16 @@ const ciencia = (p, sv) => (p.pers_ciencias || []).find(c => c.servico === sv);
 const faltas = p => p.status === 'aprovada' ? (p.itens || []).filter(i => !ciencia(p, i.servico)) : [];
 const minhaFalta = p => faltas(p).some(i => meusOficios().includes(i.oficio));
 const podeCiente = (p, i) => p.status === 'aprovada' && !ciencia(p, i.servico) && (edita() || meusOficios().includes(i.oficio));
+const ehPdf = a => /pdf/i.test(a.tipo || '') || /\.pdf$/i.test(a.nome || a.caminho || '');
+const tamTxt = n => !n ? '' : n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
+// PDF: abre por link assinado (no celular abre no leitor de PDF; o blob não abre)
+async function abrirArq(caminho, nome) {
+  const w = window.open('', '_blank');
+  try { const { data, error } = await sb.storage.from('arquivos').createSignedUrl(caminho, 3600, { download: false }); if (error || !data || !data.signedUrl) throw error || new Error('sem link');
+    if (w) w.location.href = data.signedUrl; else location.href = data.signedUrl; }
+  catch (e) { try { const u = await NV.blobUrl(caminho); if (w) w.location.href = u; else { const a = document.createElement('a'); a.href = u; a.download = nome || 'projeto.pdf'; a.click(); } }
+    catch (e2) { if (w) w.close(); toast('Não foi possível abrir o arquivo.'); } }
+}
 const emUso = (caminho, exceto) => PERS.some(x => x.id !== exceto && (x.arquivos || []).some(a => a.caminho === caminho));
 const rotLocal = p => [p.pavimento, 'Apto ' + p.unidade, p.comodo].filter(Boolean).join(' · ');
 const ordPav = n => { const i = CFG.pavimentos.findIndex(x => x.nome === n); return i < 0 ? 999 : i; };
@@ -445,12 +466,13 @@ function ficha(id, manter) {
         ${i.instrucao ? `<p class="ins">${esc(i.instrucao)}</p>` : ''}
         <div class="ci ${k}">${c ? `✓ Ciente: ${esc(nomeDe(c.por))} · ${fmtDH(c.em)}${c.obs ? ' · ' + esc(c.obs) : ''}${edita() ? ` <button type="button" class="lnk" data-desf="${esc(i.servico)}">desfazer</button>` : ''}`
           : p.status === 'aprovada' ? `Falta a ciência da equipe${podeCiente(p, i) ? ` <button type="button" class="btn sm ${edita() ? 'ghost' : 'ok'}" data-ci="${esc(i.servico)}">${edita() ? 'Registrar que a equipe foi avisada' : 'Estou ciente'}</button>` : ''}` : '<span>A ciência é pedida depois da aprovação.</span>'}</div></div>`; }).join('')}
-    ${imgs.length ? `<h4>Arquivos</h4><div class="arqs">${imgs.map(a => /^image\//.test(a.tipo || '') ? `<span class="arq"><img data-zoom data-arq="${esc(a.caminho)}" alt="${esc(a.nome || 'imagem')}"></span>` : `<button type="button" class="arq" data-abrir="${esc(a.caminho)}">📄<br>${esc(a.nome || 'arquivo')}</button>`).join('')}</div>` : ''}
+    ${imgs.some(a => !/^image\//.test(a.tipo || '')) ? `<h4>Projetos</h4><div class="projs">${imgs.filter(a => !/^image\//.test(a.tipo || '')).map(a => `<button type="button" class="proj" data-abrir="${esc(a.caminho)}" data-nome="${esc(a.nome || '')}"><i>${ehPdf(a) ? 'PDF' : 'ARQ'}</i><span>${esc(a.nome || 'arquivo')}<small>${[tamTxt(a.tam), 'toque para abrir'].filter(Boolean).join(' · ')}</small></span><b>Abrir ›</b></button>`).join('')}</div>` : ''}
+    ${imgs.some(a => /^image\//.test(a.tipo || '')) ? `<h4>Fotos e croquis</h4><div class="arqs">${imgs.filter(a => /^image\//.test(a.tipo || '')).map(a => `<span class="arq"><img data-zoom data-arq="${esc(a.caminho)}" alt="${esc(a.nome || 'imagem')}"></span>`).join('')}</div>` : ''}
     <p class="muted" style="margin:0">Alterada em ${fmtDH(p.atualizado_em)} por ${esc(nomeDe(p.atualizado_por))}</p></div>`,
     edita() ? `<span class="msg" id="dMsg"></span>${p.status !== 'cancelada' && p.status !== 'conferida' ? '<button class="btn ghost danger" id="dCanc" type="button">Cancelar</button>' : ''}${['solicitada', 'cancelada'].includes(p.status) ? '<button class="btn ghost danger" id="dDel" type="button">Excluir</button>' : ''}${p.status === 'cancelada' ? '<button class="btn ghost" id="dReat" type="button">Reativar</button>' : ''}<button class="btn ghost" id="dDup" type="button">Duplicar</button><button class="btn ghost" id="dEd" type="button">Editar</button>${prox ? `<button class="btn ${prox[0] === 'aprovada' ? '' : 'ok'}" id="dProx" type="button">${prox[1]}</button>` : ''}` : '<span class="msg" id="dMsg"></span>');
   $('ovl').dataset.det = id; if (rol) $('ovlB').scrollTop = rol;
   $('ovlB').querySelectorAll('img[data-arq]').forEach(img => NV.blobUrl(img.dataset.arq).then(u => { img.src = u; }).catch(() => { img.replaceWith(Object.assign(document.createElement('span'), { textContent: 'não carregou' })); }));
-  $('ovlB').querySelectorAll('[data-abrir]').forEach(b => b.onclick = async () => { try { const u = await NV.blobUrl(b.dataset.abrir); window.open(u, '_blank'); } catch (e) { toast('Não foi possível abrir o arquivo.'); } });
+  $('ovlB').querySelectorAll('[data-abrir]').forEach(b => b.onclick = () => abrirArq(b.dataset.abrir, b.dataset.nome));
   const msg = t => { $('dMsg').className = 'msg err'; $('dMsg').textContent = t; };
   $('ovlB').querySelectorAll('[data-ci]').forEach(b => b.onclick = async () => {
     let obs = null; if (edita()) { obs = prompt('Quem da equipe foi avisado, e como? (ex.: “Mestre João, na reunião de segunda”)'); if (obs === null) return; if (!obs.trim()) { toast('Escreva quem foi avisado.'); return; } }
@@ -555,10 +577,13 @@ function formPers(id, ini) {
           <button type="button" class="btn sm ghost" data-irm="${k}" aria-label="Tirar este serviço" ${f.itens.length < 2 ? 'disabled' : ''}>×</button>
           <textarea data-ii="${k}" placeholder="Instrução para a equipe (ex.: montar a estrutura e as placas já com a porta 2 fechada)">${esc(i.instrucao || '')}</textarea></div>`).join('')}</div>
         <button type="button" class="btn sm ghost" id="pIAdd" style="justify-self:start">+ Serviço afetado</button></div>
-      <div class="fld"><span class="l">Croqui, fotos e pedido do comprador</span>
-        <div class="arqs">${(f.arquivos || []).map((a, k) => `<span class="arq">${/^image\//.test(a.tipo || '') ? `<img data-arq="${esc(a.caminho)}" alt="">` : '📄<br>' + esc(a.nome || 'arquivo')}<button type="button" class="rm" data-arm="${k}" aria-label="Tirar">×</button></span>`).join('')}
-          ${novos.map((a, k) => `<span class="arq">${a.url ? `<img src="${a.url}" alt="">` : '📄<br>' + esc(a.nome)}<button type="button" class="rm" data-nrm="${k}" aria-label="Tirar">×</button></span>`).join('')}</div>
-        <label class="addarq" style="justify-self:start">📎 Adicionar arquivos<input type="file" id="pArq" accept="image/*,application/pdf" multiple></label></div>
+      <div class="fld"><span class="l">Projeto, croqui e fotos <span class="muted" style="text-transform:none;letter-spacing:0">(o projeto em PDF vai com a qualidade original)</span></span>
+        <div class="arqs">${(f.arquivos || []).map((a, k) => /^image\//.test(a.tipo || '') ? `<span class="arq"><img data-arq="${esc(a.caminho)}" alt=""><button type="button" class="rm" data-arm="${k}" aria-label="Tirar">×</button></span>`
+            : `<span class="arq pdf"><i>PDF</i><span>${esc(a.nome || 'arquivo')}<small>${tamTxt(a.tam)}</small></span><button type="button" class="rm" data-arm="${k}" aria-label="Tirar">×</button></span>`).join('')}
+          ${novos.map((a, k) => a.url ? `<span class="arq"><img src="${a.url}" alt=""><button type="button" class="rm" data-nrm="${k}" aria-label="Tirar">×</button></span>`
+            : `<span class="arq pdf"><i>PDF</i><span>${esc(a.nome)}<small>${tamTxt(a.tam)}</small></span><button type="button" class="rm" data-nrm="${k}" aria-label="Tirar">×</button></span>`).join('')}</div>
+        <div class="addbts"><label class="addarq">📐 Anexar projeto (PDF)<input type="file" id="pPdf" accept="application/pdf,.pdf" multiple></label>
+          <label class="addarq">📷 Fotos ou croqui<input type="file" id="pArq" accept="image/*" multiple></label></div></div>
       ${!ed ? `<label class="chk"><input type="checkbox" id="pApr" ${aprovar ? 'checked' : ''}> Já aprovada: avisar as equipes agora</label>` : ''}`;
     const B = $('ovlB');
     B.querySelectorAll('img[data-arq]').forEach(img => NV.blobUrl(img.dataset.arq).then(u => { img.src = u; }).catch(() => {}));
@@ -571,7 +596,11 @@ function formPers(id, ini) {
     // escolher o serviço já preenche a equipe padrão dele (Listas e regras → Serviços); dá para trocar
     B.querySelectorAll('[data-is]').forEach(s => s.onchange = () => { const k = +s.dataset.is, i = f.itens[k], antes = equipeDe(i.servico); ler();
       const nova = equipeDe(i.servico); if (nova && (!i.oficio || i.oficio === antes)) i.oficio = nova; desenhar(); });
-    $('pArq').onchange = async e => { ler(); for (const a of [...e.target.files]) { if (/^image\//.test(a.type)) { const b = await reduzir(a); novos.push({ blob: b, nome: a.name, tipo: 'image/jpeg', url: URL.createObjectURL(b) }); } else novos.push({ blob: a, nome: a.name, tipo: a.type || 'application/pdf' }); } desenhar(); };
+    const anexar = async e => { ler(); for (const a of [...e.target.files]) {
+        if (/^image\//.test(a.type)) { const b = await reduzir(a); novos.push({ blob: b, nome: a.name, tipo: 'image/jpeg', url: URL.createObjectURL(b) }); }
+        else if (/pdf/i.test(a.type) || /\.pdf$/i.test(a.name)) { if (a.size > 50 * 1048576) { toast(a.name + ' passa de 50 MB: reduza o PDF antes de anexar.', 7000); continue; } novos.push({ blob: a, nome: a.name, tipo: 'application/pdf', tam: a.size }); }
+        else toast(a.name + ': só PDF ou imagem.', 5000); } desenhar(); };
+    $('pArq').onchange = anexar; $('pPdf').onchange = anexar;
     if ($('pApr')) $('pApr').onchange = e => { aprovar = e.target.checked; };
   };
   const ler = () => { const g = i => $(i) ? $(i).value : null;
@@ -592,9 +621,9 @@ function formPers(id, ini) {
     $('pOk').disabled = true; $('pMsg').className = 'msg'; $('pMsg').textContent = 'Salvando…';
     const pid = ed ? ed.id : uuid(); const arquivos = (f.arquivos || []).slice();
     try {
-      for (const a of novos) { const ext = a.tipo === 'application/pdf' ? 'pdf' : 'jpg'; const caminho = 'personalizacoes/' + OBRA + '/' + pid + '/' + uuid() + '.' + ext;
+      for (const a of novos) { if (a.tam) $('pMsg').textContent = 'Enviando ' + a.nome + '…'; const ext = a.tipo === 'application/pdf' ? 'pdf' : 'jpg'; const caminho = 'personalizacoes/' + OBRA + '/' + pid + '/' + uuid() + '.' + ext;
         const { error } = await sb.storage.from('arquivos').upload(caminho, a.blob, { contentType: a.tipo, upsert: false }); if (error) throw error;
-        arquivos.push({ caminho, nome: a.nome, tipo: a.tipo }); }
+        arquivos.push(Object.assign({ caminho, nome: a.nome, tipo: a.tipo }, a.tam ? { tam: a.tam } : {})); }
       const row = { pavimento: f.pavimento, unidade: String(f.unidade).trim(), comodo: f.comodo || null, titulo: String(f.titulo).trim(), descricao: String(f.descricao || '').trim() || null, solicitante: String(f.solicitante || '').trim() || null, itens, arquivos };
       const r = ed ? await sb.from('personalizacoes').update(row).eq('id', pid) : await sb.from('personalizacoes').insert(Object.assign({ id: pid, obra: OBRA, status: aprovar ? 'aprovada' : 'solicitada' }, row));
       if (r.error) throw r.error;
