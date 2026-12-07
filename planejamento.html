@@ -648,7 +648,7 @@ function renderQuadro() {
   const per = x => (x.i === x.f ? fmtDs(x.i) : fmtDs(x.i) + ' → ' + fmtDs(x.f));
   $('tabBody').innerHTML = `<div class="semnav"><button class="btn ghost sm" id="qAnt" type="button" aria-label="Semana anterior">‹</button><h2>${nomeSem ? nomeSem + ' · ' : ''}${fmtDs(si)} a ${fmtD(dias[4])}</h2>${si !== proxSeg ? '<button class="btn ghost sm" id="qProx2" type="button">Próxima</button>' : ''}${si !== segunda(h) ? '<button class="btn ghost sm" id="qHoje" type="button">Esta</button>' : ''}<button class="btn ghost sm" id="qProx" type="button" aria-label="Semana seguinte">›</button></div>
     <div class="filtros" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select class="fsel${QPAV ? ' on' : ''}" id="qPav" aria-label="Pavimento"><option value="">Todos os pavimentos</option>${pavs.map(p => `<option${p === QPAV ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select>
-      <span class="muted" style="flex:1 1 160px">${plural(linhas.length, 'atividade')} nesta semana</span>${linhas.length ? '<button class="btn ghost sm" id="qPdf" type="button">⇩ PDF</button>' : ''}</div>
+      <span class="muted" style="flex:1 1 160px">${plural(linhas.length, 'atividade')} nesta semana</span>${linhas.length ? '<button class="btn ghost sm" id="qPdf" type="button">⇩ Baixar PDF</button>' : ''}</div>
     <div class="qd"><table><colgroup><col>${dias.map(() => '<col class="d">').join('')}</colgroup>
       <thead><tr><th>Atividade</th>${dias.map((d, k) => `<th class="${d === h ? 'hj' : ''}${fer[k] ? ' fer' : ''}"${fer[k] ? ` title="${esc(fer[k])}"` : ''}>${DSEM[k].slice(0, 3)}<b>${d.slice(8)}</b><small>${fer[k] ? 'feriado' : nDia(k) || '–'}</small></th>`).join('')}</tr></thead>
       <tbody>${linhas.length ? [...G.entries()].map(([g, L2]) => `<tr class="g"><td colspan="6">${esc(g)}</td></tr>` + L2.map(x => `<tr data-a="${esc(x.a.id)}"><td class="nm">${esc(rotAtv(x.a))}<small>${[x.a.equipe, per(x)].filter(Boolean).map(esc).join(' · ')}</small></td>${dias.map((d, k) => {
@@ -703,9 +703,10 @@ async function pdfQuadro(si) {
   }
   fimPag();
   const nome = 'Atividades_semana_' + si.slice(8) + '-' + si.slice(5, 7) + '.pdf';
-  const blob = pdf.output('blob'), arq = new File([blob], nome, { type: 'application/pdf' });
-  if (navigator.canShare && navigator.canShare({ files: [arq] })) { try { await navigator.share({ files: [arq], title: nome }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  // baixa o arquivo direto (no computador vai para Downloads; no celular, para a pasta de downloads)
+  const a = document.createElement('a'); a.href = URL.createObjectURL(pdf.output('blob')); a.download = nome;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  toast('PDF baixado: ' + nome);
 }
 function pcpHtml(i) {
   const l = ligacaoPCP(i);
