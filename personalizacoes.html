@@ -388,7 +388,9 @@ const PSIT = { sem: ['Sem modificação', '#d9dee3', '#5d6b78'], fazer: ['Servi�
 function sitApto(pav, un) {
   const ms = PERS.filter(p => p.pavimento === pav && String(p.unidade) === String(un) && p.status !== 'cancelada');
   const k = !ms.length ? 'sem' : ms.some(p => ['solicitada', 'aprovada'].includes(p.status)) ? 'fazer' : ms.some(p => p.status === 'executada') ? 'conferir' : 'ok';
-  return { k, ms };
+  // conta cada cômodo como uma modificação (as unificadas juntam vários cômodos num registro só)
+  const n = ms.reduce((t, p) => t + Math.max(1, String(p.comodo || '').split(/\s*,\s*/).filter(Boolean).length), 0);
+  return { k, ms, n };
 }
 // do andar mais alto para o mais baixo, como o prédio visto de frente
 const pavsPainel = () => CFG.pavimentos.filter(x => (x.unidades || []).length || PERS.some(p => p.pavimento === x.nome)).slice().reverse();
@@ -396,7 +398,7 @@ const unsPainel = pv => { const u = (pv.unidades || []).map(String); PERS.forEac
 function renderPainel() {
   const pavs = pavsPainel(), cont = { sem: 0, fazer: 0, conferir: 0, ok: 0 };
   const html = pavs.map(pv => `<section class="pp"><h3>${esc(pv.nome)}</h3><div class="pps">${unsPainel(pv).map(u => { const s2 = sitApto(pv.nome, u); cont[s2.k]++;
-    return `<button type="button" class="pq ${s2.k}" data-ap='${esc(JSON.stringify([pv.nome, u]))}' title="${esc(PSIT[s2.k][0])}"><b>${esc(u)}</b>${s2.ms.length ? `<small>${nPers(s2.ms.length)}</small>` : ''}</button>`; }).join('')}</div></section>`).join('');
+    return `<button type="button" class="pq ${s2.k}" data-ap='${esc(JSON.stringify([pv.nome, u]))}' title="${esc(PSIT[s2.k][0])}"><b>${esc(u)}</b>${s2.n ? `<small>${nPers(s2.n)}</small>` : ''}</button>`; }).join('')}</div></section>`).join('');
   const tot = cont.sem + cont.fazer + cont.conferir + cont.ok;
   $('tabBody').innerHTML = `<div class="pleg">${Object.entries(PSIT).map(([k, v]) => `<span><i style="background:${v[1]}"></i>${v[0]} <b>${cont[k]}</b></span>`).join('')}
       <button type="button" class="btn" id="bPdfPainel" style="margin-left:auto">Exportar PDF</button></div>
@@ -437,7 +439,7 @@ async function pdfPainel() {
       unsPainel(pv).forEach((u, i) => { const x = M + labW + i * (cw + g), s2 = sitApto(pv.nome, u), c = PSIT[s2.k];
         pdf.setFillColor(...cor(c[1])); pdf.roundedRect(x, y, cw, rh, 1.4, 1.4, 'F');
         pdf.setTextColor(...cor(c[2])); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(Math.min(11, rh * 0.7)); pdf.text(String(u), x + cw / 2, y + rh / 2 + (s2.ms.length && rh > 9 ? 0 : 1.4), { align: 'center' });
-        if (s2.ms.length && rh > 9) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.text(nPers(s2.ms.length), x + cw / 2, y + rh / 2 + 4, { align: 'center' }); } }); });
+        if (s2.n && rh > 9) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.text(nPers(s2.n), x + cw / 2, y + rh / 2 + 4, { align: 'center' }); } }); });
     // lista dos modificados (o que muda em cada um)
     const mods = []; pavs.slice().reverse().forEach(pv => unsPainel(pv).forEach(u => { const s2 = sitApto(pv.nome, u); if (s2.ms.length) mods.push([pv.nome, u, s2]); }));
     if (mods.length) {
