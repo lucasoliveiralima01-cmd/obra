@@ -160,13 +160,19 @@ table.fr th:first-child,table.fr td:first-child{text-align:left;position:sticky;
 .fi-tit{margin:0;font:700 1.4rem/1.2 var(--f-disp);overflow-wrap:anywhere}
 .fi-loc{margin:0;font:600 .98rem var(--f-body);color:var(--accent)}
 .fi-meta{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:.86rem;color:var(--muted)}
-.fi-desc{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.fi-desc{margin:0;overflow-wrap:anywhere}
 .fi h4{margin:0;font:700 1.02rem var(--f-disp)}
 .svc{display:grid;gap:6px;border:1px solid var(--line);border-left:4px solid var(--line);border-radius:9px;padding:10px 12px}
 .svc.ok{border-left-color:var(--ok)} .svc.falta{border-left-color:var(--bad)}
 .svc .h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;justify-content:space-between}
 .svc .h b{font:700 .98rem var(--f-body)}
-.svc .ins{margin:0;font-weight:600;white-space:pre-wrap}
+.svc .ins{margin:0;font-weight:600}
+.tx-p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.tx{display:grid;gap:0}
+.tx-b{display:grid;gap:4px;padding:9px 0;border-top:1px solid var(--line)} .tx-b:first-child{border-top:0;padding-top:2px} .tx-b:last-child{padding-bottom:0}
+.tx-c{justify-self:start;font:700 .72rem var(--f-body);letter-spacing:.05em;text-transform:uppercase;color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent);border-radius:5px;padding:2px 7px}
+.tx-b p{margin:0;overflow-wrap:anywhere} .tx-b ul{margin:0;padding-left:18px;display:grid;gap:3px} .tx-b li{overflow-wrap:anywhere}
+.fi-desc .tx-b,.fi-desc .tx-p{font-weight:400} .svc .ins .tx-b{font-weight:500}
 .svc .ci{font-size:.84rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
 .svc .ci.ok{color:var(--ok)} .svc .ci.falta{color:var(--bad)}
 .viewer .vx{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));z-index:2;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.45);background:rgba(20,30,40,.72);color:#fff;font:400 1.7rem/1 var(--f-body);display:grid;place-items:center;padding:0 0 3px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.4)}
@@ -269,6 +275,19 @@ async function abrirArq(caminho, nome) {
 }
 const emUso = (caminho, exceto) => PERS.some(x => x.id !== exceto && (x.arquivos || []).some(a => a.caminho === caminho));
 const irmas = p => p.status === 'cancelada' ? [] : PERS.filter(x => x.id !== p.id && x.pavimento === p.pavimento && String(x.unidade) === String(p.unidade) && x.status === p.status);
+// texto "por cômodo": linhas "Cômodo: …" (de modificações unificadas) viram blocos com o cômodo em destaque,
+// e linhas com "•", "-" ou ";" viram uma lista
+function textoBlocos(txt, p) {
+  const t = String(txt || '').trim(); if (!t) return '';
+  const coms = [...new Set([...String(p.comodo || '').split(/\s*,\s*/), ...comodosDe(p.unidade)].filter(Boolean))].sort((a, b) => b.length - a.length);
+  const grupos = []; let g = null;
+  t.split(/\n+/).forEach(l => { l = l.trim(); if (!l) return;
+    const c = coms.find(c2 => l.toLowerCase().startsWith(c2.toLowerCase() + ':'));
+    if (c) { g = { c, it: [] }; grupos.push(g); l = l.slice(c.length + 1).trim(); } else if (!g) { g = { c: '', it: [] }; grupos.push(g); }
+    l = l.replace(/^[•\-*–]\s*/, '').replace(/;\s*$/, '').trim(); if (l) g.it.push(l); });
+  if (!grupos.some(x => x.c) && grupos.length === 1 && grupos[0].it.length === 1) return `<p class="tx-p">${esc(grupos[0].it[0])}</p>`;
+  return `<div class="tx">${grupos.map(x => `<div class="tx-b">${x.c ? `<span class="tx-c">${esc(x.c)}</span>` : ''}${x.it.length > 1 ? `<ul>${x.it.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : `<p>${esc(x.it[0] || '')}</p>`}</div>`).join('')}</div>`;
+}
 const rotLocal = p => [p.pavimento, 'Apto ' + p.unidade, p.comodo].filter(Boolean).join(' · ');
 const ordPav = n => { const i = CFG.pavimentos.findIndex(x => x.nome === n); return i < 0 ? 999 : i; };
 const unidadesDe = pav => ((CFG.pavimentos.find(x => x.nome === pav) || {}).unidades) || [];
@@ -461,12 +480,12 @@ function ficha(id, manter) {
   openSheet('Modificação #' + (p.numero || '—'), `<div class="fi" style="display:grid;gap:14px">
     <div style="display:grid;gap:6px"><h2 class="fi-tit">${esc(p.titulo)}</h2><p class="fi-loc">${esc(rotLocal(p))}</p>
       <div class="fi-meta"><span class="st st-${p.status}">${ST[p.status]}</span>${p.solicitante ? `<span>Pedido de: <b>${esc(p.solicitante)}</b></span>` : ''}<span>Registrada em ${fmtDH(p.criado_em)} por ${esc(nomeDe(p.criado_por))}</span></div>
-      ${p.descricao ? `<p class="fi-desc">${esc(p.descricao)}</p>` : ''}</div>
+      ${p.descricao && !(p.itens || []).every(i => String(i.instrucao || '').trim() === p.descricao.trim()) ? `<div class="fi-desc">${textoBlocos(p.descricao, p)}</div>` : ''}</div>
     ${p.status === 'solicitada' ? '<div class="alerta info"><span class="ic">i</span><span><b>Aguardando aprovação da Engenharia.</b><small>As equipes só são avisadas depois de aprovada.</small></span></div>' : ''}
     <h4>Serviços afetados</h4>
     ${(p.itens || []).map(i => { const c = ciencia(p, i.servico), k = p.status !== 'aprovada' && !c ? '' : c ? 'ok' : 'falta';
       return `<div class="svc ${k}"><div class="h"><b>${esc(i.servico)}</b><span class="muted">equipe: ${esc(i.oficio || '—')}</span></div>
-        ${i.instrucao ? `<p class="ins">${esc(i.instrucao)}</p>` : ''}
+        ${i.instrucao ? `<div class="ins">${textoBlocos(i.instrucao, p)}</div>` : ''}
         <div class="ci ${k}">${c ? `✓ Ciente: ${esc(nomeDe(c.por))} · ${fmtDH(c.em)}${c.obs ? ' · ' + esc(c.obs) : ''}${edita() ? ` <button type="button" class="lnk" data-desf="${esc(i.servico)}">desfazer</button>` : ''}`
           : p.status === 'aprovada' ? `Falta a ciência da equipe${podeCiente(p, i) ? ` <button type="button" class="btn sm ${edita() ? 'ghost' : 'ok'}" data-ci="${esc(i.servico)}">${edita() ? 'Registrar que a equipe foi avisada' : 'Estou ciente'}</button>` : ''}` : '<span>A ciência é pedida depois da aprovação.</span>'}</div></div>`; }).join('')}
     ${imgs.some(a => !/^image\//.test(a.tipo || '')) ? `<h4>Projetos</h4><div class="projs">${imgs.filter(a => !/^image\//.test(a.tipo || '')).map(a => `<button type="button" class="proj" data-abrir="${esc(a.caminho)}" data-nome="${esc(a.nome || '')}"><i>${ehPdf(a) ? 'PDF' : 'ARQ'}</i><span>${esc(a.nome || 'arquivo')}<small>${[tamTxt(a.tam), 'toque para abrir'].filter(Boolean).join(' · ')}</small></span><b>Abrir ›</b></button>`).join('')}</div>` : ''}
@@ -577,7 +596,7 @@ function unificar(id) {
       <div class="fld"><span class="l">Juntar com a #${p.numero} (${esc(p.comodo || 'sem cômodo')})</span><div class="opts" style="flex-direction:column;align-items:stretch">${cand.map(x => `<button type="button" class="opt" data-j="${esc(x.id)}" aria-pressed="${sel.has(x.id)}" style="text-align:left">#${x.numero} · ${esc(x.comodo || 'sem cômodo')} · ${esc(x.titulo)}</button>`).join('')}</div></div>
       <div class="fld"><label for="jTit">O que muda <span class="req">*</span></label><input id="jTit" maxlength="140" value="${esc(titulo)}"></div>
       <div class="fld"><span class="l">Cômodos</span><p style="margin:0"><b>${esc(j.comodo || '—')}</b></p></div>
-      <div class="fld"><span class="l">Serviços</span>${j.itens.map(i => `<div class="svc ${p.status === 'aprovada' ? (j.ciOk(i.servico) ? 'ok' : 'falta') : ''}" style="padding:8px 10px"><div class="h"><b>${esc(i.servico)}</b><span class="muted">equipe: ${esc(i.oficio || '—')}</span></div>${i.instrucao ? `<p class="ins" style="white-space:pre-line">${esc(i.instrucao)}</p>` : ''}${p.status === 'aprovada' ? `<div class="ci ${j.ciOk(i.servico) ? 'ok' : 'falta'}">${j.ciOk(i.servico) ? '✓ Ciência mantida' : 'Vai continuar faltando a ciência da equipe'}</div>` : ''}</div>`).join('')}</div>
+      <div class="fld"><span class="l">Serviços</span>${j.itens.map(i => `<div class="svc ${p.status === 'aprovada' ? (j.ciOk(i.servico) ? 'ok' : 'falta') : ''}" style="padding:8px 10px"><div class="h"><b>${esc(i.servico)}</b><span class="muted">equipe: ${esc(i.oficio || '—')}</span></div>${i.instrucao ? `<div class="ins">${textoBlocos(i.instrucao, { comodo: j.comodo, unidade: p.unidade })}</div>` : ''}${p.status === 'aprovada' ? `<div class="ci ${j.ciOk(i.servico) ? 'ok' : 'falta'}">${j.ciOk(i.servico) ? '✓ Ciência mantida' : 'Vai continuar faltando a ciência da equipe'}</div>` : ''}</div>`).join('')}</div>
       <div class="fld"><label for="jDesc">Detalhes</label><textarea id="jDesc" rows="4">${esc(descricao)}</textarea></div>
       ${j.arquivos.length ? `<p class="muted" style="margin:0">${j.arquivos.length} arquivo(s) juntos (projetos, fotos e croquis).</p>` : ''}</div>`;
     $('ovlB').querySelectorAll('[data-j]').forEach(b => b.onclick = () => { if (sel.has(b.dataset.j)) sel.delete(b.dataset.j); else sel.add(b.dataset.j); desenhar(); });
