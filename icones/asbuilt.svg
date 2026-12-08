@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#244A66"/><stop offset="0.52" stop-color="#163852"/><stop offset="1" stop-color="#102B43"/></linearGradient>
+<linearGradient id="paper" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F4F8F9"/><stop offset="1" stop-color="#CBDDE6"/></linearGradient>
+<linearGradient id="orange" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC04F"/><stop offset="1" stop-color="#F18A20"/></linearGradient>
+<linearGradient id="red" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FC7563"/><stop offset="1" stop-color="#DB4141"/></linearGradient>
+<filter id="shadow" x="-25%" y="-25%" width="150%" height="160%"><feDropShadow dx="0" dy="12" stdDeviation="13" flood-color="#041D2E" flood-opacity="0.23"/></filter>
+</defs>
+<rect x="65" y="65" width="894" height="894" rx="190" fill="url(#tile)"/>
+<rect x="82" y="82" width="860" height="860" rx="176" fill="none" stroke="#52748B" stroke-width="9" opacity=".65"/>
+<g filter="url(#shadow)">
+<rect x="210" y="200" width="604" height="624" rx="34" fill="url(#paper)"/>
+<!-- planta: paredes -->
+<path d="M270 270 H754 V754 H270 Z M270 520 H470 M560 270 V430 M560 520 H754 M470 520 V754" fill="none" stroke="#1D3A52" stroke-width="26" stroke-linejoin="round" stroke-linecap="round"/>
+<!-- parede deslocada (as-built) -->
+<path d="M560 270 V430" fill="none" stroke="#9EB4C1" stroke-width="12" stroke-dasharray="20 16" stroke-linecap="round" transform="translate(-60 0)"/>
+<!-- pontos: projeto e real -->
+<circle cx="360" cy="380" r="34" fill="#FFFFFF" stroke="#1E6FA3" stroke-width="14"/>
+<circle cx="650" cy="640" r="34" fill="#FFFFFF" stroke="#1E6FA3" stroke-width="14"/>
+<circle cx="380" cy="640" r="34" fill="#FFFFFF" stroke="url(#red)" stroke-width="16"/>
+<path d="M380 700 V728 M340 728 H420" stroke="#DB4141" stroke-width="10" stroke-linecap="round"/>
+</g>
+<!-- selo de conferido -->
+<g filter="url(#shadow)"><circle cx="742" cy="760" r="118" fill="url(#orange)"/>
+<path d="M690 762 L728 800 L800 718" fill="none" stroke="#FFFFFF" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

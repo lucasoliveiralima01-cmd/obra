@@ -1064,6 +1064,54 @@ $p32$;
 end $passo$;
 
 -- =====================================================================
+-- Passo 33: As-built de instalações por apartamento (painel "asbuilt:<obra>").
+-- Administrador e Engenharia preparam o gabarito e editam; Campo registra os
+-- desvios medidos; Consulta só vê. Os gabaritos (JSON) ficam em asbuilt/<obra>/…
+-- =====================================================================
+do $passo$ begin
+  if (select versao from public.banco_versao) >= 33 then return; end if;
+  execute $p33$
+create or replace function public.ferramenta_ok(p_ferr text, p_editar boolean) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(case public.perfil_atual()
+    when 'admin'      then true
+    when 'engenharia' then true
+    when 'seguranca'  then p_ferr = 'risco'
+    when 'campo'      then p_ferr = 'asbuilt'
+    when 'consulta'   then not p_editar and p_ferr in ('risco', 'concretagem', 'fachada', 'asbuilt')
+    else false end, false)
+$$;
+create or replace function public.arquivo_ok(p_nome text, p_editar boolean) returns boolean
+language sql stable security definer set search_path = public as $$
+  select case
+    when split_part(p_nome, '/', 1) in ('risco', 'concretagem', 'fachada', 'asbuilt')
+      then public.painel_ok(split_part(p_nome, '/', 1) || ':' || split_part(p_nome, '/', 2), p_editar)
+    when split_part(p_nome, '/', 1) = 'obras'
+      then public.obra_ok(split_part(p_nome, '/', 2))
+           and coalesce(public.perfil_atual() in ('admin', 'engenharia', 'seguranca') or (not p_editar and public.perfil_atual() is not null), false)
+    when p_nome like 'pendencias/%/plantas/%'
+      then public.obra_ok(split_part(p_nome, '/', 2))
+           and (not p_editar or public.ferramenta_ok('risco', true))
+    when split_part(p_nome, '/', 1) = 'pendencias'
+      then public.pend_visivel_id(split_part(p_nome, '/', 3))
+           and (not p_editar or coalesce(public.perfil_atual() <> 'consulta', false))
+    when split_part(p_nome, '/', 1) = 'personalizacoes'
+      then case when p_editar then public.pers_edita(split_part(p_nome, '/', 2))
+                else public.pers_edita(split_part(p_nome, '/', 2)) or public.pers_visivel_id(split_part(p_nome, '/', 3)) end
+    when split_part(p_nome, '/', 1) = 'ceramicas'
+      then case when p_editar then public.cer_estoque(split_part(p_nome, '/', 2)) else public.cer_ve(split_part(p_nome, '/', 2)) end
+    when split_part(p_nome, '/', 1) = 'almoxarifado'
+      then case when p_editar then public.alm_estoque(split_part(p_nome, '/', 2)) else public.alm_ve(split_part(p_nome, '/', 2)) end
+    when split_part(p_nome, '/', 1) = 'planejamento'
+      then case when p_editar then public.plan_edita(split_part(p_nome, '/', 2)) else public.plan_ve(split_part(p_nome, '/', 2)) end
+    else false end
+$$;
+$p33$;
+  update public.banco_versao set versao = 33, atualizado_em = now();
+  raise notice 'Passo 33 aplicado: As-built';
+end $passo$;
+
+-- =====================================================================
 -- Conferência final
 -- =====================================================================
 do $fim$ begin

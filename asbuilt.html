@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="description" content="As-built de instalações por apartamento: projeto (IFC) + desvios medidos em campo, com prancha gerada automaticamente.">
+<meta name="theme-color" content="#22425c">
+<title>As-built</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icone-apple.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Obra">
+<link rel="icon" href="icones/asbuilt.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700&family=Source+Sans+3:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="estilo.css">
+<style data-pv>
+/* cores e fontes comuns: estilo.css; aqui só as desta página */
+:root{--plan-bg:#fbfcfc;--wall:#1d2b36;--wall-fin:#8d9aa5;--moved:#c23b2f;--pt:#0b4f7d;--pt-bg:#ffffff;--duto:rgba(214,92,128,.55);--apto:rgba(7,70,105,.06);--cota:#2b78b4;--novo:#23804a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--plan-bg:#0f1b24;--wall:#d8e2ea;--wall-fin:#5d6f7d;--moved:#f07a6c;--pt:#8cc8ea;--pt-bg:#14212c;--duto:rgba(240,130,165,.5);--apto:rgba(98,174,211,.07);--cota:#62aed3;--novo:#53c07f}}
+:root[data-theme="dark"]{--plan-bg:#0f1b24;--wall:#d8e2ea;--wall-fin:#5d6f7d;--moved:#f07a6c;--pt:#8cc8ea;--pt-bg:#14212c;--duto:rgba(240,130,165,.5);--apto:rgba(98,174,211,.07);--cota:#62aed3;--novo:#53c07f}
+html,body{min-height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px var(--f-body);-webkit-tap-highlight-color:transparent}
+.brand{background:var(--navy);color:var(--brand-ink);position:relative;overflow:hidden}
+.brand::after{content:"";position:absolute;right:-40px;top:0;bottom:0;width:min(46%,560px);background:var(--petrol);clip-path:polygon(64px 0,100% 0,100% 100%,0 100%);z-index:0}
+.brand-in{position:relative;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;max-width:1240px;margin:0 auto;padding:10px max(16px,env(safe-area-inset-left,0px))}
+.logo{display:block;color:inherit}.logo img{height:40px;width:40px;display:block}
+.ttl{display:grid;border-left:1px solid rgba(255,255,255,.25);padding-left:16px;min-width:0}
+.ttl h1{font:700 1.35rem/1.1 var(--f-disp);margin:0}.ttl .obra{font-size:.82rem;color:#d4e4ee;background:none;border:0;padding:0;text-align:left}
+.hctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-left:auto}
+.hbtn{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:6px;padding:6px 11px;font:600 .82rem var(--f-body);display:inline-flex;gap:6px;align-items:center;white-space:nowrap;text-decoration:none}
+.hbtn:hover{background:rgba(255,255,255,.2)}
+main{max-width:1240px;margin:0 auto;padding:14px 16px 28px;display:grid;gap:14px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tab{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px 18px;font:700 .92rem var(--f-body);color:var(--ink)}
+.tab[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;gap:12px;min-width:0}
+.card>h2{margin:0;font:700 1.08rem var(--f-disp);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.card>h2 small{font:500 .82rem var(--f-body);color:var(--muted)}
+.muted{color:var(--muted);font-size:.88rem}
+.btn{background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent);border-radius:7px;padding:8px 14px;font:600 .9rem var(--f-body);white-space:nowrap;min-height:40px}
+.btn.ghost{background:none;color:var(--accent)}.btn.sm{padding:5px 10px;font-size:.82rem;min-height:32px}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}.btn.danger{background:none;color:var(--bad);border-color:var(--bad)}
+.btn:disabled{opacity:.5;cursor:default}
+.lnk{background:none;border:0;color:var(--accent);font:600 .88rem var(--f-body);padding:4px 2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.fld{display:grid;gap:5px;min-width:0}
+.fld>label,.fld>.l{font:600 .72rem var(--f-disp);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.fld input:not([type=file]):not([type=checkbox]):not([type=radio]),.fld select,.fld textarea{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:10px;width:100%;min-width:0;font-size:1rem}
+.fld textarea{min-height:60px;resize:vertical}
+.fld small{color:var(--muted);font-size:.8rem}
+.opts{display:flex;flex-wrap:wrap;gap:6px}
+.opt{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font:600 .9rem var(--f-body);color:var(--ink);min-height:40px}
+.opt[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.chk{display:flex;gap:8px;align-items:center;font-weight:600;font-size:.95rem}
+.chk input{width:20px;height:20px}
+.msg{font-size:.86rem;margin-right:auto}.msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
+.vazio{background:var(--panel);border:1px dashed var(--line);border-radius:var(--r);padding:26px 18px;text-align:center;display:grid;gap:8px;justify-items:center}
+.vazio h3{margin:0;font:700 1.15rem var(--f-disp)}
+.aviso{background:var(--warn-soft);border:1px solid var(--warn);border-radius:8px;padding:9px 12px;font-size:.9rem}
+/* aptos */
+.prog{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font-size:.92rem}
+.barra{flex:1 1 180px;height:10px;border-radius:6px;background:var(--line-2);overflow:hidden}.barra i{display:block;height:100%;background:var(--ok)}
+.aps{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:7px}
+.ap{border:1px solid var(--line);background:var(--bg);border-radius:9px;min-height:58px;display:grid;place-items:center;padding:6px 2px;line-height:1.1;color:var(--ink)}
+.ap b{font:700 1.05rem var(--f-body)}.ap small{font-size:.68rem;color:var(--muted)}
+.ap.and{background:var(--warn-soft);border-color:var(--warn)}.ap.ok{background:var(--ok-soft);border-color:var(--ok)}
+/* campo */
+.campo{display:grid;gap:10px}
+.cbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0}
+.cbar h2{margin:0;font:700 1.15rem var(--f-disp);flex:1;min-width:120px}
+.st{font:600 .76rem var(--f-body);padding:3px 9px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
+.st.ok{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}.st.and{background:var(--warn-soft);border-color:var(--warn);color:var(--warn)}
+.plano{position:relative;background:var(--plan-bg);border:1px solid var(--line);border-radius:var(--r);height:64vh;height:64dvh;min-height:320px;overflow:hidden;touch-action:none}
+.plano canvas{display:block;width:100%;height:100%}
+.pov{position:absolute;display:flex;gap:6px;flex-wrap:wrap}
+.pov.tl{left:8px;top:8px}.pov.br{right:8px;bottom:8px}
+.ibtn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 11px;font:600 .85rem var(--f-body);color:var(--ink);box-shadow:0 2px 6px rgba(0,0,0,.12);min-height:40px}
+.ibtn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.dica{position:absolute;left:50%;top:8px;transform:translateX(-50%);background:var(--ink);color:var(--panel);font-size:.84rem;padding:6px 11px;border-radius:7px;max-width:calc(100% - 16px)}
+.lst{display:grid;gap:4px}
+.li{display:grid;grid-template-columns:34px 1fr auto;gap:8px;align-items:center;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 9px;text-align:left;color:inherit;min-height:44px}
+.li .n{font:700 .85rem var(--f-mono);color:var(--muted)}.li .t{font-size:.92rem}.li .t small{display:block;color:var(--muted);font-size:.78rem}
+.li .h{font:600 .85rem var(--f-mono)}.li.mud{border-color:var(--bad);background:var(--bad-soft)}
+.busca{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%;font-size:1rem}
+/* tabela */
+.tb{width:100%;border-collapse:collapse;font-size:.88rem}.tb th,.tb td{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left;vertical-align:middle}
+.tb th{font:600 .72rem var(--f-disp);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.tb input{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:90px}
+.tbw{overflow:auto}
+canvas.prev{width:100%;height:340px;background:var(--plan-bg);border:1px solid var(--line);border-radius:8px;display:block}
+.carga{display:grid;gap:6px}.carga .barra i{background:var(--accent)}
+/* janelas */
+.overlay{position:fixed;inset:0;background:rgba(6,20,30,.5);display:grid;place-items:center;padding:12px;z-index:20}
+.sheet{background:var(--panel);border:1px solid var(--line);border-radius:12px;width:min(560px,100%);max-height:calc(100dvh - 24px);display:grid;grid-template-rows:auto 1fr auto;box-shadow:0 18px 50px rgba(0,0,0,.3)}
+.sheet>header{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}
+.sheet>header h3{margin:0;font:700 1.15rem var(--f-disp);flex:1}
+.sheet>header .x{background:none;border:1px solid var(--line);border-radius:8px;min-width:40px;height:40px;font-size:1.2rem;color:var(--ink)}
+.sheet .body{overflow:auto;padding:14px 16px;display:grid;gap:14px;align-content:start}
+.sheet>footer{padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
+.info{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.88rem;color:var(--muted)}.info b{color:var(--ink)}
+.num{display:grid;grid-template-columns:48px 1fr 48px;gap:6px}.num button{font:700 1.2rem var(--f-body);border:1px solid var(--line);background:var(--bg);border-radius:8px;color:var(--ink)}
+.num input{text-align:center;font:600 1.15rem var(--f-mono)!important}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:9px 15px;border-radius:8px;font-size:.88rem;z-index:50;max-width:calc(100% - 32px)}
+@media (max-width:640px){
+  .brand::after{display:none}.ttl{border-left:0;padding-left:0}
+  main{padding:10px 10px 24px}
+  .tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
+  .overlay{padding:0;place-items:end stretch}.sheet{border-radius:14px 14px 0 0;max-height:92dvh;width:100%}
+  .plano{height:70dvh}
+}
+</style>
+</head>
+<body>
+<header class="brand"><div class="brand-in">
+  <a class="logo" href="index.html" title="Início: ferramentas e obras" aria-label="Início"><img src="icones/asbuilt.svg" alt="" width="40" height="40"></a>
+  <div class="ttl"><h1>As-built</h1><span class="obra" id="obraNome">Carregando…</span></div>
+  <div class="hctl"><a class="hbtn" id="bObras" href="index.html?ferramenta=asbuilt">← Obras</a></div>
+</div></header>
+<main id="main"><p class="muted">Carregando…</p></main>
+<div class="overlay" id="ovl" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ovlT"><header><h3 id="ovlT"></h3><button class="x" id="ovlX" type="button" aria-label="Fechar">×</button></header><div class="body" id="ovlB"></div><footer id="ovlF"></footer></div></div>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="app.js"></script>
+<script src="config.js"></script>
+<script>window.NUVEM_FERRAMENTA = 'asbuilt';</script>
+<script src="nuvem.js"></script>
+<script src="asbuilt-prancha.js" data-embutir></script>
+<script data-pv>
+/* =====================================================================
+   As-built de instalações por apartamento
+   - O as-built é o projeto original (IFC) + a lista de desvios medidos em campo.
+     Nada de desenho é editado: os desvios ficam guardados como dados e a prancha
+     é gerada a partir deles.
+   - Preparar (computador, Engenharia): carrega o IFC da arquitetura e o da disciplina,
+     extrai o "gabarito do pavimento tipo" (asbuilt-extrator.js) e separa os apartamentos
+     (um por quadro de distribuição).
+   - Campo (celular): escolhe pavimento e apartamento, toca no que diverge e informa a
+     medida real. Tudo começa "conforme projeto".
+   - Pranchas: uma por apartamento e disciplina, em PDF (asbuilt-prancha.js).
+   Dados (painel "asbuilt:<obra>"):
+     config/obra          numeração, pavimentos, referência de altura, selo
+     gabaritos/<disc.>    metadados do gabarito; o JSON vai compactado para os arquivos da obra
+     unidades/<un>-<disc> desvios da unidade: {elementos:{GlobalId:{altura,desloc,conteudo,removido,obs}},
+                          paredes:{pano:{desloc,medida,lado}}, adicionados:[], status}
+   Sem banco (config.js vazio) tudo fica neste navegador; o HTML baixado já abre com os dados.
+   ===================================================================== */
+(function () {
+'use strict';
+const PAGE0 = (() => { try { const h = [...document.querySelectorAll('title,style[data-pv],link[rel="stylesheet"],link[rel="preconnect"],link[rel="icon"]')].map(e => e.outerHTML).join('\n');
+  const b = [...document.body.children].filter(e => !/^(SCRIPT|STYLE|LINK|TITLE|META)$/.test(e.tagName)).map(e => e.outerHTML).join('\n');
+  const s = [...document.querySelectorAll('script[data-pv]')].map(e => e.outerHTML).join('\n'); return { h, b, s }; } catch (e) { return null; } })();
+const $ = id => document.getElementById(id);
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const pad = n => String(n).padStart(2, '0');
+const hoje = () => { const d = new Date(); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear(); };
+const numBR = v => { if (v == null || v === '') return null; const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
+function toast(t, ms) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms || 3800); }
+const AP = window.AsBuiltPrancha;
+const DISC = 'eletrica', DISC_NOME = { eletrica: 'elétrica', hidraulica: 'hidráulica', gas: 'gás', telecom: 'telecom' };
+
+/* ======================= estado ======================= */
+const S = { nv: null, ro: false, prep: false, obra: '', cfg: {}, gab: null, gabMeta: null, unis: new Map(), aba: 'campo', pav: null, pos: null, sel: null, modo: null, view: null, ext: null };
+const CFG0 = () => ({ pavimentos: [], nomes: {}, nivel: 'dis', nivelOutro: '', ponto: 'centro', formato: 'a3', selo: { obra: '', empresa: '', responsavel: '', revisao: 'R00', logo: '' } });
+const unId = (un, d) => un + '-' + (d || DISC);
+
+/* ======================= armazenamento ======================= */
+const LSK = 'asbuilt_v1', FILA = 'asbuilt_fila';
+function idb() { return new Promise((res, rej) => { let r; try { r = indexedDB.open('asbuilt', 1); } catch (e) { rej(e); return; } r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains('f')) d.createObjectStore('f'); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function idbPut(k, v) { try { const d = await idb(); await new Promise((res, rej) => { const t = d.transaction('f', 'readwrite'); t.objectStore('f').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); } catch (e) { console.warn('idb', e); } }
+async function idbGet(k) { try { const d = await idb(); return await new Promise(res => { const r = d.transaction('f').objectStore('f').get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); } catch (e) { return null; } }
+async function gz(str) { const s = new Blob([str]).stream().pipeThrough(new CompressionStream('gzip')); return await new Response(s).blob(); }
+async function gunzip(blob) { const s = blob.stream().pipeThrough(new DecompressionStream('gzip')); return await new Response(s).text(); }
+const lsLer = () => { try { return JSON.parse(localStorage.getItem(LSK) || 'null') || {}; } catch (e) { return {}; } };
+const lsGravar = () => { try { localStorage.setItem(LSK, JSON.stringify({ cfg: S.cfg, unis: [...S.unis.values()], snapFrom: S.snapFrom || null })); } catch (e) { toast('Não foi possível salvar neste navegador (armazenamento cheio ou bloqueado).'); } };
+
+const Store = {
+  kind: 'local', db: null,
+  async init() {
+    const nv = S.nv;
+    if (nv && nv.db) {
+      this.kind = 'db'; this.db = nv.db;
+      S.ro = !nv.podeEditar('asbuilt'); S.prep = ['admin', 'engenharia'].includes(nv.perfil);
+      try { const o = await nv.obras.obter(nv.obraId); if (!o) return false; S.obra = o.nome; } catch (e) { console.error(e); return false; }
+      try { const c = await this.db.doc('config/obra').get(); S.cfg = Object.assign(CFG0(), c.exists ? c.data() : {}); } catch (e) { S.cfg = CFG0(); }
+      try { const g = await this.db.doc('gabaritos/' + DISC).get(); S.gabMeta = g.exists ? g.data() : null; } catch (e) {}
+      if (S.gabMeta && S.gabMeta.asset) S.gab = await this.lerGab(S.gabMeta.asset);
+      await new Promise(res => { let first = true;
+        this.db.collection('unidades').onSnapshot(snap => { S.unis = new Map(snap.docs.map(d => [d.id, clone(d.data())])); aplicarFila(); if (first) { first = false; res(); } else redesenhar(); },
+          () => { if (first) { first = false; res(); } });
+        setTimeout(() => { if (first) { first = false; res(); } }, 8000); });
+      window.addEventListener('online', enviarFila);
+    } else {
+      this.kind = 'local'; S.prep = true; S.ro = false;
+      const j = lsLer(); S.cfg = Object.assign(CFG0(), j.cfg || {}); S.unis = new Map((j.unis || []).map(u => [u.id, u])); S.snapFrom = j.snapFrom || null;
+      // HTML baixado com os dados: na primeira abertura carrega a cópia; depois valem as alterações deste navegador
+      const SN = window.SNAPSHOT;
+      if (SN && S.snapFrom !== SN.salvo) { S.cfg = Object.assign(CFG0(), SN.cfg || {}); S.unis = new Map((SN.unis || []).map(u => [u.id, u])); S.snapFrom = SN.salvo; if (SN.gab) await idbPut('gab:' + DISC, SN.gab); lsGravar(); }
+      S.gab = await idbGet('gab:' + DISC); S.obra = S.cfg.selo.obra || (SN && SN.obra) || '';
+      if (SN) S.prep = false;
+    }
+    return true;
+  },
+  async lerGab(asset) {
+    const cache = await idbGet('gabc:' + asset); if (cache) return cache;
+    try { const u = await S.nv.blobUrl(asset); const b = await (await fetch(u)).blob(); const g = JSON.parse(await gunzip(b)); idbPut('gabc:' + asset, g); return g; }
+    catch (e) { console.error(e); toast('Não foi possível baixar o gabarito. Verifique a conexão.'); return null; }
+  },
+  async salvarGab(g) {
+    if (this.kind === 'db') {
+      const blob = await gz(JSON.stringify(g)); const up = await S.nv.assets.upload(new File([blob], 'gabarito-' + DISC + '.json.gz', { type: 'application/gzip' }));
+      const meta = { asset: up.id, disciplina: DISC, criado: g.criado, fontes: g.fontes, resumo: g.resumo, aptos: g.aptos.length, atualizado: new Date().toISOString() };
+      await this.db.doc('gabaritos/' + DISC).set(meta); idbPut('gabc:' + up.id, g); S.gabMeta = meta;
+    } else await idbPut('gab:' + DISC, g);
+    S.gab = g;
+  },
+  async salvarCfg() { if (this.kind === 'db') await this.db.doc('config/obra').set(clone(S.cfg)); else lsGravar(); },
+  async salvarUni(u) {
+    u.atualizado = new Date().toISOString(); if (S.nv && S.nv.usuario) u.por = S.nv.usuario.email;
+    S.unis.set(u.id, u);
+    if (this.kind === 'db') { try { await this.db.doc('unidades/' + u.id).set(clone(u)); }
+      catch (e) { if (e && e.code === 'permission_denied') { toast('Você só tem acesso de leitura ao as-built.'); return false; }
+        const f = filaLer(); f[u.id] = u; filaGravar(f); toast('Sem conexão: a medida ficou guardada neste aparelho e será enviada quando a internet voltar.', 5000); } }
+    else lsGravar();
+    return true;
+  }
+};
+const filaLer = () => { try { return JSON.parse(localStorage.getItem(FILA) || '{}'); } catch (e) { return {}; } };
+const filaGravar = f => { try { localStorage.setItem(FILA, JSON.stringify(f)); } catch (e) {} };
+function aplicarFila() { const f = filaLer(); for (const [id, u] of Object.entries(f)) S.unis.set(id, u); }
+async function enviarFila() { const f = filaLer(); const ids = Object.keys(f); if (!ids.length || Store.kind !== 'db') return;
+  for (const id of ids) { try { await Store.db.doc('unidades/' + id).set(f[id]); delete f[id]; } catch (e) { break; } } filaGravar(f); if (!Object.keys(f).length) toast('Medidas guardadas no aparelho foram enviadas.'); }
+setInterval(() => { if (navigator.onLine) enviarFila(); }, 60000);
+
+/* ======================= unidades ======================= */
+function pavimentos() { const l = (S.cfg.pavimentos || []).filter(p => p && p.num !== ''); return l.length ? l : [{ num: '', nome: 'Pavimento tipo' }]; }
+const nomePos = pos => (S.cfg.nomes || {})[pos] || pos;
+const unidade = (pav, pos) => String(pav.num || '') + nomePos(pos);
+function todasUnidades() { if (!S.gab) return []; const o = []; pavimentos().forEach(pv => S.gab.aptos.forEach(a => o.push({ pav: pv, pos: a.pos, un: unidade(pv, a.pos) }))); return o; }
+function uniDe(pav, pos) { const un = unidade(pav, pos); return S.unis.get(unId(un)) || null; }
+function novaUni(pav, pos) { const un = unidade(pav, pos); return { id: unId(un), unidade: un, pav: pav.num, pavNome: pav.nome, pos, disciplina: DISC, elementos: {}, paredes: {}, adicionados: [], status: 'aberto' }; }
+const nDesvios = u => !u ? 0 : Object.values(u.elementos || {}).filter(d => d && Object.keys(d).length).length + Object.values(u.paredes || {}).filter(d => d && d.desloc).length + (u.adicionados || []).length;
+const sitUni = u => !u ? '' : u.status === 'conferido' ? 'ok' : nDesvios(u) ? 'and' : '';
+
+/* ======================= telas ======================= */
+function render() {
+  const abas = [['campo', 'Campo'], ['pranchas', 'Pranchas'], ...(S.prep ? [['preparar', 'Preparar']] : [])];
+  if (!abas.some(a => a[0] === S.aba)) S.aba = 'campo';
+  $('main').innerHTML = `<div class="tabs" role="group" aria-label="Seções">${abas.map(a => `<button class="tab" data-aba="${a[0]}" aria-pressed="${S.aba === a[0]}">${a[1]}</button>`).join('')}</div><div id="corpo"></div>`;
+  $('main').querySelectorAll('[data-aba]').forEach(b => b.onclick = () => { S.aba = b.dataset.aba; S.pos = null; render(); });
+  ({ campo: telaCampo, pranchas: telaPranchas, preparar: telaPreparar })[S.aba]();
+}
+function redesenhar() { if (S.aba === 'campo' && S.pos != null && $('cv')) { montarGeo(); desenhar(); listaPontos(); barraApto(); } else if ($('ovl').hidden) render(); }
+const semGab = () => `<div class="vazio"><h3>Falta o gabarito do pavimento tipo</h3><p class="muted" style="margin:0">${S.prep ? 'Na aba <b>Preparar</b>, carregue o IFC da arquitetura e o da elétrica para gerar o gabarito.' : 'A Engenharia precisa preparar o gabarito (IFC da arquitetura + IFC da elétrica) no computador.'}</p>${S.prep ? '<button class="btn" id="irPrep">Ir para Preparar</button>' : ''}</div>`;
+function ligaSemGab() { if ($('irPrep')) $('irPrep').onclick = () => { S.aba = 'preparar'; render(); }; }
+
+/* ---------------- campo: escolha do apartamento ---------------- */
+function telaCampo() {
+  if (S.pos != null) return telaApto();
+  const C = $('corpo'); if (!S.gab) { C.innerHTML = semGab(); ligaSemGab(); return; }
+  const pvs = pavimentos(); if (!S.pav || !pvs.some(p => p.num === S.pav.num)) S.pav = pvs[0];
+  const tot = todasUnidades(); const conf = tot.filter(t => { const u = S.unis.get(unId(t.un)); return u && u.status === 'conferido'; }).length;
+  const desv = tot.reduce((s, t) => s + nDesvios(S.unis.get(unId(t.un))), 0);
+  C.innerHTML = `<div class="card"><div class="prog"><b>${conf} de ${tot.length} apartamentos conferidos</b><div class="barra"><i style="width:${tot.length ? conf / tot.length * 100 : 0}%"></i></div><span class="muted">${desv} desvio(s) registrado(s) · ${DISC_NOME[DISC]}</span></div>
+    <div class="fld"><span class="l">Pavimento</span><div class="opts">${pvs.map(p => `<button class="opt" data-pv="${esc(p.num)}" aria-pressed="${p.num === S.pav.num}">${esc(p.nome)}</button>`).join('')}</div></div>
+    <div class="fld"><span class="l">Apartamento</span><div class="aps">${S.gab.aptos.map(a => { const u = uniDe(S.pav, a.pos), s = sitUni(u);
+      return `<button class="ap ${s}" data-pos="${esc(a.pos)}"><b>${esc(unidade(S.pav, a.pos))}</b><small>${s === 'ok' ? 'conferido' : s === 'and' ? nDesvios(u) + ' desvio(s)' : 'a conferir'}</small></button>`; }).join('')}</div></div>
+    ${pvs.length === 1 && !pvs[0].num ? `<p class="muted" style="margin:0">Os pavimentos (ex.: 4º ao 7º) e a numeração dos apartamentos são definidos na aba Preparar.</p>` : ''}</div>`;
+  C.querySelectorAll('[data-pv]').forEach(b => b.onclick = () => { S.pav = pvs.find(p => p.num === b.dataset.pv); telaCampo(); });
+  C.querySelectorAll('[data-pos]').forEach(b => b.onclick = () => { S.pos = b.dataset.pos; S.view = null; S.sel = null; S.modo = null; telaApto(); });
+}
+
+/* ---------------- campo: planta do apartamento ---------------- */
+let GEO = null, UNI = null;
+function montarGeo() { UNI = uniDe(S.pav, S.pos); GEO = AP.montarApto(S.gab, S.pos, UNI, S.cfg); }
+function telaApto() {
+  const C = $('corpo'); montarGeo(); if (!GEO) { S.pos = null; return telaCampo(); }
+  C.innerHTML = `<div class="campo">
+    <div class="cbar"><button class="btn ghost sm" id="cVolta">‹ Aptos</button><h2 id="cTit"></h2><span id="cSt"></span></div>
+    <div class="plano" id="plano"><canvas id="cv" aria-label="Planta do apartamento"></canvas>
+      <div class="pov tl"><button class="ibtn" id="cFit">Enquadrar</button><button class="ibtn" id="cAlt" aria-pressed="${S.verAlt !== false}">Alturas</button><button class="ibtn" id="cDuto" aria-pressed="${!!S.verDuto}">Eletrodutos</button></div>
+      <div class="pov br">${S.ro ? '' : '<button class="ibtn" id="cNovo" aria-pressed="false">+ Ponto</button>'}</div>
+      <div class="dica" id="cDica" hidden></div></div>
+    <div class="row">${S.ro ? '' : '<button class="btn" id="cConf"></button>'}<button class="btn ghost" id="cPdf">Prancha PDF</button><span class="muted">Toque num ponto ou numa parede para informar a medida real. O que não for tocado fica “conforme projeto”.</span></div>
+    <input class="busca" id="cBusca" type="search" placeholder="Buscar ponto (nº, conteúdo, circuito)">
+    <div class="lst" id="cLista"></div></div>`;
+  $('cVolta').onclick = () => { S.pos = null; telaCampo(); };
+  $('cFit').onclick = () => { S.view = null; desenhar(); };
+  $('cAlt').onclick = e => { S.verAlt = S.verAlt === false; e.target.setAttribute('aria-pressed', S.verAlt !== false); desenhar(); };
+  $('cDuto').onclick = e => { S.verDuto = !S.verDuto; e.target.setAttribute('aria-pressed', S.verDuto); desenhar(); };
+  if ($('cNovo')) $('cNovo').onclick = e => { S.modo = S.modo === 'novo' ? null : 'novo'; e.target.setAttribute('aria-pressed', S.modo === 'novo'); dica(S.modo === 'novo' ? 'Toque na planta onde está o ponto novo' : ''); };
+  if ($('cConf')) $('cConf').onclick = conferir;
+  $('cPdf').onclick = () => gerarPdf([{ pav: S.pav, pos: S.pos }]);
+  $('cBusca').oninput = listaPontos;
+  barraApto(); ligarPlano(); desenhar(); listaPontos();
+}
+function barraApto() {
+  const u = UNI, s = sitUni(u); $('cTit').textContent = 'Apto ' + unidade(S.pav, S.pos) + ' · ' + S.pav.nome;
+  $('cSt').innerHTML = `<span class="st ${s}">${s === 'ok' ? 'Conferido' : s === 'and' ? nDesvios(u) + ' desvio(s)' : 'Conforme projeto'}</span>`;
+  if ($('cConf')) { $('cConf').textContent = s === 'ok' ? '↺ Reabrir a conferência' : '✓ Apto conferido'; $('cConf').className = 'btn ' + (s === 'ok' ? 'ghost' : 'ok'); }
+}
+function dica(t) { const d = $('cDica'); if (!d) return; d.textContent = t; d.hidden = !t; }
+async function conferir() {
+  const u = UNI ? clone(UNI) : novaUni(S.pav, S.pos);
+  if (u.status === 'conferido') { if (!confirm('Reabrir a conferência deste apartamento?')) return; u.status = 'aberto'; delete u.conferido_em; delete u.conferido_por; }
+  else { if (!confirm('Marcar o apto ' + u.unidade + ' como conferido? ' + (nDesvios(u) ? nDesvios(u) + ' desvio(s) registrado(s).' : 'Nenhum desvio: tudo conforme projeto.'))) return; u.status = 'conferido'; u.conferido_em = new Date().toISOString(); u.conferido_por = S.nv && S.nv.usuario ? S.nv.usuario.email : ''; }
+  if (await Store.salvarUni(u)) { montarGeo(); barraApto(); toast(u.status === 'conferido' ? 'Apartamento conferido.' : 'Conferência reaberta.'); }
+}
+function listaPontos() {
+  const q = ($('cBusca') && $('cBusca').value || '').trim().toLowerCase(); if (!$('cLista')) return;
+  const l = GEO.pontos.filter(p => !q || (p.n + ' ' + p.conteudo + ' ' + p.circ).toLowerCase().includes(q));
+  $('cLista').innerHTML = l.map(p => `<button class="li ${p.mudou ? 'mud' : ''}" data-id="${esc(p.id)}"><span class="n">${p.n}</span><span class="t">${p.removido ? '<s>' : ''}${esc(p.conteudo)}${p.removido ? '</s>' : ''}<small>${esc(AP.SIMB[p.k] ? AP.SIMB[p.k][1] : p.k)}${p.circ ? ' · circ. ' + esc(p.circ) : ''}${p.desloc ? ' · desloc. ' + (p.desloc > 0 ? '+' : '') + p.desloc + ' cm' : ''}</small></span><span class="h">${p.h == null ? '' : 'h' + p.h}${p.hMudou ? ' ⚠' : ''}</span></button>`).join('') || '<p class="muted">Nenhum ponto.</p>';
+  $('cLista').querySelectorAll('[data-id]').forEach(b => b.onclick = () => { const p = GEO.pontos.find(x => x.id === b.dataset.id); S.sel = { k: 'p', id: p.id }; $('plano').scrollIntoView({ block: 'nearest' }); centrar(p.x, p.y); desenhar(); p.novo ? fichaNovo(p) : fichaPonto(p); });
+}
+
+/* ---------------- desenho da planta ---------------- */
+let CV = null, CTX = null;
+const tok = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function encaixar() { const r = CV.getBoundingClientRect(); const bb = GEO.bb; const s = Math.min((r.width - 40) / (bb[2] - bb[0]), (r.height - 40) / (bb[3] - bb[1])); S.view = { s, cx: (bb[0] + bb[2]) / 2, cy: (bb[1] + bb[3]) / 2 }; }
+function centrar(x, y) { if (!S.view) encaixar(); S.view.cx = x; S.view.cy = y; S.view.s = Math.max(S.view.s, 90); }
+const SX = x => CV.clientWidth / 2 + (x - S.view.cx) * S.view.s, SY = y => CV.clientHeight / 2 - (y - S.view.cy) * S.view.s;
+const WX = px => S.view.cx + (px - CV.clientWidth / 2) / S.view.s, WY = py => S.view.cy - (py - CV.clientHeight / 2) / S.view.s;
+function desenhar() {
+  CV = $('cv'); if (!CV) return; CTX = CV.getContext('2d'); const dpr = window.devicePixelRatio || 1; const r = CV.getBoundingClientRect();
+  CV.width = Math.round(r.width * dpr); CV.height = Math.round(r.height * dpr); CTX.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (!S.view) encaixar(); const c = CTX, s = S.view.s;
+  c.fillStyle = tok('--plan-bg'); c.fillRect(0, 0, r.width, r.height);
+  if (GEO.poly.length) { c.beginPath(); GEO.poly.forEach((q, i) => i ? c.lineTo(SX(q[0]), SY(q[1])) : c.moveTo(SX(q[0]), SY(q[1]))); c.closePath(); c.fillStyle = tok('--apto'); c.fill(); }
+  const seg = (q) => { c.moveTo(SX(q[0]), SY(q[1])); c.lineTo(SX(q[2]), SY(q[3])); };
+  if (S.verDuto) { c.strokeStyle = tok('--duto'); c.lineWidth = 1; c.setLineDash([5, 4]); c.beginPath(); GEO.eletro.forEach(seg); c.stroke(); c.setLineDash([]); }
+  c.strokeStyle = tok('--wall-fin'); c.lineWidth = 1; c.beginPath(); GEO.aberturas.forEach(a => a.segs.forEach(seg)); GEO.outros.forEach(o => o.forEach(seg)); c.stroke();
+  for (const w of GEO.paredes) { const sel = S.sel && S.sel.k === 'w' && S.sel.id === w.pano; c.strokeStyle = sel ? tok('--accent') : w.mov ? tok('--moved') : w.nucleo ? tok('--wall') : tok('--wall-fin'); c.lineWidth = sel ? 3 : w.nucleo ? 1.6 : 1; c.beginPath(); w.segs.forEach(seg); c.stroke(); }
+  // cota do ponto selecionado
+  const pSel = S.sel && S.sel.k === 'p' && GEO.pontos.find(p => p.id === S.sel.id);
+  if (pSel) { const ct = AP.cotas(GEO, pSel, UNI); if (ct) { const x2 = ct.x + ct.dx * ct.dist / 100, y2 = ct.y + ct.dy * ct.dist / 100; c.strokeStyle = tok('--cota'); c.lineWidth = 1.5; c.beginPath(); c.moveTo(SX(ct.x), SY(ct.y)); c.lineTo(SX(x2), SY(y2)); c.stroke();
+    c.fillStyle = tok('--cota'); c.font = '700 13px ' + tok('--f-body'); c.fillText(ct.dist + ' cm', (SX(ct.x) + SX(x2)) / 2 + 4, (SY(ct.y) + SY(y2)) / 2 - 5); } }
+  const R = Math.max(9, Math.min(15, s * 0.13));
+  for (const p of GEO.pontos) {
+    const x = SX(p.x), y = SY(p.y); if (x < -30 || y < -30 || x > r.width + 30 || y > r.height + 30) continue;
+    const sel = S.sel && S.sel.k === 'p' && S.sel.id === p.id; const cor = p.novo ? tok('--novo') : p.mudou ? tok('--moved') : tok('--pt');
+    if (p.desloc) { c.strokeStyle = tok('--muted'); c.setLineDash([3, 3]); c.beginPath(); c.moveTo(SX(p.x0), SY(p.y0)); c.lineTo(x, y); c.stroke(); c.setLineDash([]); }
+    if (sel) { c.beginPath(); c.arc(x, y, R + 6, 0, 7); c.fillStyle = 'rgba(98,174,211,.35)'; c.fill(); }
+    c.beginPath(); if (p.k === 'qd') c.rect(x - R * 1.2, y - R * 0.6, R * 2.4, R * 1.2); else c.arc(x, y, R, 0, 7);
+    c.fillStyle = tok('--pt-bg'); c.fill(); c.strokeStyle = cor; c.lineWidth = p.mudou ? 2.4 : 1.6; c.stroke();
+    c.fillStyle = cor; c.font = '700 ' + Math.round(R * 0.85) + 'px ' + tok('--f-body'); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText((AP.SIMB[p.k] || AP.SIMB.terminal)[0], x, y + 0.5);
+    if (p.removido) { c.strokeStyle = tok('--moved'); c.lineWidth = 2; c.beginPath(); c.moveTo(x - R, y - R); c.lineTo(x + R, y + R); c.moveTo(x - R, y + R); c.lineTo(x + R, y - R); c.stroke(); }
+    c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+  }
+  // rótulos: pontos que caem no mesmo lugar da tela ganham um rótulo só (ex.: "2·3  h27·h107")
+  for (const g of grupos(R)) { const p = g[0], x = SX(p.x), y = SY(p.y);
+    if (g.length > 1) { c.fillStyle = tok('--accent'); c.beginPath(); c.arc(x + R * 0.8, y - R * 0.8, 7, 0, 7); c.fill(); c.fillStyle = tok('--accent-ink'); c.font = '700 9px ' + tok('--f-body'); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(g.length), x + R * 0.8, y - R * 0.8 + 0.5); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; }
+    if (s > 45) { c.fillStyle = tok('--muted'); c.font = '600 10px ' + tok('--f-mono'); c.fillText(g.map(q => q.n).join('·'), x + R + 3, y - 3); }
+    if (S.verAlt !== false && s > 70) { let dx = x + R + 3; for (const q of g) { if (q.h == null || q.removido) continue; const t = 'h' + q.h; c.fillStyle = q.hMudou ? tok('--moved') : tok('--ink'); c.font = (q.hMudou ? '700 ' : '500 ') + '11px ' + tok('--f-mono'); c.fillText(t, dx, y + 10); dx += c.measureText(t + ' ').width; } } }
+}
+function grupos(R) { const lim = Math.max(6, R * 0.9), feitos = new Set(), out = [];
+  for (const p of GEO.pontos) { if (feitos.has(p)) continue; const g = [p]; feitos.add(p);
+    for (const q of GEO.pontos) if (!feitos.has(q) && Math.hypot(SX(p.x) - SX(q.x), SY(p.y) - SY(q.y)) < lim) { g.push(q); feitos.add(q); } out.push(g); }
+  return out; }
+// interação: arrastar, roda/pinça para zoom, toque para escolher
+function ligarPlano() {
+  const el = $('cv'); let drag = null, moveu = false;
+  el.onpointerdown = ev => { el.setPointerCapture(ev.pointerId); drag = { x: ev.clientX, y: ev.clientY, cx: S.view.cx, cy: S.view.cy, n: (drag && drag.n || 0) + 1 }; moveu = false; };
+  el.onpointermove = ev => { if (!drag || drag.multi) return; const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (Math.hypot(dx, dy) > 6) moveu = true; if (!moveu) return; S.view.cx = drag.cx - dx / S.view.s; S.view.cy = drag.cy + dy / S.view.s; desenhar(); };
+  el.onpointerup = ev => { const d = drag; drag = null; if (!d || moveu || d.multi) return; const r = el.getBoundingClientRect(); tocar(ev.clientX - r.left, ev.clientY - r.top); };
+  el.onpointercancel = () => { drag = null; };
+  el.onwheel = ev => { ev.preventDefault(); const r = el.getBoundingClientRect(); zoom(Math.exp(-ev.deltaY * 0.0015), ev.clientX - r.left, ev.clientY - r.top); };
+  el.addEventListener('touchstart', ev => { if (ev.touches.length > 1 && drag) drag.multi = true; }, { passive: true });
+  if (window.AppObra && AppObra.pinca) AppObra.pinca(el, (f, x, y) => { const r = el.getBoundingClientRect(); zoom(f, x - r.left, y - r.top); });
+  window.onresize = () => { if ($('cv')) desenhar(); };
+}
+function zoom(f, px, py) { const wx = WX(px), wy = WY(py); S.view.s = Math.max(8, Math.min(900, S.view.s * f)); S.view.cx = wx - (px - CV.clientWidth / 2) / S.view.s; S.view.cy = wy + (py - CV.clientHeight / 2) / S.view.s; desenhar(); }
+function tocar(px, py) {
+  const wx = WX(px), wy = WY(py);
+  if (S.modo === 'novo') { S.modo = null; if ($('cNovo')) $('cNovo').setAttribute('aria-pressed', 'false'); dica(''); return fichaNovo(null, wx, wy); }
+  let best = null, bd = 24; for (const p of GEO.pontos) { const d = Math.hypot(SX(p.x) - px, SY(p.y) - py); if (d < bd) { bd = d; best = p; } }
+  if (best) { const juntos = GEO.pontos.filter(p => Math.hypot(SX(p.x) - SX(best.x), SY(p.y) - SY(best.y)) < 10);
+    if (juntos.length > 1) return escolherPonto(juntos);
+    S.sel = { k: 'p', id: best.id }; desenhar(); return best.novo ? fichaNovo(best) : fichaPonto(best); }
+  let bw = null, bwd = 14;
+  for (const w of GEO.paredes) for (const q of w.segs) { const x1 = SX(q[0]), y1 = SY(q[1]), x2 = SX(q[2]), y2 = SY(q[3]); const L = (x2 - x1) ** 2 + (y2 - y1) ** 2 || 1; const t = Math.max(0, Math.min(1, ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / L)); const d = Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1))) - (w.nucleo ? 2 : 0); if (d < bwd) { bwd = d; bw = w; } }
+  if (bw) { S.sel = { k: 'w', id: bw.pano }; desenhar(); return fichaParede(bw.pano, wx, wy); }
+  S.sel = null; desenhar();
+}
+
+/* ---------------- fichas: ponto, parede, ponto novo ---------------- */
+function escolherPonto(l) {
+  openSheet('Pontos no mesmo lugar', `<p class="muted" style="margin:0">Há ${l.length} pontos aqui. Qual deles?</p><div class="lst">${l.map(p => `<button class="li ${p.mudou ? 'mud' : ''}" data-id="${esc(p.id)}"><span class="n">${p.n}</span><span class="t">${esc(p.conteudo)}<small>${esc(AP.SIMB[p.k] ? AP.SIMB[p.k][1] : p.k)}${p.circ ? ' · circ. ' + esc(p.circ) : ''}</small></span><span class="h">${p.h == null ? '' : 'h' + p.h}</span></button>`).join('')}</div>`);
+  $('ovlB').querySelectorAll('[data-id]').forEach(b => b.onclick = () => { const p = GEO.pontos.find(x => x.id === b.dataset.id); S.sel = { k: 'p', id: p.id }; desenhar(); p.novo ? fichaNovo(p) : fichaPonto(p); });
+}
+function openSheet(t, body, foot) { $('ovlT').textContent = t; $('ovlB').innerHTML = body; $('ovlF').innerHTML = foot || ''; $('ovl').hidden = false; }
+function closeSheet() { $('ovl').hidden = true; $('ovlB').innerHTML = ''; $('ovlF').innerHTML = ''; }
+$('ovlX').onclick = closeSheet; $('ovl').addEventListener('click', ev => { if (ev.target === $('ovl')) closeSheet(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('ovl').hidden) closeSheet(); });
+const campoNum = (id, val, ph, passo) => `<div class="num"><button type="button" data-m="${id}" data-d="-${passo || 1}">−</button><input id="${id}" type="text" inputmode="decimal" value="${val == null ? '' : esc(val)}" placeholder="${esc(ph || '')}"><button type="button" data-m="${id}" data-d="${passo || 1}">+</button></div>`;
+function ligarNums() { $('ovlB').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const i = $(b.dataset.m); const base = numBR(i.value) ?? numBR(i.placeholder) ?? 0; i.value = String(Math.round((base + +b.dataset.d) * 10) / 10); i.dispatchEvent(new Event('input')); }); }
+// trena Bluetooth (fase 2): o campo ativo é o que recebe a medida
+let campoAtivo = null; document.addEventListener('focusin', ev => { if (ev.target.matches && ev.target.matches('#ovlB input[inputmode="decimal"]')) campoAtivo = ev.target; });
+window.asbuiltMedida = cm => { if (campoAtivo && document.body.contains(campoAtivo)) { campoAtivo.value = String(Math.round(cm * 10) / 10); campoAtivo.dispatchEvent(new Event('input')); } };
+
+function dirTela(d) { const dx = d[0], dy = -d[1]; return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'para a direita' : 'para a esquerda') : (dy > 0 ? 'para baixo' : 'para cima'); }
+function fichaPonto(p) {
+  const u = UNI || novaUni(S.pav, S.pos); const d = Object.assign({}, (u.elementos || {})[p.id] || {});
+  const ct = AP.cotas(GEO, p, UNI); const pn = p.pano && GEO.panos.get(p.pano);
+  // a cota "ao canto" e o deslocamento: + é o sentido d do pano
+  const sgn = ct && pn ? Math.sign(ct.dx * pn.d[0] + ct.dy * pn.d[1]) || 1 : 1;
+  const cotaProj = ct ? ct.dist - sgn * -(d.desloc || 0) : null;   // distância de projeto (sem o deslocamento já informado)
+  openSheet('Ponto ' + p.n + ' · ' + ((AP.SIMB[p.k] || [])[1] || p.k), `
+    <div class="info"><span><b>${esc(p.conteudo0)}</b></span>${p.circ ? `<span>Circuito <b>${esc(p.circ)}</b></span>` : ''}${p.h0 != null ? `<span>Altura de projeto <b>${p.h0} cm</b></span>` : ''}${ct ? `<span>Ao canto: <b>${Math.round(cotaProj)} cm</b> (projeto)</span>` : ''}</div>
+    ${S.ro ? `<p class="muted">Acesso só de leitura.</p>` : `
+    ${p.h0 != null ? `<div class="fld"><label for="fAlt">Altura real (cm)</label>${campoNum('fAlt', d.altura, String(p.h0))}<small>Vazio = conforme projeto (${p.h0} cm, ${esc(AP.textoNivel(S.gab, S.cfg))}).</small></div>` : ''}
+    ${pn ? `<div class="fld"><label for="fCanto">Distância real até o canto (cm)</label>${campoNum('fCanto', ct && d.desloc ? Math.round(ct.dist) : '', ct ? String(Math.round(cotaProj)) : '—')}<small>Medida da caixa até a parede indicada pela linha azul na planta.</small></div>
+    <div class="fld"><label for="fDes">ou deslocamento ao longo da parede (cm)</label>${campoNum('fDes', d.desloc || '', '0')}<small>Positivo = ${dirTela(pn.d)} na planta.</small></div>` : ''}
+    <div class="fld"><label for="fCont">Conteúdo diferente do projeto</label><input id="fCont" value="${esc(d.conteudo || '')}" placeholder="${esc(p.conteudo0)}" list="dlCont"><datalist id="dlCont">${[...new Set(S.gab.pontos.map(x => x.conteudo))].slice(0, 80).map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
+    <label class="chk"><input type="checkbox" id="fRem" ${d.removido ? 'checked' : ''}> Este ponto não existe no local (removido)</label>
+    <div class="fld"><label for="fObs">Observação</label><textarea id="fObs" placeholder="Ex.: caixa torta, sem espelho">${esc(d.obs || '')}</textarea></div>`}`,
+    S.ro ? '' : `<span class="msg" id="fMsg"></span><button class="btn ghost" id="fLimpa" type="button">Conforme projeto</button><button class="btn" id="fOk" type="button">Salvar</button>`);
+  if (S.ro) return; ligarNums();
+  if ($('fCanto')) $('fCanto').oninput = () => { const v = numBR($('fCanto').value); if (v == null || !ct) return; $('fDes').value = String(Math.round(-sgn * (v - cotaProj) * 10) / 10 || ''); };
+  if ($('fDes')) $('fDes').oninput = ev => { if (ev.isTrusted && $('fCanto')) $('fCanto').value = ''; };
+  const gravar = async novo => { const uu = clone(UNI || novaUni(S.pav, S.pos)); uu.elementos = uu.elementos || {}; if (novo && Object.keys(novo).length) uu.elementos[p.id] = novo; else delete uu.elementos[p.id];
+    if (await Store.salvarUni(uu)) { closeSheet(); montarGeo(); desenhar(); listaPontos(); barraApto(); toast(novo && Object.keys(novo).length ? 'Desvio registrado no ponto ' + p.n + '.' : 'Ponto ' + p.n + ' conforme projeto.'); } };
+  $('fLimpa').onclick = () => gravar(null);
+  $('fOk').onclick = () => { const n = {}; const alt = $('fAlt') ? numBR($('fAlt').value) : null; if (alt != null && alt !== p.h0) n.altura = alt;
+    const des = $('fDes') ? numBR($('fDes').value) : null; if (des) n.desloc = des;
+    const cont = $('fCont').value.trim(); if (cont && cont !== p.conteudo0) n.conteudo = cont; if ($('fRem').checked) n.removido = true; const obs = $('fObs').value.trim(); if (obs) n.obs = obs;
+    if (d.fotos && d.fotos.length) n.fotos = d.fotos; gravar(n); };
+}
+function fichaParede(panoId, wx, wy) {
+  const pn = GEO.panos.get(panoId); const w = S.gab.paredes.find(x => x.id === panoId) || {};
+  const atual = ((UNI || {}).paredes || {})[panoId] || {};
+  const semDes = Object.assign({}, UNI || {}, { paredes: Object.assign({}, (UNI || {}).paredes, { [panoId]: null }) });
+  const mi = AP.medidaInterna(GEO, panoId, wx, wy, semDes);   // medida de projeto (sem o deslocamento desta parede)
+  const lados = [['mais', mi && mi.mais], ['menos', mi && mi.menos]].filter(l => l[1] != null);
+  const ptLado = l => { const n = mi.n; const k = l === 'mais' ? 1 : -1; return dirTela([n[0] * k, n[1] * k]); };
+  let lado = atual.lado || (lados.find(l => { const k = l[0] === 'mais' ? 1 : -1; const tx = wx + mi.n[0] * k * 0.4, ty = wy + mi.n[1] * k * 0.4; return GEO.poly.length && AP.dentro(tx, ty, GEO.poly); }) || lados[0] || [])[0];
+  openSheet('Parede · ' + (w.tipo || 'parede'), `
+    <div class="info"><span>Espessura total de projeto <b>${String(Math.round(pn.esp * 1000) / 10).replace('.', ',')} cm</b></span><span>${pn.membros.length} camada(s)</span>${atual.desloc ? `<span>Deslocada <b>${atual.desloc > 0 ? '+' : ''}${atual.desloc} cm</b></span>` : ''}</div>
+    ${S.ro ? '' : lados.length ? `<div class="fld"><span class="l">Medida interna até a parede em frente</span><div class="opts">${lados.map(l => `<button type="button" class="opt" data-lado="${l[0]}" aria-pressed="${lado === l[0]}">${ptLado(l[0])}: ${String(l[1]).replace('.', ',')} cm</button>`).join('')}</div><small>Escolha o lado em que você mediu. A parede tocada é a que se move.</small></div>
+      <div class="fld"><label for="wMed">Medida real (cm)</label>${campoNum('wMed', atual.medida || '', '')}</div>` : '<p class="muted">Não há parede em frente a menos de 15 m para medir.</p>'}
+    ${S.ro ? '' : `<div class="fld"><label for="wDes">Deslocamento da parede (cm)</label>${campoNum('wDes', atual.desloc || '', '0', 0.5)}<small>Positivo = ${dirTela([-pn.d[1], pn.d[0]])} na planta. Calculado pela medida real, ou digite direto.</small></div>`}`,
+    S.ro ? '' : `<span class="msg" id="wMsg"></span><button class="btn ghost" id="wLimpa" type="button">Conforme projeto</button><button class="btn" id="wOk" type="button">Salvar</button>`);
+  if (S.ro) return; ligarNums();
+  const proj = () => (lados.find(l => l[0] === lado) || [])[1];
+  const calc = () => { const v = numBR($('wMed') && $('wMed').value), p0 = proj(); if (v == null || p0 == null) return; const dd = (v - p0) * (lado === 'mais' ? -1 : 1); $('wDes').value = String(Math.round(dd * 10) / 10); };
+  $('ovlB').querySelectorAll('[data-lado]').forEach(b => b.onclick = () => { lado = b.dataset.lado; $('ovlB').querySelectorAll('[data-lado]').forEach(x => x.setAttribute('aria-pressed', x === b)); calc(); });
+  if ($('wMed')) $('wMed').oninput = calc;
+  const gravar = async novo => { const uu = clone(UNI || novaUni(S.pav, S.pos)); uu.paredes = uu.paredes || {}; if (novo) uu.paredes[panoId] = novo; else delete uu.paredes[panoId];
+    if (await Store.salvarUni(uu)) { closeSheet(); montarGeo(); desenhar(); listaPontos(); barraApto(); S.sel = null; desenhar(); toast(novo ? 'Parede deslocada ' + novo.desloc + ' cm. Os pontos dela acompanham.' : 'Parede conforme projeto.'); } };
+  $('wLimpa').onclick = () => gravar(null);
+  $('wOk').onclick = () => { const d = numBR($('wDes').value); if (!d) return gravar(null); const m = numBR($('wMed') && $('wMed').value); gravar(Object.assign({ desloc: d }, m != null ? { medida: m, lado, projeto: proj() } : {})); };
+}
+function fichaNovo(p, wx, wy) {
+  const a = p ? ((UNI || {}).adicionados || []).find(x => x.id === p.id) || {} : {};
+  const tipos = Object.entries(AP.SIMB).filter(([k]) => !['novo', 'terminal', 'qd'].includes(k));
+  openSheet(p ? 'Ponto adicionado ' + p.n : 'Ponto que não está no projeto', `
+    <div class="fld"><label for="nTipo">Tipo</label><select id="nTipo">${tipos.map(([k, v]) => `<option value="${k}" ${a.k === k ? 'selected' : ''}>${esc(v[1])}</option>`).join('')}</select></div>
+    <div class="fld"><label for="nCont">Conteúdo</label><input id="nCont" value="${esc(a.conteudo || '')}" placeholder="Ex.: Tomada 2P+T 10A" list="dlCont2"><datalist id="dlCont2">${[...new Set(S.gab.pontos.map(x => x.conteudo))].slice(0, 80).map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
+    <div class="fld"><label for="nAlt">Altura (cm)</label>${campoNum('nAlt', a.altura, '')}</div>
+    <div class="fld"><label for="nObs">Observação</label><textarea id="nObs">${esc(a.obs || '')}</textarea></div>`,
+    `<span class="msg"></span>${p ? '<button class="btn danger" id="nDel" type="button">Excluir</button>' : ''}<button class="btn" id="nOk" type="button">Salvar</button>`);
+  ligarNums();
+  const gravar = async (novo) => { const uu = clone(UNI || novaUni(S.pav, S.pos)); uu.adicionados = (uu.adicionados || []).filter(x => !p || x.id !== p.id); if (novo) uu.adicionados.push(novo);
+    if (await Store.salvarUni(uu)) { closeSheet(); montarGeo(); desenhar(); listaPontos(); barraApto(); } };
+  if ($('nDel')) $('nDel').onclick = () => { if (confirm('Excluir este ponto adicionado?')) gravar(null); };
+  $('nOk').onclick = () => gravar({ id: a.id || uid('n'), k: $('nTipo').value, x: p ? a.x : Math.round(wx * 1000) / 1000, y: p ? a.y : Math.round(wy * 1000) / 1000, conteudo: $('nCont').value.trim() || AP.SIMB[$('nTipo').value][1], altura: numBR($('nAlt').value), obs: $('nObs').value.trim() });
+}
+
+/* ---------------- pranchas e dados ---------------- */
+function telaPranchas() {
+  const C = $('corpo'); if (!S.gab) { C.innerHTML = semGab(); ligaSemGab(); return; }
+  const pvs = pavimentos(); const sel = S.prSel || (S.prSel = { pav: pvs[0].num, pos: S.gab.aptos[0].pos });
+  C.innerHTML = `<div class="card"><h2>Prancha por apartamento <small>${DISC_NOME[DISC]}</small></h2>
+    <div class="grid2"><div class="fld"><label for="pPav">Pavimento</label><select id="pPav">${pvs.map(p => `<option value="${esc(p.num)}" ${p.num === sel.pav ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></div>
+      <div class="fld"><label for="pApt">Apartamento</label><select id="pApt">${S.gab.aptos.map(a => `<option value="${esc(a.pos)}" ${a.pos === sel.pos ? 'selected' : ''}>${esc(unidade(pvs.find(p => p.num === sel.pav) || pvs[0], a.pos))}</option>`).join('')}</select></div>
+      <div class="fld"><label for="pFmt">Formato</label><select id="pFmt">${[['a3', 'A3 paisagem'], ['a2', 'A2 paisagem'], ['a1', 'A1 paisagem'], ['a4', 'A4 paisagem']].map(f => `<option value="${f[0]}" ${(S.cfg.formato || 'a3') === f[0] ? 'selected' : ''}>${f[1]}</option>`).join('')}</select></div></div>
+    <div class="row"><button class="btn" id="pGer">Gerar PDF do apartamento</button><span class="msg" id="pMsg"></span></div>
+    <p class="muted" style="margin:0">Planta do apartamento com as paredes e caixas na posição medida, altura de cada caixa (em vermelho o que mudou), cota da caixa ao canto, eletrodutos, tabela de pontos e selo. Lote do pavimento e da obra (ZIP) vem na próxima fase.</p></div>
+    <div class="card"><h2>Dados</h2><div class="row"><button class="btn ghost" id="dJson">Exportar desvios (JSON)</button>${S.ro ? '' : '<button class="btn ghost" id="dImp">Importar desvios (JSON)</button><input type="file" id="dImpF" accept=".json,application/json" hidden>'}<button class="btn ghost" id="dCsv">Planilha de desvios (CSV)</button><button class="btn ghost" id="dHtml">Baixar HTML com os dados</button></div>
+    <p class="muted" style="margin:0">O HTML abre em qualquer navegador, sem login, já com o gabarito e os desvios desta obra.</p></div>`;
+  $('pPav').onchange = () => { sel.pav = $('pPav').value; telaPranchas(); };
+  $('pApt').onchange = () => { sel.pos = $('pApt').value; };
+  $('pFmt').onchange = () => { S.cfg.formato = $('pFmt').value; if (S.prep) Store.salvarCfg(); };
+  $('pGer').onclick = () => gerarPdf([{ pav: pvs.find(p => p.num === sel.pav) || pvs[0], pos: $('pApt').value }]);
+  $('dJson').onclick = exportarJson; $('dCsv').onclick = exportarCsv; $('dHtml').onclick = exportarHtml;
+  if ($('dImp')) { $('dImp').onclick = () => $('dImpF').click(); $('dImpF').onchange = importarJson; }
+}
+async function baixar(nome, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }
+const arqNome = t => ((S.cfg.selo.obra || S.obra || 'obra').replace(/[^\wÀ-ſ]+/g, '_').slice(0, 40) + '_' + t).replace(/_+/g, '_');
+async function gerarPdf(lista) {
+  const msg = $('pMsg'); if (msg) { msg.className = 'msg'; msg.textContent = 'Gerando…'; }
+  try {
+    if (!window.jspdf) { if (window.AppObra) await AppObra.lib('jspdf'); else await new Promise((ok, er) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'; s.onload = ok; s.onerror = er; document.head.appendChild(s); }); }
+    const [W, H] = AP.FORMATOS[S.cfg.formato || 'a3'];
+    for (const it of lista) {
+      const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: [W, H], compress: true });
+      const un = unidade(it.pav, it.pos), u = S.unis.get(unId(un)) || null;
+      pdf.setProperties({ title: 'As-built ' + DISC_NOME[DISC] + ' · Apto ' + un, creator: 'As-built' });
+      const r = AP.prancha(pdf, S.gab, it.pos, u, S.cfg, { unidade: un, pavimento: it.pav.nome, disciplina: DISC_NOME[DISC], obra: S.cfg.selo.obra || S.obra, empresa: S.cfg.selo.empresa, responsavel: S.cfg.selo.responsavel || (u && u.conferido_por) || '', data: hoje(), revisao: S.cfg.selo.revisao || 'R00', prancha: 'ELE-' + un, logo: S.cfg.selo.logo || '' });
+      await baixar(arqNome('AsBuilt_ELE_' + un + '.pdf'), pdf.output('blob'));
+      if (msg) { msg.className = 'msg ok'; msg.textContent = 'Prancha do apto ' + un + ' baixada (escala 1:' + r.escala + ', ' + r.desvios + ' ponto(s) com desvio).'; } else toast('Prancha do apto ' + un + ' baixada.');
+    }
+  } catch (e) { console.error(e); if (msg) { msg.className = 'msg err'; msg.textContent = 'Não foi possível gerar: ' + (e.message || e); } else toast('Não foi possível gerar a prancha.'); }
+}
+function exportarJson() { const j = { tipo: 'asbuilt-desvios', v: 1, obra: S.cfg.selo.obra || S.obra, disciplina: DISC, exportado: new Date().toISOString(), unidades: [...S.unis.values()].filter(u => u.disciplina === DISC) };
+  baixar(arqNome('AsBuilt_desvios_' + DISC + '.json'), new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' })); }
+async function importarJson(ev) {
+  const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+  try { const j = JSON.parse(await f.text()); if (j.tipo !== 'asbuilt-desvios' || !Array.isArray(j.unidades)) throw new Error('arquivo não é de desvios do as-built');
+    if (!confirm('Importar ' + j.unidades.length + ' unidade(s)? As que já existem aqui serão substituídas pelas do arquivo.')) return;
+    let n = 0; for (const u of j.unidades) { if (u && u.id && u.unidade) { await Store.salvarUni(u); n++; } } toast(n + ' unidade(s) importada(s).'); render(); }
+  catch (e) { toast('Não foi possível importar: ' + (e.message || e)); }
+}
+function exportarCsv() {
+  const L = [['Unidade', 'Pavimento', 'Posição', 'Situação', 'Elemento', 'Nº', 'Tipo', 'Conteúdo (projeto)', 'Conteúdo (real)', 'Circuito', 'Altura projeto (cm)', 'Altura real (cm)', 'Deslocamento (cm)', 'Removido', 'Observação', 'GlobalId']];
+  for (const t of todasUnidades()) { const u = S.unis.get(unId(t.un)); if (!u) continue; const g = AP.montarApto(S.gab, t.pos, u, S.cfg);
+    for (const p of g.pontos) if (p.mudou) L.push([t.un, t.pav.nome, t.pos, u.status === 'conferido' ? 'conferido' : 'aberto', p.novo ? 'ponto adicionado' : 'ponto', p.n, (AP.SIMB[p.k] || [])[1] || p.k, p.conteudo0, p.cMudou || p.novo ? p.conteudo : '', p.circ, p.h0 ?? '', p.h ?? '', p.desloc || '', p.removido ? 'sim' : '', p.obs, p.novo ? '' : p.id]);
+    for (const [id, d] of Object.entries(u.paredes || {})) if (d && d.desloc) L.push([t.un, t.pav.nome, t.pos, u.status, 'parede', '', (S.gab.paredes.find(w => w.id === id) || {}).tipo || 'parede', d.projeto != null ? 'medida interna de projeto ' + d.projeto : '', d.medida != null ? 'medida real ' + d.medida : '', '', '', '', d.desloc, '', '', id]);
+    if (!nDesvios(u) && u.status === 'conferido') L.push([t.un, t.pav.nome, t.pos, 'conferido', 'apartamento', '', '', 'conforme projeto', '', '', '', '', '', '', '', '']); }
+  const csv = '\ufeff' + L.map(r => r.map(v => { const s = typeof v === 'number' ? String(v).replace('.', ',') : String(v ?? '').replace(/(\d)\.(\d)/g, '$1,$2'); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\r\n');
+  baixar(arqNome('AsBuilt_desvios_' + DISC + '.csv'), new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+}
+async function exportarHtml() {
+  if (!PAGE0) return toast('Não foi possível montar a cópia desta página.');
+  try { const js = await (await fetch('asbuilt-prancha.js')).text();
+    const snap = { v: 1, salvo: new Date().toISOString(), obra: S.cfg.selo.obra || S.obra, cfg: clone(S.cfg), unis: [...S.unis.values()], gab: S.gab };
+    const json = JSON.stringify(snap).replace(/</g, '\\u003c'); const O = '<scr' + 'ipt>', F = '</scr' + 'ipt>';
+    const html = '<!doctype html>\n<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">\n' + PAGE0.h + '\n</head><body>\n' + PAGE0.b + '\n' + O + js.replace(/<\/script/gi, '<\\/script') + F + '\n' + O + 'window.SNAPSHOT=' + json + ';' + F + '\n' + PAGE0.s + '\n</body></html>';
+    await baixar(arqNome('AsBuilt_' + DISC + '.html'), new Blob([html], { type: 'text/html' })); toast('HTML gerado. Abra no navegador: o gabarito e os desvios já vêm preenchidos.', 6000);
+  } catch (e) { console.error(e); toast('Não foi possível gerar o HTML.'); }
+}
+
+/* ---------------- preparar (computador) ---------------- */
+function carregarScript(src) { return new Promise((ok, er) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => er(new Error('não carregou ' + src)); document.head.appendChild(s); }); }
+function telaPreparar() {
+  const C = $('corpo'); const g = S.ext && S.ext.gab || S.gab; const cfg = S.cfg;
+  const pavTxt = (cfg.pavimentos || []).map(p => p.num).join(', ');
+  C.innerHTML = `<div class="card"><h2>1. Modelos IFC <small>no computador; o campo usa só o gabarito</small></h2>
+    <div class="grid2"><div class="fld"><label for="iArq">IFC da arquitetura</label><input type="file" id="iArq" accept=".ifc"><small id="iArqN">${S.ext && S.ext.nArq ? 'Lido: ' + esc(S.ext.nArq) : g ? 'Gabarito atual: ' + esc(g.fontes.arq.arquivo || '—') : ''}</small></div>
+      <div class="fld"><label for="iDis">IFC da elétrica</label><input type="file" id="iDis" accept=".ifc"><small id="iDisN">${S.ext && S.ext.nDis ? 'Lido: ' + esc(S.ext.nDis) : g ? 'Gabarito atual: ' + esc(g.fontes.dis.arquivo || '—') : ''}</small></div></div>
+    ${S.ext && S.ext.arq ? `<div class="fld"><label for="iSt">Pavimento da arquitetura (gabarito do tipo)</label><select id="iSt">${(g ? g.pavimentosArq : []).map(s => `<option value="${s.id}" ${g && g.fontes.arq.pav === s.nome && Math.abs(g.fontes.arq.elev - s.elev) < 1e-3 ? 'selected' : ''}>${esc(s.nome)} · ${s.elev.toFixed(2).replace('.', ',')} m · ${s.paredes} paredes</option>`).join('')}</select><small>Há pavimentos com o mesmo nome; vale o que tem as paredes do tipo.</small></div>` : ''}
+    <div class="row"><button class="btn" id="iExt">Ler os IFCs e separar os apartamentos</button><span class="msg" id="iMsg"></span></div>
+    <div class="carga" id="iCarga" hidden><span class="muted" id="iEt"></span><div class="barra"><i id="iBar" style="width:0"></i></div></div></div>
+    ${g ? `<div class="card"><h2>2. Apartamentos <small>${g.aptos.length} quadros · ${g.pontos.length} pontos · ${g.resumo.modulos} módulos agrupados</small></h2>
+      ${(g.avisos || []).map(a => `<div class="aviso">${esc(a)}</div>`).join('')}
+      <canvas class="prev" id="iPrev"></canvas>
+      <div class="tbw"><table class="tb"><thead><tr><th>Posição</th><th>Quadro (QD)</th><th>Pontos</th><th>Como foi atribuído</th><th>Nome da posição</th></tr></thead><tbody>
+      ${g.aptos.map(a => { const ps = g.pontos.filter(p => p.apto === a.pos); const v = ps.reduce((o, p) => { o[p.via] = (o[p.via] || 0) + 1; return o; }, {});
+        return `<tr><td><b>${esc(a.pos)}</b></td><td>${esc(a.qdNome)}</td><td>${ps.length}</td><td class="muted">${Object.entries(v).map(([k, n]) => n + ' ' + ({ rede: 'pela rede de eletrodutos', ambiente: 'pelo ambiente', proximidade: 'por proximidade' }[k] || k)).join(' · ')}</td><td><input data-nome="${esc(a.pos)}" value="${esc((cfg.nomes || {})[a.pos] || '')}" placeholder="${esc(a.pos)}"></td></tr>`; }).join('')}</tbody></table></div>
+      <p class="muted" style="margin:0">Unidade = número do pavimento + nome da posição (ex.: 5 + 02 = 502). A 502 usa o gabarito da posição 02.</p></div>
+    <div class="card"><h2>3. Pavimentos e alturas</h2><div class="grid2">
+      <div class="fld"><label for="cPavs">Pavimentos que usam este tipo</label><input id="cPavs" value="${esc(pavTxt)}" placeholder="Ex.: 4, 5, 6, 7"><small>Números separados por vírgula.</small></div>
+      <div class="fld"><label for="cNiv">Referência das alturas</label><select id="cNiv">${g.niveis.map(n => `<option value="${n.id}" ${cfg.nivel === n.id ? 'selected' : ''}>${esc(n.nome)} = ${n.elev.toFixed(2).replace('.', ',')} m</option>`).join('')}<option value="outro" ${cfg.nivel === 'outro' ? 'selected' : ''}>Outro nível…</option></select>
+        <input id="cNivO" ${cfg.nivel === 'outro' ? '' : 'hidden'} value="${esc(cfg.nivelOutro || '')}" placeholder="Elevação em metros (ex.: 19,17)"></div>
+      <div class="fld"><label for="cPto">Ponto da caixa medido</label><select id="cPto">${[['centro', 'Centro da caixa'], ['base', 'Base da caixa'], ['topo', 'Topo da caixa']].map(o => `<option value="${o[0]}" ${(cfg.ponto || 'centro') === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select><small id="cEx"></small></div></div></div>
+    <div class="card"><h2>4. Selo da prancha <small>provisório; o layout fica num lugar só para trocar pelo oficial</small></h2><div class="grid2">
+      <div class="fld"><label for="sObra">Nome da obra</label><input id="sObra" value="${esc(cfg.selo.obra || S.obra || '')}"></div>
+      <div class="fld"><label for="sEmp">Empresa</label><input id="sEmp" value="${esc(cfg.selo.empresa || '')}"></div>
+      <div class="fld"><label for="sResp">Responsável</label><input id="sResp" value="${esc(cfg.selo.responsavel || '')}"></div>
+      <div class="fld"><label for="sRev">Revisão</label><input id="sRev" value="${esc(cfg.selo.revisao || 'R00')}"></div>
+      <div class="fld"><label for="sLogo">Logo da obra</label><input type="file" id="sLogo" accept="image/*">${cfg.selo.logo ? `<img src="${cfg.selo.logo}" alt="Logo atual" style="max-height:48px;justify-self:start"><button class="lnk" id="sLogoX" type="button" style="justify-self:start">Tirar o logo</button>` : ''}</div></div></div>
+    <div class="row"><button class="btn" id="iSalvar">${S.ext && S.ext.gab ? 'Salvar gabarito e configuração' : 'Salvar configuração'}</button><span class="msg" id="sMsg"></span></div>` : ''}`;
+  $('iArq').onchange = () => { S.ext = Object.assign(S.ext || {}, { fArq: $('iArq').files[0] }); };
+  $('iDis').onchange = () => { S.ext = Object.assign(S.ext || {}, { fDis: $('iDis').files[0] }); };
+  $('iExt').onclick = extrair;
+  if ($('iSt')) $('iSt').onchange = () => extrair(+$('iSt').value);
+  if (!g) return;
+  previa(g);
+  const ex = () => { const t = g.pontos.find(p => p.k === 'tomada' && p.z0) || g.pontos[0]; const c = lerCfg(); $('cEx').textContent = 'Ex.: ' + t.conteudo + ' → ' + AP.alturaProjeto(t, g, c) + ' cm (' + AP.textoNivel(g, c) + ')'; };
+  $('cNiv').onchange = () => { $('cNivO').hidden = $('cNiv').value !== 'outro'; ex(); }; $('cPto').onchange = ex; $('cNivO').oninput = ex; ex();
+  $('sLogo').onchange = async () => { const f = $('sLogo').files[0]; if (!f) return; S.cfg.selo.logo = await reduzirImg(f, 600); toast('Logo carregado. Salve para guardar.'); };
+  if ($('sLogoX')) $('sLogoX').onclick = () => { S.cfg.selo.logo = ''; telaPreparar(); };
+  $('iSalvar').onclick = salvarPrep;
+}
+function lerCfg() { const c = clone(S.cfg);
+  if ($('cPavs')) c.pavimentos = $('cPavs').value.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean).map(n => ({ num: n, nome: /^\d+$/.test(n) ? n + 'º Pavimento' : n }));
+  if ($('cNiv')) { c.nivel = $('cNiv').value; c.nivelOutro = numBR($('cNivO').value); c.ponto = $('cPto').value; }
+  if ($('sObra')) c.selo = { obra: $('sObra').value.trim(), empresa: $('sEmp').value.trim(), responsavel: $('sResp').value.trim(), revisao: $('sRev').value.trim(), logo: S.cfg.selo.logo || '' };
+  c.nomes = {}; document.querySelectorAll('[data-nome]').forEach(i => { if (i.value.trim()) c.nomes[i.dataset.nome] = i.value.trim(); });
+  return c; }
+async function salvarPrep() {
+  const m = $('sMsg'); m.className = 'msg'; m.textContent = 'Salvando…'; $('iSalvar').disabled = true;
+  try { const c = lerCfg(); const nomes = new Set(); for (const pv of c.pavimentos.length ? c.pavimentos : [{ num: '' }]) for (const a of (S.ext && S.ext.gab || S.gab).aptos) { const un = String(pv.num) + (c.nomes[a.pos] || a.pos); if (nomes.has(un)) throw new Error('a unidade ' + un + ' se repete; confira os nomes das posições'); nomes.add(un); }
+    S.cfg = c; if (S.ext && S.ext.gab) await Store.salvarGab(S.ext.gab); await Store.salvarCfg(); if (S.ext) S.ext.gab = null;
+    if (!S.obra) S.obra = c.selo.obra; $('obraNome').textContent = S.obra || 'As-built';
+    m.className = 'msg ok'; m.textContent = 'Salvo.'; toast('Gabarito e configuração salvos. O campo já pode usar.'); telaPreparar(); }
+  catch (e) { console.error(e); m.className = 'msg err'; m.textContent = 'Não foi possível salvar: ' + (e.message || e); }
+  if ($('iSalvar')) $('iSalvar').disabled = false;
+}
+async function reduzirImg(f, lado) { const u = URL.createObjectURL(f); const im = new Image(); await new Promise((ok, er) => { im.onload = ok; im.onerror = er; im.src = u; });
+  const sc = Math.min(1, lado / Math.max(im.naturalWidth, im.naturalHeight)); const cv = document.createElement('canvas'); cv.width = Math.round(im.naturalWidth * sc); cv.height = Math.round(im.naturalHeight * sc);
+  const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); return cv.toDataURL('image/jpeg', 0.88); }
+async function extrair(arqStorey) {
+  const m = $('iMsg'); const E = S.ext || (S.ext = {});
+  const prog = async (t, f) => { $('iCarga').hidden = false; $('iEt').textContent = t; $('iBar').style.width = Math.round(f * 100) + '%'; await new Promise(r => setTimeout(r, 0)); };
+  try {
+    if (!(E.fArq || E.arq) || !(E.fDis || E.dis)) { m.className = 'msg err'; m.textContent = 'Escolha os dois arquivos IFC.'; return; }
+    $('iExt').disabled = true; m.textContent = '';
+    if (!window.IFCReader) await carregarScript('ifc-leitor.js'); if (!window.AsBuiltExtrator) await carregarScript('asbuilt-extrator.js');
+    const ler = async (f, rot, a, b) => { const txt = await f.text(); return await IFCReader.readIFC(txt, { onProgress: (t, x) => prog(rot + ': ' + t.toLowerCase(), a + (b - a) * x) }); };
+    if (E.fArq) { E.arq = await ler(E.fArq, 'Arquitetura', 0, 0.45); E.nArq = E.fArq.name; E.fArq = null; }
+    if (E.fDis) { E.dis = await ler(E.fDis, 'Elétrica', 0.45, 0.8); E.nDis = E.fDis.name; E.fDis = null; }
+    E.gab = await AsBuiltExtrator.extrair(E.arq, E.dis, { disciplina: DISC, nomeArq: E.nArq, nomeDis: E.nDis, arqStorey: typeof arqStorey === 'number' ? arqStorey : undefined, onProgress: (t, x) => prog(t, 0.8 + 0.2 * x) });
+    $('iCarga').hidden = true; telaPreparar(); toast(E.gab.aptos.length + ' apartamentos e ' + E.gab.pontos.length + ' pontos. Confira e salve.', 5000);
+  } catch (e) { console.error(e); m.className = 'msg err'; m.textContent = 'Não foi possível ler: ' + (e.message || e); $('iCarga').hidden = true; }
+  if ($('iExt')) $('iExt').disabled = false;
+}
+const CORES = ['#d1453b', '#2f7fb8', '#2f9a59', '#e39b1c', '#7b52b0', '#11a3a3', '#e2703a', '#4d6a80', '#b54d86', '#8a9a1e', '#8c2f39', '#5aa9e6', '#1f6f43', '#c9a227', '#3d3b8e', '#e07fa6'];
+function previa(g) {
+  const cv = $('iPrev'); if (!cv) return; const dpr = window.devicePixelRatio || 1; const r = cv.getBoundingClientRect(); cv.width = r.width * dpr; cv.height = r.height * dpr;
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); const bb = g.bbox; const s = Math.min((r.width - 20) / (bb[2] - bb[0]), (r.height - 20) / (bb[3] - bb[1]));
+  const X = x => 10 + (x - bb[0]) * s + ((r.width - 20) - (bb[2] - bb[0]) * s) / 2, Y = y => r.height - 10 - (y - bb[1]) * s - ((r.height - 20) - (bb[3] - bb[1]) * s) / 2;
+  g.aptos.forEach((a, i) => { if (!a.poly.length) return; c.beginPath(); a.poly.forEach((q, k) => k ? c.lineTo(X(q[0]), Y(q[1])) : c.moveTo(X(q[0]), Y(q[1]))); c.closePath(); c.fillStyle = CORES[i % CORES.length] + '22'; c.fill(); c.strokeStyle = CORES[i % CORES.length]; c.lineWidth = 1.5; c.stroke(); });
+  c.strokeStyle = tok('--wall'); c.lineWidth = 0.7; c.beginPath(); g.paredes.forEach(w => w.sec.forEach(q => { c.moveTo(X(q[0]), Y(q[1])); c.lineTo(X(q[2]), Y(q[3])); })); c.stroke();
+  const idx = new Map(g.aptos.map((a, i) => [a.pos, i]));
+  g.pontos.forEach(p => { c.fillStyle = p.apto ? CORES[idx.get(p.apto) % CORES.length] : '#000'; c.beginPath(); c.arc(X(p.x), Y(p.y), p.k === 'qd' ? 4 : 1.8, 0, 7); c.fill(); });
+  c.font = '700 13px ' + tok('--f-body'); g.aptos.forEach((a, i) => { c.fillStyle = CORES[i % CORES.length]; c.fillText(nomePos(a.pos), X(a.x) + 5, Y(a.y) - 6); });
+}
+
+/* ======================= início ======================= */
+window.paginaOcupada = () => !$('ovl').hidden || (S.aba === 'preparar' && S.ext && S.ext.gab);
+(async function iniciar() {
+  S.nv = await (window.NUVEM_PRONTA || Promise.resolve(null));
+  if (!S.nv && !window.SNAPSHOT && $('bObras')) $('bObras').hidden = true;
+  if (window.SNAPSHOT && $('bObras')) $('bObras').hidden = true;
+  const ok = await Store.init();
+  if (!ok) { $('main').innerHTML = '<div class="vazio"><h3>Obra não encontrada</h3><a class="btn" href="index.html" style="text-decoration:none">Ver as obras</a></div>'; return; }
+  $('obraNome').textContent = S.obra || (Store.kind === 'local' ? 'Neste navegador' : '');
+  document.title = (S.obra ? S.obra + ' · ' : '') + 'As-built';
+  if (!S.gab && S.prep) S.aba = 'preparar';
+  render();
+})();
+})();
+</script>
+</body>
+</html>

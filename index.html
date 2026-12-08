@@ -258,7 +258,11 @@ const FERRAMENTAS = [
   { id: 'conferencia', nome: 'Conferências (FVQ)', curto: 'Conferências', pagina: 'conferencia.html', soOnline: true,
     resumo: 'Fichas de verificação por voz, com foto e pendência.',
     desc: 'Conferência dos serviços pelas fichas de verificação (FVQ): o celular pergunta cada item em voz alta, entende a resposta falada (ou tocada), fotografa o não conforme e já abre a pendência.',
-    icone: '<img src=\"icones/conferencia.svg\" alt=\"\">' }
+    icone: '<img src=\"icones/conferencia.svg\" alt=\"\">' },
+  { id: 'asbuilt', nome: 'As-built de instalações', curto: 'As-built', pagina: 'asbuilt.html',
+    resumo: 'Conferência das instalações por apartamento e prancha as-built.',
+    desc: 'O projeto (IFC) separado por apartamento: no campo, toca-se só no que diverge (altura, posição, conteúdo, parede deslocada) e a prancha as-built de cada apartamento sai em PDF com selo.',
+    icone: '<img src=\"icones/asbuilt.svg\" alt=\"\">' }
 ];
 // cada perfil vê só as suas ferramentas (Segurança: Riscos e Pendências; Campo: só Pendências)
 const ferramentasVisiveis = () => FERRAMENTAS.filter(f => !(f.soOnline && !NV) && (!NV || NV.podeVer(f.id)));

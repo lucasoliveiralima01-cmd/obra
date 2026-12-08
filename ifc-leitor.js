@@ -1,5 +1,5 @@
 /* Leitor IFC (STEP) em JavaScript puro, sem WebAssembly (o mesmo do Mapa de Concretagem, que tem a sua cópia embutida).
-   Usado pelo Mapa de Risco e pelo Mapa de Fachadas (vistas das fachadas a partir do IFC). */
+   Usado pelo Mapa de Risco, pelo Mapa de Fachadas (vistas das fachadas a partir do IFC) e pelo As-built. */
 (function (root) {
   'use strict';
   const TAU = Math.PI * 2;
@@ -662,7 +662,9 @@
     let trueNorth = null;
     for (const id of F.of('IFCGEOMETRICREPRESENTATIONCONTEXT')) { const a = F.get(id).a; if (a[5] && a[5].r) { const d = dirv(a[5]); if (d) { trueNorth = [d[0], d[1]]; break; } } }
     await prog('Pronto', 1);
-    return { trueNorth, schema, scale, origin, project: proj[2] || proj[3] || '', storeys, elements, triangles: tri, voids: nVoid, log, entities: F.count, props, products: products.length };
+    // step/place: acesso ao arquivo lido (relações, sistemas, portas) para quem precisa de mais que a geometria (As-built)
+    return { trueNorth, schema, scale, origin, project: proj[2] || proj[3] || '', storeys, elements, triangles: tri, voids: nVoid, log, entities: F.count, props, products: products.length,
+      step: F, place: r => lp(r), psetsOf, typeOf };
   }
   root.IFCReader = { readIFC, parseArgs, decodeStr };
 })(typeof window !== 'undefined' ? window : globalThis);
