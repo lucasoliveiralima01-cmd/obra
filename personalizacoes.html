@@ -132,6 +132,7 @@ table.fr th:first-child,table.fr td:first-child{text-align:left;position:sticky;
 .opts{display:flex;flex-wrap:wrap;gap:6px}
 .opt{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 11px;font:600 .86rem var(--f-body);color:var(--ink);min-height:36px}
 .opt[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.c-uni{font-size:.78rem;font-weight:700;color:var(--accent,#2a7fd4)}
 .chk{display:flex;gap:8px;align-items:center;font-weight:600;font-size:.92rem}
 .msg{font-size:.86rem;margin-right:auto}.msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
 .itens{display:grid;gap:10px}
@@ -267,6 +268,7 @@ async function abrirArq(caminho, nome) {
     catch (e2) { if (w) w.close(); toast('Não foi possível abrir o arquivo.'); } }
 }
 const emUso = (caminho, exceto) => PERS.some(x => x.id !== exceto && (x.arquivos || []).some(a => a.caminho === caminho));
+const irmas = p => p.status === 'cancelada' ? [] : PERS.filter(x => x.id !== p.id && x.pavimento === p.pavimento && String(x.unidade) === String(p.unidade) && x.status === p.status);
 const rotLocal = p => [p.pavimento, 'Apto ' + p.unidade, p.comodo].filter(Boolean).join(' · ');
 const ordPav = n => { const i = CFG.pavimentos.findIndex(x => x.nome === n); return i < 0 ? 999 : i; };
 const unidadesDe = pav => ((CFG.pavimentos.find(x => x.nome === pav) || {}).unidades) || [];
@@ -334,6 +336,7 @@ function cardHtml(p) {
     <span class="c-tit">${esc(p.titulo)}</span>
     <span class="svs">${(p.itens || []).map(i => { const c = ciencia(p, i.servico); const k = p.status !== 'aprovada' ? '' : c ? 'ok' : 'falta';
       return `<span class="sv ${k}" title="${esc(i.oficio || '')}">${k === 'ok' ? '✓ ' : ''}${esc(i.servico)}${k === 'falta' ? ': falta ciência' : ''}</span>`; }).join('')}</span>
+    ${edita() && irmas(p).length ? `<span class="c-uni">⧉ Pode unificar com ${irmas(p).map(x => '#' + x.numero).join(', ')}</span>` : ''}
   </button>`;
 }
 function renderLista() {
@@ -469,7 +472,7 @@ function ficha(id, manter) {
     ${imgs.some(a => !/^image\//.test(a.tipo || '')) ? `<h4>Projetos</h4><div class="projs">${imgs.filter(a => !/^image\//.test(a.tipo || '')).map(a => `<button type="button" class="proj" data-abrir="${esc(a.caminho)}" data-nome="${esc(a.nome || '')}"><i>${ehPdf(a) ? 'PDF' : 'ARQ'}</i><span>${esc(a.nome || 'arquivo')}<small>${[tamTxt(a.tam), 'toque para abrir'].filter(Boolean).join(' · ')}</small></span><b>Abrir ›</b></button>`).join('')}</div>` : ''}
     ${imgs.some(a => /^image\//.test(a.tipo || '')) ? `<h4>Fotos e croquis</h4><div class="arqs">${imgs.filter(a => /^image\//.test(a.tipo || '')).map(a => `<span class="arq"><img data-zoom data-arq="${esc(a.caminho)}" alt="${esc(a.nome || 'imagem')}"></span>`).join('')}</div>` : ''}
     <p class="muted" style="margin:0">Alterada em ${fmtDH(p.atualizado_em)} por ${esc(nomeDe(p.atualizado_por))}</p></div>`,
-    edita() ? `<span class="msg" id="dMsg"></span>${p.status !== 'cancelada' && p.status !== 'conferida' ? '<button class="btn ghost danger" id="dCanc" type="button">Cancelar</button>' : ''}${['solicitada', 'cancelada'].includes(p.status) ? '<button class="btn ghost danger" id="dDel" type="button">Excluir</button>' : ''}${p.status === 'cancelada' ? '<button class="btn ghost" id="dReat" type="button">Reativar</button>' : ''}<button class="btn ghost" id="dDup" type="button">Duplicar</button><button class="btn ghost" id="dEd" type="button">Editar</button>${prox ? `<button class="btn ${prox[0] === 'aprovada' ? '' : 'ok'}" id="dProx" type="button">${prox[1]}</button>` : ''}` : '<span class="msg" id="dMsg"></span>');
+    edita() ? `<span class="msg" id="dMsg"></span>${p.status !== 'cancelada' && p.status !== 'conferida' ? '<button class="btn ghost danger" id="dCanc" type="button">Cancelar</button>' : ''}${['solicitada', 'cancelada'].includes(p.status) ? '<button class="btn ghost danger" id="dDel" type="button">Excluir</button>' : ''}${p.status === 'cancelada' ? '<button class="btn ghost" id="dReat" type="button">Reativar</button>' : ''}${irmas(p).length ? `<button class="btn ghost" id="dUni" type="button">Unificar (${irmas(p).length})</button>` : ''}<button class="btn ghost" id="dDup" type="button">Duplicar</button><button class="btn ghost" id="dEd" type="button">Editar</button>${prox ? `<button class="btn ${prox[0] === 'aprovada' ? '' : 'ok'}" id="dProx" type="button">${prox[1]}</button>` : ''}` : '<span class="msg" id="dMsg"></span>');
   $('ovl').dataset.det = id; if (rol) $('ovlB').scrollTop = rol;
   $('ovlB').querySelectorAll('img[data-arq]').forEach(img => NV.blobUrl(img.dataset.arq).then(u => { img.src = u; }).catch(() => { img.replaceWith(Object.assign(document.createElement('span'), { textContent: 'não carregou' })); }));
   $('ovlB').querySelectorAll('[data-abrir]').forEach(b => b.onclick = () => abrirArq(b.dataset.abrir, b.dataset.nome));
@@ -484,6 +487,7 @@ function ficha(id, manter) {
   if ($('dProx')) $('dProx').onclick = () => mudar(prox[0], prox[0] === 'aprovada' ? 'Aprovada. As equipes dos serviços afetados foram avisadas.' : 'Situação atualizada.');
   if ($('dEd')) $('dEd').onclick = () => formPers(p.id);
   if ($('dDup')) $('dDup').onclick = () => duplicar(p.id);
+  if ($('dUni')) $('dUni').onclick = () => unificar(p.id);
   if ($('dCanc')) $('dCanc').onclick = () => { if (confirm('Cancelar esta modificação? Ela deixa de cobrar ciência e de travar as frentes.')) mudar('cancelada', 'Modificação cancelada.'); };
   if ($('dReat')) $('dReat').onclick = () => mudar('solicitada', 'Reativada: aguardando aprovação.');
   if ($('dDel')) $('dDel').onclick = async () => { if (!confirm('Excluir de vez a modificação #' + p.numero + '?')) return;
@@ -540,6 +544,59 @@ function duplicar(id) {
     }
     delete $('ovl').dataset.form; closeSheet(); await recarregar();
     toast('Duplicada para ' + feitos + ' apartamento(s): ' + nums.join(', ') + (aprovar ? '. As equipes foram avisadas.' : '. Aguardando aprovação.'), 6000);
+  };
+}
+
+/* ---------------- unificar modificações do mesmo apartamento ----------------
+   De quando só dava para marcar um cômodo: junta várias numa só (a aberta fica, as outras saem).
+   Cômodos, serviços, detalhes e arquivos são somados. A ciência de um serviço só continua
+   se a equipe já tinha dado ciência em todas as que tinham aquele serviço (o banco confere). */
+function unificar(id) {
+  const p = PERS.find(x => x.id === id); if (!p) return;
+  const cand = irmas(p).sort((a, b) => (a.numero || 0) - (b.numero || 0)); const sel = new Set(cand.map(x => x.id));
+  const partes = s => String(s || '').split(/\s*,\s*/).filter(Boolean);
+  let titulo = p.titulo, descricao = null, descMexida = false;
+  const juntar = () => {
+    const todas = [p, ...cand.filter(x => sel.has(x.id))], rot = x => x.comodo || ('#' + x.numero);
+    const ord = comodosDe(p.unidade), pos = v => { const i = ord.indexOf(v); return i < 0 ? 999 : i; };
+    const coms = [...new Set(todas.flatMap(x => partes(x.comodo)))].sort((a, b) => pos(a) - pos(b));
+    const textos = (lista) => { const d = lista.filter(t => t.t && t.t.trim()); const u = [...new Set(d.map(t => t.t.trim()))];
+      return u.length <= 1 ? (u[0] || '') : d.filter((t, i) => d.findIndex(z => z.t.trim() === t.t.trim()) === i).map(t => t.r + ': ' + t.t.trim()).join('\n'); };
+    const itens = []; todas.forEach(x => (x.itens || []).forEach(i => { if (!itens.some(z => z.servico === i.servico)) itens.push({ servico: i.servico, oficio: i.oficio, instrucao: '' }); }));
+    itens.forEach(i => { const de = todas.map(x => ({ x, i: (x.itens || []).find(z => z.servico === i.servico) })).filter(o => o.i);
+      i.oficio = (de.find(o => o.i.oficio) || { i: {} }).i.oficio || ''; i.instrucao = textos(de.map(o => ({ r: rot(o.x), t: o.i.instrucao }))); });
+    const arquivos = []; todas.forEach(x => (x.arquivos || []).forEach(a => { if (!arquivos.some(z => z.caminho === a.caminho)) arquivos.push(a); }));
+    const sol = [...new Set(todas.map(x => (x.solicitante || '').trim()).filter(Boolean))].join(', ');
+    const ciOk = sv => todas.filter(x => (x.itens || []).some(i => i.servico === sv)).every(x => ciencia(x, sv));
+    return { todas, comodo: coms.join(', '), itens, arquivos, solicitante: sol, descricao: textos(todas.map(x => ({ r: rot(x), t: x.descricao }))), ciOk };
+  };
+  const desenhar = () => {
+    const j = juntar(); if (!descMexida) descricao = j.descricao;
+    $('ovlB').innerHTML = `<div style="display:grid;gap:12px">
+      <div class="alerta info" style="cursor:default"><span class="ic">⧉</span><span><b>Juntar numa só modificação</b><small>Fica a #${p.numero}; as marcadas abaixo saem da lista. Cômodos, serviços, detalhes e arquivos são somados.</small></span></div>
+      <div class="fld"><span class="l">Juntar com a #${p.numero} (${esc(p.comodo || 'sem cômodo')})</span><div class="opts" style="flex-direction:column;align-items:stretch">${cand.map(x => `<button type="button" class="opt" data-j="${esc(x.id)}" aria-pressed="${sel.has(x.id)}" style="text-align:left">#${x.numero} · ${esc(x.comodo || 'sem cômodo')} · ${esc(x.titulo)}</button>`).join('')}</div></div>
+      <div class="fld"><label for="jTit">O que muda <span class="req">*</span></label><input id="jTit" maxlength="140" value="${esc(titulo)}"></div>
+      <div class="fld"><span class="l">Cômodos</span><p style="margin:0"><b>${esc(j.comodo || '—')}</b></p></div>
+      <div class="fld"><span class="l">Serviços</span>${j.itens.map(i => `<div class="svc ${p.status === 'aprovada' ? (j.ciOk(i.servico) ? 'ok' : 'falta') : ''}" style="padding:8px 10px"><div class="h"><b>${esc(i.servico)}</b><span class="muted">equipe: ${esc(i.oficio || '—')}</span></div>${i.instrucao ? `<p class="ins" style="white-space:pre-line">${esc(i.instrucao)}</p>` : ''}${p.status === 'aprovada' ? `<div class="ci ${j.ciOk(i.servico) ? 'ok' : 'falta'}">${j.ciOk(i.servico) ? '✓ Ciência mantida' : 'Vai continuar faltando a ciência da equipe'}</div>` : ''}</div>`).join('')}</div>
+      <div class="fld"><label for="jDesc">Detalhes</label><textarea id="jDesc" rows="4">${esc(descricao)}</textarea></div>
+      ${j.arquivos.length ? `<p class="muted" style="margin:0">${j.arquivos.length} arquivo(s) juntos (projetos, fotos e croquis).</p>` : ''}</div>`;
+    $('ovlB').querySelectorAll('[data-j]').forEach(b => b.onclick = () => { if (sel.has(b.dataset.j)) sel.delete(b.dataset.j); else sel.add(b.dataset.j); desenhar(); });
+    $('jTit').oninput = e => { titulo = e.target.value; };
+    $('jDesc').oninput = e => { descricao = e.target.value; descMexida = true; };
+  };
+  openSheet('Unificar modificação #' + p.numero, '', `<span class="msg" id="jMsg"></span><button class="btn ghost" id="jC" type="button">Voltar</button><button class="btn" id="jOk" type="button">Unificar</button>`, true);
+  desenhar();
+  $('jC').onclick = () => { delete $('ovl').dataset.form; ficha(p.id); };
+  $('jOk').onclick = async () => {
+    const msg = t => { $('jMsg').className = 'msg err'; $('jMsg').textContent = t; };
+    if (!sel.size) return msg('Marque ao menos uma modificação para juntar.');
+    if (!titulo.trim()) return msg('Escreva o que muda.');
+    const j = juntar(), nums = cand.filter(x => sel.has(x.id)).map(x => '#' + x.numero);
+    if (!confirm('Juntar ' + nums.join(', ') + ' na #' + p.numero + '? ' + (nums.length > 1 ? 'Elas saem' : 'Ela sai') + ' da lista.')) return;
+    $('jOk').disabled = true;
+    const { error } = await sb.rpc('pers_unificar', { p_manter: p.id, p_juntar: [...sel], p_dados: { titulo: titulo.trim(), comodo: j.comodo, descricao: (descricao || '').trim(), solicitante: j.solicitante, itens: j.itens, arquivos: j.arquivos } });
+    if (error) { $('jOk').disabled = false; return msg(/pers_unificar|function|PGRST202/i.test(String(error.message || error.code || '')) && !/Só|mesmo apartamento/.test(error.message || '') ? 'Falta atualizar o banco: rode o banco.sql no Supabase (passo 32).' : 'Não foi possível: ' + erroMsg(error)); }
+    delete $('ovl').dataset.form; await recarregar(); ficha(p.id); toast('Unificadas: ' + nums.join(', ') + ' agora fazem parte da #' + p.numero + '.', 6000);
   };
 }
 

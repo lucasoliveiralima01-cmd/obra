@@ -1008,6 +1008,62 @@ $p31$;
 end $passo$;
 
 -- =====================================================================
+-- Passo 32: unificar modificações do mesmo apartamento (de quando só dava
+-- para marcar um cômodo). A primeira fica, as outras são apagadas; a ciência
+-- de um serviço só continua valendo se a equipe já tinha dado ciência em
+-- todas as modificações juntadas que tinham aquele serviço.
+-- =====================================================================
+do $passo$ begin
+  if (select versao from public.banco_versao) >= 32 then return; end if;
+  execute $p32$
+create or replace function public.pers_unificar(p_manter uuid, p_juntar uuid[], p_dados jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.personalizacoes; ids uuid[]; sv text; c public.pers_ciencias; falta boolean;
+begin
+  select * into p from public.personalizacoes where id = p_manter for update;
+  if not found then raise exception 'Modificação não encontrada.'; end if;
+  if not public.pers_edita(p.obra) then raise exception 'Só a Engenharia unifica modificações.' using errcode = '42501'; end if;
+  p_juntar := array(select distinct x from unnest(coalesce(p_juntar, '{}')) x where x <> p_manter);
+  if cardinality(p_juntar) = 0 then raise exception 'Escolha ao menos uma modificação para juntar.'; end if;
+  if (select count(*) from public.personalizacoes where id = any(p_juntar) and obra = p.obra and pavimento = p.pavimento
+        and unidade = p.unidade and status = p.status) <> cardinality(p_juntar) then
+    raise exception 'Só dá para unificar modificações do mesmo apartamento e na mesma situação.'; end if;
+  if jsonb_typeof(p_dados -> 'itens') <> 'array' or jsonb_array_length(p_dados -> 'itens') = 0 then raise exception 'A modificação precisa de ao menos um serviço.'; end if;
+  if nullif(trim(coalesce(p_dados ->> 'titulo', '')), '') is null then raise exception 'Falta o título.'; end if;
+  ids := p_manter || p_juntar;
+
+  -- ciências: por serviço da modificação unificada
+  for sv in select distinct i ->> 'servico' from jsonb_array_elements(p_dados -> 'itens') i loop
+    select exists (select 1 from public.personalizacoes x where x.id = any(ids)
+        and exists (select 1 from jsonb_array_elements(x.itens) i where i ->> 'servico' = sv)
+        and not exists (select 1 from public.pers_ciencias k where k.personalizacao = x.id and k.servico = sv)) into falta;
+    if falta then
+      delete from public.pers_ciencias where personalizacao = p_manter and servico = sv;
+    elsif not exists (select 1 from public.pers_ciencias where personalizacao = p_manter and servico = sv) then
+      select * into c from public.pers_ciencias where personalizacao = any(p_juntar) and servico = sv order by em desc limit 1;
+      if found then insert into public.pers_ciencias (personalizacao, servico, por, em, obs) values (p_manter, sv, c.por, c.em, c.obs); end if;
+    end if;
+  end loop;
+  delete from public.pers_ciencias where personalizacao = p_manter
+    and servico not in (select i ->> 'servico' from jsonb_array_elements(p_dados -> 'itens') i);
+
+  update public.personalizacoes set
+    comodo = nullif(trim(coalesce(p_dados ->> 'comodo', '')), ''),
+    titulo = trim(p_dados ->> 'titulo'),
+    descricao = nullif(trim(coalesce(p_dados ->> 'descricao', '')), ''),
+    solicitante = nullif(trim(coalesce(p_dados ->> 'solicitante', '')), ''),
+    itens = p_dados -> 'itens',
+    arquivos = coalesce(p_dados -> 'arquivos', '[]')
+  where id = p_manter;
+  delete from public.personalizacoes where id = any(p_juntar);
+end $$;
+grant execute on function public.pers_unificar(uuid, uuid[], jsonb) to authenticated;
+$p32$;
+  update public.banco_versao set versao = 32, atualizado_em = now();
+  raise notice 'Passo 32 aplicado: unificar modificações';
+end $passo$;
+
+-- =====================================================================
 -- Conferência final
 -- =====================================================================
 do $fim$ begin
