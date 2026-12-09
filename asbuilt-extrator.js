@@ -168,6 +168,17 @@
       } else if (sec.length && /IFCRAILING|IFCPLATE|IFCMEMBER|IFCSTAIR/.test(e.type)) outros.push({ id: e.gid, sec });
     }
     if (!paredes.length) throw new Error('Nenhuma parede cortada a ' + (opt.corte || SEC) + ' m no pavimento ' + stA.name + '.');
+    // estrutura (opcional): pilares e paredes de concreto cortados na mesma altura, pela elevação (os pilares
+    // costumam pertencer ao pavimento de baixo no modelo estrutural)
+    const estrutura = [];
+    if (opt.estrutura) { const E = opt.estrutura, oE = E.origin;
+      for (const e of E.elements) { if (!e.pos || !e.bb || !/^IFCCOLUMN|^IFCWALL|IFCBUILDINGELEMENTPROXY|IFCMEMBER/.test(e.type)) continue;
+        if (e.bb[2] + oE[2] > zCorte || e.bb[5] + oE[2] < zCorte) continue;
+        const sec = cortar(e.pos, zCorte - oE[2], oE[0], oE[1]); if (sec.length) estrutura.push({ id: e.gid, tipo: /COLUMN/.test(e.type) ? 'pilar' : /WALL/.test(e.type) ? 'parede de concreto' : 'estrutura', sec: sec.map(s => s.map(r3)) }); }
+      const bA = [Infinity, Infinity, -Infinity, -Infinity]; paredes.forEach(p => p.sec.forEach(s => { bA[0] = Math.min(bA[0], s[0], s[2]); bA[1] = Math.min(bA[1], s[1], s[3]); bA[2] = Math.max(bA[2], s[0], s[2]); bA[3] = Math.max(bA[3], s[1], s[3]); }));
+      const fora = estrutura.filter(e => e.sec.every(s => s[0] < bA[0] - 1 || s[0] > bA[2] + 1 || s[1] < bA[1] - 1 || s[1] > bA[3] + 1)).length;
+      if (!estrutura.length) avisos.push('O IFC da estrutura não tem pilares nem paredes na altura do corte (' + zCorte.toFixed(2).replace('.', ',') + ' m). Os pilares ficam como prováveis.');
+      else if (fora > estrutura.length / 2) avisos.push('A maior parte da estrutura ficou fora da planta da arquitetura: confira se os dois IFCs usam as mesmas coordenadas.'); }
     // panos: paredes paralelas encostadas (núcleo + revestimentos)
     const par = paredes.map((_, i) => i); const f = i => par[i] === i ? i : (par[i] = f(par[i]));
     for (let i = 0; i < paredes.length; i++) for (let j = i + 1; j < paredes.length; j++) {
@@ -189,7 +200,7 @@
     /* ambientes */
     let bb = [Infinity, Infinity, -Infinity, -Infinity];
     paredes.forEach(p => p.sec.forEach(s => { bb[0] = Math.min(bb[0], s[0], s[2]); bb[1] = Math.min(bb[1], s[1], s[3]); bb[2] = Math.max(bb[2], s[0], s[2]); bb[3] = Math.max(bb[3], s[1], s[3]); }));
-    const R = ambientes(paredes.concat(outros), aberturas, bb, 0.05);
+    const R = ambientes(paredes.concat(outros, estrutura), aberturas, bb, 0.05);
     await prog('Lendo a ' + disciplina, .45);
 
     /* elementos da disciplina */
@@ -290,11 +301,11 @@
     const pts = pontos.filter(p => p.k !== 'outro').map(limpa);
     const g = {
       v: 1, disciplina, criado: new Date().toISOString(),
-      fontes: { arq: { arquivo: opt.nomeArq || '', schema: arq.schema, pav: stA.name, elev: r3(stA.elev) }, dis: { arquivo: opt.nomeDis || '', schema: dis.schema, pav: stD.name, elev: r3(stD.elev) } },
+      fontes: { arq: { arquivo: opt.nomeArq || '', schema: arq.schema, pav: stA.name, elev: r3(stA.elev) }, dis: { arquivo: opt.nomeDis || '', schema: dis.schema, pav: stD.name, elev: r3(stD.elev) }, est: opt.estrutura ? { arquivo: opt.nomeEst || '', schema: opt.estrutura.schema, elementos: estrutura.length } : null },
       pavimentosArq: candArq, corte: opt.corte || SEC,
       niveis: [{ id: 'dis', nome: 'Nível da ' + ({ eletrica: 'elétrica', hidraulica: 'hidráulica', gas: 'instalação de gás' }[disciplina] || disciplina) + ' (' + stD.name + ')', elev: r3(stD.elev) }, { id: 'arq', nome: 'Nível da arquitetura (' + stA.name + ')', elev: r3(stA.elev) }],
       bbox: bb.map(r3), paredes: paredes.map(p => ({ id: p.id, pano: p.pano, tipo: p.tipo, larg: p.larg, sec: p.sec })), panos,
-      aberturas: aberturas.map(a => ({ id: a.id, k: a.k, nome: a.nome, sec: a.sec, ret: a.ret })), outros,
+      aberturas: aberturas.map(a => ({ id: a.id, k: a.k, nome: a.nome, sec: a.sec, ret: a.ret })), outros, estrutura,
       ambientes: amb, aptos, pontos: pts,
       eletrodutos: eletro.filter(s => s.linha && Math.hypot(s.linha[2] - s.linha[0], s.linha[3] - s.linha[1]) > 0.02).map(s => ({ id: s.id, apto: s.apto, l: s.linha })),
       resumo: { paredes: paredes.length, panos: panos.length, pontos: pts.length, porVia: pts.reduce((o, p) => { o[p.via || 'sem'] = (o[p.via || 'sem'] || 0) + 1; return o; }, {}), modulos: comps.length },

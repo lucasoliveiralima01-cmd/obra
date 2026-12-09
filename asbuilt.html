@@ -13,9 +13,9 @@
 <link rel="stylesheet" href="estilo.css">
 <style data-pv>
 /* cores e fontes comuns: estilo.css; aqui só as desta página */
-:root{--plan-bg:#fbfcfc;--wall:#1d2b36;--wall-fin:#8d9aa5;--moved:#c23b2f;--pt:#0b4f7d;--pt-bg:#ffffff;--duto:rgba(214,92,128,.55);--apto:rgba(7,70,105,.06);--cota:#2b78b4;--novo:#23804a}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--plan-bg:#0f1b24;--wall:#d8e2ea;--wall-fin:#5d6f7d;--moved:#f07a6c;--pt:#8cc8ea;--pt-bg:#14212c;--duto:rgba(240,130,165,.5);--apto:rgba(98,174,211,.07);--cota:#62aed3;--novo:#53c07f}}
-:root[data-theme="dark"]{--plan-bg:#0f1b24;--wall:#d8e2ea;--wall-fin:#5d6f7d;--moved:#f07a6c;--pt:#8cc8ea;--pt-bg:#14212c;--duto:rgba(240,130,165,.5);--apto:rgba(98,174,211,.07);--cota:#62aed3;--novo:#53c07f}
+:root{--plan-bg:#fbfcfc;--wall:#1d2b36;--wall-fin:#8d9aa5;--moved:#c23b2f;--pt:#0b4f7d;--pt-bg:#ffffff;--est:#8d99a3;--est-auto:#c9d1d7;--apto:rgba(7,70,105,.06);--cota:#2b78b4;--novo:#23804a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--plan-bg:#0f1b24;--wall:#d8e2ea;--wall-fin:#5d6f7d;--moved:#f07a6c;--pt:#8cc8ea;--pt-bg:#14212c;--est:#5f6f7c;--est-auto:#33434f;--apto:rgba(98,174,211,.07);--cota:#62aed3;--novo:#53c07f}}
+:root[data-theme="dark"]{--plan-bg:#0f1b24;--wall:#d8e2ea;--wall-fin:#5d6f7d;--moved:#f07a6c;--pt:#8cc8ea;--pt-bg:#14212c;--est:#5f6f7c;--est-auto:#33434f;--apto:rgba(98,174,211,.07);--cota:#62aed3;--novo:#53c07f}
 html,body{min-height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px var(--f-body);-webkit-tap-highlight-color:transparent}
 .brand{background:var(--navy);color:var(--brand-ink);position:relative;overflow:hidden}
@@ -162,7 +162,7 @@ const DISC = 'eletrica', DISC_NOME = { eletrica: 'elétrica', hidraulica: 'hidr�
 
 /* ======================= estado ======================= */
 const S = { nv: null, ro: false, prep: false, obra: '', cfg: {}, gab: null, gabMeta: null, unis: new Map(), aba: 'campo', pav: null, pos: null, sel: null, modo: null, view: null, ext: null };
-const CFG0 = () => ({ pavimentos: [], nomes: {}, nivel: 'dis', nivelOutro: '', ponto: 'centro', formato: 'a3', selo: { obra: '', empresa: '', responsavel: '', revisao: 'R00', logo: '' } });
+const CFG0 = () => ({ pavimentos: [], nomes: {}, nivel: 'dis', nivelOutro: '', ponto: 'centro', formato: 'a3', simbologia: 'nbr', selo: { obra: '', empresa: '', responsavel: '', revisao: 'R00', logo: '', logo2: '' } });
 const unId = (un, d) => un + '-' + (d || DISC);
 
 /* ======================= armazenamento ======================= */
@@ -279,7 +279,7 @@ function telaApto() {
   C.innerHTML = `<div class="campo">
     <div class="cbar"><button class="btn ghost sm" id="cVolta">‹ Aptos</button><h2 id="cTit"></h2><span id="cSt"></span></div>
     <div class="plano" id="plano"><canvas id="cv" aria-label="Planta do apartamento"></canvas>
-      <div class="pov tl"><button class="ibtn" id="cFit">Enquadrar</button><button class="ibtn" id="cAlt" aria-pressed="${S.verAlt !== false}">Alturas</button><button class="ibtn" id="cDuto" aria-pressed="${!!S.verDuto}">Eletrodutos</button></div>
+      <div class="pov tl"><button class="ibtn" id="cFit">Enquadrar</button><button class="ibtn" id="cAlt" aria-pressed="${S.verAlt !== false}">Alturas</button></div>
       <div class="pov br">${S.ro ? '' : '<button class="ibtn" id="cNovo" aria-pressed="false">+ Ponto</button>'}</div>
       <div class="dica" id="cDica" hidden></div></div>
     <div class="row">${S.ro ? '' : '<button class="btn" id="cConf"></button>'}<button class="btn ghost" id="cPdf">Prancha PDF</button><span class="muted">Toque num ponto ou numa parede para informar a medida real. O que não for tocado fica “conforme projeto”.</span></div>
@@ -288,7 +288,6 @@ function telaApto() {
   $('cVolta').onclick = () => { S.pos = null; telaCampo(); };
   $('cFit').onclick = () => { S.view = null; desenhar(); };
   $('cAlt').onclick = e => { S.verAlt = S.verAlt === false; e.target.setAttribute('aria-pressed', S.verAlt !== false); desenhar(); };
-  $('cDuto').onclick = e => { S.verDuto = !S.verDuto; e.target.setAttribute('aria-pressed', S.verDuto); desenhar(); };
   if ($('cNovo')) $('cNovo').onclick = e => { S.modo = S.modo === 'novo' ? null : 'novo'; e.target.setAttribute('aria-pressed', S.modo === 'novo'); dica(S.modo === 'novo' ? 'Toque na planta onde está o ponto novo' : ''); };
   if ($('cConf')) $('cConf').onclick = conferir;
   $('cPdf').onclick = () => gerarPdf([{ pav: S.pav, pos: S.pos }]);
@@ -328,8 +327,12 @@ function desenhar() {
   c.fillStyle = tok('--plan-bg'); c.fillRect(0, 0, r.width, r.height);
   if (GEO.poly.length) { c.beginPath(); GEO.poly.forEach((q, i) => i ? c.lineTo(SX(q[0]), SY(q[1])) : c.moveTo(SX(q[0]), SY(q[1]))); c.closePath(); c.fillStyle = tok('--apto'); c.fill(); }
   const seg = (q) => { c.moveTo(SX(q[0]), SY(q[1])); c.lineTo(SX(q[2]), SY(q[3])); };
-  if (S.verDuto) { c.strokeStyle = tok('--duto'); c.lineWidth = 1; c.setLineDash([5, 4]); c.beginPath(); GEO.eletro.forEach(seg); c.stroke(); c.setLineDash([]); }
-  c.strokeStyle = tok('--wall-fin'); c.lineWidth = 1; c.beginPath(); GEO.aberturas.forEach(a => a.segs.forEach(seg)); GEO.outros.forEach(o => o.forEach(seg)); c.stroke();
+  // estrutura (pilares): cheia; os prováveis (sem o IFC da estrutura) mais claros
+  for (const e of GEO.estrutura) { c.fillStyle = e.auto ? tok('--est-auto') : tok('--est'); c.strokeStyle = tok('--wall'); c.lineWidth = 1;
+    e.polys.forEach(q => { c.beginPath(); q.forEach((t, i) => i ? c.lineTo(SX(t[0]), SY(t[1])) : c.moveTo(SX(t[0]), SY(t[1]))); c.closePath(); c.fill(); c.stroke(); });
+    if (!e.polys.length) { c.beginPath(); e.segs.forEach(seg); c.stroke(); } }
+  c.lineWidth = 1; c.strokeStyle = tok('--wall-fin'); c.beginPath(); GEO.aberturas.filter(a => !a.mov).forEach(a => a.segs.forEach(seg)); GEO.outros.forEach(o => o.forEach(seg)); c.stroke();
+  c.strokeStyle = tok('--moved'); c.beginPath(); GEO.aberturas.filter(a => a.mov).forEach(a => a.segs.forEach(seg)); c.stroke();
   for (const w of GEO.paredes) { const sel = S.sel && S.sel.k === 'w' && S.sel.id === w.pano; c.strokeStyle = sel ? tok('--accent') : w.mov ? tok('--moved') : w.nucleo ? tok('--wall') : tok('--wall-fin'); c.lineWidth = sel ? 3 : w.nucleo ? 1.6 : 1; c.beginPath(); w.segs.forEach(seg); c.stroke(); }
   // cota do ponto selecionado
   const pSel = S.sel && S.sel.k === 'p' && GEO.pontos.find(p => p.id === S.sel.id);
@@ -463,7 +466,9 @@ function fichaNovo(p, wx, wy) {
   const gravar = async (novo) => { const uu = clone(UNI || novaUni(S.pav, S.pos)); uu.adicionados = (uu.adicionados || []).filter(x => !p || x.id !== p.id); if (novo) uu.adicionados.push(novo);
     if (await Store.salvarUni(uu)) { closeSheet(); montarGeo(); desenhar(); listaPontos(); barraApto(); } };
   if ($('nDel')) $('nDel').onclick = () => { if (confirm('Excluir este ponto adicionado?')) gravar(null); };
-  $('nOk').onclick = () => gravar({ id: a.id || uid('n'), k: $('nTipo').value, x: p ? a.x : Math.round(wx * 1000) / 1000, y: p ? a.y : Math.round(wy * 1000) / 1000, conteudo: $('nCont').value.trim() || AP.SIMB[$('nTipo').value][1], altura: numBR($('nAlt').value), obs: $('nObs').value.trim() });
+  const panoPerto = (x, y) => { let best = null, bd = 0.2; for (const pn of GEO.panos.values()) { if (pn.esp < 0.03) continue; const ss = x * pn.d[0] + y * pn.d[1], nn = x * -pn.d[1] + y * pn.d[0]; if (ss < pn.s0 || ss > pn.s1) continue;
+    const d = nn < pn.n0 ? pn.n0 - nn : nn > pn.n1 ? nn - pn.n1 : 0; if (d < bd) { bd = d; best = pn.id; } } return best; };
+  $('nOk').onclick = () => gravar({ id: a.id || uid('n'), k: $('nTipo').value, pano: a.pano || panoPerto(p ? a.x : wx, p ? a.y : wy), x: p ? a.x : Math.round(wx * 1000) / 1000, y: p ? a.y : Math.round(wy * 1000) / 1000, conteudo: $('nCont').value.trim() || AP.SIMB[$('nTipo').value][1], altura: numBR($('nAlt').value), obs: $('nObs').value.trim() });
 }
 
 /* ---------------- pranchas e dados ---------------- */
@@ -473,14 +478,16 @@ function telaPranchas() {
   C.innerHTML = `<div class="card"><h2>Prancha por apartamento <small>${DISC_NOME[DISC]}</small></h2>
     <div class="grid2"><div class="fld"><label for="pPav">Pavimento</label><select id="pPav">${pvs.map(p => `<option value="${esc(p.num)}" ${p.num === sel.pav ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></div>
       <div class="fld"><label for="pApt">Apartamento</label><select id="pApt">${S.gab.aptos.map(a => `<option value="${esc(a.pos)}" ${a.pos === sel.pos ? 'selected' : ''}>${esc(unidade(pvs.find(p => p.num === sel.pav) || pvs[0], a.pos))}</option>`).join('')}</select></div>
+      <div class="fld"><label for="pSim">Simbologia dos pontos</label><select id="pSim">${[['nbr', 'Normativa (NBR 5444)'], ['circulos', 'Círculos com letras (como na tela)']].map(f => `<option value="${f[0]}" ${(S.cfg.simbologia || 'nbr') === f[0] ? 'selected' : ''}>${f[1]}</option>`).join('')}</select></div>
       <div class="fld"><label for="pFmt">Formato</label><select id="pFmt">${[['a3', 'A3 paisagem'], ['a2', 'A2 paisagem'], ['a1', 'A1 paisagem'], ['a4', 'A4 paisagem']].map(f => `<option value="${f[0]}" ${(S.cfg.formato || 'a3') === f[0] ? 'selected' : ''}>${f[1]}</option>`).join('')}</select></div></div>
     <div class="row"><button class="btn" id="pGer">Gerar PDF do apartamento</button><span class="msg" id="pMsg"></span></div>
-    <p class="muted" style="margin:0">Planta do apartamento com as paredes e caixas na posição medida, altura de cada caixa (em vermelho o que mudou), cota da caixa ao canto, eletrodutos, tabela de pontos e selo. Lote do pavimento e da obra (ZIP) vem na próxima fase.</p></div>
+    <p class="muted" style="margin:0">Planta do apartamento com as paredes, vãos e caixas na posição medida, altura de cada caixa (em vermelho o que mudou), cota da caixa ao canto, tabela de pontos, legenda e selo. Lote do pavimento e da obra (ZIP) vem na próxima fase.</p></div>
     <div class="card"><h2>Dados</h2><div class="row"><button class="btn ghost" id="dJson">Exportar desvios (JSON)</button>${S.ro ? '' : '<button class="btn ghost" id="dImp">Importar desvios (JSON)</button><input type="file" id="dImpF" accept=".json,application/json" hidden>'}<button class="btn ghost" id="dCsv">Planilha de desvios (CSV)</button><button class="btn ghost" id="dHtml">Baixar HTML com os dados</button></div>
     <p class="muted" style="margin:0">O HTML abre em qualquer navegador, sem login, já com o gabarito e os desvios desta obra.</p></div>`;
   $('pPav').onchange = () => { sel.pav = $('pPav').value; telaPranchas(); };
   $('pApt').onchange = () => { sel.pos = $('pApt').value; };
   $('pFmt').onchange = () => { S.cfg.formato = $('pFmt').value; if (S.prep) Store.salvarCfg(); };
+  $('pSim').onchange = () => { S.cfg.simbologia = $('pSim').value; if (S.prep) Store.salvarCfg(); };
   $('pGer').onclick = () => gerarPdf([{ pav: pvs.find(p => p.num === sel.pav) || pvs[0], pos: $('pApt').value }]);
   $('dJson').onclick = exportarJson; $('dCsv').onclick = exportarCsv; $('dHtml').onclick = exportarHtml;
   if ($('dImp')) { $('dImp').onclick = () => $('dImpF').click(); $('dImpF').onchange = importarJson; }
@@ -496,7 +503,7 @@ async function gerarPdf(lista) {
       const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: [W, H], compress: true });
       const un = unidade(it.pav, it.pos), u = S.unis.get(unId(un)) || null;
       pdf.setProperties({ title: 'As-built ' + DISC_NOME[DISC] + ' · Apto ' + un, creator: 'As-built' });
-      const r = AP.prancha(pdf, S.gab, it.pos, u, S.cfg, { unidade: un, pavimento: it.pav.nome, disciplina: DISC_NOME[DISC], obra: S.cfg.selo.obra || S.obra, empresa: S.cfg.selo.empresa, responsavel: S.cfg.selo.responsavel || (u && u.conferido_por) || '', data: hoje(), revisao: S.cfg.selo.revisao || 'R00', prancha: 'ELE-' + un, logo: S.cfg.selo.logo || '' });
+      const r = AP.prancha(pdf, S.gab, it.pos, u, S.cfg, { unidade: un, pavimento: it.pav.nome, disciplina: DISC_NOME[DISC], obra: S.cfg.selo.obra || S.obra, empresa: S.cfg.selo.empresa, responsavel: S.cfg.selo.responsavel || (u && u.conferido_por) || '', data: hoje(), revisao: S.cfg.selo.revisao || 'R00', prancha: 'ELE-' + un, logo: S.cfg.selo.logo || '', logo2: S.cfg.selo.logo2 || '' });
       await baixar(arqNome('AsBuilt_ELE_' + un + '.pdf'), pdf.output('blob'));
       if (msg) { msg.className = 'msg ok'; msg.textContent = 'Prancha do apto ' + un + ' baixada (escala 1:' + r.escala + ', ' + r.desvios + ' ponto(s) com desvio).'; } else toast('Prancha do apto ' + un + ' baixada.');
     }
@@ -537,7 +544,8 @@ function telaPreparar() {
   const pavTxt = (cfg.pavimentos || []).map(p => p.num).join(', ');
   C.innerHTML = `<div class="card"><h2>1. Modelos IFC <small>no computador; o campo usa só o gabarito</small></h2>
     <div class="grid2"><div class="fld"><label for="iArq">IFC da arquitetura</label><input type="file" id="iArq" accept=".ifc"><small id="iArqN">${S.ext && S.ext.nArq ? 'Lido: ' + esc(S.ext.nArq) : g ? 'Gabarito atual: ' + esc(g.fontes.arq.arquivo || '—') : ''}</small></div>
-      <div class="fld"><label for="iDis">IFC da elétrica</label><input type="file" id="iDis" accept=".ifc"><small id="iDisN">${S.ext && S.ext.nDis ? 'Lido: ' + esc(S.ext.nDis) : g ? 'Gabarito atual: ' + esc(g.fontes.dis.arquivo || '—') : ''}</small></div></div>
+      <div class="fld"><label for="iDis">IFC da elétrica</label><input type="file" id="iDis" accept=".ifc"><small id="iDisN">${S.ext && S.ext.nDis ? 'Lido: ' + esc(S.ext.nDis) : g ? 'Gabarito atual: ' + esc(g.fontes.dis.arquivo || '—') : ''}</small></div>
+      <div class="fld"><label for="iEst">IFC da estrutura (opcional)</label><input type="file" id="iEst" accept=".ifc"><small id="iEstN">${S.ext && S.ext.nEst ? 'Lido: ' + esc(S.ext.nEst) : g && g.fontes.est ? 'Gabarito atual: ' + esc(g.fontes.est.arquivo || '—') + ' · ' + g.fontes.est.elementos + ' elementos' : 'Sem ele, os pilares são deduzidos dos vazios entre as paredes (aproximados).'}</small></div></div>
     ${S.ext && S.ext.arq ? `<div class="fld"><label for="iSt">Pavimento da arquitetura (gabarito do tipo)</label><select id="iSt">${(g ? g.pavimentosArq : []).map(s => `<option value="${s.id}" ${g && g.fontes.arq.pav === s.nome && Math.abs(g.fontes.arq.elev - s.elev) < 1e-3 ? 'selected' : ''}>${esc(s.nome)} · ${s.elev.toFixed(2).replace('.', ',')} m · ${s.paredes} paredes</option>`).join('')}</select><small>Há pavimentos com o mesmo nome; vale o que tem as paredes do tipo.</small></div>` : ''}
     <div class="row"><button class="btn" id="iExt">Ler os IFCs e separar os apartamentos</button><span class="msg" id="iMsg"></span></div>
     <div class="carga" id="iCarga" hidden><span class="muted" id="iEt"></span><div class="barra"><i id="iBar" style="width:0"></i></div></div></div>
@@ -558,10 +566,12 @@ function telaPreparar() {
       <div class="fld"><label for="sEmp">Empresa</label><input id="sEmp" value="${esc(cfg.selo.empresa || '')}"></div>
       <div class="fld"><label for="sResp">Responsável</label><input id="sResp" value="${esc(cfg.selo.responsavel || '')}"></div>
       <div class="fld"><label for="sRev">Revisão</label><input id="sRev" value="${esc(cfg.selo.revisao || 'R00')}"></div>
-      <div class="fld"><label for="sLogo">Logo da obra</label><input type="file" id="sLogo" accept="image/*">${cfg.selo.logo ? `<img src="${cfg.selo.logo}" alt="Logo atual" style="max-height:48px;justify-self:start"><button class="lnk" id="sLogoX" type="button" style="justify-self:start">Tirar o logo</button>` : ''}</div></div></div>
+      <div class="fld"><label for="sLogo">Logo da empresa (selo, à esquerda)</label><input type="file" id="sLogo" accept="image/*">${cfg.selo.logo ? `<img src="${cfg.selo.logo}" alt="Logo da empresa" style="max-height:48px;justify-self:start"><button class="lnk" id="sLogoX" type="button" style="justify-self:start">Tirar o logo</button>` : ''}</div>
+      <div class="fld"><label for="sLogo2">Logo da obra (selo, à direita)</label><input type="file" id="sLogo2" accept="image/*">${cfg.selo.logo2 ? `<img src="${cfg.selo.logo2}" alt="Logo da obra" style="max-height:48px;justify-self:start"><button class="lnk" id="sLogo2X" type="button" style="justify-self:start">Tirar o logo</button>` : ''}</div></div></div>
     <div class="row"><button class="btn" id="iSalvar">${S.ext && S.ext.gab ? 'Salvar gabarito e configuração' : 'Salvar configuração'}</button><span class="msg" id="sMsg"></span></div>` : ''}`;
   $('iArq').onchange = () => { S.ext = Object.assign(S.ext || {}, { fArq: $('iArq').files[0] }); };
   $('iDis').onchange = () => { S.ext = Object.assign(S.ext || {}, { fDis: $('iDis').files[0] }); };
+  $('iEst').onchange = () => { S.ext = Object.assign(S.ext || {}, { fEst: $('iEst').files[0] }); };
   $('iExt').onclick = extrair;
   if ($('iSt')) $('iSt').onchange = () => extrair(+$('iSt').value);
   if (!g) return;
@@ -570,12 +580,14 @@ function telaPreparar() {
   $('cNiv').onchange = () => { $('cNivO').hidden = $('cNiv').value !== 'outro'; ex(); }; $('cPto').onchange = ex; $('cNivO').oninput = ex; ex();
   $('sLogo').onchange = async () => { const f = $('sLogo').files[0]; if (!f) return; S.cfg.selo.logo = await reduzirImg(f, 600); toast('Logo carregado. Salve para guardar.'); };
   if ($('sLogoX')) $('sLogoX').onclick = () => { S.cfg.selo.logo = ''; telaPreparar(); };
+  $('sLogo2').onchange = async () => { const f = $('sLogo2').files[0]; if (!f) return; S.cfg.selo.logo2 = await reduzirImg(f, 600); toast('Logo da obra carregado. Salve para guardar.'); };
+  if ($('sLogo2X')) $('sLogo2X').onclick = () => { S.cfg.selo.logo2 = ''; telaPreparar(); };
   $('iSalvar').onclick = salvarPrep;
 }
 function lerCfg() { const c = clone(S.cfg);
   if ($('cPavs')) c.pavimentos = $('cPavs').value.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean).map(n => ({ num: n, nome: /^\d+$/.test(n) ? n + 'º Pavimento' : n }));
   if ($('cNiv')) { c.nivel = $('cNiv').value; c.nivelOutro = numBR($('cNivO').value); c.ponto = $('cPto').value; }
-  if ($('sObra')) c.selo = { obra: $('sObra').value.trim(), empresa: $('sEmp').value.trim(), responsavel: $('sResp').value.trim(), revisao: $('sRev').value.trim(), logo: S.cfg.selo.logo || '' };
+  if ($('sObra')) c.selo = { obra: $('sObra').value.trim(), empresa: $('sEmp').value.trim(), responsavel: $('sResp').value.trim(), revisao: $('sRev').value.trim(), logo: S.cfg.selo.logo || '', logo2: S.cfg.selo.logo2 || '' };
   c.nomes = {}; document.querySelectorAll('[data-nome]').forEach(i => { if (i.value.trim()) c.nomes[i.dataset.nome] = i.value.trim(); });
   return c; }
 async function salvarPrep() {
@@ -599,8 +611,9 @@ async function extrair(arqStorey) {
     if (!window.IFCReader) await carregarScript('ifc-leitor.js'); if (!window.AsBuiltExtrator) await carregarScript('asbuilt-extrator.js');
     const ler = async (f, rot, a, b) => { const txt = await f.text(); return await IFCReader.readIFC(txt, { onProgress: (t, x) => prog(rot + ': ' + t.toLowerCase(), a + (b - a) * x) }); };
     if (E.fArq) { E.arq = await ler(E.fArq, 'Arquitetura', 0, 0.45); E.nArq = E.fArq.name; E.fArq = null; }
-    if (E.fDis) { E.dis = await ler(E.fDis, 'Elétrica', 0.45, 0.8); E.nDis = E.fDis.name; E.fDis = null; }
-    E.gab = await AsBuiltExtrator.extrair(E.arq, E.dis, { disciplina: DISC, nomeArq: E.nArq, nomeDis: E.nDis, arqStorey: typeof arqStorey === 'number' ? arqStorey : undefined, onProgress: (t, x) => prog(t, 0.8 + 0.2 * x) });
+    if (E.fDis) { E.dis = await ler(E.fDis, 'Elétrica', 0.45, E.fEst || E.est ? 0.65 : 0.8); E.nDis = E.fDis.name; E.fDis = null; }
+    if (E.fEst) { E.est = await ler(E.fEst, 'Estrutura', 0.65, 0.8); E.nEst = E.fEst.name; E.fEst = null; }
+    E.gab = await AsBuiltExtrator.extrair(E.arq, E.dis, { disciplina: DISC, nomeArq: E.nArq, nomeDis: E.nDis, estrutura: E.est || null, nomeEst: E.nEst, arqStorey: typeof arqStorey === 'number' ? arqStorey : undefined, onProgress: (t, x) => prog(t, 0.8 + 0.2 * x) });
     $('iCarga').hidden = true; telaPreparar(); toast(E.gab.aptos.length + ' apartamentos e ' + E.gab.pontos.length + ' pontos. Confira e salve.', 5000);
   } catch (e) { console.error(e); m.className = 'msg err'; m.textContent = 'Não foi possível ler: ' + (e.message || e); $('iCarga').hidden = true; }
   if ($('iExt')) $('iExt').disabled = false;
