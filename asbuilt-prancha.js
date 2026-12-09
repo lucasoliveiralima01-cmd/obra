@@ -7,9 +7,18 @@
     tomada: ['T', 'Tomada'], 'tomada-piso': ['TP', 'Tomada de piso'], interruptor: ['S', 'Interruptor'], misto: ['TS', 'Tomada + interruptor'],
     campainha: ['C', 'Campainha / pulsador'], forca: ['F', 'Ponto de força'], interfone: ['IF', 'Interfone'], dados: ['D', 'Dados / telecom'],
     exaustor: ['E', 'Exaustor'], luz: ['L', 'Ponto de luz (teto)'], caixa: ['CX', 'Caixa'], passagem: ['CP', 'Caixa de passagem'], 'caixa-piso': ['P', 'Caixa de piso'],
-    qd: ['QD', 'Quadro de distribuição'], terminal: ['?', 'Terminal'], novo: ['+', 'Ponto adicionado']
+    qd: ['QD', 'Quadro de distribuição'],
+    // hidráulica
+    agua: ['AF', 'Água fria'], 'agua-quente': ['AQ', 'Água quente'], esgoto: ['ES', 'Esgoto'], ralo: ['RA', 'Ralo'], 'caixa-sifonada': ['CS', 'Caixa sifonada'],
+    registro: ['RG', 'Registro / válvula'], hidrometro: ['HD', 'Hidrômetro'], dreno: ['DR', 'Dreno (ar-condicionado)'],
+    // gás
+    gas: ['G', 'Ponto de gás'], 'registro-gas': ['RG', 'Registro de gás'], medidor: ['MD', 'Medidor de gás'], regulador: ['RE', 'Regulador'], ventilacao: ['V', 'Ventilação'],
+    terminal: ['?', 'Terminal'], novo: ['+', 'Ponto adicionado']
   };
-  const semAltura = k => k === 'luz' || k === 'exaustor' || k === 'caixa-piso' || k === 'tomada-piso';
+  // tipos de cada disciplina (para o "+ Ponto" e a revisão dos tipos)
+  const TIPOS = { eletrica: ['tomada', 'tomada-piso', 'interruptor', 'misto', 'campainha', 'forca', 'interfone', 'dados', 'exaustor', 'luz', 'caixa', 'passagem', 'caixa-piso', 'qd'],
+    hidraulica: ['agua', 'agua-quente', 'esgoto', 'ralo', 'caixa-sifonada', 'registro', 'hidrometro', 'dreno'], gas: ['gas', 'registro-gas', 'medidor', 'regulador', 'ventilacao'] };
+  const semAltura = k => k === 'luz' || k === 'exaustor' || k === 'caixa-piso' || k === 'tomada-piso' || k === 'ralo' || k === 'caixa-sifonada';
   const dentro = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; } return c; };
 
   // nível de referência das alturas (m) e qual ponto da caixa é medido
@@ -23,7 +32,8 @@
     return Math.round((z - nivelRef(gab, cfg)) * 100);
   }
   const textoNivel = (gab, cfg) => { cfg = cfg || {}; const n = cfg.nivel === 'outro' ? { nome: 'Nível informado' } : (gab.niveis || []).find(x => x.id === (cfg.nivel || 'dis')) || {};
-    return (cfg.ponto === 'base' ? 'base' : cfg.ponto === 'topo' ? 'topo' : 'centro') + ' da caixa, a partir de ' + String(n.nome || '').replace(/^Nível/, 'nível') + ' = ' + nivelRef(gab, cfg).toFixed(2).replace('.', ',') + ' m'; };
+    const oq = !gab.disciplina || gab.disciplina === 'eletrica' ? ' da caixa' : ' do ponto';
+    return (cfg.ponto === 'base' ? 'base' : cfg.ponto === 'topo' ? 'topo' : 'centro') + oq + ', a partir de ' + String(n.nome || '').replace(/^Nível/, 'nível') + ' = ' + nivelRef(gab, cfg).toFixed(2).replace('.', ',') + ' m'; };
 
 // Sem o IFC da estrutura, os pilares ficam como vazios entre as paredes. Fecha os prováveis:
 // da ponta solta de cada parede, procura outra parede a até 60 cm na mesma direção (repetindo, para
@@ -122,7 +132,8 @@ function pilaresAuto(gab) {
       return { id: a.id, k: a.k, pano: hosp.get(a.id) || null, mov: !!(dx || dy), segs: a.sec.filter(s => ins((s[0] + s[2]) / 2, (s[1] + s[3]) / 2)).map(s => [s[0] + dx, s[1] + dy, s[2] + dx, s[3] + dy]) }; }).filter(a => a.segs.length);
     const estrutura = estruturaDe(gab).filter(e => !P.length || e.segs.some(s => ins(s[0], s[1]) || ins(s[2], s[3])));
     const outros = (gab.outros || []).map(o => o.sec.filter(s => ins((s[0] + s[2]) / 2, (s[1] + s[3]) / 2))).filter(s => s.length);
-    const pontos = gab.pontos.filter(p => p.apto === pos).map(p => {
+    const ign = new Set(((cfg || {}).ignorar || {})[gab.disciplina || 'eletrica'] || []);
+    const pontos = gab.pontos.filter(p => p.apto === pos && !ign.has(p.k)).map(p => {
       const d = ds[p.id] || {}; const [sx, sy] = p.pano ? shift(p.pano) : [0, 0]; const pn = p.pano && panos.get(p.pano);
       const al = d.desloc && pn ? d.desloc / 100 : 0;
       const h0 = alturaProjeto(p, gab, cfg); const h = d.altura != null && d.altura !== '' ? +d.altura : h0;
@@ -253,7 +264,8 @@ function pilaresAuto(gab) {
   function prancha(pdf, gab, pos, uni, cfg, info) {
     cfg = cfg || {}; info = info || {};
     const geo = montarApto(gab, pos, uni, cfg); if (!geo) throw new Error('Apartamento ' + pos + ' não está no gabarito.');
-    const nbr = (cfg.simbologia || 'nbr') === 'nbr'; const leg = nbr ? legendaNBR(geo.pontos) : null;
+    const ele = !gab.disciplina || gab.disciplina === 'eletrica';
+    const nbr = ele && (cfg.simbologia || 'nbr') === 'nbr'; const leg = nbr ? legendaNBR(geo.pontos) : null;
     const [W, H] = FORMATOS[cfg.formato || 'a3'] || FORMATOS.a3; const M = 10;
     pdf.setLineWidth(0.5); pdf.setDrawColor(30); pdf.rect(M / 2, M / 2, W - M, H - M);
     const colW = W >= 400 ? 128 : 100, seloH = 52;
@@ -306,7 +318,7 @@ function pilaresAuto(gab) {
     // tabela de pontos
     const tx = W - M - colW, tw = colW; let ty = ay + 2;
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(20); pdf.text('Pontos (' + geo.pontos.length + ')', tx, ty + 3); ty += 6;
-    const cols = [[0, 7, 'Nº'], [7, 10, 'Tipo'], [17, tw - 17 - 50, 'Conteúdo'], [tw - 50, 18, 'Circuito'], [tw - 32, 16, 'Alt. proj.'], [tw - 16, 16, 'Alt. real']];
+    const cols = [[0, 7, 'Nº'], [7, 10, 'Tipo'], [17, tw - 17 - 50, 'Conteúdo'], [tw - 50, 18, ele ? 'Circuito' : 'Sistema'], [tw - 32, 16, 'Alt. proj.'], [tw - 16, 16, 'Alt. real']];
     const legH = nbr ? 6 + Math.ceil(leg.length / 2) * 4.4 + 6 : 0;
     const rowH = Math.min(4.2, (H - M - seloH - 18 - legH - ty) / Math.max(1, geo.pontos.length + 1));
     const fs = Math.max(4.2, Math.min(6.4, rowH * 1.55));
@@ -330,11 +342,11 @@ function pilaresAuto(gab) {
         simbNBR(pdf, it.p, cx + (cen ? 3 : 1.1), cy, [1, 0], 0.75, [20, 20, 20]); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(5.2); pdf.setTextColor(40); pdf.text(pdf.splitTextToSize(it.t, cw - 8)[0], cx + 6.5, cy + 1); });
       ty += Math.ceil(leg.length / 2) * 4.4 + 1; }
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(5.4); pdf.setTextColor(90);
-    const nota = (nbr ? '' : [...new Set(geo.pontos.map(p => p.k))].map(k => (SIMB[k] || SIMB.terminal)[0] + ' ' + (SIMB[k] || SIMB.terminal)[1]).join(' · ') + ' · ') + 'Em vermelho: diferente do projeto (paredes, vãos e pontos). Azul: cota da caixa ao canto (cm). Cinza: estrutura' + (geo.estrutura.some(e => e.auto) ? ' (pilares prováveis, sem o IFC da estrutura)' : '') + '.';
+    const nota = (nbr ? '' : [...new Set(geo.pontos.map(p => p.k))].map(k => (SIMB[k] || SIMB.terminal)[0] + ' ' + (SIMB[k] || SIMB.terminal)[1]).join(' · ') + ' · ') + 'Em vermelho: diferente do projeto (paredes, vãos e pontos). Azul: cota ' + (ele ? 'da caixa' : 'do ponto') + ' ao canto (cm). Cinza: estrutura' + (geo.estrutura.some(e => e.auto) ? ' (pilares prováveis, sem o IFC da estrutura)' : '') + '.';
     const ll = pdf.splitTextToSize(nota, tw); if (ty + ll.length * 2.4 < H - M - seloH - 1) pdf.text(ll, tx, ty + 2);
     desenharSelo(pdf, tx, H - M - seloH, tw, seloH, Object.assign({}, info, { escala: '1:' + esc, nivel: textoNivel(gab, cfg) }));
     return { escala: esc, pontos: geo.pontos.length, desvios: geo.pontos.filter(p => p.mudou).length };
   }
 
-  root.AsBuiltPrancha = { SIMB, simbNBR, legendaNBR, estruturaDe, pilaresAuto, sentido, semAltura, nivelRef, alturaProjeto, textoNivel, montarApto, cotas, medidaInterna, faces, raio, prancha, desenharSelo, FORMATOS, dentro };
+  root.AsBuiltPrancha = { SIMB, TIPOS, simbNBR, legendaNBR, estruturaDe, pilaresAuto, sentido, semAltura, nivelRef, alturaProjeto, textoNivel, montarApto, cotas, medidaInterna, faces, raio, prancha, desenharSelo, FORMATOS, dentro };
 })(typeof window !== 'undefined' ? window : globalThis);

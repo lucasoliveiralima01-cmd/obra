@@ -594,6 +594,7 @@
     const elements = []; let tri = 0; let last = Date.now();
     for (let n = 0; n < products.length; n++) {
       const id = products[n]; const e = F.get(id); const a = e.a;
+      if (opts.keep && !opts.keep(e.type, a[2] || '')) continue;   // filtro do chamador: elemento ignorado por inteiro
       const el = { eid: id, gid: a[0], type: e.type, name: a[2] || '', desc: a[3] || '', objType: a[4] || '', tag: typeof a[7] === 'string' ? a[7] : '', storey: storeyOf(id), parent: parentOf.get(id) || null };
       if (a[6] && a[6].r) {
         const M = lp(a[5]); const shape = F.get(a[6]); const reps = (shape.a[2] || []).map(r => F.get(r)).filter(Boolean);
@@ -609,6 +610,7 @@
             let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
             for (let i = 0; i < f.length; i += 3) { const x = f[i], y = f[i + 1], z = f[i + 2]; if (x < x0) x0 = x; if (y < y0) y0 = y; if (z < z0) z0 = z; if (x > x1) x1 = x; if (y > y1) y1 = y; if (z > z1) z1 = z; }
             el.bb = [x0, y0, z0, x1, y1, z1];
+            if (opts.mesh && !opts.mesh(e.type, el.name)) delete el.pos;   // só a caixa (economiza memória em modelos grandes)
           }
         }
       }

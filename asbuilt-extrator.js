@@ -1,17 +1,16 @@
-/* As-built · extrator: IFC de arquitetura + IFC de disciplina → "gabarito do pavimento tipo" (JSON leve).
-   O modo campo e as pranchas usam só este gabarito; o IFC fica para o computador.
-   Entrada: os resultados de IFCReader.readIFC (ifc-leitor.js) dos dois modelos.
-   Tudo em metros, nas coordenadas absolutas do projeto (os dois modelos precisam estar no mesmo sistema).
+/* As-built · extrator: IFCs da obra (arquitetura, estrutura, elétrica, hidráulica, gás) → modelo leve por pavimento.
+   O modo campo e as pranchas usam só esse modelo; os IFCs ficam no computador.
+   Entrada: os resultados de IFCReader.readIFC (ifc-leitor.js). Tudo em metros, nas coordenadas absolutas do projeto
+   (os modelos precisam estar no mesmo sistema).
 
    Como cada parte é obtida:
+   - Pavimentos: pelos nomes e cotas da arquitetura (cópias de pavimento valem pela cota).
    - Paredes: corte horizontal da malha de cada IfcWall a 1,00 m do piso. Revestimento e pintura costumam vir
      como paredes finas separadas; as paralelas e encostadas viram um "pano", que se move junto no campo.
-   - Ambientes: IfcSpace se houver; senão, a planta é rasterizada (paredes, portas e janelas fechadas) e cada
-     região fechada vira um ambiente.
-   - Pontos: um por conjunto (tomada, interruptor…). Os "módulos não listáveis" e espelhos entram no conjunto
-     mais próximo; a caixa no mesmo lugar fica ligada ao ponto.
-   - Apartamento de cada elemento: a rede (portas de conexão + peças que se tocam) até o quadro (QD).
-     O que não chega a um QD vai pelo ambiente onde está e, por último, pelo ponto já atribuído mais perto. */
+   - Ambientes: a planta é rasterizada (paredes, estrutura, portas e janelas fechadas) e cada região fechada vira um ambiente.
+   - Pontos: um por conjunto (tomada, interruptor, saída de água, ralo, registro, ponto de gás…), no pavimento da sua cota.
+   - Apartamentos: um por quadro de distribuição (QD) da elétrica; os pontos da elétrica vão pela rede até o quadro,
+     depois pelo ambiente e pela proximidade. Hidráulica e gás vão pelo recorte do apartamento. */
 (function (root) {
   'use strict';
   const r3 = v => Math.round(v * 1000) / 1000;
@@ -42,31 +41,6 @@
     return { d: [r3(dx), r3(dy)], s0: r3(s0), s1: r3(s1), n0: r3(n0), n1: r3(n1) };
   }
   const centro = bb => [(bb[0] + bb[3]) / 2, (bb[1] + bb[4]) / 2, (bb[2] + bb[5]) / 2];
-
-  /* ---------------- classificação dos elementos da elétrica ---------------- */
-  const ehComponente = n => /n[ãa]o\s*list[aá]vel|espelho|m[óo]dulo/i.test(n);
-  function tipoPonto(n, ifc) {
-    const s = n.toLowerCase();
-    if (/quadro de distribui|^qdc/.test(s)) return 'qd';
-    if (/qgbt|medi[çc][ãa]o/.test(s)) return 'outro';
-    if (/interfone/.test(s)) return 'interfone';
-    if (/rj45|coaxial|placa_4x|telefon|l[óo]gica|opt17/.test(s)) return 'dados';
-    if (/exaust/.test(s)) return 'exaustor';
-    if (/campainha|pulsador|cigarra/.test(s)) return 'campainha';
-    if (/ponto de for[çc]a|sa[íi]da de fio/.test(s)) return 'forca';
-    if (/piso/.test(s) && /tomada/.test(s)) return 'tomada-piso';
-    if (/tomada/.test(s) && /interrup|tecla|paralelo|simples/.test(s.replace(/^[^:]*:/, ''))) return 'misto';
-    if (/tomada/.test(s)) return 'tomada';
-    if (/interrup|tecla|paralelo|simples/.test(s)) return 'interruptor';
-    if (/octogonal|4x4.*teto|teto/.test(s)) return 'luz';
-    if (/caixa.*piso|piso.*caixa/.test(s)) return 'caixa-piso';
-    if (/passagem/.test(s)) return 'passagem';
-    if (/caixa/.test(s)) return 'caixa';
-    return ifc === 'IFCFLOWTERMINAL' ? 'terminal' : 'outro';
-  }
-  // "Família:Tipo:123" → {familia, tipo}
-  function partesNome(n) { const p = String(n || '').split(':'); if (p.length > 2 && /^\d+$/.test(p[p.length - 1])) p.pop(); return { familia: p[0] || '', tipo: p.slice(1).join(':') || p[0] || '' }; }
-  const limpaConteudo = t => String(t || '').replace(/^\s*[a-z]\s*[.)]\s*/i, '').replace(/^\s*\d+[.-]\w*\s*/, '').trim();
 
   /* ---------------- raster da planta: ambientes ---------------- */
   function ambientes(paredes, aberturas, bb, passo) {
@@ -135,28 +109,49 @@
   }
   const dentroPoli = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; } return c; };
 
-  /* ---------------- extração ---------------- */
-  // arq, dis: resultados de readIFC; opt: {disciplina:'eletrica', arqStorey, disStorey, corte}
-  async function extrair(arq, dis, opt) {
-    opt = opt || {}; const prog = opt.onProgress || (async () => {}); const avisos = [];
-    const disciplina = opt.disciplina || 'eletrica';
-    // pavimentos: o da disciplina é o que tem mais elementos; o da arquitetura, o mesmo nível com mais paredes
-    const conta = (res, f) => { const c = new Map(); res.elements.forEach(e => { if (f(e)) c.set(e.storey, (c.get(e.storey) || 0) + 1); }); return c; };
-    const cD = conta(dis, () => true); const stD = opt.disStorey ? dis.storeys.find(s => s.id === opt.disStorey) : dis.storeys.slice().sort((a, b) => (cD.get(b.id) || 0) - (cD.get(a.id) || 0))[0];
-    if (!stD) throw new Error('O IFC da disciplina não tem pavimento.');
-    const cW = conta(arq, e => /^IFCWALL/.test(e.type));
-    const candArq = arq.storeys.filter(s => cW.get(s.id)).map(s => ({ id: s.id, nome: s.name, elev: r3(s.elev), paredes: cW.get(s.id) }));
-    let stA = opt.arqStorey ? arq.storeys.find(s => s.id === opt.arqStorey) : null;
-    if (!stA) { const perto = candArq.filter(s => Math.abs(s.elev - stD.elev) < 0.5); const pick = (perto.length ? perto : candArq).slice().sort((a, b) => b.paredes - a.paredes || Math.abs(a.elev - stD.elev) - Math.abs(b.elev - stD.elev))[0]; stA = pick && arq.storeys.find(s => s.id === pick.id); }
-    if (!stA) throw new Error('A arquitetura não tem paredes no pavimento correspondente.');
-    const oA = arq.origin, oD = dis.origin;
-    const zCorte = stA.elev + (opt.corte || SEC);
-    await prog('Cortando as paredes', .05);
+  /* ======================= extração em etapas =======================
+     1. niveis(arq): os pavimentos do prédio, pelos nomes e cotas da arquitetura. Pavimentos repetidos
+        (grupos do Revit) aparecem com o mesmo nome em cotas diferentes: vale a cota.
+     2. planta(arq, nivel): paredes, panos, vãos e guarda-corpos cortados a 1,00 m do piso.
+     3. estruturaPorNivel(est, niveis): pilares e paredes de concreto cortados na mesma altura de cada pavimento.
+     4. lerDisciplina(dis, niveis, disc): os pontos de cada pavimento, separados pela COTA de cada peça (os
+        pavimentos dentro dos IFCs de instalações nem sempre estão certos). A elétrica também dá os quadros (QD),
+        que definem os apartamentos.
+     5. montarPavimento(...): ambientes, recorte dos apartamentos e atribuição dos pontos. Usa só dados leves
+        (os do passo 2 a 4), então pode ser refeito quando chega um arquivo novo (ex.: só a estrutura). */
+  const NOME_DISC = { eletrica: 'elétrica', hidraulica: 'hidráulica', gas: 'instalação de gás' };
 
-    /* paredes e aberturas */
-    const elsA = arq.elements.filter(e => e.storey === stA.id && e.pos);
+  function numeroPav(nome) {
+    const s = String(nome || ''); let m = s.match(/(\d+)\s*[°ºo]?\s*pav/i) || s.match(/pav[a-z]*\s*[-_ ]?\s*(\d+)/i);
+    if (m) return String(+m[1]);
+    if (/t[ée]rreo/i.test(s)) return 'T'; if (/rooftop|ático|atico/i.test(s)) return 'R';
+    return null;
+  }
+  const nomeDoNum = n => n === 'T' ? 'Térreo' : n === 'R' ? 'Rooftop' : n + 'º Pavimento';
+  // pavimentos da arquitetura: {num, nome, elev, storeys:[ids], paredes}
+  function niveis(arq) {
+    const cW = new Map(); arq.elements.forEach(e => { if (/^IFCWALL/.test(e.type)) cW.set(e.storey, (cW.get(e.storey) || 0) + 1); });
+    const porNum = new Map();
+    for (const s of arq.storeys) { const n = numeroPav(s.name); if (!n) continue; const e = r3(s.elev); const c = porNum.get(n); if (!c || e < c.elev) porNum.set(n, { num: n, nome: nomeDoNum(n), elev: e }); }
+    let L = [...porNum.values()].sort((a, b) => a.elev - b.elev);
+    // sem nomes reconhecíveis: cada cota com paredes vira um pavimento
+    if (!L.length) { const es = [...new Set(arq.storeys.filter(s => cW.get(s.id)).map(s => r3(s.elev)))].sort((a, b) => a - b); L = es.map((e, i) => ({ num: String(i + 1), nome: 'Pavimento ' + (i + 1), elev: e })); }
+    // dois números na mesma cota (cópias): fica o 1º
+    L = L.filter((l, i) => !L.some((o, j) => j < i && Math.abs(o.elev - l.elev) < 0.15));
+    L.forEach(l => { l.storeys = []; l.paredes = 0; });
+    for (const s of arq.storeys) { let best = null, bd = 0.16; for (const l of L) { const d = Math.abs(l.elev - s.elev); if (d < bd) { bd = d; best = l; } } if (best) { best.storeys.push(s.id); best.paredes += cW.get(s.id) || 0; } }
+    return L;
+  }
+  // em que pavimento está a cota z: o mais alto com piso até 15 cm acima de z
+  function nivelDaCota(L, z) { let r = null; for (const l of L) if (l.elev - 0.15 <= z) r = l; return r; }
+
+  // paredes, panos e aberturas de um pavimento
+  function planta(arq, nivel, opt) {
+    opt = opt || {}; const oA = arq.origin, corte = opt.corte || SEC, zCorte = nivel.elev + corte;
+    const st = new Set(nivel.storeys); const elsA = arq.elements.filter(e => st.has(e.storey) && e.pos);
     const paredes = [], aberturas = [], outros = [];
     for (const e of elsA) {
+      if (e.bb[2] + oA[2] > zCorte + 0.01 || e.bb[5] + oA[2] < zCorte - 0.01) { if (!(e.type === 'IFCDOOR' || e.type === 'IFCWINDOW')) continue; }
       const sec = cortar(e.pos, zCorte - oA[2], oA[0], oA[1]);
       if (/^IFCWALL|IFCCURTAINWALL|IFCCOLUMN/.test(e.type)) {
         if (!sec.length) continue; const ax = eixoDe(sec); if (!ax) continue;
@@ -167,26 +162,13 @@
         aberturas.push({ id: e.gid, k: e.type === 'IFCDOOR' ? 'porta' : 'janela', nome: partesNome(e.name).tipo, sec, ret });
       } else if (sec.length && /IFCRAILING|IFCPLATE|IFCMEMBER|IFCSTAIR/.test(e.type)) outros.push({ id: e.gid, sec });
     }
-    if (!paredes.length) throw new Error('Nenhuma parede cortada a ' + (opt.corte || SEC) + ' m no pavimento ' + stA.name + '.');
-    // estrutura (opcional): pilares e paredes de concreto cortados na mesma altura, pela elevação (os pilares
-    // costumam pertencer ao pavimento de baixo no modelo estrutural)
-    const estrutura = [];
-    if (opt.estrutura) { const E = opt.estrutura, oE = E.origin;
-      for (const e of E.elements) { if (!e.pos || !e.bb || !/^IFCCOLUMN|^IFCWALL|IFCBUILDINGELEMENTPROXY|IFCMEMBER/.test(e.type)) continue;
-        if (e.bb[2] + oE[2] > zCorte || e.bb[5] + oE[2] < zCorte) continue;
-        const sec = cortar(e.pos, zCorte - oE[2], oE[0], oE[1]); if (sec.length) estrutura.push({ id: e.gid, tipo: /COLUMN/.test(e.type) ? 'pilar' : /WALL/.test(e.type) ? 'parede de concreto' : 'estrutura', sec: sec.map(s => s.map(r3)) }); }
-      const bA = [Infinity, Infinity, -Infinity, -Infinity]; paredes.forEach(p => p.sec.forEach(s => { bA[0] = Math.min(bA[0], s[0], s[2]); bA[1] = Math.min(bA[1], s[1], s[3]); bA[2] = Math.max(bA[2], s[0], s[2]); bA[3] = Math.max(bA[3], s[1], s[3]); }));
-      const fora = estrutura.filter(e => e.sec.every(s => s[0] < bA[0] - 1 || s[0] > bA[2] + 1 || s[1] < bA[1] - 1 || s[1] > bA[3] + 1)).length;
-      if (!estrutura.length) avisos.push('O IFC da estrutura não tem pilares nem paredes na altura do corte (' + zCorte.toFixed(2).replace('.', ',') + ' m). Os pilares ficam como prováveis.');
-      else if (fora > estrutura.length / 2) avisos.push('A maior parte da estrutura ficou fora da planta da arquitetura: confira se os dois IFCs usam as mesmas coordenadas.'); }
+    if (!paredes.length) return null;
     // panos: paredes paralelas encostadas (núcleo + revestimentos)
     const par = paredes.map((_, i) => i); const f = i => par[i] === i ? i : (par[i] = f(par[i]));
     for (let i = 0; i < paredes.length; i++) for (let j = i + 1; j < paredes.length; j++) {
       const a = paredes[i].ax, b = paredes[j].ax; if (Math.abs(a.d[0] * b.d[1] - a.d[1] * b.d[0]) > 0.02) continue;
-      // projeta b no referencial de a
-      const nx = -a.d[1], ny = a.d[0]; const bn = [], bs = [];
-      for (const s of paredes[j].sec) for (const [x, y] of [[s[0], s[1]], [s[2], s[3]]]) { bn.push(x * nx + y * ny); bs.push(x * a.d[0] + y * a.d[1]); }
-      const bn0 = Math.min(...bn), bn1 = Math.max(...bn), bs0 = Math.min(...bs), bs1 = Math.max(...bs);
+      const nx = -a.d[1], ny = a.d[0]; let bn0 = Infinity, bn1 = -Infinity, bs0 = Infinity, bs1 = -Infinity;
+      for (const s of paredes[j].sec) for (const [x, y] of [[s[0], s[1]], [s[2], s[3]]]) { const n = x * nx + y * ny, t = x * a.d[0] + y * a.d[1]; if (n < bn0) bn0 = n; if (n > bn1) bn1 = n; if (t < bs0) bs0 = t; if (t > bs1) bs1 = t; }
       const gapN = Math.max(a.n0 - bn1, bn0 - a.n1), sobre = Math.min(a.s1, bs1) - Math.max(a.s0, bs0);
       if (gapN < 0.012 && sobre > 0.05) { const ri = f(i), rj = f(j); if (ri !== rj) par[ri] = rj; }
     }
@@ -194,61 +176,108 @@
     const panos = [...grupos.values()].map(ws => { const nucleo = ws.slice().sort((a, b) => b.larg - a.larg)[0]; const ax = eixoDe(ws.flatMap(w => w.sec));
       return { id: nucleo.id, tipo: nucleo.tipo, membros: ws.map(w => w.id), d: ax.d, s0: ax.s0, s1: ax.s1, n0: ax.n0, n1: ax.n1, esp: r3(ax.n1 - ax.n0) }; });
     const panoDe = new Map(); panos.forEach(p => p.membros.forEach(m => panoDe.set(m, p.id)));
-    paredes.forEach(p => { p.pano = panoDe.get(p.id); delete p.ax; });
-    await prog('Separando os ambientes', .25);
-
-    /* ambientes */
-    let bb = [Infinity, Infinity, -Infinity, -Infinity];
+    const bb = [Infinity, Infinity, -Infinity, -Infinity];
     paredes.forEach(p => p.sec.forEach(s => { bb[0] = Math.min(bb[0], s[0], s[2]); bb[1] = Math.min(bb[1], s[1], s[3]); bb[2] = Math.max(bb[2], s[0], s[2]); bb[3] = Math.max(bb[3], s[1], s[3]); }));
-    const R = ambientes(paredes.concat(outros, estrutura), aberturas, bb, 0.05);
-    await prog('Lendo a ' + disciplina, .45);
+    return {
+      corte, bbox: bb.map(r3), paredes: paredes.map(p => ({ id: p.id, pano: panoDe.get(p.id), tipo: p.tipo, larg: p.larg, sec: p.sec })), panos,
+      aberturas: aberturas.filter(a => a.sec.length || a.ret).map(a => ({ id: a.id, k: a.k, nome: a.nome, sec: a.sec, ret: a.ret })), outros,
+      arq: { arquivo: opt.nome || '', schema: arq.schema, pav: nivel.nome, elev: nivel.elev }
+    };
+  }
 
-    /* elementos da disciplina */
-    const F = dis.step; const elsD = dis.elements.filter(e => e.bb && (e.storey === stD.id || dis.storeys.length === 1));
-    const abs = e => { const c = centro(e.bb); return [c[0] + oD[0], c[1] + oD[1], c[2] + oD[2]]; };
-    // circuitos (IfcSystem) de cada elemento
-    const circ = new Map();
+  // estrutura cortada na altura do corte de cada pavimento. Se nada for cortado, tenta compensar uma diferença de
+  // cota entre os modelos (estrutura modelada com outra origem vertical), pelos números dos pavimentos.
+  function estruturaPorNivel(est, L, opt) {
+    opt = opt || {}; const corte = opt.corte || SEC, oE = est.origin, avisos = [];
+    const els = est.elements.filter(e => e.pos && e.bb && /^IFCCOLUMN|^IFCWALL|IFCBUILDINGELEMENTPROXY|IFCMEMBER/.test(e.type));
+    const cortarEm = (z) => { const out = []; for (const e of els) { if (e.bb[2] + oE[2] > z || e.bb[5] + oE[2] < z) continue;
+      const sec = cortar(e.pos, z - oE[2], oE[0], oE[1]); if (sec.length) out.push({ id: e.gid, tipo: /COLUMN/.test(e.type) ? 'pilar' : /WALL/.test(e.type) ? 'parede de concreto' : 'estrutura', sec }); } return out; };
+    let dz = 0; const tot = () => L.reduce((s, l) => s + cortarEm(l.elev + corte + dz).length, 0);
+    // pavimentos com o mesmo número nos dois modelos e cotas diferentes (> 20 cm, sempre a mesma diferença): compensa
+    const difs = []; for (const s of est.storeys) { const k = numeroPav(s.name); const l = k && L.find(x => x.num === k); if (l) difs.push(s.elev - l.elev); }
+    difs.sort((a, b) => a - b); const med = difs.length ? difs[Math.floor(difs.length / 2)] : 0;
+    const coerente = difs.filter(d => Math.abs(d - med) < 0.1).length >= difs.length * 0.6;
+    let n = tot();
+    // só compensa se a cota corrigida cortar bem mais peças (nomes como "Teto do 3º" não podem enganar)
+    if (Math.abs(med) > 0.2 && Math.abs(med) < 200 && coerente) { dz = med; const n1 = tot(); if (n1 <= 1.5 * n) { dz = 0; } else { n = n1; avisos.push('A estrutura está ' + Math.abs(med).toFixed(2).replace('.', ',') + ' m ' + (med > 0 ? 'acima' : 'abaixo') + ' da arquitetura (pelos nomes dos pavimentos); foi compensado.'); } }
+    const por = new Map(); for (const l of L) por.set(l.num, cortarEm(l.elev + corte + dz));
+    if (!n) { let z0 = Infinity, z1 = -Infinity; els.forEach(e => { z0 = Math.min(z0, e.bb[2] + oE[2]); z1 = Math.max(z1, e.bb[5] + oE[2]); });
+      avisos.push(els.length ? 'Nenhum pilar da estrutura cruza a altura de corte dos pavimentos (estrutura entre ' + z0.toFixed(2).replace('.', ',') + ' e ' + z1.toFixed(2).replace('.', ',') + ' m). Confira se é o modelo certo.' : 'O IFC da estrutura não tem pilares nem paredes com geometria.'); }
+    return { por, avisos, elementos: els.length, arquivo: opt.nome || '', schema: est.schema };
+  }
+
+  /* ---------------- classificação: elétrica ---------------- */
+  const ehComponente = n => /n[ãa]o\s*list[aá]vel|espelho|m[óo]dulo/i.test(n);
+  function tipoPonto(n, ifc) {
+    const s = n.toLowerCase();
+    if (/quadro de distribui|^qdc/.test(s)) return 'qd';
+    if (/qgbt|medi[çc][ãa]o/.test(s)) return 'outro';
+    if (/interfone/.test(s)) return 'interfone';
+    if (/rj45|coaxial|placa_4x|telefon|l[óo]gica|opt17/.test(s)) return 'dados';
+    if (/exaust/.test(s)) return 'exaustor';
+    if (/campainha|pulsador|cigarra/.test(s)) return 'campainha';
+    if (/ponto de for[çc]a|sa[íi]da de fio/.test(s)) return 'forca';
+    if (/piso/.test(s) && /tomada/.test(s)) return 'tomada-piso';
+    if (/tomada/.test(s) && /interrup|tecla|paralelo|simples/.test(s.replace(/^[^:]*:/, ''))) return 'misto';
+    if (/tomada/.test(s)) return 'tomada';
+    if (/interrup|tecla|paralelo|simples/.test(s)) return 'interruptor';
+    if (/octogonal|4x4.*teto|teto/.test(s)) return 'luz';
+    if (/caixa.*piso|piso.*caixa/.test(s)) return 'caixa-piso';
+    if (/passagem/.test(s)) return 'passagem';
+    if (/caixa/.test(s)) return 'caixa';
+    return ifc === 'IFCFLOWTERMINAL' ? 'terminal' : 'outro';
+  }
+  // "Família:Tipo:123" → {familia, tipo}
+  function partesNome(n) { const p = String(n || '').split(':'); if (p.length > 2 && /^\d+$/.test(p[p.length - 1])) p.pop(); return { familia: p[0] || '', tipo: p.slice(1).join(':') || p[0] || '' }; }
+  const limpaConteudo = t => String(t || '').replace(/^\s*[a-z]\s*[.)]\s*/i, '').replace(/^\s*\d+[.-]\w*\s*/, '').trim();
+
+  /* ---------------- leitura de uma disciplina ---------------- */
+  // sistemas (IfcSystem) de cada elemento e portas livres (sem conexão)
+  function redeDe(dis) {
+    const F = dis.step; const sis = new Map();
     for (const id of F.of('IFCRELASSIGNSTOGROUP')) { const a = F.get(id).a; const gq = a[6] && F.get(a[6]); if (!gq || !/SYSTEM/.test(gq.type)) continue; const nm = String(gq.a[2] || '').trim(); if (!nm) continue;
-      for (const o of a[4] || []) (circ.get(o.r) || circ.set(o.r, new Set()).get(o.r)).add(nm); }
-    // referência e tipo
-    const refDe = e => { try { const pr = dis.props(e.eid); const r = pr.find(p => p.k === 'Reference' && /Common/.test(p.g)) || pr.find(p => p.k === 'Reference'); return r ? r.v : ''; } catch (x) { return ''; } };
+      for (const o of a[4] || []) (sis.get(o.r) || sis.set(o.r, new Set()).get(o.r)).add(nm); }
+    const portEl = new Map(), nPorts = new Map(); for (const id of F.of('IFCRELCONNECTSPORTTOELEMENT')) { const a = F.get(id).a; if (a[4] && a[5]) { portEl.set(a[4].r, a[5].r); nPorts.set(a[5].r, (nPorts.get(a[5].r) || 0) + 1); } }
+    const ligadas = new Set(), pares = [];
+    for (const id of F.of('IFCRELCONNECTSPORTS')) { const a = F.get(id).a; const p1 = a[4] && a[4].r, p2 = a[5] && a[5].r; ligadas.add(p1); ligadas.add(p2); const x = portEl.get(p1), y = portEl.get(p2); if (x && y) pares.push([x, y]); }
+    const livres = new Map(); for (const [p, e] of portEl) if (!ligadas.has(p)) livres.set(e, (livres.get(e) || 0) + 1);
+    return { sis, pares, livres, nPorts };
+  }
+  const nomeSistema = s => String(s || '').replace(/^unmep\s+(aqua|slope|pluv)\s*-\s*/i, '').replace(/^\.?dh_/i, '').replace(/_/g, ' ').trim();
 
-    /* rede: portas de conexão + peças que se tocam (2 cm) → grupos; o grupo com QD define o apartamento */
+  // elétrica de um pavimento: pontos (com caixas e módulos agrupados) e quadros
+  function eletricaDoNivel(dis, elsD, R0, avisos) {
+    const oD = dis.origin; const abs = e => { const c = centro(e.bb); return [c[0] + oD[0], c[1] + oD[1], c[2] + oD[2]]; };
+    const circ = R0.sis;
+    const refDe = e => { try { const pr = dis.props(e.eid); const r = pr.find(p => p.k === 'Reference' && /Common/.test(p.g)) || pr.find(p => p.k === 'Reference'); return r ? r.v : ''; } catch (x) { return ''; } };
+    // rede: portas de conexão + peças que se tocam (2 cm) → grupos; o grupo com QD define o apartamento
     const idx = new Map(elsD.map((e, i) => [e.eid, i])); const pr2 = elsD.map((_, i) => i); const f2 = i => pr2[i] === i ? i : (pr2[i] = f2(pr2[i])); const u2 = (a, b) => { a = f2(a); b = f2(b); if (a !== b) pr2[a] = b; };
-    const portEl = new Map(); for (const id of F.of('IFCRELCONNECTSPORTTOELEMENT')) { const a = F.get(id).a; if (a[4] && a[5]) portEl.set(a[4].r, a[5].r); }
-    for (const id of F.of('IFCRELCONNECTSPORTS')) { const a = F.get(id).a; const x = idx.get(portEl.get(a[4] && a[4].r)), y = idx.get(portEl.get(a[5] && a[5].r)); if (x != null && y != null) u2(x, y); }
+    for (const [x0, y0] of R0.pares) { const x = idx.get(x0), y = idx.get(y0); if (x != null && y != null) u2(x, y); }
     const tol = 0.02, cel = 0.5, G = new Map();
     elsD.forEach((e, i) => { for (let x = Math.floor((e.bb[0] - tol) / cel); x <= Math.floor((e.bb[3] + tol) / cel); x++) for (let y = Math.floor((e.bb[1] - tol) / cel); y <= Math.floor((e.bb[4] + tol) / cel); y++) { const k = x + ',' + y; (G.get(k) || G.set(k, []).get(k)).push(i); } });
     const toca = (a, b) => a.bb[0] - tol <= b.bb[3] && b.bb[0] - tol <= a.bb[3] && a.bb[1] - tol <= b.bb[4] && b.bb[1] - tol <= a.bb[4] && a.bb[2] - tol <= b.bb[5] && b.bb[2] - tol <= a.bb[5];
-    const qdIdx = elsD.map((e, i) => tipoPonto(e.name, e.type) === 'qd' ? i : -1).filter(i => i >= 0);
-    const ehQd = new Set(qdIdx);
+    const qdIdx = elsD.map((e, i) => tipoPonto(e.name, e.type) === 'qd' ? i : -1).filter(i => i >= 0); const ehQd = new Set(qdIdx);
     for (const l of G.values()) for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { if (ehQd.has(l[i]) && ehQd.has(l[j])) continue; if (toca(elsD[l[i]], elsD[l[j]])) u2(l[i], l[j]); }
     // apartamentos: um por QD; posição = 1º número do nome do quadro
     const aptos = []; const aptoDoGrupo = new Map(); const usados = new Set();
     qdIdx.forEach(i => { const e = elsD[i]; const pn = partesNome(e.name); const m = (pn.tipo.match(/(\d+)/) || [])[1];
       let pos = m ? String(+m).padStart(2, '0') : ''; if (!pos || usados.has(pos)) { let k = 1; while (usados.has(String(k).padStart(2, '0'))) k++; pos = String(k).padStart(2, '0'); avisos.push('Quadro "' + pn.tipo + '" sem número único; ficou como posição ' + pos + '.'); }
-      usados.add(pos); const c = abs(e);
-      const a = { pos, qd: e.gid, qdNome: pn.tipo, x: r3(c[0]), y: r3(c[1]) }; aptos.push(a);
+      usados.add(pos); const c = abs(e); const a = { pos, qd: e.gid, qdNome: pn.tipo, x: r3(c[0]), y: r3(c[1]) }; aptos.push(a);
       const g = f2(i); if (aptoDoGrupo.has(g)) avisos.push('Os quadros ' + aptoDoGrupo.get(g).qdNome + ' e ' + pn.tipo + ' estão na mesma rede de eletrodutos.'); else aptoDoGrupo.set(g, a); });
     aptos.sort((a, b) => a.pos.localeCompare(b.pos, 'pt', { numeric: true }));
-    await prog('Montando os pontos', .6);
-
-    /* pontos, caixas e componentes */
-    const pontos = [], comps = [], caixas = [], eletro = [];
+    const pontos = [], comps = [], caixas = [];
     elsD.forEach((e, i) => {
       const t = tipoPonto(e.name, e.type); const pn = partesNome(e.name); const c = abs(e);
-      const via = aptoDoGrupo.get(f2(i)); const base = { i, eid: e.eid, id: e.gid, x: r3(c[0]), y: r3(c[1]), z0: r3(e.bb[2] + oD[2]), z1: r3(e.bb[5] + oD[2]), apto: via ? via.pos : null, via: via ? 'rede' : null };
-      if (e.type === 'IFCFLOWSEGMENT' || /curva|cotovelo|luva|conector|eletroduto/i.test(pn.familia) && e.type === 'IFCFLOWFITTING' && !/caixa/i.test(e.name)) { eletro.push(Object.assign(base, { linha: pontasDe(e, oD) })); return; }
+      const via = aptoDoGrupo.get(f2(i)); const base = { eid: e.eid, id: e.gid, x: r3(c[0]), y: r3(c[1]), z0: r3(e.bb[2] + oD[2]), z1: r3(e.bb[5] + oD[2]), apto: via ? via.pos : null, via: via ? 'rede' : null };
+      if (e.type === 'IFCFLOWSEGMENT' || /curva|cotovelo|luva|conector|eletroduto/i.test(pn.familia) && e.type === 'IFCFLOWFITTING' && !/caixa/i.test(e.name)) return;
       if (e.type === 'IFCFLOWFITTING') { caixas.push(Object.assign(base, { k: t, nome: pn.tipo, familia: pn.familia })); return; }
       if (ehComponente(e.name)) { comps.push(Object.assign(base, { nome: pn.tipo })); return; }
-      const ref = refDe(e);
-      let ct = limpaConteudo(ref || pn.tipo);
+      let ct = limpaConteudo(refDe(e) || pn.tipo);
       if (t === 'interruptor' && !/interr|tecla/i.test(ct)) ct = 'Interruptor ' + ct.toLowerCase();
       else if (t === 'exaustor' && !/exaust/i.test(ct)) ct = 'Exaustor (' + ct.toLowerCase() + ')';
       else if (t === 'dados' && !/rj45|dados|l[óo]gica/i.test(ct)) ct = 'Dados · ' + ct.replace(/^[A-Z0-9]+-P[ÇC]-/i, '').replace(/_/g, ' ');
       pontos.push(Object.assign(base, { k: t, familia: pn.familia, nome: pn.tipo, conteudo: ct, circ: [...(circ.get(e.eid) || [])] }));
     });
-    // caixa no mesmo lugar do ponto → ligada a ele; o resto vira ponto próprio (luz no teto, passagem, piso)
     const perto = (a, b, d) => Math.hypot(a.x - b.x, a.y - b.y) < d && Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0) > -0.02;
     for (const cx of caixas) {
       const p = pontos.find(p => !p.caixa && perto(p, cx, 0.12));
@@ -257,70 +286,166 @@
       const rot = { luz: 'Ponto de luz', passagem: 'Caixa de passagem', 'caixa-piso': 'Caixa de piso' }[cx.k] || 'Caixa';
       pontos.push(Object.assign(cx, { conteudo: rot + (/octogonal/i.test(cx.familia) ? ' · caixa octogonal' : '') + (dim ? ' ' + dim : '') + (/drywall/i.test(cx.familia) ? ' (drywall)' : ''), circ: [...(circ.get(cx.eid) || [])] }));
     }
-    // componentes (módulos não listáveis, espelhos) → conjunto mais perto (15 cm)
     let soltos = 0;
     for (const m of comps) { let best = null, bd = 0.15; for (const p of pontos) { const d = Math.hypot(p.x - m.x, p.y - m.y) + Math.max(0, Math.max(p.z0, m.z0) - Math.min(p.z1, m.z1)); if (d < bd) { bd = d; best = p; } }
       if (best) { (best.mods = best.mods || []).push(m.id); (circ.get(m.eid) || []).forEach(c => { if (!best.circ.includes(c)) best.circ.push(c); }); if (!best.apto && m.apto) { best.apto = m.apto; best.via = 'rede'; } } else soltos++; }
     if (soltos) avisos.push(soltos + ' módulo(s) não listável(is) sem conjunto a menos de 15 cm (ignorados).');
-    await prog('Atribuindo aos apartamentos', .75);
+    return { pontos: pontos.filter(p => p.k !== 'outro').map(p => { delete p.eid; return p; }), aptos, modulos: comps.length };
+  }
 
-    /* ambientes → apartamento (votos dos pontos já atribuídos), e o que sobrou pelo ambiente */
+  /* ---------------- classificação: hidráulica e gás ---------------- */
+  const bitola = n => { const m = String(n).match(/(\d+(?:[.,]\d+)?\s*\/\s*\d+|\d+(?:\.\d+\/\d+)?)\s*["”]/); return m ? m[1].replace(/\s/g, '') + '"' : ''; };
+  function aparelhoDe(n) { const t = partesNome(n).tipo.replace(/^unmep\s*(-\s*)?/i, ''); const m = t.match(/^[A-Z]{2,5}\s*-\s*(.+)$/); let s = (m ? m[1] : t).replace(/\s*\d+$/, '').trim();
+    if (/peça gen/i.test(s) || !s || /^[\d\s/.,-]*$/.test(s)) s = partesNome(n).familia.replace(/^UnMEP_|^PH_(AF|AQ|ESG)_/gi, '').replace(/Peça Genérica.*$/i, '').replace(/_/g, ' ').trim();
+    return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase().replace(/higienica/, 'higiênica'); }
+  // classe de um elemento de hidráulica (null = não é ponto)
+  function tipoHid(e, sis, livres, zRel) {
+    const n = e.name, s = [...(sis || [])].join(' '), fam = partesNome(n).familia;
+    if (/NAOUTILIZAR/i.test(n) || e.type === 'IFCFLOWSEGMENT') return null;
+    const q = /AAQ|quente/i.test(s) || /_AQ_/.test(fam), esg = /esgoto|gordura/i.test(s) || /_ESG_/.test(fam), pluv = /pluv|DAC/i.test(s);
+    if (/hidr[oô]metro/i.test(n)) return ['hidrometro', 'Hidrômetro ' + (q ? 'água quente' : 'água fria')];
+    if (/registro de gaveta/i.test(n)) return ['registro', 'Registro de gaveta ' + bitola(n) + (q ? ' · água quente' : ' · água fria')];
+    if (/monocomando|registro de press/i.test(n)) return ['registro', (/monocomando/i.test(n) ? 'Registro monocomando ' : 'Registro de pressão ') + bitola(n)];
+    if (/v[aá]lvula de esfera/i.test(n)) return ['registro', 'Válvula de esfera ' + bitola(n) + (q ? ' · água quente' : ' · água fria')];
+    if (/caixa sifonada/i.test(n)) return ['caixa-sifonada', 'Caixa sifonada ' + (partesNome(n).familia.match(/\d+\s*x\s*\d+(\s*x\s*\d+)?/) || [''])[0].replace(/\s/g, '')];
+    if (/caixa de gordura/i.test(n)) return ['caixa-sifonada', 'Caixa de gordura'];
+    if (/ralo/i.test(n)) return ['ralo', /linear/i.test(n) ? 'Ralo linear' : 'Ralo'];
+    if (e.type === 'IFCFLOWTERMINAL') { if (/ventila/i.test(s)) return null; return [esg ? 'esgoto' : q ? 'agua-quente' : 'agua', 'APARELHO']; }
+    if (e.type !== 'IFCFLOWFITTING') return null;
+    if (pluv) return livres && zRel > 0.3 ? ['dreno', 'Dreno (ar-condicionado)'] : null;
+    if (esg && !/ventila/i.test(s)) return livres && zRel > 0.03 && zRel < 1.6 ? ['esgoto', 'Ponto de esgoto'] : null;
+    if (/bucha de lat|rosca f[eê]mea|com rosca/i.test(fam)) return [q ? 'agua-quente' : 'agua', (q ? 'Água quente ' : 'Água fria ') + (bitola(n) || '')];
+    if (/_(cap|plug)\b|:cap|cap:/i.test(fam) && zRel > 0.03) return [q ? 'agua-quente' : 'agua', (q ? 'Água quente' : 'Água fria') + ' · espera com cap'];
+    return null;
+  }
+  function tipoGas(e, sis) {
+    const n = e.name, s = [...(sis || [])].join(' ');
+    if (e.type === 'IFCFLOWSEGMENT') return null;
+    if (/ventila/i.test(s) || /grelha|terminal tipo/i.test(n)) return /grelha|terminal/i.test(n) ? ['ventilacao', /grelha/i.test(n) ? 'Grelha de ventilação' : 'Terminal de exaustão'] : null;
+    if (/medidor/i.test(n) && !/abrigo/i.test(n)) return ['medidor', 'Medidor de gás ' + (partesNome(n).familia.match(/G\s*\d+(?:[.,]\d+)?/i) || [''])[0]];
+    if (/regulador/i.test(n)) return ['regulador', 'Regulador de pressão'];
+    if (/v[aá]lvula|registro/i.test(n)) return ['registro-gas', 'Registro de gás ' + bitola(n)];
+    if (/cotovelo f[eê]mea|bico|ponto de g/i.test(n)) return ['gas', 'Ponto de gás ' + bitola(n)];
+    return null;
+  }
+  function hidGasDoNivel(dis, elsD, R0, disciplina, nivel) {
+    const oD = dis.origin; const pontos = [], terminais = [];
+    for (const e of elsD) {
+      const zRel = e.bb[2] + oD[2] - nivel.elev; const sis = R0.sis.get(e.eid);
+      const t = disciplina === 'gas' ? tipoGas(e, sis) : tipoHid(e, sis, R0.livres.get(e.eid) || 0, zRel); if (!t) continue;
+      const c = centro(e.bb); const pn = partesNome(e.name);
+      const p = { id: e.gid, k: t[0], x: r3(c[0] + oD[0]), y: r3(c[1] + oD[1]), z0: r3(e.bb[2] + oD[2]), z1: r3(e.bb[5] + oD[2]), familia: pn.familia, nome: pn.tipo, conteudo: t[1].trim(), circ: [...(sis || [])].map(nomeSistema), apto: null, via: null };
+      if (t[1] === 'APARELHO') { p.aparelho = aparelhoDe(e.name); terminais.push(p); } else pontos.push(p);
+    }
+    // aparelhos (peças genéricas): dão nome à saída mais perto; sem saída perto, viram ponto
+    for (const t of terminais) { let best = null, bd = t.k === 'esgoto' ? 0.6 : 0.4;
+      for (const p of pontos) { if (p.aparelho || (t.k === 'esgoto' ? p.k !== 'esgoto' : p.k !== t.k)) continue; const d = Math.hypot(p.x - t.x, p.y - t.y); if (d < bd) { bd = d; best = p; } }
+      if (best) { best.aparelho = t.aparelho; best.conteudo = best.conteudo.replace(/\s*$/, '') + ' · ' + t.aparelho; }
+      else pontos.push(Object.assign(t, { conteudo: (t.k === 'esgoto' ? 'Esgoto' : t.k === 'agua-quente' ? 'Água quente' : 'Água fria') + ' · ' + t.aparelho })); }
+    // saídas repetidas no mesmo lugar (joelho + tê da mesma saída): fica uma
+    const out = []; for (const p of pontos) { if (out.some(o => o.k === p.k && Math.hypot(o.x - p.x, o.y - p.y) < 0.03 && Math.abs(o.z0 - p.z0) < 0.05)) continue; out.push(p); }
+    return { pontos: out };
+  }
+
+  // lê uma disciplina: elementos separados por pavimento pela cota (elétrica: base da peça; hidráulica e gás: topo)
+  async function lerDisciplina(dis, L, disciplina, opt) {
+    opt = opt || {}; const prog = opt.onProgress || (async () => {}); const oD = dis.origin, avisos = [];
+    const R0 = redeDe(dis); const grupos = new Map();
+    for (const e of dis.elements) { if (!e.bb) continue; const z = (disciplina === 'eletrica' ? e.bb[2] : e.bb[5]) + oD[2]; const l = nivelDaCota(L, z); if (!l) continue; (grupos.get(l.num) || grupos.set(l.num, []).get(l.num)).push(e); }
+    const por = new Map(); let k = 0;
+    for (const l of L) { const els = grupos.get(l.num); if (!els || els.length < 5) continue;
+      await prog('Pontos do ' + l.nome, k++ / L.length);
+      const av = []; const r = disciplina === 'eletrica' ? eletricaDoNivel(dis, els, R0, av) : hidGasDoNivel(dis, els, R0, disciplina, l);
+      if (!r.pontos.length) continue;
+      // nível da disciplina: o pavimento do próprio arquivo mais perto do piso da arquitetura
+      let nd = null, bd = 0.3; for (const s of dis.storeys) { const d = Math.abs(s.elev - l.elev); if (d < bd) { bd = d; nd = s; } }
+      r.nivel = { nome: nd ? nd.name : l.nome, elev: r3(nd ? nd.elev : l.elev) }; r.avisos = av; r.elementos = els.length;
+      por.set(l.num, r); }
+    if (!por.size) avisos.push('Nenhum ponto de ' + (NOME_DISC[disciplina] || disciplina) + ' encontrado nas cotas dos pavimentos da arquitetura. Confira se os modelos usam as mesmas coordenadas.');
+    return { por, avisos, schema: dis.schema, arquivo: opt.nome || '' };
+  }
+
+  /* ---------------- montagem de um pavimento ---------------- */
+  // pl: planta; est: estrutura (lista); ele: {pontos, aptos} da elétrica deste pavimento (ou emprestada de outro);
+  // outros: {hidraulica:{pontos}, gas:{pontos}}. Devolve a base (planta + estrutura + apartamentos) e os pontos de cada disciplina.
+  function montarPavimento(pl, est, ele, outros, opt) {
+    opt = opt || {}; const avisos = [];
+    const R = ambientes(pl.paredes.concat(pl.outros || [], est || []), pl.aberturas, pl.bbox, 0.05);
+    // elétrica emprestada de outro pavimento (ele.emprestada): serve só para recortar os apartamentos
+    const pontosE = (ele.pontos || []).map(p => Object.assign({}, p, p.via === 'rede' ? {} : { apto: null, via: null }));
+    const aptos = (ele.aptos || []).map(a => ({ pos: a.pos, qd: a.qd, qdNome: a.qdNome, x: a.x, y: a.y }));
     const votos = new Map();
-    const regPerto = new Map(); pontos.forEach(p => regPerto.set(p.id, regioesPerto(R, p.x, p.y, 0.3)));
-    pontos.forEach(p => { if (!p.apto) return; for (const [l, w] of regPerto.get(p.id)) { const v = votos.get(l) || votos.set(l, new Map()).get(l); v.set(p.apto, (v.get(p.apto) || 0) + w); } });
+    const regPerto = new Map(); pontosE.forEach(p => regPerto.set(p.id, regioesPerto(R, p.x, p.y, 0.3)));
+    pontosE.forEach(p => { if (!p.apto) return; for (const [l, w] of regPerto.get(p.id)) { const v = votos.get(l) || votos.set(l, new Map()).get(l); v.set(p.apto, (v.get(p.apto) || 0) + w); } });
     aptos.forEach(a => { for (const [l, w] of regioesPerto(R, a.x, a.y, 0.4)) { const v = votos.get(l) || votos.set(l, new Map()).get(l); v.set(a.pos, (v.get(a.pos) || 0) + 5 * w); } });
     const regApto = new Map(); for (const [l, v] of votos) { const tot = [...v.values()].reduce((s, x) => s + x, 0); const [pos, w] = [...v.entries()].sort((a, b) => b[1] - a[1])[0]; if (w / tot > 0.6 && R.regs[l].area > 0.3) regApto.set(l, pos); }
     const semApto = [];
-    for (const p of pontos) { if (p.apto) continue; const c = new Map(); for (const [l, w] of regPerto.get(p.id)) { const a = regApto.get(l); if (a) c.set(a, (c.get(a) || 0) + w); }
+    for (const p of pontosE) { if (p.apto) continue; const c = new Map(); for (const [l, w] of regPerto.get(p.id)) { const a = regApto.get(l); if (a) c.set(a, (c.get(a) || 0) + w); }
       const best = [...c.entries()].sort((a, b) => b[1] - a[1])[0]; if (best) { p.apto = best[0]; p.via = 'ambiente'; } else semApto.push(p); }
-    for (const p of semApto) { let best = null, bd = 3; for (const q of pontos) { if (!q.apto || q.via === 'proximidade') continue; const d = Math.hypot(p.x - q.x, p.y - q.y); if (d < bd) { bd = d; best = q; } }
+    for (const p of semApto) { let best = null, bd = 3; for (const q of pontosE) { if (!q.apto || q.via === 'proximidade') continue; const d = Math.hypot(p.x - q.x, p.y - q.y); if (d < bd) { bd = d; best = q; } }
       if (best) { p.apto = best.apto; p.via = 'proximidade'; } }
-    for (const s of eletro) if (!s.apto) { let best = null, bd = 1.5; const m = [(s.linha[0] + s.linha[2]) / 2, (s.linha[1] + s.linha[3]) / 2]; for (const q of pontos) { if (!q.apto) continue; const d = Math.hypot(m[0] - q.x, m[1] - q.y); if (d < bd) { bd = d; best = q; } } if (best) s.apto = best.apto; }
     // polígono de cada apartamento: os seus ambientes + as paredes em volta (dilatação de 30 cm)
-    await prog('Recortando os apartamentos', .85);
     const k = Math.round(0.3 / R.g);
     for (const a of aptos) {
       const regs = new Set([...regApto.entries()].filter(([, p]) => p === a.pos).map(([l]) => l));
       const base = new Uint8Array(R.W * R.H); for (let i = 0; i < base.length; i++) if (R.lab[i] >= 0 && regs.has(R.lab[i])) base[i] = 1;
-      const dil = new Uint8Array(R.W * R.H);   // dilatação quadrada separável
-      const tmp = new Uint8Array(R.W * R.H);
+      const dil = new Uint8Array(R.W * R.H), tmp = new Uint8Array(R.W * R.H);
       for (let y = 0; y < R.H; y++) { let run = -1e9; for (let x = 0; x < R.W; x++) { if (base[y * R.W + x]) run = x; if (x - run <= k) tmp[y * R.W + x] = 1; } run = 1e9; for (let x = R.W - 1; x >= 0; x--) { if (base[y * R.W + x]) run = x; if (run - x <= k) tmp[y * R.W + x] = 1; } }
       for (let x = 0; x < R.W; x++) { let run = -1e9; for (let y = 0; y < R.H; y++) { if (tmp[y * R.W + x]) run = y; if (y - run <= k) dil[y * R.W + x] = 1; } run = 1e9; for (let y = R.H - 1; y >= 0; y--) { if (tmp[y * R.W + x]) run = y; if (run - y <= k) dil[y * R.W + x] = 1; } }
-      a.poly = contorno(R, i => dil[i] === 1);
-      a.ambientes = regs.size; a.area = r3([...regs].reduce((s, l) => s + R.regs[l].area, 0));
+      a.poly = contorno(R, i => dil[i] === 1); a.ambientes = regs.size; a.area = r3([...regs].reduce((s, l) => s + R.regs[l].area, 0));
       if (!a.poly.length) avisos.push('Não foi possível recortar o apartamento da posição ' + a.pos + ' (sem ambientes fechados).');
     }
-    // ambientes (para os nomes de cômodo e o toque na planta)
     const amb = []; for (const [l, pos] of regApto) { const reg = R.regs[l]; if (reg.area < 0.8) continue; amb.push({ id: 'r' + l, apto: pos, area: r3(reg.area), poly: contorno(R, i => R.lab[i] === l) }); }
-    // parede hospedeira de cada ponto: o pano mais perto (até 12 cm da face)
-    for (const p of pontos) { let best = null, bd = 0.12;
-      for (const pn of panos) { const s = p.x * pn.d[0] + p.y * pn.d[1], n = p.x * -pn.d[1] + p.y * pn.d[0]; if (s < pn.s0 - 0.05 || s > pn.s1 + 0.05) continue; const d = n < pn.n0 ? pn.n0 - n : n > pn.n1 ? n - pn.n1 : 0; if (d < bd) { bd = d; best = pn; } }
-      if (best) p.pano = best.id; }
-
-    const limpa = o => { delete o.i; delete o.eid; return o; };
-    const pts = pontos.filter(p => p.k !== 'outro').map(limpa);
-    const g = {
-      v: 1, disciplina, criado: new Date().toISOString(),
-      fontes: { arq: { arquivo: opt.nomeArq || '', schema: arq.schema, pav: stA.name, elev: r3(stA.elev) }, dis: { arquivo: opt.nomeDis || '', schema: dis.schema, pav: stD.name, elev: r3(stD.elev) }, est: opt.estrutura ? { arquivo: opt.nomeEst || '', schema: opt.estrutura.schema, elementos: estrutura.length } : null },
-      pavimentosArq: candArq, corte: opt.corte || SEC,
-      niveis: [{ id: 'dis', nome: 'Nível da ' + ({ eletrica: 'elétrica', hidraulica: 'hidráulica', gas: 'instalação de gás' }[disciplina] || disciplina) + ' (' + stD.name + ')', elev: r3(stD.elev) }, { id: 'arq', nome: 'Nível da arquitetura (' + stA.name + ')', elev: r3(stA.elev) }],
-      bbox: bb.map(r3), paredes: paredes.map(p => ({ id: p.id, pano: p.pano, tipo: p.tipo, larg: p.larg, sec: p.sec })), panos,
-      aberturas: aberturas.map(a => ({ id: a.id, k: a.k, nome: a.nome, sec: a.sec, ret: a.ret })), outros, estrutura,
-      ambientes: amb, aptos, pontos: pts,
-      eletrodutos: eletro.filter(s => s.linha && Math.hypot(s.linha[2] - s.linha[0], s.linha[3] - s.linha[1]) > 0.02).map(s => ({ id: s.id, apto: s.apto, l: s.linha })),
-      resumo: { paredes: paredes.length, panos: panos.length, pontos: pts.length, porVia: pts.reduce((o, p) => { o[p.via || 'sem'] = (o[p.via || 'sem'] || 0) + 1; return o; }, {}), modulos: comps.length },
-      avisos
-    };
-    await prog('Pronto', 1);
-    return g;
-  }
-  // eletroduto: as duas pontas mais distantes da malha (no plano)
-  function pontasDe(e, o) {
-    const p = e.pos; if (!p || p.length < 6) return null; let a = 0, b = 0, d = -1;
-    for (let i = 0; i < p.length; i += 3) { const q = Math.hypot(p[i] - p[0], p[i + 1] - p[1], p[i + 2] - p[2]); if (q > d) { d = q; a = i; } }
-    d = -1; for (let i = 0; i < p.length; i += 3) { const q = Math.hypot(p[i] - p[a], p[i + 1] - p[a + 1], p[i + 2] - p[a + 2]); if (q > d) { d = q; b = i; } }
-    return [p[a] + o[0], p[a + 1] + o[1], p[b] + o[0], p[b + 1] + o[1]].map(r3);
+    // pano (parede) de cada ponto: o mais perto, até 12 cm da face
+    const hospedar = pts => { for (const p of pts) { let best = null, bd = 0.12; delete p.pano;
+      for (const pn of pl.panos) { const s = p.x * pn.d[0] + p.y * pn.d[1], n = p.x * -pn.d[1] + p.y * pn.d[0]; if (s < pn.s0 - 0.05 || s > pn.s1 + 0.05) continue; const d = n < pn.n0 ? pn.n0 - n : n > pn.n1 ? n - pn.n1 : 0; if (d < bd) { bd = d; best = pn; } }
+      if (best) p.pano = best.id; } return pts; };
+    if (ele.emprestada) { for (let i = aptos.length - 1; i >= 0; i--) if (!aptos[i].poly.length) aptos.splice(i, 1); avisos.length = 0; }
+    const pontos = ele.emprestada ? {} : { eletrica: hospedar(pontosE) };
+    // hidráulica e gás: pelo polígono do apartamento; fora dele, pelo apartamento mais perto (até 40 cm: ponto na face de fora da parede)
+    const distPoli = (x, y, P) => { let m = Infinity; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; const L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1e-9; const t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / L2)); m = Math.min(m, Math.hypot(x - a[0] - t * (b[0] - a[0]), y - a[1] - t * (b[1] - a[1]))); } return m; };
+    for (const [disc, d] of Object.entries(outros || {})) { if (!d) continue; let comum = 0;
+      const pts = d.pontos.map(p => { const q = Object.assign({}, p); const a = aptos.find(a => a.poly.length && dentroPoli(q.x, q.y, a.poly));
+        if (a) { q.apto = a.pos; q.via = 'planta'; } else { let best = null, bd = 0.4; for (const b of aptos) { if (!b.poly.length) continue; const dd = distPoli(q.x, q.y, b.poly); if (dd < bd) { bd = dd; best = b; } } if (best) { q.apto = best.pos; q.via = 'proximidade'; } else { q.apto = null; comum++; } }
+        return q; });
+      pontos[disc] = hospedar(pts); if (comum) avisos.push(comum + ' ponto(s) de ' + NOME_DISC[disc] + ' fora dos apartamentos (áreas comuns, shafts): não entram nas pranchas.'); }
+    const base = Object.assign({}, pl, { estrutura: est || [], ambientes: amb, aptos });
+    return { base, pontos, avisos };
   }
 
-  root.AsBuiltExtrator = { extrair, cortar, dentroPoli, partesNome, tipoPonto };
+  /* ---------------- comparação entre pavimentos ---------------- */
+  // pontos e pilares de uma posição num pavimento contra o de referência
+  function comparar(A, B, pos) {
+    const pa = A.pontos.filter(p => p.apto === pos), pb = B.pontos.filter(p => p.apto === pos);
+    const usados = new Set(); let iguais = 0; const desl = [], aMais = [], aMenos = [];
+    const pares = []; pa.forEach((p, i) => pb.forEach((q, j) => { if (p.k !== q.k) return; const d = Math.hypot(p.x - q.x, p.y - q.y); if (d < 0.6) pares.push([d, i, j]); }));
+    pares.sort((a, b) => a[0] - b[0]); const ua = new Set();
+    for (const [d, i, j] of pares) { if (ua.has(i) || usados.has(j)) continue; ua.add(i); usados.add(j); const p = pa[i], q = pb[j];
+      const dz = Math.round(((q.z0 + q.z1) / 2 - B.nivel.elev - ((p.z0 + p.z1) / 2 - A.nivel.elev)) * 100);
+      if (d > 0.02 || Math.abs(dz) > 2) desl.push({ conteudo: q.conteudo, cm: Math.round(d * 100), dz }); else iguais++; }
+    pb.forEach((q, j) => { if (!usados.has(j)) aMais.push(q.conteudo); }); pa.forEach((p, i) => { if (!ua.has(i)) aMenos.push(p.conteudo); });
+    return { iguais, deslocados: desl, aMais, aMenos };
+  }
+  function compararEstrutura(ea, eb, poly) {
+    const caixa = e => { let b = [Infinity, Infinity, -Infinity, -Infinity]; e.sec.forEach(s => { b[0] = Math.min(b[0], s[0], s[2]); b[1] = Math.min(b[1], s[1], s[3]); b[2] = Math.max(b[2], s[0], s[2]); b[3] = Math.max(b[3], s[1], s[3]); }); return b; };
+    const dentroA = b => !poly || !poly.length || dentroPoli((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, poly);
+    const A = (ea || []).map(caixa).filter(dentroA), B = (eb || []).map(caixa).filter(dentroA); const out = [];
+    for (const b of B) { const a = A.find(a => Math.hypot((a[0] + a[2]) / 2 - (b[0] + b[2]) / 2, (a[1] + a[3]) / 2 - (b[1] + b[3]) / 2) < 0.5);
+      const dim = x => Math.round((x[2] - x[0]) * 100) + '×' + Math.round((x[3] - x[1]) * 100);
+      if (!a) out.push('pilar novo ' + dim(b)); else if (dim(a) !== dim(b)) out.push('pilar ' + dim(a) + ' → ' + dim(b)); }
+    return out;
+  }
+
+  /* ---------------- extração antiga (1 pavimento, 2 arquivos): mantida para compatibilidade ---------------- */
+  async function extrair(arq, dis, opt) {
+    opt = opt || {}; const disciplina = opt.disciplina || 'eletrica';
+    const L = niveis(arq); const D = await lerDisciplina(dis, L, disciplina, {});
+    const num = [...D.por.keys()][0]; if (!num) throw new Error('Nenhum ponto encontrado.');
+    const l = L.find(x => x.num === num); const pl = planta(arq, l, { nome: opt.nomeArq }); if (!pl) throw new Error('Sem paredes no ' + l.nome + '.');
+    const est = opt.estrutura ? estruturaPorNivel(opt.estrutura, [l]).por.get(num) : [];
+    const r = D.por.get(num); const m = montarPavimento(pl, est, disciplina === 'eletrica' ? r : { pontos: [], aptos: [] }, disciplina === 'eletrica' ? {} : { [disciplina]: r });
+    return Object.assign({}, m.base, { v: 1, disciplina, pontos: m.pontos[disciplina], niveis: [{ id: 'dis', nome: 'Nível da ' + NOME_DISC[disciplina] + ' (' + r.nivel.nome + ')', elev: r.nivel.elev }, { id: 'arq', nome: 'Nível da arquitetura (' + l.nome + ')', elev: l.elev }], avisos: m.avisos });
+  }
+
+  root.AsBuiltExtrator = { niveis, numeroPav, nomeDoNum, nivelDaCota, planta, estruturaPorNivel, lerDisciplina, montarPavimento, comparar, compararEstrutura, extrair, cortar, dentroPoli, partesNome, tipoPonto, NOME_DISC };
 })(typeof window !== 'undefined' ? window : globalThis);

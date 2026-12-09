@@ -158,12 +158,34 @@ const hoje = () => { const d = new Date(); return pad(d.getDate()) + '/' + pad(d
 const numBR = v => { if (v == null || v === '') return null; const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
 function toast(t, ms) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms || 3800); }
 const AP = window.AsBuiltPrancha;
-const DISC = 'eletrica', DISC_NOME = { eletrica: 'elétrica', hidraulica: 'hidráulica', gas: 'gás', telecom: 'telecom' };
+const DISCS = ['eletrica', 'hidraulica', 'gas'], DISC_NOME = { eletrica: 'elétrica', hidraulica: 'hidráulica', gas: 'gás', telecom: 'telecom' }, DISC_COD = { eletrica: 'ELE', hidraulica: 'HID', gas: 'GAS' };
 
 /* ======================= estado ======================= */
-const S = { nv: null, ro: false, prep: false, obra: '', cfg: {}, gab: null, gabMeta: null, unis: new Map(), aba: 'campo', pav: null, pos: null, sel: null, modo: null, view: null, ext: null };
-const CFG0 = () => ({ pavimentos: [], nomes: {}, nivel: 'dis', nivelOutro: '', ponto: 'centro', formato: 'a3', simbologia: 'nbr', selo: { obra: '', empresa: '', responsavel: '', revisao: 'R00', logo: '', logo2: '' } });
-const unId = (un, d) => un + '-' + (d || DISC);
+// mod: o modelo da obra (por pavimento: base = planta + estrutura + apartamentos; disc = pontos de cada disciplina).
+// blobs: o conteúdo de cada base/disc, guardado uma vez só pelo hash (pavimentos iguais dividem o mesmo).
+const S = { nv: null, ro: false, prep: false, obra: '', cfg: {}, mod: null, blobs: new Map(), unis: new Map(), aba: 'campo', disc: 'eletrica', pav: null, pos: null, sel: null, modo: null, view: null, ext: null, fila: [] };
+const CFG0 = () => ({ pavimentos: [], nomes: {}, nivel: 'dis', nivelOutro: '', ponto: 'centro', formato: 'a3', simbologia: 'nbr', ignorar: {}, selo: { obra: '', empresa: '', responsavel: '', revisao: 'R00', logo: '', logo2: '' } });
+const unId = (un, d) => un + '-' + (d || S.disc);
+// hash curto do conteúdo (cyrb53): pavimentos com a mesma planta ou os mesmos pontos guardam um arquivo só
+function hashDe(str) { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36); }
+// gabarito de um apartamento: base do pavimento + pontos da disciplina (o formato que a prancha e o campo usam)
+const GABC = new Map();
+function gabDe(pav, disc) {
+  const pv = pav && (S.mod.pavs.find(p => p.num === pav.num) || null); if (!pv) return null; const hd = pv.disc[disc]; if (!hd) return null;
+  const k = pv.base + '|' + hd; if (GABC.has(k)) return GABC.get(k);
+  const b = S.blobs.get(pv.base), d = S.blobs.get(hd); if (!b || !d) return null;
+  const g = Object.assign({}, b, { disciplina: disc, pontos: d.pontos, niveis: d.niveis, fontes: Object.assign({}, b.fontes, d.fontes) }); GABC.set(k, g); return g;
+}
+// modelo antigo (um gabarito de elétrica para todos os pavimentos) → modelo novo, só em memória
+function modDoLegado(g) {
+  const base = { bbox: g.bbox, corte: g.corte, paredes: g.paredes, panos: g.panos, aberturas: g.aberturas, outros: g.outros || [], estrutura: g.estrutura || [], ambientes: g.ambientes || [], aptos: g.aptos, fontes: { arq: g.fontes && g.fontes.arq, est: g.fontes && g.fontes.est } };
+  const disc = { disciplina: 'eletrica', pontos: g.pontos, niveis: g.niveis, fontes: { dis: g.fontes && g.fontes.dis } };
+  S.blobs.set('legado-base', base); S.blobs.set('legado-ele', disc);
+  const l = (S.cfg.pavimentos || []).filter(p => p && p.num !== ''); const pvs = l.length ? l : [{ num: '', nome: 'Pavimento tipo' }];
+  return { v: 2, legado: true, pavs: pvs.map(p => ({ num: p.num, nome: p.nome, elev: null, base: 'legado-base', disc: { eletrica: 'legado-ele' }, origem: {}, aptos: g.aptos.map(a => a.pos) })), assets: {}, arquivos: [], comparativo: [], avisos: [] };
+}
 
 /* ======================= armazenamento ======================= */
 const LSK = 'asbuilt_v1', FILA = 'asbuilt_fila';
@@ -184,8 +206,10 @@ const Store = {
       S.ro = !nv.podeEditar('asbuilt'); S.prep = ['admin', 'engenharia'].includes(nv.perfil);
       try { const o = await nv.obras.obter(nv.obraId); if (!o) return false; S.obra = o.nome; } catch (e) { console.error(e); return false; }
       try { const c = await this.db.doc('config/obra').get(); S.cfg = Object.assign(CFG0(), c.exists ? c.data() : {}); } catch (e) { S.cfg = CFG0(); }
-      try { const g = await this.db.doc('gabaritos/' + DISC).get(); S.gabMeta = g.exists ? g.data() : null; } catch (e) {}
-      if (S.gabMeta && S.gabMeta.asset) S.gab = await this.lerGab(S.gabMeta.asset);
+      try { const m = await this.db.doc('modelos/atual').get(); S.mod = m.exists ? m.data() : null; } catch (e) {}
+      if (S.mod) { const falta = []; for (const [h, id] of Object.entries(S.mod.assets || {})) { const b = await this.lerAsset(id); if (b) S.blobs.set(h, b); else falta.push(h); }
+        if (falta.length) toast('Parte do modelo não baixou (' + falta.length + ' arquivo(s)). Verifique a conexão e recarregue.', 6000); }
+      else { try { const g = await this.db.doc('gabaritos/eletrica').get(); const meta = g.exists ? g.data() : null; if (meta && meta.asset) { const gab = await this.lerAsset(meta.asset); if (gab) S.mod = modDoLegado(gab); } } catch (e) {} }
       await new Promise(res => { let first = true;
         this.db.collection('unidades').onSnapshot(snap => { S.unis = new Map(snap.docs.map(d => [d.id, clone(d.data())])); aplicarFila(); if (first) { first = false; res(); } else redesenhar(); },
           () => { if (first) { first = false; res(); } });
@@ -196,24 +220,31 @@ const Store = {
       const j = lsLer(); S.cfg = Object.assign(CFG0(), j.cfg || {}); S.unis = new Map((j.unis || []).map(u => [u.id, u])); S.snapFrom = j.snapFrom || null;
       // HTML baixado com os dados: na primeira abertura carrega a cópia; depois valem as alterações deste navegador
       const SN = window.SNAPSHOT;
-      if (SN && S.snapFrom !== SN.salvo) { S.cfg = Object.assign(CFG0(), SN.cfg || {}); S.unis = new Map((SN.unis || []).map(u => [u.id, u])); S.snapFrom = SN.salvo; if (SN.gab) await idbPut('gab:' + DISC, SN.gab); lsGravar(); }
-      S.gab = await idbGet('gab:' + DISC); S.obra = S.cfg.selo.obra || (SN && SN.obra) || '';
+      if (SN && S.snapFrom !== SN.salvo) { S.cfg = Object.assign(CFG0(), SN.cfg || {}); S.unis = new Map((SN.unis || []).map(u => [u.id, u])); S.snapFrom = SN.salvo;
+        if (SN.mod) { await idbPut('mod', SN.mod); for (const [h, b] of Object.entries(SN.blobs || {})) await idbPut('b:' + h, b); } else if (SN.gab) await idbPut('gab:eletrica', SN.gab); lsGravar(); }
+      S.mod = await idbGet('mod');
+      if (S.mod) { for (const h of Object.keys(S.mod.assets || {})) { const b = await idbGet('b:' + h); if (b) S.blobs.set(h, b); } }
+      else { const g = await idbGet('gab:eletrica'); if (g) S.mod = modDoLegado(g); }
+      S.obra = S.cfg.selo.obra || (SN && SN.obra) || '';
       if (SN) S.prep = false;
     }
-    return true;
+    GABC.clear(); return true;
   },
-  async lerGab(asset) {
+  async lerAsset(asset) {
     const cache = await idbGet('gabc:' + asset); if (cache) return cache;
     try { const u = await S.nv.blobUrl(asset); const b = await (await fetch(u)).blob(); const g = JSON.parse(await gunzip(b)); idbPut('gabc:' + asset, g); return g; }
-    catch (e) { console.error(e); toast('Não foi possível baixar o gabarito. Verifique a conexão.'); return null; }
+    catch (e) { console.error(e); return null; }
   },
-  async salvarGab(g) {
-    if (this.kind === 'db') {
-      const blob = await gz(JSON.stringify(g)); const up = await S.nv.assets.upload(new File([blob], 'gabarito-' + DISC + '.json.gz', { type: 'application/gzip' }));
-      const meta = { asset: up.id, disciplina: DISC, criado: g.criado, fontes: g.fontes, resumo: g.resumo, aptos: g.aptos.length, atualizado: new Date().toISOString() };
-      await this.db.doc('gabaritos/' + DISC).set(meta); idbPut('gabc:' + up.id, g); S.gabMeta = meta;
-    } else await idbPut('gab:' + DISC, g);
-    S.gab = g;
+  // grava o modelo: só sobem os blobs novos (os que já estão guardados são reaproveitados pelo hash)
+  async salvarModelo(mod, blobs, prog) {
+    const assets = {}; const ant = (S.mod && !S.mod.legado && S.mod.assets) || {}; const hs = [...blobs.keys()]; let i = 0;
+    for (const h of hs) { prog && prog(++i / hs.length);
+      if (this.kind === 'db') { if (ant[h]) { assets[h] = ant[h]; continue; }
+        const blob = await gz(JSON.stringify(blobs.get(h))); const up = await S.nv.assets.upload(new File([blob], 'asbuilt-' + h + '.json.gz', { type: 'application/gzip' })); assets[h] = up.id; idbPut('gabc:' + up.id, blobs.get(h)); }
+      else { assets[h] = h; await idbPut('b:' + h, blobs.get(h)); } }
+    const m = Object.assign({}, mod, { assets, atualizado: new Date().toISOString() });
+    if (this.kind === 'db') await this.db.doc('modelos/atual').set(m); else await idbPut('mod', m);
+    S.mod = m; S.blobs = new Map(blobs); GABC.clear();
   },
   async salvarCfg() { if (this.kind === 'db') await this.db.doc('config/obra').set(clone(S.cfg)); else lsGravar(); },
   async salvarUni(u) {
@@ -234,14 +265,19 @@ async function enviarFila() { const f = filaLer(); const ids = Object.keys(f); i
 setInterval(() => { if (navigator.onLine) enviarFila(); }, 60000);
 
 /* ======================= unidades ======================= */
-function pavimentos() { const l = (S.cfg.pavimentos || []).filter(p => p && p.num !== ''); return l.length ? l : [{ num: '', nome: 'Pavimento tipo' }]; }
+// disciplinas com modelo; pavimentos com a disciplina escolhida
+const discsDoModelo = () => !S.mod ? [] : DISCS.filter(d => S.mod.pavs.some(p => p.disc[d]));
+function pavimentos(disc) { if (!S.mod) return []; return S.mod.pavs.filter(p => p.disc[disc || S.disc]).map(p => ({ num: p.num, nome: p.nome })); }
+const aptosDe = (pav, disc) => { const g = gabDe(pav, disc || S.disc); return g ? g.aptos : []; };
 const nomePos = pos => (S.cfg.nomes || {})[pos] || pos;
 const unidade = (pav, pos) => String(pav.num || '') + nomePos(pos);
-function todasUnidades() { if (!S.gab) return []; const o = []; pavimentos().forEach(pv => S.gab.aptos.forEach(a => o.push({ pav: pv, pos: a.pos, un: unidade(pv, a.pos) }))); return o; }
+function todasUnidades(disc) { const o = []; pavimentos(disc).forEach(pv => aptosDe(pv, disc).forEach(a => o.push({ pav: pv, pos: a.pos, un: unidade(pv, a.pos) }))); return o; }
 function uniDe(pav, pos) { const un = unidade(pav, pos); return S.unis.get(unId(un)) || null; }
-function novaUni(pav, pos) { const un = unidade(pav, pos); return { id: unId(un), unidade: un, pav: pav.num, pavNome: pav.nome, pos, disciplina: DISC, elementos: {}, paredes: {}, adicionados: [], status: 'aberto' }; }
+function novaUni(pav, pos) { const un = unidade(pav, pos); return { id: unId(un), unidade: un, pav: pav.num, pavNome: pav.nome, pos, disciplina: S.disc, elementos: {}, paredes: {}, adicionados: [], status: 'aberto' }; }
 const nDesvios = u => !u ? 0 : Object.values(u.elementos || {}).filter(d => d && Object.keys(d).length).length + Object.values(u.paredes || {}).filter(d => d && d.desloc).length + (u.adicionados || []).length;
 const sitUni = u => !u ? '' : u.status === 'conferido' ? 'ok' : nDesvios(u) ? 'and' : '';
+function chipsDisc(id) { const ds = discsDoModelo(); if (ds.length < 2) return ''; return `<div class="opts" role="group" aria-label="Disciplina" id="${id}">${ds.map(d => `<button class="opt" data-disc="${d}" aria-pressed="${d === S.disc}">${DISC_NOME[d][0].toUpperCase() + DISC_NOME[d].slice(1)}</button>`).join('')}</div>`; }
+function ligaChips(id, f) { const el = $(id); if (el) el.querySelectorAll('[data-disc]').forEach(b => b.onclick = () => { S.disc = b.dataset.disc; S.pos = null; f(); }); }
 
 /* ======================= telas ======================= */
 function render() {
@@ -252,28 +288,30 @@ function render() {
   ({ campo: telaCampo, pranchas: telaPranchas, preparar: telaPreparar })[S.aba]();
 }
 function redesenhar() { if (S.aba === 'campo' && S.pos != null && $('cv')) { montarGeo(); desenhar(); listaPontos(); barraApto(); } else if ($('ovl').hidden) render(); }
-const semGab = () => `<div class="vazio"><h3>Falta o gabarito do pavimento tipo</h3><p class="muted" style="margin:0">${S.prep ? 'Na aba <b>Preparar</b>, carregue o IFC da arquitetura e o da elétrica para gerar o gabarito.' : 'A Engenharia precisa preparar o gabarito (IFC da arquitetura + IFC da elétrica) no computador.'}</p>${S.prep ? '<button class="btn" id="irPrep">Ir para Preparar</button>' : ''}</div>`;
+const semGab = () => `<div class="vazio"><h3>Falta o modelo da obra</h3><p class="muted" style="margin:0">${S.prep ? 'Na aba <b>Preparar</b>, carregue os IFCs (arquitetura, elétrica e, se houver, estrutura, hidráulica e gás).' : 'A Engenharia precisa preparar o modelo (IFCs da arquitetura e das instalações) no computador.'}</p>${S.prep ? '<button class="btn" id="irPrep">Ir para Preparar</button>' : ''}</div>`;
 function ligaSemGab() { if ($('irPrep')) $('irPrep').onclick = () => { S.aba = 'preparar'; render(); }; }
 
 /* ---------------- campo: escolha do apartamento ---------------- */
 function telaCampo() {
   if (S.pos != null) return telaApto();
-  const C = $('corpo'); if (!S.gab) { C.innerHTML = semGab(); ligaSemGab(); return; }
+  const C = $('corpo'); if (!S.mod || !discsDoModelo().length) { C.innerHTML = semGab(); ligaSemGab(); return; }
   const pvs = pavimentos(); if (!S.pav || !pvs.some(p => p.num === S.pav.num)) S.pav = pvs[0];
   const tot = todasUnidades(); const conf = tot.filter(t => { const u = S.unis.get(unId(t.un)); return u && u.status === 'conferido'; }).length;
   const desv = tot.reduce((s, t) => s + nDesvios(S.unis.get(unId(t.un))), 0);
-  C.innerHTML = `<div class="card"><div class="prog"><b>${conf} de ${tot.length} apartamentos conferidos</b><div class="barra"><i style="width:${tot.length ? conf / tot.length * 100 : 0}%"></i></div><span class="muted">${desv} desvio(s) registrado(s) · ${DISC_NOME[DISC]}</span></div>
+  C.innerHTML = `<div class="card"><div class="prog"><b>${conf} de ${tot.length} apartamentos conferidos</b><div class="barra"><i style="width:${tot.length ? conf / tot.length * 100 : 0}%"></i></div><span class="muted">${desv} desvio(s) registrado(s) · ${DISC_NOME[S.disc]}</span></div>
+    ${chipsDisc('cDisc')}
     <div class="fld"><span class="l">Pavimento</span><div class="opts">${pvs.map(p => `<button class="opt" data-pv="${esc(p.num)}" aria-pressed="${p.num === S.pav.num}">${esc(p.nome)}</button>`).join('')}</div></div>
-    <div class="fld"><span class="l">Apartamento</span><div class="aps">${S.gab.aptos.map(a => { const u = uniDe(S.pav, a.pos), s = sitUni(u);
+    <div class="fld"><span class="l">Apartamento</span><div class="aps">${aptosDe(S.pav).map(a => { const u = uniDe(S.pav, a.pos), s = sitUni(u);
       return `<button class="ap ${s}" data-pos="${esc(a.pos)}"><b>${esc(unidade(S.pav, a.pos))}</b><small>${s === 'ok' ? 'conferido' : s === 'and' ? nDesvios(u) + ' desvio(s)' : 'a conferir'}</small></button>`; }).join('')}</div></div>
-    ${pvs.length === 1 && !pvs[0].num ? `<p class="muted" style="margin:0">Os pavimentos (ex.: 4º ao 7º) e a numeração dos apartamentos são definidos na aba Preparar.</p>` : ''}</div>`;
+    ${pvs.length === 1 && !pvs[0].num ? `<p class="muted" style="margin:0">Os pavimentos e a numeração dos apartamentos são definidos na aba Preparar.</p>` : ''}</div>`;
+  ligaChips('cDisc', telaCampo);
   C.querySelectorAll('[data-pv]').forEach(b => b.onclick = () => { S.pav = pvs.find(p => p.num === b.dataset.pv); telaCampo(); });
   C.querySelectorAll('[data-pos]').forEach(b => b.onclick = () => { S.pos = b.dataset.pos; S.view = null; S.sel = null; S.modo = null; telaApto(); });
 }
 
 /* ---------------- campo: planta do apartamento ---------------- */
-let GEO = null, UNI = null;
-function montarGeo() { UNI = uniDe(S.pav, S.pos); GEO = AP.montarApto(S.gab, S.pos, UNI, S.cfg); }
+let GEO = null, UNI = null, GAB = null;
+function montarGeo() { UNI = uniDe(S.pav, S.pos); GAB = gabDe(S.pav, S.disc); GEO = GAB && AP.montarApto(GAB, S.pos, UNI, S.cfg); }
 function telaApto() {
   const C = $('corpo'); montarGeo(); if (!GEO) { S.pos = null; return telaCampo(); }
   C.innerHTML = `<div class="campo">
@@ -283,7 +321,7 @@ function telaApto() {
       <div class="pov br">${S.ro ? '' : '<button class="ibtn" id="cNovo" aria-pressed="false">+ Ponto</button>'}</div>
       <div class="dica" id="cDica" hidden></div></div>
     <div class="row">${S.ro ? '' : '<button class="btn" id="cConf"></button>'}<button class="btn ghost" id="cPdf">Prancha PDF</button><span class="muted">Toque num ponto ou numa parede para informar a medida real. O que não for tocado fica “conforme projeto”.</span></div>
-    <input class="busca" id="cBusca" type="search" placeholder="Buscar ponto (nº, conteúdo, circuito)">
+    <input class="busca" id="cBusca" type="search" placeholder="Buscar ponto (nº, conteúdo, ${S.disc === 'eletrica' ? 'circuito' : 'sistema'})">
     <div class="lst" id="cLista"></div></div>`;
   $('cVolta').onclick = () => { S.pos = null; telaCampo(); };
   $('cFit').onclick = () => { S.view = null; desenhar(); };
@@ -295,7 +333,7 @@ function telaApto() {
   barraApto(); ligarPlano(); desenhar(); listaPontos();
 }
 function barraApto() {
-  const u = UNI, s = sitUni(u); $('cTit').textContent = 'Apto ' + unidade(S.pav, S.pos) + ' · ' + S.pav.nome;
+  const u = UNI, s = sitUni(u); $('cTit').textContent = 'Apto ' + unidade(S.pav, S.pos) + ' · ' + S.pav.nome + ' · ' + DISC_NOME[S.disc];
   $('cSt').innerHTML = `<span class="st ${s}">${s === 'ok' ? 'Conferido' : s === 'and' ? nDesvios(u) + ' desvio(s)' : 'Conforme projeto'}</span>`;
   if ($('cConf')) { $('cConf').textContent = s === 'ok' ? '↺ Reabrir a conferência' : '✓ Apto conferido'; $('cConf').className = 'btn ' + (s === 'ok' ? 'ghost' : 'ok'); }
 }
@@ -309,7 +347,7 @@ async function conferir() {
 function listaPontos() {
   const q = ($('cBusca') && $('cBusca').value || '').trim().toLowerCase(); if (!$('cLista')) return;
   const l = GEO.pontos.filter(p => !q || (p.n + ' ' + p.conteudo + ' ' + p.circ).toLowerCase().includes(q));
-  $('cLista').innerHTML = l.map(p => `<button class="li ${p.mudou ? 'mud' : ''}" data-id="${esc(p.id)}"><span class="n">${p.n}</span><span class="t">${p.removido ? '<s>' : ''}${esc(p.conteudo)}${p.removido ? '</s>' : ''}<small>${esc(AP.SIMB[p.k] ? AP.SIMB[p.k][1] : p.k)}${p.circ ? ' · circ. ' + esc(p.circ) : ''}${p.desloc ? ' · desloc. ' + (p.desloc > 0 ? '+' : '') + p.desloc + ' cm' : ''}</small></span><span class="h">${p.h == null ? '' : 'h' + p.h}${p.hMudou ? ' ⚠' : ''}</span></button>`).join('') || '<p class="muted">Nenhum ponto.</p>';
+  $('cLista').innerHTML = l.map(p => `<button class="li ${p.mudou ? 'mud' : ''}" data-id="${esc(p.id)}"><span class="n">${p.n}</span><span class="t">${p.removido ? '<s>' : ''}${esc(p.conteudo)}${p.removido ? '</s>' : ''}<small>${esc(AP.SIMB[p.k] ? AP.SIMB[p.k][1] : p.k)}${p.circ ? ' · ' + (S.disc === 'eletrica' ? 'circ. ' : '') + esc(p.circ) : ''}${p.desloc ? ' · desloc. ' + (p.desloc > 0 ? '+' : '') + p.desloc + ' cm' : ''}</small></span><span class="h">${p.h == null ? '' : 'h' + p.h}${p.hMudou ? ' ⚠' : ''}</span></button>`).join('') || '<p class="muted">Nenhum ponto.</p>';
   $('cLista').querySelectorAll('[data-id]').forEach(b => b.onclick = () => { const p = GEO.pontos.find(x => x.id === b.dataset.id); S.sel = { k: 'p', id: p.id }; $('plano').scrollIntoView({ block: 'nearest' }); centrar(p.x, p.y); desenhar(); p.novo ? fichaNovo(p) : fichaPonto(p); });
 }
 
@@ -388,7 +426,7 @@ function tocar(px, py) {
 
 /* ---------------- fichas: ponto, parede, ponto novo ---------------- */
 function escolherPonto(l) {
-  openSheet('Pontos no mesmo lugar', `<p class="muted" style="margin:0">Há ${l.length} pontos aqui. Qual deles?</p><div class="lst">${l.map(p => `<button class="li ${p.mudou ? 'mud' : ''}" data-id="${esc(p.id)}"><span class="n">${p.n}</span><span class="t">${esc(p.conteudo)}<small>${esc(AP.SIMB[p.k] ? AP.SIMB[p.k][1] : p.k)}${p.circ ? ' · circ. ' + esc(p.circ) : ''}</small></span><span class="h">${p.h == null ? '' : 'h' + p.h}</span></button>`).join('')}</div>`);
+  openSheet('Pontos no mesmo lugar', `<p class="muted" style="margin:0">Há ${l.length} pontos aqui. Qual deles?</p><div class="lst">${l.map(p => `<button class="li ${p.mudou ? 'mud' : ''}" data-id="${esc(p.id)}"><span class="n">${p.n}</span><span class="t">${esc(p.conteudo)}<small>${esc(AP.SIMB[p.k] ? AP.SIMB[p.k][1] : p.k)}${p.circ ? ' · ' + (S.disc === 'eletrica' ? 'circ. ' : '') + esc(p.circ) : ''}</small></span><span class="h">${p.h == null ? '' : 'h' + p.h}</span></button>`).join('')}</div>`);
   $('ovlB').querySelectorAll('[data-id]').forEach(b => b.onclick = () => { const p = GEO.pontos.find(x => x.id === b.dataset.id); S.sel = { k: 'p', id: p.id }; desenhar(); p.novo ? fichaNovo(p) : fichaPonto(p); });
 }
 function openSheet(t, body, foot) { $('ovlT').textContent = t; $('ovlB').innerHTML = body; $('ovlF').innerHTML = foot || ''; $('ovl').hidden = false; }
@@ -409,12 +447,12 @@ function fichaPonto(p) {
   const sgn = ct && pn ? Math.sign(ct.dx * pn.d[0] + ct.dy * pn.d[1]) || 1 : 1;
   const cotaProj = ct ? ct.dist - sgn * -(d.desloc || 0) : null;   // distância de projeto (sem o deslocamento já informado)
   openSheet('Ponto ' + p.n + ' · ' + ((AP.SIMB[p.k] || [])[1] || p.k), `
-    <div class="info"><span><b>${esc(p.conteudo0)}</b></span>${p.circ ? `<span>Circuito <b>${esc(p.circ)}</b></span>` : ''}${p.h0 != null ? `<span>Altura de projeto <b>${p.h0} cm</b></span>` : ''}${ct ? `<span>Ao canto: <b>${Math.round(cotaProj)} cm</b> (projeto)</span>` : ''}</div>
+    <div class="info"><span><b>${esc(p.conteudo0)}</b></span>${p.circ ? `<span>${S.disc === 'eletrica' ? 'Circuito' : 'Sistema'} <b>${esc(p.circ)}</b></span>` : ''}${p.h0 != null ? `<span>Altura de projeto <b>${p.h0} cm</b></span>` : ''}${ct ? `<span>Ao canto: <b>${Math.round(cotaProj)} cm</b> (projeto)</span>` : ''}</div>
     ${S.ro ? `<p class="muted">Acesso só de leitura.</p>` : `
-    ${p.h0 != null ? `<div class="fld"><label for="fAlt">Altura real (cm)</label>${campoNum('fAlt', d.altura, String(p.h0))}<small>Vazio = conforme projeto (${p.h0} cm, ${esc(AP.textoNivel(S.gab, S.cfg))}).</small></div>` : ''}
+    ${p.h0 != null ? `<div class="fld"><label for="fAlt">Altura real (cm)</label>${campoNum('fAlt', d.altura, String(p.h0))}<small>Vazio = conforme projeto (${p.h0} cm, ${esc(AP.textoNivel(GAB, S.cfg))}).</small></div>` : ''}
     ${pn ? `<div class="fld"><label for="fCanto">Distância real até o canto (cm)</label>${campoNum('fCanto', ct && d.desloc ? Math.round(ct.dist) : '', ct ? String(Math.round(cotaProj)) : '—')}<small>Medida da caixa até a parede indicada pela linha azul na planta.</small></div>
     <div class="fld"><label for="fDes">ou deslocamento ao longo da parede (cm)</label>${campoNum('fDes', d.desloc || '', '0')}<small>Positivo = ${dirTela(pn.d)} na planta.</small></div>` : ''}
-    <div class="fld"><label for="fCont">Conteúdo diferente do projeto</label><input id="fCont" value="${esc(d.conteudo || '')}" placeholder="${esc(p.conteudo0)}" list="dlCont"><datalist id="dlCont">${[...new Set(S.gab.pontos.map(x => x.conteudo))].slice(0, 80).map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
+    <div class="fld"><label for="fCont">Conteúdo diferente do projeto</label><input id="fCont" value="${esc(d.conteudo || '')}" placeholder="${esc(p.conteudo0)}" list="dlCont"><datalist id="dlCont">${[...new Set(GAB.pontos.map(x => x.conteudo))].slice(0, 80).map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
     <label class="chk"><input type="checkbox" id="fRem" ${d.removido ? 'checked' : ''}> Este ponto não existe no local (removido)</label>
     <div class="fld"><label for="fObs">Observação</label><textarea id="fObs" placeholder="Ex.: caixa torta, sem espelho">${esc(d.obs || '')}</textarea></div>`}`,
     S.ro ? '' : `<span class="msg" id="fMsg"></span><button class="btn ghost" id="fLimpa" type="button">Conforme projeto</button><button class="btn" id="fOk" type="button">Salvar</button>`);
@@ -430,7 +468,7 @@ function fichaPonto(p) {
     if (d.fotos && d.fotos.length) n.fotos = d.fotos; gravar(n); };
 }
 function fichaParede(panoId, wx, wy) {
-  const pn = GEO.panos.get(panoId); const w = S.gab.paredes.find(x => x.id === panoId) || {};
+  const pn = GEO.panos.get(panoId); const w = GAB.paredes.find(x => x.id === panoId) || {};
   const atual = ((UNI || {}).paredes || {})[panoId] || {};
   const semDes = Object.assign({}, UNI || {}, { paredes: Object.assign({}, (UNI || {}).paredes, { [panoId]: null }) });
   const mi = AP.medidaInterna(GEO, panoId, wx, wy, semDes);   // medida de projeto (sem o deslocamento desta parede)
@@ -455,10 +493,10 @@ function fichaParede(panoId, wx, wy) {
 }
 function fichaNovo(p, wx, wy) {
   const a = p ? ((UNI || {}).adicionados || []).find(x => x.id === p.id) || {} : {};
-  const tipos = Object.entries(AP.SIMB).filter(([k]) => !['novo', 'terminal', 'qd'].includes(k));
+  const tipos = (AP.TIPOS[S.disc] || []).filter(k => k !== 'qd').map(k => [k, AP.SIMB[k]]);
   openSheet(p ? 'Ponto adicionado ' + p.n : 'Ponto que não está no projeto', `
     <div class="fld"><label for="nTipo">Tipo</label><select id="nTipo">${tipos.map(([k, v]) => `<option value="${k}" ${a.k === k ? 'selected' : ''}>${esc(v[1])}</option>`).join('')}</select></div>
-    <div class="fld"><label for="nCont">Conteúdo</label><input id="nCont" value="${esc(a.conteudo || '')}" placeholder="Ex.: Tomada 2P+T 10A" list="dlCont2"><datalist id="dlCont2">${[...new Set(S.gab.pontos.map(x => x.conteudo))].slice(0, 80).map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
+    <div class="fld"><label for="nCont">Conteúdo</label><input id="nCont" value="${esc(a.conteudo || '')}" placeholder="${S.disc === 'eletrica' ? 'Ex.: Tomada 2P+T 10A' : S.disc === 'gas' ? 'Ex.: Ponto de gás 1/2&quot;' : 'Ex.: Água fria · lavatório'}" list="dlCont2"><datalist id="dlCont2">${[...new Set(GAB.pontos.map(x => x.conteudo))].slice(0, 80).map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
     <div class="fld"><label for="nAlt">Altura (cm)</label>${campoNum('nAlt', a.altura, '')}</div>
     <div class="fld"><label for="nObs">Observação</label><textarea id="nObs">${esc(a.obs || '')}</textarea></div>`,
     `<span class="msg"></span>${p ? '<button class="btn danger" id="nDel" type="button">Excluir</button>' : ''}<button class="btn" id="nOk" type="button">Salvar</button>`);
@@ -473,17 +511,23 @@ function fichaNovo(p, wx, wy) {
 
 /* ---------------- pranchas e dados ---------------- */
 function telaPranchas() {
-  const C = $('corpo'); if (!S.gab) { C.innerHTML = semGab(); ligaSemGab(); return; }
-  const pvs = pavimentos(); const sel = S.prSel || (S.prSel = { pav: pvs[0].num, pos: S.gab.aptos[0].pos });
-  C.innerHTML = `<div class="card"><h2>Prancha por apartamento <small>${DISC_NOME[DISC]}</small></h2>
+  const C = $('corpo'); if (!S.mod || !discsDoModelo().length) { C.innerHTML = semGab(); ligaSemGab(); return; }
+  if (!discsDoModelo().includes(S.disc)) S.disc = discsDoModelo()[0];
+  const pvs = pavimentos(); const sel = S.prSel || (S.prSel = {}); if (!pvs.some(p => p.num === sel.pav)) sel.pav = pvs[0].num;
+  const pvSel = pvs.find(p => p.num === sel.pav); const aps = aptosDe(pvSel); if (!aps.some(a => a.pos === sel.pos)) sel.pos = aps[0] && aps[0].pos;
+  C.innerHTML = `<div class="card"><h2>Prancha por apartamento <small>${DISC_NOME[S.disc]}</small></h2>
+    ${chipsDisc('pDisc')}
     <div class="grid2"><div class="fld"><label for="pPav">Pavimento</label><select id="pPav">${pvs.map(p => `<option value="${esc(p.num)}" ${p.num === sel.pav ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></div>
-      <div class="fld"><label for="pApt">Apartamento</label><select id="pApt">${S.gab.aptos.map(a => `<option value="${esc(a.pos)}" ${a.pos === sel.pos ? 'selected' : ''}>${esc(unidade(pvs.find(p => p.num === sel.pav) || pvs[0], a.pos))}</option>`).join('')}</select></div>
-      <div class="fld"><label for="pSim">Simbologia dos pontos</label><select id="pSim">${[['nbr', 'Normativa (NBR 5444)'], ['circulos', 'Círculos com letras (como na tela)']].map(f => `<option value="${f[0]}" ${(S.cfg.simbologia || 'nbr') === f[0] ? 'selected' : ''}>${f[1]}</option>`).join('')}</select></div>
+      <div class="fld"><label for="pApt">Apartamento</label><select id="pApt">${aps.map(a => `<option value="${esc(a.pos)}" ${a.pos === sel.pos ? 'selected' : ''}>${esc(unidade(pvSel, a.pos))}</option>`).join('')}</select></div>
+      <div class="fld" ${S.disc === 'eletrica' ? '' : 'hidden'}><label for="pSim">Simbologia dos pontos</label><select id="pSim">${[['nbr', 'Normativa (NBR 5444)'], ['circulos', 'Círculos com letras (como na tela)']].map(f => `<option value="${f[0]}" ${(S.cfg.simbologia || 'nbr') === f[0] ? 'selected' : ''}>${f[1]}</option>`).join('')}</select></div>
       <div class="fld"><label for="pFmt">Formato</label><select id="pFmt">${[['a3', 'A3 paisagem'], ['a2', 'A2 paisagem'], ['a1', 'A1 paisagem'], ['a4', 'A4 paisagem']].map(f => `<option value="${f[0]}" ${(S.cfg.formato || 'a3') === f[0] ? 'selected' : ''}>${f[1]}</option>`).join('')}</select></div></div>
     <div class="row"><button class="btn" id="pGer">Gerar PDF do apartamento</button><span class="msg" id="pMsg"></span></div>
     <p class="muted" style="margin:0">Planta do apartamento com as paredes, vãos e caixas na posição medida, altura de cada caixa (em vermelho o que mudou), cota da caixa ao canto, tabela de pontos, legenda e selo. Lote do pavimento e da obra (ZIP) vem na próxima fase.</p></div>
+    <div class="card"><h2>Situação <small>${DISC_NOME[S.disc]}</small></h2><div class="tbw"><table class="tb"><thead><tr><th>Pavimento</th><th>Aptos</th><th>Conferidos</th><th>Com desvio</th></tr></thead><tbody>
+      ${pvs.map(pv => { const us = aptosDe(pv).map(a => S.unis.get(unId(unidade(pv, a.pos)))); return `<tr><td>${esc(pv.nome)}</td><td>${us.length}</td><td>${us.filter(u => u && u.status === 'conferido').length}</td><td>${us.filter(u => nDesvios(u)).length}</td></tr>`; }).join('')}</tbody></table></div></div>
     <div class="card"><h2>Dados</h2><div class="row"><button class="btn ghost" id="dJson">Exportar desvios (JSON)</button>${S.ro ? '' : '<button class="btn ghost" id="dImp">Importar desvios (JSON)</button><input type="file" id="dImpF" accept=".json,application/json" hidden>'}<button class="btn ghost" id="dCsv">Planilha de desvios (CSV)</button><button class="btn ghost" id="dHtml">Baixar HTML com os dados</button></div>
     <p class="muted" style="margin:0">O HTML abre em qualquer navegador, sem login, já com o gabarito e os desvios desta obra.</p></div>`;
+  ligaChips('pDisc', telaPranchas);
   $('pPav').onchange = () => { sel.pav = $('pPav').value; telaPranchas(); };
   $('pApt').onchange = () => { sel.pos = $('pApt').value; };
   $('pFmt').onchange = () => { S.cfg.formato = $('pFmt').value; if (S.prep) Store.salvarCfg(); };
@@ -501,16 +545,16 @@ async function gerarPdf(lista) {
     const [W, H] = AP.FORMATOS[S.cfg.formato || 'a3'];
     for (const it of lista) {
       const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: [W, H], compress: true });
-      const un = unidade(it.pav, it.pos), u = S.unis.get(unId(un)) || null;
-      pdf.setProperties({ title: 'As-built ' + DISC_NOME[DISC] + ' · Apto ' + un, creator: 'As-built' });
-      const r = AP.prancha(pdf, S.gab, it.pos, u, S.cfg, { unidade: un, pavimento: it.pav.nome, disciplina: DISC_NOME[DISC], obra: S.cfg.selo.obra || S.obra, empresa: S.cfg.selo.empresa, responsavel: S.cfg.selo.responsavel || (u && u.conferido_por) || '', data: hoje(), revisao: S.cfg.selo.revisao || 'R00', prancha: 'ELE-' + un, logo: S.cfg.selo.logo || '', logo2: S.cfg.selo.logo2 || '' });
-      await baixar(arqNome('AsBuilt_ELE_' + un + '.pdf'), pdf.output('blob'));
+      const un = unidade(it.pav, it.pos), u = S.unis.get(unId(un)) || null; const g = gabDe(it.pav, S.disc); if (!g) throw new Error('o ' + it.pav.nome + ' não tem modelo de ' + DISC_NOME[S.disc]);
+      pdf.setProperties({ title: 'As-built ' + DISC_NOME[S.disc] + ' · Apto ' + un, creator: 'As-built' });
+      const r = AP.prancha(pdf, g, it.pos, u, S.cfg, { unidade: un, pavimento: it.pav.nome, disciplina: DISC_NOME[S.disc], obra: S.cfg.selo.obra || S.obra, empresa: S.cfg.selo.empresa, responsavel: S.cfg.selo.responsavel || (u && u.conferido_por) || '', data: hoje(), revisao: S.cfg.selo.revisao || 'R00', prancha: DISC_COD[S.disc] + '-' + un, logo: S.cfg.selo.logo || '', logo2: S.cfg.selo.logo2 || '' });
+      await baixar(arqNome('AsBuilt_' + DISC_COD[S.disc] + '_' + un + '.pdf'), pdf.output('blob'));
       if (msg) { msg.className = 'msg ok'; msg.textContent = 'Prancha do apto ' + un + ' baixada (escala 1:' + r.escala + ', ' + r.desvios + ' ponto(s) com desvio).'; } else toast('Prancha do apto ' + un + ' baixada.');
     }
   } catch (e) { console.error(e); if (msg) { msg.className = 'msg err'; msg.textContent = 'Não foi possível gerar: ' + (e.message || e); } else toast('Não foi possível gerar a prancha.'); }
 }
-function exportarJson() { const j = { tipo: 'asbuilt-desvios', v: 1, obra: S.cfg.selo.obra || S.obra, disciplina: DISC, exportado: new Date().toISOString(), unidades: [...S.unis.values()].filter(u => u.disciplina === DISC) };
-  baixar(arqNome('AsBuilt_desvios_' + DISC + '.json'), new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' })); }
+function exportarJson() { const j = { tipo: 'asbuilt-desvios', v: 1, obra: S.cfg.selo.obra || S.obra, disciplina: S.disc, exportado: new Date().toISOString(), unidades: [...S.unis.values()].filter(u => (u.disciplina || 'eletrica') === S.disc) };
+  baixar(arqNome('AsBuilt_desvios_' + S.disc + '.json'), new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' })); }
 async function importarJson(ev) {
   const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
   try { const j = JSON.parse(await f.text()); if (j.tipo !== 'asbuilt-desvios' || !Array.isArray(j.unidades)) throw new Error('arquivo não é de desvios do as-built');
@@ -519,119 +563,270 @@ async function importarJson(ev) {
   catch (e) { toast('Não foi possível importar: ' + (e.message || e)); }
 }
 function exportarCsv() {
-  const L = [['Unidade', 'Pavimento', 'Posição', 'Situação', 'Elemento', 'Nº', 'Tipo', 'Conteúdo (projeto)', 'Conteúdo (real)', 'Circuito', 'Altura projeto (cm)', 'Altura real (cm)', 'Deslocamento (cm)', 'Removido', 'Observação', 'GlobalId']];
-  for (const t of todasUnidades()) { const u = S.unis.get(unId(t.un)); if (!u) continue; const g = AP.montarApto(S.gab, t.pos, u, S.cfg);
+  const L = [['Unidade', 'Pavimento', 'Posição', 'Situação', 'Elemento', 'Nº', 'Tipo', 'Conteúdo (projeto)', 'Conteúdo (real)', S.disc === 'eletrica' ? 'Circuito' : 'Sistema', 'Altura projeto (cm)', 'Altura real (cm)', 'Deslocamento (cm)', 'Removido', 'Observação', 'GlobalId']];
+  for (const t of todasUnidades()) { const u = S.unis.get(unId(t.un)); if (!u) continue; const gb = gabDe(t.pav, S.disc); const g = AP.montarApto(gb, t.pos, u, S.cfg);
     for (const p of g.pontos) if (p.mudou) L.push([t.un, t.pav.nome, t.pos, u.status === 'conferido' ? 'conferido' : 'aberto', p.novo ? 'ponto adicionado' : 'ponto', p.n, (AP.SIMB[p.k] || [])[1] || p.k, p.conteudo0, p.cMudou || p.novo ? p.conteudo : '', p.circ, p.h0 ?? '', p.h ?? '', p.desloc || '', p.removido ? 'sim' : '', p.obs, p.novo ? '' : p.id]);
-    for (const [id, d] of Object.entries(u.paredes || {})) if (d && d.desloc) L.push([t.un, t.pav.nome, t.pos, u.status, 'parede', '', (S.gab.paredes.find(w => w.id === id) || {}).tipo || 'parede', d.projeto != null ? 'medida interna de projeto ' + d.projeto : '', d.medida != null ? 'medida real ' + d.medida : '', '', '', '', d.desloc, '', '', id]);
+    for (const [id, d] of Object.entries(u.paredes || {})) if (d && d.desloc) L.push([t.un, t.pav.nome, t.pos, u.status, 'parede', '', (gb.paredes.find(w => w.id === id) || {}).tipo || 'parede', d.projeto != null ? 'medida interna de projeto ' + d.projeto : '', d.medida != null ? 'medida real ' + d.medida : '', '', '', '', d.desloc, '', '', id]);
     if (!nDesvios(u) && u.status === 'conferido') L.push([t.un, t.pav.nome, t.pos, 'conferido', 'apartamento', '', '', 'conforme projeto', '', '', '', '', '', '', '', '']); }
   const csv = '\ufeff' + L.map(r => r.map(v => { const s = typeof v === 'number' ? String(v).replace('.', ',') : String(v ?? '').replace(/(\d)\.(\d)/g, '$1,$2'); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\r\n');
-  baixar(arqNome('AsBuilt_desvios_' + DISC + '.csv'), new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  baixar(arqNome('AsBuilt_desvios_' + S.disc + '.csv'), new Blob([csv], { type: 'text/csv;charset=utf-8' }));
 }
 async function exportarHtml() {
   if (!PAGE0) return toast('Não foi possível montar a cópia desta página.');
   try { const js = await (await fetch('asbuilt-prancha.js')).text();
-    const snap = { v: 1, salvo: new Date().toISOString(), obra: S.cfg.selo.obra || S.obra, cfg: clone(S.cfg), unis: [...S.unis.values()], gab: S.gab };
+    const snap = { v: 2, salvo: new Date().toISOString(), obra: S.cfg.selo.obra || S.obra, cfg: clone(S.cfg), unis: [...S.unis.values()], mod: Object.assign({}, S.mod, { assets: Object.fromEntries([...S.blobs.keys()].map(h => [h, h])), legado: false }), blobs: Object.fromEntries(S.blobs) };
     const json = JSON.stringify(snap).replace(/</g, '\\u003c'); const O = '<scr' + 'ipt>', F = '</scr' + 'ipt>';
     const html = '<!doctype html>\n<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">\n' + PAGE0.h + '\n</head><body>\n' + PAGE0.b + '\n' + O + js.replace(/<\/script/gi, '<\\/script') + F + '\n' + O + 'window.SNAPSHOT=' + json + ';' + F + '\n' + PAGE0.s + '\n</body></html>';
-    await baixar(arqNome('AsBuilt_' + DISC + '.html'), new Blob([html], { type: 'text/html' })); toast('HTML gerado. Abra no navegador: o gabarito e os desvios já vêm preenchidos.', 6000);
+    await baixar(arqNome('AsBuilt.html'), new Blob([html], { type: 'text/html' })); toast('HTML gerado. Abra no navegador: o gabarito e os desvios já vêm preenchidos.', 6000);
   } catch (e) { console.error(e); toast('Não foi possível gerar o HTML.'); }
 }
 
 /* ---------------- preparar (computador) ---------------- */
-function carregarScript(src) { return new Promise((ok, er) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => er(new Error('não carregou ' + src)); document.head.appendChild(s); }); }
+// Vários IFCs de uma vez: arquitetura (o prédio todo), estrutura (o prédio todo) e as instalações, que podem vir em
+// arquivos por grupo de pavimentos (ex.: 4º ao 7º, 8º, 9º ao 11º). A categoria e os pavimentos de cada arquivo são
+// deduzidos do nome e podem ser corrigidos. O que já foi processado fica guardado: dá para mandar só um arquivo novo
+// (ex.: só a estrutura) e o resto é refeito com os dados salvos.
+const CATS = [['arq', 'Arquitetura'], ['est', 'Estrutura'], ['eletrica', 'Elétrica'], ['hidraulica', 'Hidráulica'], ['gas', 'Gás']];
+const CAT_NOME = Object.fromEntries(CATS);
+function detectar(nome) {
+  const n = nome.toUpperCase().replace(/\.IFC$/, '');
+  const cat = /(^|[-_ .])G[AÁ]S\b/.test(n) ? 'gas' : /(^|[-_ .])HID|HIDR/.test(n) ? 'hidraulica' : /(^|[-_ .])EL[EÉ]|EL[EÉ]TR/.test(n) ? 'eletrica' : /(^|[-_ .])EST|ESTRUT/.test(n) ? 'est' : /(^|[-_ .])ARQ|ARQUIT/.test(n) ? 'arq' : '';
+  let pavs = ''; const r = n.match(/(?<![\d])(\d{1,2})\s*[°ºO]?\s*(?:PAV\w*)?\s+(?:AO|A|AT[EÉ])\s+(\d{1,2})(?!\d)/) || n.match(/(?<![\d])(\d{1,2})\s*[°º]\s*(?:PAV\w*)?\s*[-–]\s*(\d{1,2})\s*[°º]/);
+  if (r && +r[1] < +r[2]) { const o = []; for (let i = +r[1]; i <= +r[2]; i++) o.push(i); pavs = o.join(', '); }
+  else { const l = [...n.matchAll(/(\d{1,2})\s*[°º]\s*(?:PAV|$|\s|-)|(\d{1,2})\s*O\s*PAV/g)].map(m => +(m[1] || m[2])); if (l.length) pavs = [...new Set(l)].join(', '); }
+  return { cat, pavs: cat === 'arq' || cat === 'est' ? '' : pavs };
+}
+const tamanho = b => b > 1e6 ? (b / 1e6).toFixed(0) + ' MB' : Math.ceil(b / 1e3) + ' kB';
+const numPav = n => n === 'T' ? 'Térreo' : n === 'R' ? 'Rooftop' : n + 'º';
+
 function telaPreparar() {
-  const C = $('corpo'); const g = S.ext && S.ext.gab || S.gab; const cfg = S.cfg;
-  const pavTxt = (cfg.pavimentos || []).map(p => p.num).join(', ');
-  C.innerHTML = `<div class="card"><h2>1. Modelos IFC <small>no computador; o campo usa só o gabarito</small></h2>
-    <div class="grid2"><div class="fld"><label for="iArq">IFC da arquitetura</label><input type="file" id="iArq" accept=".ifc"><small id="iArqN">${S.ext && S.ext.nArq ? 'Lido: ' + esc(S.ext.nArq) : g ? 'Gabarito atual: ' + esc(g.fontes.arq.arquivo || '—') : ''}</small></div>
-      <div class="fld"><label for="iDis">IFC da elétrica</label><input type="file" id="iDis" accept=".ifc"><small id="iDisN">${S.ext && S.ext.nDis ? 'Lido: ' + esc(S.ext.nDis) : g ? 'Gabarito atual: ' + esc(g.fontes.dis.arquivo || '—') : ''}</small></div>
-      <div class="fld"><label for="iEst">IFC da estrutura (opcional)</label><input type="file" id="iEst" accept=".ifc"><small id="iEstN">${S.ext && S.ext.nEst ? 'Lido: ' + esc(S.ext.nEst) : g && g.fontes.est ? 'Gabarito atual: ' + esc(g.fontes.est.arquivo || '—') + ' · ' + g.fontes.est.elementos + ' elementos' : 'Sem ele, os pilares são deduzidos dos vazios entre as paredes (aproximados).'}</small></div></div>
-    ${S.ext && S.ext.arq ? `<div class="fld"><label for="iSt">Pavimento da arquitetura (gabarito do tipo)</label><select id="iSt">${(g ? g.pavimentosArq : []).map(s => `<option value="${s.id}" ${g && g.fontes.arq.pav === s.nome && Math.abs(g.fontes.arq.elev - s.elev) < 1e-3 ? 'selected' : ''}>${esc(s.nome)} · ${s.elev.toFixed(2).replace('.', ',')} m · ${s.paredes} paredes</option>`).join('')}</select><small>Há pavimentos com o mesmo nome; vale o que tem as paredes do tipo.</small></div>` : ''}
-    <div class="row"><button class="btn" id="iExt">Ler os IFCs e separar os apartamentos</button><span class="msg" id="iMsg"></span></div>
+  const C = $('corpo'); const cfg = S.cfg; const E = S.ext && S.ext.mod ? S.ext : null; const mod = E ? E.mod : S.mod; const blobs = E ? E.blobs : S.blobs;
+  const disp = mod && mod.pavs.length ? mod : null;
+  C.innerHTML = `<div class="card"><h2>1. Modelos IFC <small>no computador; o campo usa só o modelo leve</small></h2>
+    <div class="fld"><label for="iArqs">Adicionar arquivos IFC</label><input type="file" id="iArqs" accept=".ifc" multiple><small>Arquitetura e estrutura do prédio todo; elétrica, hidráulica e gás podem vir em vários arquivos (por pavimento ou grupo). Arquivos grandes (100 MB ou mais) levam alguns minutos.</small></div>
+    ${S.fila.length ? `<div class="tbw"><table class="tb"><thead><tr><th>Arquivo</th><th>Disciplina</th><th>Pavimentos</th><th></th></tr></thead><tbody>${S.fila.map((f, i) => `<tr><td>${esc(f.nome)}<br><small class="muted">${tamanho(f.f.size)}</small></td>
+      <td><select data-cat="${i}"><option value="">—</option>${CATS.map(c => `<option value="${c[0]}" ${f.cat === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select></td>
+      <td>${f.cat === 'arq' || f.cat === 'est' ? '<span class="muted">todos</span>' : `<input data-pv="${i}" value="${esc(f.pavs)}" placeholder="automático" style="width:120px">`}</td><td><button class="lnk" data-tira="${i}" type="button">tirar</button></td></tr>`).join('')}</tbody></table></div>
+      <small class="muted">Pavimentos: os que o arquivo atende (ex.: 4, 5, 6, 7). Se o modelo só tem o 4º desenhado, o 5º, 6º e 7º repetem o 4º. Vazio = os pavimentos que têm peças no arquivo.</small>` : ''}
+    ${S.mod && S.mod.arquivos && S.mod.arquivos.length ? `<details><summary class="muted">Já processados (${S.mod.arquivos.length})</summary><ul class="muted" style="margin:6px 0 0;padding-left:18px">${S.mod.arquivos.map(a => `<li>${esc(a.nome)} · ${esc(CAT_NOME[a.cat] || a.cat)}${a.pavs ? ' · ' + esc(a.pavs) : ''}</li>`).join('')}</ul></details>` : ''}
+    ${S.mod && S.mod.legado ? '<div class="aviso">O gabarito salvo é do formato antigo (um pavimento tipo). Para os outros pavimentos e disciplinas, processe de novo com a arquitetura.</div>' : ''}
+    <div class="row"><button class="btn" id="iExt" ${S.fila.length ? '' : 'disabled'}>Processar ${S.fila.length ? S.fila.length + ' arquivo(s)' : ''}</button><span class="msg" id="iMsg"></span></div>
     <div class="carga" id="iCarga" hidden><span class="muted" id="iEt"></span><div class="barra"><i id="iBar" style="width:0"></i></div></div></div>
-    ${g ? `<div class="card"><h2>2. Apartamentos <small>${g.aptos.length} quadros · ${g.pontos.length} pontos · ${g.resumo.modulos} módulos agrupados</small></h2>
-      ${(g.avisos || []).map(a => `<div class="aviso">${esc(a)}</div>`).join('')}
+    ${disp ? cardsModelo(disp, blobs, !!E) : ''}`;
+  $('iArqs').onchange = () => { for (const f of $('iArqs').files) { const d = detectar(f.name); S.fila = S.fila.filter(x => x.nome !== f.name); S.fila.push({ f, nome: f.name, cat: d.cat, pavs: d.pavs }); } telaPreparar(); };
+  C.querySelectorAll('[data-cat]').forEach(s => s.onchange = () => { S.fila[+s.dataset.cat].cat = s.value; telaPreparar(); });
+  C.querySelectorAll('input[data-pv]').forEach(s => s.oninput = () => { S.fila[+s.dataset.pv].pavs = s.value; });
+  C.querySelectorAll('[data-tira]').forEach(b => b.onclick = () => { S.fila.splice(+b.dataset.tira, 1); telaPreparar(); });
+  $('iExt').onclick = processar;
+  if (!disp) return;
+  ligarCardsModelo(disp, blobs);
+}
+function cardsModelo(mod, blobs, novo) {
+  const cfg = S.cfg; const ds = DISCS.filter(d => mod.pavs.some(p => p.disc[d]));
+  const pos = [...new Set(mod.pavs.flatMap(p => p.aptos))].sort((a, b) => a.localeCompare(b, 'pt', { numeric: true }));
+  const g0 = (() => { for (const p of mod.pavs) for (const d of ds) if (p.disc[d]) { const b = blobs.get(p.base), x = blobs.get(p.disc[d]); if (b && x) return Object.assign({}, b, x, { disciplina: d }); } return null; })();
+  const pv = S.prevPav && mod.pavs.find(p => p.num === S.prevPav) || mod.pavs[0]; S.prevPav = pv.num; if (!pv.disc[S.prevDisc]) S.prevDisc = ds.find(d => pv.disc[d]);
+  const contaD = (p, d) => { const x = p.disc[d] && blobs.get(p.disc[d]); if (!x) return '<span class="muted">—</span>'; const n = x.pontos.filter(q => q.apto).length; return n + ' pts' + (p.origem && p.origem[d] && p.origem[d] !== p.num ? ' <small class="muted">(= ' + numPav(p.origem[d]) + ')</small>' : ''); };
+  const est = p => { const b = blobs.get(p.base); return b && b.estrutura && b.estrutura.length ? b.estrutura.length + ' peças' : '<span class="muted">prováveis</span>'; };
+  return `<div class="card"><h2>2. Pavimentos ${novo ? '<small>processado agora; confira e salve</small>' : ''}</h2>
+      ${(mod.avisos || []).map(a => `<div class="aviso">${esc(a)}</div>`).join('')}
+      <div class="tbw"><table class="tb"><thead><tr><th>Pavimento</th><th>Aptos</th>${ds.map(d => `<th>${DISC_NOME[d]}</th>`).join('')}<th>Estrutura</th></tr></thead><tbody>
+      ${mod.pavs.map(p => `<tr><td><b>${esc(p.nome)}</b>${(p.avisos || []).length ? ` <small class="muted" title="${esc(p.avisos.join(' · '))}">⚠ ${p.avisos.length}</small>` : ''}</td><td>${p.aptos.length}</td>${ds.map(d => `<td>${contaD(p, d)}</td>`).join('')}<td>${est(p)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="grid2"><div class="fld"><label for="vPav">Ver o pavimento</label><select id="vPav">${mod.pavs.map(p => `<option value="${esc(p.num)}" ${p.num === pv.num ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></div>
+        <div class="fld"><label for="vDisc">Pontos de</label><select id="vDisc">${ds.filter(d => pv.disc[d]).map(d => `<option value="${d}" ${d === S.prevDisc ? 'selected' : ''}>${DISC_NOME[d]}</option>`).join('')}</select></div></div>
       <canvas class="prev" id="iPrev"></canvas>
-      <div class="tbw"><table class="tb"><thead><tr><th>Posição</th><th>Quadro (QD)</th><th>Pontos</th><th>Como foi atribuído</th><th>Nome da posição</th></tr></thead><tbody>
-      ${g.aptos.map(a => { const ps = g.pontos.filter(p => p.apto === a.pos); const v = ps.reduce((o, p) => { o[p.via] = (o[p.via] || 0) + 1; return o; }, {});
-        return `<tr><td><b>${esc(a.pos)}</b></td><td>${esc(a.qdNome)}</td><td>${ps.length}</td><td class="muted">${Object.entries(v).map(([k, n]) => n + ' ' + ({ rede: 'pela rede de eletrodutos', ambiente: 'pelo ambiente', proximidade: 'por proximidade' }[k] || k)).join(' · ')}</td><td><input data-nome="${esc(a.pos)}" value="${esc((cfg.nomes || {})[a.pos] || '')}" placeholder="${esc(a.pos)}"></td></tr>`; }).join('')}</tbody></table></div>
-      <p class="muted" style="margin:0">Unidade = número do pavimento + nome da posição (ex.: 5 + 02 = 502). A 502 usa o gabarito da posição 02.</p></div>
-    <div class="card"><h2>3. Pavimentos e alturas</h2><div class="grid2">
-      <div class="fld"><label for="cPavs">Pavimentos que usam este tipo</label><input id="cPavs" value="${esc(pavTxt)}" placeholder="Ex.: 4, 5, 6, 7"><small>Números separados por vírgula.</small></div>
-      <div class="fld"><label for="cNiv">Referência das alturas</label><select id="cNiv">${g.niveis.map(n => `<option value="${n.id}" ${cfg.nivel === n.id ? 'selected' : ''}>${esc(n.nome)} = ${n.elev.toFixed(2).replace('.', ',')} m</option>`).join('')}<option value="outro" ${cfg.nivel === 'outro' ? 'selected' : ''}>Outro nível…</option></select>
+      ${(pv.avisos || []).map(a => `<div class="aviso">${esc(numPav(pv.num))}: ${esc(a)}</div>`).join('')}</div>
+    ${cardComparativo(mod)}
+    <div class="card"><h2>3. Apartamentos <small>${pos.length} posições (um quadro de distribuição cada)</small></h2>
+      <div class="tbw"><table class="tb"><thead><tr><th>Posição</th><th>Pavimentos</th><th>Nome da posição</th></tr></thead><tbody>
+      ${pos.map(a => `<tr><td><b>${esc(a)}</b></td><td class="muted">${mod.pavs.filter(p => p.aptos.includes(a)).map(p => numPav(p.num)).join(', ')}</td><td><input data-nome="${esc(a)}" value="${esc((cfg.nomes || {})[a] || '')}" placeholder="${esc(a)}"></td></tr>`).join('')}</tbody></table></div>
+      <p class="muted" style="margin:0">Unidade = número do pavimento + nome da posição (ex.: 5 + 02 = 502).</p></div>
+    ${g0 ? `<div class="card"><h2>4. Alturas e tipos de ponto</h2><div class="grid2">
+      <div class="fld"><label for="cNiv">Referência das alturas</label><select id="cNiv">${[['dis', 'Nível de cada disciplina (pavimento do IFC)'], ['arq', 'Nível da arquitetura']].map(n => `<option value="${n[0]}" ${cfg.nivel === n[0] ? 'selected' : ''}>${n[1]}</option>`).join('')}<option value="outro" ${cfg.nivel === 'outro' ? 'selected' : ''}>Outro nível (só para um pavimento)…</option></select>
         <input id="cNivO" ${cfg.nivel === 'outro' ? '' : 'hidden'} value="${esc(cfg.nivelOutro || '')}" placeholder="Elevação em metros (ex.: 19,17)"></div>
-      <div class="fld"><label for="cPto">Ponto da caixa medido</label><select id="cPto">${[['centro', 'Centro da caixa'], ['base', 'Base da caixa'], ['topo', 'Topo da caixa']].map(o => `<option value="${o[0]}" ${(cfg.ponto || 'centro') === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select><small id="cEx"></small></div></div></div>
-    <div class="card"><h2>4. Selo da prancha <small>provisório; o layout fica num lugar só para trocar pelo oficial</small></h2><div class="grid2">
+      <div class="fld"><label for="cPto">Ponto medido</label><select id="cPto">${[['centro', 'Centro da caixa / peça'], ['base', 'Base'], ['topo', 'Topo']].map(o => `<option value="${o[0]}" ${(cfg.ponto || 'centro') === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select><small id="cEx"></small></div></div>
+      ${ds.map(d => { const c = new Map(); mod.pavs.forEach(p => { const x = p.disc[d] && blobs.get(p.disc[d]); if (x) x.pontos.forEach(q => { if (q.apto) c.set(q.k, (c.get(q.k) || 0) + 1); }); }); const ign = (cfg.ignorar || {})[d] || [];
+        return `<div class="fld"><span class="l">Pontos de ${DISC_NOME[d]} nas pranchas</span><div class="opts">${[...c].sort((a, b) => b[1] - a[1]).map(([k, n]) => `<label class="chk"><input type="checkbox" data-ign="${d}|${k}" ${ign.includes(k) ? '' : 'checked'}> ${esc((AP.SIMB[k] || [k, k])[1])} <small class="muted">(${n})</small></label>`).join('')}</div></div>`; }).join('')}
+      <small class="muted">Desmarque o que não deve aparecer no campo nem na prancha (ex.: drenos, ventilação).</small></div>` : ''}
+    <div class="card"><h2>5. Selo da prancha <small>provisório; o layout fica num lugar só para trocar pelo oficial</small></h2><div class="grid2">
       <div class="fld"><label for="sObra">Nome da obra</label><input id="sObra" value="${esc(cfg.selo.obra || S.obra || '')}"></div>
       <div class="fld"><label for="sEmp">Empresa</label><input id="sEmp" value="${esc(cfg.selo.empresa || '')}"></div>
       <div class="fld"><label for="sResp">Responsável</label><input id="sResp" value="${esc(cfg.selo.responsavel || '')}"></div>
       <div class="fld"><label for="sRev">Revisão</label><input id="sRev" value="${esc(cfg.selo.revisao || 'R00')}"></div>
       <div class="fld"><label for="sLogo">Logo da empresa (selo, à esquerda)</label><input type="file" id="sLogo" accept="image/*">${cfg.selo.logo ? `<img src="${cfg.selo.logo}" alt="Logo da empresa" style="max-height:48px;justify-self:start"><button class="lnk" id="sLogoX" type="button" style="justify-self:start">Tirar o logo</button>` : ''}</div>
       <div class="fld"><label for="sLogo2">Logo da obra (selo, à direita)</label><input type="file" id="sLogo2" accept="image/*">${cfg.selo.logo2 ? `<img src="${cfg.selo.logo2}" alt="Logo da obra" style="max-height:48px;justify-self:start"><button class="lnk" id="sLogo2X" type="button" style="justify-self:start">Tirar o logo</button>` : ''}</div></div></div>
-    <div class="row"><button class="btn" id="iSalvar">${S.ext && S.ext.gab ? 'Salvar gabarito e configuração' : 'Salvar configuração'}</button><span class="msg" id="sMsg"></span></div>` : ''}`;
-  $('iArq').onchange = () => { S.ext = Object.assign(S.ext || {}, { fArq: $('iArq').files[0] }); };
-  $('iDis').onchange = () => { S.ext = Object.assign(S.ext || {}, { fDis: $('iDis').files[0] }); };
-  $('iEst').onchange = () => { S.ext = Object.assign(S.ext || {}, { fEst: $('iEst').files[0] }); };
-  $('iExt').onclick = extrair;
-  if ($('iSt')) $('iSt').onchange = () => extrair(+$('iSt').value);
-  if (!g) return;
-  previa(g);
-  const ex = () => { const t = g.pontos.find(p => p.k === 'tomada' && p.z0) || g.pontos[0]; const c = lerCfg(); $('cEx').textContent = 'Ex.: ' + t.conteudo + ' → ' + AP.alturaProjeto(t, g, c) + ' cm (' + AP.textoNivel(g, c) + ')'; };
-  $('cNiv').onchange = () => { $('cNivO').hidden = $('cNiv').value !== 'outro'; ex(); }; $('cPto').onchange = ex; $('cNivO').oninput = ex; ex();
+    <div class="row"><button class="btn" id="iSalvar">${novo ? 'Salvar o modelo e a configuração' : 'Salvar configuração'}</button>${novo ? '<button class="btn ghost" id="iDesc" type="button">Descartar o processamento</button>' : ''}<span class="msg" id="sMsg"></span></div>`;
+}
+function cardComparativo(mod) {
+  const cp = mod.comparativo || []; if (!cp.length) return '';
+  const linha = c => { if (c.igual) return `<li><b>${esc(numPav(c.num))}</b> igual ao ${esc(numPav(c.ref))}</li>`;
+    const ap = c.aptos.filter(a => a.desl || a.mais.length || a.menos.length || a.pilares.length || a.so);
+    if (!ap.length) return `<li><b>${esc(numPav(c.num))}</b> ${c.mesmaBase ? 'igual ao' : 'mesmos pontos do'} ${esc(numPav(c.ref))}${c.mesmaBase ? '' : c.paredes && c.paredes[0] !== c.paredes[1] ? ' (planta: ' + c.paredes[0] + ' → ' + c.paredes[1] + ' paredes cortadas)' : ' (planta com diferenças pequenas)'}</li>`;
+    return `<li><b>${esc(numPav(c.num))}</b> × ${esc(numPav(c.ref))}: <ul>${ap.map(a => `<li>posição ${esc(nomePos(a.pos))}: ${[a.so ? 'só existe no ' + numPav(a.so) : '', a.desl ? a.desl + ' ponto(s) em outro lugar (até ' + a.max + ' cm' + (a.ex ? ', ex.: ' + esc(a.ex) : '') + ')' : '', a.mais.length ? a.mais.length + ' a mais (' + esc(a.mais.slice(0, 3).join('; ')) + (a.mais.length > 3 ? '…' : '') + ')' : '', a.menos.length ? a.menos.length + ' a menos (' + esc(a.menos.slice(0, 3).join('; ')) + (a.menos.length > 3 ? '…' : '') + ')' : '', a.pilares.length ? esc(a.pilares.slice(0, 3).join('; ')) + (a.pilares.length > 3 ? '…' : '') : ''].filter(Boolean).join(' · ')}</li>`).join('')}</ul></li>`; };
+  return `<div class="card"><h2>Comparativo entre pavimentos <small>cada pavimento contra o de baixo</small></h2>
+    ${DISCS.filter(d => cp.some(c => c.disc === d)).map(d => `<div class="fld"><span class="l">${DISC_NOME[d][0].toUpperCase() + DISC_NOME[d].slice(1)}</span><ul style="margin:0;padding-left:18px;display:grid;gap:4px">${cp.filter(c => c.disc === d).map(linha).join('')}</ul></div>`).join('')}
+    <small class="muted">Pontos comparados pela posição de projeto (mesmo tipo, até 60 cm): “em outro lugar” = mudou mais de 2 cm em planta ou na altura. Pilares: pela seção cortada a 1,00 m.</small></div>`;
+}
+function ligarCardsModelo(mod, blobs) {
+  previa(mod, blobs);
+  $('vPav').onchange = () => { S.prevPav = $('vPav').value; telaPreparar(); };
+  $('vDisc').onchange = () => { S.prevDisc = $('vDisc').value; previa(mod, blobs); };
+  const pv = mod.pavs.find(p => p.num === S.prevPav) || mod.pavs[0];
+  const gEx = () => { const d = S.prevDisc || 'eletrica'; const b = blobs.get(pv.base), x = pv.disc[d] && blobs.get(pv.disc[d]); return b && x ? Object.assign({}, b, x, { disciplina: d }) : null; };
+  if ($('cNiv')) { const ex = () => { const g = gEx(); if (!g) return; const t = g.pontos.find(p => p.apto && !AP.semAltura(p.k) && p.k !== 'qd') || g.pontos[0]; const c = lerCfg(); $('cEx').textContent = 'Ex. (' + numPav(pv.num) + '): ' + t.conteudo + ' → ' + AP.alturaProjeto(t, g, c) + ' cm (' + AP.textoNivel(g, c) + ')'; };
+    $('cNiv').onchange = () => { $('cNivO').hidden = $('cNiv').value !== 'outro'; ex(); }; $('cPto').onchange = ex; $('cNivO').oninput = ex; ex(); }
   $('sLogo').onchange = async () => { const f = $('sLogo').files[0]; if (!f) return; S.cfg.selo.logo = await reduzirImg(f, 600); toast('Logo carregado. Salve para guardar.'); };
   if ($('sLogoX')) $('sLogoX').onclick = () => { S.cfg.selo.logo = ''; telaPreparar(); };
   $('sLogo2').onchange = async () => { const f = $('sLogo2').files[0]; if (!f) return; S.cfg.selo.logo2 = await reduzirImg(f, 600); toast('Logo da obra carregado. Salve para guardar.'); };
   if ($('sLogo2X')) $('sLogo2X').onclick = () => { S.cfg.selo.logo2 = ''; telaPreparar(); };
   $('iSalvar').onclick = salvarPrep;
+  if ($('iDesc')) $('iDesc').onclick = () => { if (confirm('Descartar o que foi processado agora? O modelo salvo continua como estava.')) { S.ext = null; telaPreparar(); } };
 }
 function lerCfg() { const c = clone(S.cfg);
-  if ($('cPavs')) c.pavimentos = $('cPavs').value.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean).map(n => ({ num: n, nome: /^\d+$/.test(n) ? n + 'º Pavimento' : n }));
   if ($('cNiv')) { c.nivel = $('cNiv').value; c.nivelOutro = numBR($('cNivO').value); c.ponto = $('cPto').value; }
   if ($('sObra')) c.selo = { obra: $('sObra').value.trim(), empresa: $('sEmp').value.trim(), responsavel: $('sResp').value.trim(), revisao: $('sRev').value.trim(), logo: S.cfg.selo.logo || '', logo2: S.cfg.selo.logo2 || '' };
-  c.nomes = {}; document.querySelectorAll('[data-nome]').forEach(i => { if (i.value.trim()) c.nomes[i.dataset.nome] = i.value.trim(); });
+  if (document.querySelector('[data-nome]')) { c.nomes = {}; document.querySelectorAll('[data-nome]').forEach(i => { if (i.value.trim()) c.nomes[i.dataset.nome] = i.value.trim(); }); }
+  if (document.querySelector('[data-ign]')) { c.ignorar = {}; document.querySelectorAll('[data-ign]').forEach(i => { if (i.checked) return; const [d, k] = i.dataset.ign.split('|'); (c.ignorar[d] = c.ignorar[d] || []).push(k); }); }
   return c; }
 async function salvarPrep() {
   const m = $('sMsg'); m.className = 'msg'; m.textContent = 'Salvando…'; $('iSalvar').disabled = true;
-  try { const c = lerCfg(); const nomes = new Set(); for (const pv of c.pavimentos.length ? c.pavimentos : [{ num: '' }]) for (const a of (S.ext && S.ext.gab || S.gab).aptos) { const un = String(pv.num) + (c.nomes[a.pos] || a.pos); if (nomes.has(un)) throw new Error('a unidade ' + un + ' se repete; confira os nomes das posições'); nomes.add(un); }
-    S.cfg = c; if (S.ext && S.ext.gab) await Store.salvarGab(S.ext.gab); await Store.salvarCfg(); if (S.ext) S.ext.gab = null;
+  try { const c = lerCfg(); const mod = S.ext && S.ext.mod || S.mod; const nomes = new Set();
+    for (const pv of mod.pavs) for (const a of pv.aptos) { const un = String(pv.num) + (c.nomes[a] || a); if (nomes.has(un)) throw new Error('a unidade ' + un + ' se repete; confira os nomes das posições'); nomes.add(un); }
+    S.cfg = c;
+    if (S.ext && S.ext.mod) { await Store.salvarModelo(S.ext.mod, S.ext.blobs, f => { m.textContent = 'Enviando o modelo… ' + Math.round(f * 100) + '%'; }); S.ext = null; if (!discsDoModelo().includes(S.disc)) S.disc = discsDoModelo()[0] || 'eletrica'; }
+    await Store.salvarCfg();
     if (!S.obra) S.obra = c.selo.obra; $('obraNome').textContent = S.obra || 'As-built';
-    m.className = 'msg ok'; m.textContent = 'Salvo.'; toast('Gabarito e configuração salvos. O campo já pode usar.'); telaPreparar(); }
+    toast('Modelo e configuração salvos. O campo já pode usar.'); telaPreparar(); }
   catch (e) { console.error(e); m.className = 'msg err'; m.textContent = 'Não foi possível salvar: ' + (e.message || e); }
   if ($('iSalvar')) $('iSalvar').disabled = false;
 }
 async function reduzirImg(f, lado) { const u = URL.createObjectURL(f); const im = new Image(); await new Promise((ok, er) => { im.onload = ok; im.onerror = er; im.src = u; });
   const sc = Math.min(1, lado / Math.max(im.naturalWidth, im.naturalHeight)); const cv = document.createElement('canvas'); cv.width = Math.round(im.naturalWidth * sc); cv.height = Math.round(im.naturalHeight * sc);
   const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); return cv.toDataURL('image/jpeg', 0.88); }
-async function extrair(arqStorey) {
-  const m = $('iMsg'); const E = S.ext || (S.ext = {});
+function carregarScript(src) { return new Promise((ok, er) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => er(new Error('não carregou ' + src)); document.head.appendChild(s); }); }
+const listaPavs = t => String(t || '').split(/[,;\s]+/).map(x => x.trim()).filter(Boolean).map(x => /^\d+$/.test(x) ? String(+x) : x.toUpperCase().startsWith('T') ? 'T' : x);
+
+// processa os arquivos da fila junto com o que já está salvo
+async function processar() {
+  const m = $('iMsg'); m.className = 'msg'; m.textContent = '';
   const prog = async (t, f) => { $('iCarga').hidden = false; $('iEt').textContent = t; $('iBar').style.width = Math.round(f * 100) + '%'; await new Promise(r => setTimeout(r, 0)); };
+  const fila = S.fila.slice(); if (fila.some(f => !f.cat)) { m.className = 'msg err'; m.textContent = 'Escolha a disciplina de cada arquivo.'; return; }
+  $('iExt').disabled = true;
   try {
-    if (!(E.fArq || E.arq) || !(E.fDis || E.dis)) { m.className = 'msg err'; m.textContent = 'Escolha os dois arquivos IFC.'; return; }
-    $('iExt').disabled = true; m.textContent = '';
     if (!window.IFCReader) await carregarScript('ifc-leitor.js'); if (!window.AsBuiltExtrator) await carregarScript('asbuilt-extrator.js');
-    const ler = async (f, rot, a, b) => { const txt = await f.text(); return await IFCReader.readIFC(txt, { onProgress: (t, x) => prog(rot + ': ' + t.toLowerCase(), a + (b - a) * x) }); };
-    if (E.fArq) { E.arq = await ler(E.fArq, 'Arquitetura', 0, 0.45); E.nArq = E.fArq.name; E.fArq = null; }
-    if (E.fDis) { E.dis = await ler(E.fDis, 'Elétrica', 0.45, E.fEst || E.est ? 0.65 : 0.8); E.nDis = E.fDis.name; E.fDis = null; }
-    if (E.fEst) { E.est = await ler(E.fEst, 'Estrutura', 0.65, 0.8); E.nEst = E.fEst.name; E.fEst = null; }
-    E.gab = await AsBuiltExtrator.extrair(E.arq, E.dis, { disciplina: DISC, nomeArq: E.nArq, nomeDis: E.nDis, estrutura: E.est || null, nomeEst: E.nEst, arqStorey: typeof arqStorey === 'number' ? arqStorey : undefined, onProgress: (t, x) => prog(t, 0.8 + 0.2 * x) });
-    $('iCarga').hidden = true; telaPreparar(); toast(E.gab.aptos.length + ' apartamentos e ' + E.gab.pontos.length + ' pontos. Confira e salve.', 5000);
-  } catch (e) { console.error(e); m.className = 'msg err'; m.textContent = 'Não foi possível ler: ' + (e.message || e); $('iCarga').hidden = true; }
-  if ($('iExt')) $('iExt').disabled = false;
+    const X = window.AsBuiltExtrator; const avisos = []; const W = new Map(); let L = null;
+    // 1. o que já está salvo
+    if (S.mod && !S.mod.legado) { L = (S.mod.niveis || []).slice();
+      for (const pv of S.mod.pavs) { const b = S.blobs.get(pv.base); if (!b) continue;
+        const w = { nivel: { num: pv.num, nome: pv.nome, elev: pv.elev }, planta: { bbox: b.bbox, corte: b.corte, paredes: b.paredes, panos: b.panos, aberturas: b.aberturas, outros: b.outros || [], arq: (b.fontes || {}).arq }, est: b.estrutura || [], estFonte: (b.fontes || {}).est || null, disc: {} };
+        for (const [d, h] of Object.entries(pv.disc)) { const x = S.blobs.get(h); if (!x) continue; w.disc[d] = { pontos: x.pontos, nivel: x.nivel, arquivo: (x.fontes && x.fontes.dis || {}).arquivo || '', origem: (pv.origem || {})[d] || pv.num, aptos: d === 'eletrica' ? b.aptos : undefined, arqElev: x.arqElev, arqPav: x.arqPav }; }
+        W.set(pv.num, w); } }
+    const ordem = ['arq', 'est', 'eletrica', 'hidraulica', 'gas']; fila.sort((a, b) => ordem.indexOf(a.cat) - ordem.indexOf(b.cat));
+    const nF = fila.length; let iF = 0; const faixa = (a, b) => (t, x) => prog(t, (iF + a + (b - a) * x) / nF);
+    const ler = async (f, opt, rot) => { const txt = await f.f.text(); return await IFCReader.readIFC(txt, Object.assign({ onProgress: (t, x) => faixa(0, 0.8)(rot + ' · ' + f.nome + ': ' + t.toLowerCase(), x) }, opt)); };
+    for (const f of fila) {
+      if (f.cat === 'arq') {
+        const arq = await ler(f, {}, 'Arquitetura'); const Ln = X.niveis(arq); await faixa(0.8, 1)('Cortando as paredes', 0);
+        L = Ln.map(l => ({ num: l.num, nome: l.nome, elev: l.elev }));
+        for (const l of Ln) { if (l.paredes < 30) continue; const pl = X.planta(arq, l, { nome: f.nome }); if (!pl) continue;
+          const w = W.get(l.num) || { est: [], estFonte: null, disc: {} }; w.nivel = { num: l.num, nome: l.nome, elev: l.elev }; w.planta = pl; W.set(l.num, w); await faixa(0.8, 1)('Paredes do ' + l.nome, Ln.indexOf(l) / Ln.length); }
+      } else if (!L) throw new Error('Falta a arquitetura: ela define os pavimentos e as paredes. Adicione o IFC da arquitetura.');
+      else if (f.cat === 'est') {
+        const est = await ler(f, { keep: t => /^IFCCOLUMN|^IFCWALL|IFCBUILDINGELEMENTPROXY|IFCMEMBER/.test(t) }, 'Estrutura');
+        await faixa(0.8, 1)('Cortando os pilares', 0.5);
+        const r = X.estruturaPorNivel(est, [...W.values()].map(w => w.nivel), { nome: f.nome }); r.avisos.forEach(a => avisos.push('Estrutura: ' + a));
+        for (const [num, w] of W) { w.est = r.por.get(num) || []; w.estFonte = { arquivo: f.nome, schema: r.schema, elementos: w.est.length }; }
+      } else {
+        const dis = await ler(f, { mesh: () => false }, CAT_NOME[f.cat]);
+        const r = await X.lerDisciplina(dis, L, f.cat, { nome: f.nome, onProgress: (t, x) => faixa(0.8, 1)(t, x) }); r.avisos.forEach(a => avisos.push(f.nome + ': ' + a));
+        const tem = [...r.por.entries()].map(([n, x]) => [n, x.pontos.length]); const max = Math.max(0, ...tem.map(t => t[1]));
+        let alvo = listaPavs(f.pavs); if (!alvo.length) alvo = tem.filter(t => t[1] >= 0.1 * max).map(t => t[0]);
+        const elevDe = n => (L.find(l => l.num === n) || {}).elev;
+        const usados = [], semPlanta = [];
+        for (const t of alvo) { const w = W.get(t); if (!w) { semPlanta.push(numPav(t)); continue; }
+          // o próprio pavimento; senão o pavimento do arquivo mais perto abaixo (modelo do tipo desenhado num pavimento só)
+          let src = r.por.has(t) && r.por.get(t).pontos.length >= 0.1 * max ? t : null;
+          if (!src) { const cand = tem.filter(x => x[1] >= 0.1 * max).map(x => x[0]).sort((a, b) => elevDe(b) - elevDe(a)); src = cand.find(n => elevDe(n) <= elevDe(t)) || cand[cand.length - 1]; }
+          if (!src) continue; const x = r.por.get(src); const ws = W.get(src);
+          w.disc[f.cat] = { pontos: x.pontos, aptos: x.aptos, nivel: x.nivel, arquivo: f.nome, origem: src, arqElev: ws && ws.planta ? ws.planta.arq.elev : elevDe(src), arqPav: ws && ws.planta ? ws.planta.arq.pav : numPav(src) };
+          usados.push(t === src ? numPav(t) : numPav(t) + ' (= ' + numPav(src) + ')'); }
+        if (semPlanta.length) avisos.push(f.nome + ': ' + semPlanta.join(', ') + ' sem planta/apartamentos no modelo; esses pontos não foram usados.');
+        if (!usados.length) avisos.push(f.nome + ': nenhum pavimento recebeu pontos deste arquivo.');
+      }
+      iF++;
+    }
+    // 2. monta cada pavimento
+    const blobs = new Map(); const pavs = []; const lista = [...W.values()].filter(w => w.planta).sort((a, b) => a.nivel.elev - b.nivel.elev);
+    const comEle = lista.filter(w => w.disc.eletrica); const semEle = [];
+    for (const [i, w] of lista.entries()) { await prog('Montando o ' + w.nivel.nome, i / lista.length);
+      let ele = w.disc.eletrica;
+      // sem elétrica neste pavimento: os apartamentos vêm de um pavimento com a MESMA planta (paredes e contorno iguais)
+      if (!ele) { const np = w.planta.paredes.length, bb = w.planta.bbox;
+        const igual = v => Math.abs(v.planta.paredes.length - np) <= 0.05 * np && v.planta.bbox.every((x, k) => Math.abs(x - bb[k]) < 0.5);
+        const viz = comEle.filter(igual).sort((a, b) => Math.abs(a.nivel.elev - w.nivel.elev) - Math.abs(b.nivel.elev - w.nivel.elev))[0];
+        if (!viz) { if (Object.keys(w.disc).length) semEle.push(numPav(w.nivel.num)); continue; }
+        ele = Object.assign({}, viz.disc.eletrica, { emprestada: true }); }
+      const outros = {}; for (const d of ['hidraulica', 'gas']) if (w.disc[d]) outros[d] = w.disc[d];
+      const r = X.montarPavimento(w.planta, w.est, ele, outros);
+      if (!r.base.aptos.length) continue;
+      const base = { bbox: r.base.bbox, corte: r.base.corte, paredes: r.base.paredes, panos: r.base.panos, aberturas: r.base.aberturas, outros: r.base.outros, estrutura: r.base.estrutura, ambientes: r.base.ambientes, aptos: r.base.aptos,
+        fontes: { arq: w.planta.arq, est: w.estFonte } };
+      const pv = { num: w.nivel.num, nome: w.nivel.nome, elev: w.nivel.elev, aptos: base.aptos.map(a => a.pos), disc: {}, origem: {}, avisos: r.avisos };
+      const hb = hashDe(JSON.stringify(base)); blobs.set(hb, base); pv.base = hb;
+      for (const [d, pts] of Object.entries(r.pontos)) { const x = w.disc[d]; if (!x) continue;
+        const nomeD = { eletrica: 'elétrica', hidraulica: 'hidráulica', gas: 'instalação de gás' }[d];
+        const blob = { disciplina: d, pontos: pts, nivel: x.nivel, arqElev: x.arqElev != null ? x.arqElev : w.planta.arq.elev, arqPav: x.arqPav || w.planta.arq.pav,
+          niveis: [{ id: 'dis', nome: 'Nível da ' + nomeD + ' (' + x.nivel.nome + ')', elev: x.nivel.elev }, { id: 'arq', nome: 'Nível da arquitetura (' + (x.arqPav || w.planta.arq.pav) + ')', elev: x.arqElev != null ? x.arqElev : w.planta.arq.elev }],
+          fontes: { dis: { arquivo: x.arquivo } } };
+        const h = hashDe(JSON.stringify(blob)); blobs.set(h, blob); pv.disc[d] = h; pv.origem[d] = x.origem || pv.num; }
+      pavs.push(pv);
+    }
+    if (semEle.length) avisos.push('Sem a elétrica do ' + semEle.join(', ') + ': esses pavimentos ficaram de fora, porque os apartamentos são separados pelos quadros de distribuição. Carregue a elétrica deles (pode ser junto com os outros arquivos, ou depois, sozinha).');
+    if (!pavs.length) throw new Error(comEle.length ? 'Nenhum pavimento com apartamentos recortados.' : 'Falta a elétrica: os apartamentos são separados pelos quadros de distribuição (QD). Adicione ao menos um IFC de elétrica.');
+    await prog('Comparando os pavimentos', 0.95);
+    const comparativo = comparativoDe(pavs, blobs);
+    const arquivos = ((S.mod && S.mod.arquivos) || []).filter(a => !fila.some(f => f.nome === a.nome)).concat(fila.map(f => ({ nome: f.nome, cat: f.cat, pavs: f.pavs, em: new Date().toISOString() })));
+    S.ext = { mod: { v: 2, niveis: L, pavs, arquivos, comparativo, avisos }, blobs };
+    S.fila = []; $('iCarga').hidden = true; telaPreparar();
+    toast(pavs.length + ' pavimento(s) montado(s). Confira e salve.', 5000);
+  } catch (e) { console.error(e); m.className = 'msg err'; m.textContent = 'Não foi possível processar: ' + (e.message || e); $('iCarga').hidden = true; }
+  if ($('iExt')) $('iExt').disabled = !S.fila.length;
+}
+// cada pavimento contra o de baixo que tem a mesma disciplina
+function comparativoDe(pavs, blobs) {
+  const X = window.AsBuiltExtrator; const out = [];
+  for (const d of DISCS) { const l = pavs.filter(p => p.disc[d]);
+    for (let i = 1; i < l.length; i++) { const p = l[i], r = l[i - 1]; const b1 = blobs.get(p.base), b0 = blobs.get(r.base);
+      // cópias de pavimento no Revit diferem por milímetros: compara contagem de paredes, contorno e estrutura
+      const mesmaBase = p.base === r.base || (b1.paredes.length === b0.paredes.length && b1.bbox.every((x, k) => Math.abs(x - b0.bbox[k]) < 0.02) && b1.estrutura.length === b0.estrutura.length);
+      if (mesmaBase && p.disc[d] === r.disc[d]) { out.push({ disc: d, num: p.num, ref: r.num, igual: true }); continue; }
+      const A = blobs.get(r.disc[d]), B = blobs.get(p.disc[d]), bA = blobs.get(r.base), bB = blobs.get(p.base);
+      const aptos = [...new Set(p.aptos.concat(r.aptos))].sort().map(pos => {
+        if (!p.aptos.includes(pos) || !r.aptos.includes(pos)) return { pos, so: p.aptos.includes(pos) ? p.num : r.num, desl: 0, mais: [], menos: [], pilares: [] };
+        const c = X.comparar(A, B, pos); const ap = bB.aptos.find(a => a.pos === pos);
+        const pil = bA.estrutura.length && bB.estrutura.length ? X.compararEstrutura(bA.estrutura, bB.estrutura, ap && ap.poly) : [];
+        const desl = c.deslocados.sort((a, b) => Math.max(b.cm, Math.abs(b.dz)) - Math.max(a.cm, Math.abs(a.dz)));
+        return { pos, desl: desl.length, max: desl.length ? Math.max(desl[0].cm, Math.abs(desl[0].dz)) : 0, ex: desl.length ? desl[0].conteudo + (desl[0].cm > 2 ? ' ' + desl[0].cm + ' cm em planta' : '') + (Math.abs(desl[0].dz) > 2 ? ' ' + (desl[0].dz > 0 ? '+' : '') + desl[0].dz + ' cm na altura' : '') : '', mais: c.aMais, menos: c.aMenos, pilares: pil }; });
+      out.push({ disc: d, num: p.num, ref: r.num, igual: false, mesmaBase, paredes: [b0.paredes.length, b1.paredes.length], aptos }); } }
+  return out;
 }
 const CORES = ['#d1453b', '#2f7fb8', '#2f9a59', '#e39b1c', '#7b52b0', '#11a3a3', '#e2703a', '#4d6a80', '#b54d86', '#8a9a1e', '#8c2f39', '#5aa9e6', '#1f6f43', '#c9a227', '#3d3b8e', '#e07fa6'];
-function previa(g) {
-  const cv = $('iPrev'); if (!cv) return; const dpr = window.devicePixelRatio || 1; const r = cv.getBoundingClientRect(); cv.width = r.width * dpr; cv.height = r.height * dpr;
-  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); const bb = g.bbox; const s = Math.min((r.width - 20) / (bb[2] - bb[0]), (r.height - 20) / (bb[3] - bb[1]));
+function previa(mod, blobs) {
+  const cv = $('iPrev'); if (!cv) return; const pv = mod.pavs.find(p => p.num === S.prevPav) || mod.pavs[0]; const g = blobs.get(pv.base); if (!g) return;
+  const dd = S.prevDisc && pv.disc[S.prevDisc] && blobs.get(pv.disc[S.prevDisc]); const pts = dd ? dd.pontos : [];
+  const dpr = window.devicePixelRatio || 1; const r = cv.getBoundingClientRect(); cv.width = r.width * dpr; cv.height = r.height * dpr;
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, r.width, r.height); const bb = g.bbox; const s = Math.min((r.width - 20) / (bb[2] - bb[0]), (r.height - 20) / (bb[3] - bb[1]));
   const X = x => 10 + (x - bb[0]) * s + ((r.width - 20) - (bb[2] - bb[0]) * s) / 2, Y = y => r.height - 10 - (y - bb[1]) * s - ((r.height - 20) - (bb[3] - bb[1]) * s) / 2;
   g.aptos.forEach((a, i) => { if (!a.poly.length) return; c.beginPath(); a.poly.forEach((q, k) => k ? c.lineTo(X(q[0]), Y(q[1])) : c.moveTo(X(q[0]), Y(q[1]))); c.closePath(); c.fillStyle = CORES[i % CORES.length] + '22'; c.fill(); c.strokeStyle = CORES[i % CORES.length]; c.lineWidth = 1.5; c.stroke(); });
+  c.fillStyle = tok('--est'); (g.estrutura || []).forEach(e => { c.beginPath(); e.sec.forEach(q => { c.moveTo(X(q[0]), Y(q[1])); c.lineTo(X(q[2]), Y(q[3])); }); c.strokeStyle = tok('--muted'); c.lineWidth = 1.2; c.stroke(); });
   c.strokeStyle = tok('--wall'); c.lineWidth = 0.7; c.beginPath(); g.paredes.forEach(w => w.sec.forEach(q => { c.moveTo(X(q[0]), Y(q[1])); c.lineTo(X(q[2]), Y(q[3])); })); c.stroke();
   const idx = new Map(g.aptos.map((a, i) => [a.pos, i]));
-  g.pontos.forEach(p => { c.fillStyle = p.apto ? CORES[idx.get(p.apto) % CORES.length] : '#000'; c.beginPath(); c.arc(X(p.x), Y(p.y), p.k === 'qd' ? 4 : 1.8, 0, 7); c.fill(); });
+  pts.forEach(p => { c.fillStyle = p.apto ? CORES[idx.get(p.apto) % CORES.length] : '#000'; c.beginPath(); c.arc(X(p.x), Y(p.y), p.k === 'qd' ? 4 : 1.8, 0, 7); c.fill(); });
   c.font = '700 13px ' + tok('--f-body'); g.aptos.forEach((a, i) => { c.fillStyle = CORES[i % CORES.length]; c.fillText(nomePos(a.pos), X(a.x) + 5, Y(a.y) - 6); });
 }
 
 /* ======================= início ======================= */
-window.paginaOcupada = () => !$('ovl').hidden || (S.aba === 'preparar' && S.ext && S.ext.gab);
+window.paginaOcupada = () => !$('ovl').hidden || (S.aba === 'preparar' && (S.ext && S.ext.mod || S.fila.length));
 (async function iniciar() {
   S.nv = await (window.NUVEM_PRONTA || Promise.resolve(null));
   if (!S.nv && !window.SNAPSHOT && $('bObras')) $('bObras').hidden = true;
@@ -640,7 +835,8 @@ window.paginaOcupada = () => !$('ovl').hidden || (S.aba === 'preparar' && S.ext 
   if (!ok) { $('main').innerHTML = '<div class="vazio"><h3>Obra não encontrada</h3><a class="btn" href="index.html" style="text-decoration:none">Ver as obras</a></div>'; return; }
   $('obraNome').textContent = S.obra || (Store.kind === 'local' ? 'Neste navegador' : '');
   document.title = (S.obra ? S.obra + ' · ' : '') + 'As-built';
-  if (!S.gab && S.prep) S.aba = 'preparar';
+  if (S.mod && !discsDoModelo().includes(S.disc)) S.disc = discsDoModelo()[0] || 'eletrica';
+  if (!S.mod && S.prep) S.aba = 'preparar';
   render();
 })();
 })();
