@@ -211,6 +211,7 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 24px;display:grid;gap:14px
 .fi-hist small{display:block;color:var(--muted);font-size:.78rem}
 .fi-hist .aj{color:var(--muted)} .fi-hist .aj::before{background:var(--line)}
 .fi-hist .ev-x{float:right;margin-left:8px;border:1px solid var(--bad);color:var(--bad);background:transparent;border-radius:50%;width:26px;height:26px;line-height:22px;padding:0;cursor:pointer}
+.fi-hist .ev-x.ed{border-color:var(--line);color:inherit;font-size:.8rem}
 .fotos .ft .ft-x{left:3px;right:auto;z-index:2;background:var(--bad)}
 .fi-hist .cm{display:block;background:var(--bg);border-radius:6px;padding:6px 9px;margin-top:4px}
 .ficha-ovl .sheet>footer .btn{padding:10px 18px}
@@ -523,6 +524,10 @@ async function fotoNova(arq, origem) {
   return { blob: await comprimir(arq), geo: null };
 }
 const geoDe = x => x && x.geo ? x.geo : {};
+// fotos ainda sendo preparadas (data e local levam alguns segundos): salvar espera por elas, senão a foto ficava de fora
+const PREP = new Set();
+const preparar = pr => { PREP.add(pr); pr.finally(() => PREP.delete(pr)).catch(() => {}); return pr; };
+async function esperarFotos(msg) { if (!PREP.size) return; if (msg) { msg.className = 'msg'; msg.textContent = 'Aguardando a foto ficar pronta…'; } while (PREP.size) await Promise.allSettled([...PREP]); if (msg) msg.textContent = ''; }
 const fimPreparo = () => { const el = $('toast'); if (/^Preparando/.test(el.textContent)) el.hidden = true; };
 async function comprimir(arq) {
   const url = URL.createObjectURL(arq); const img = new Image();
@@ -1233,7 +1238,7 @@ function formPend(id, encaminhar) {
     B.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { lerTextos(); const x = novas.splice(+b.dataset.rm, 1)[0]; URL.revokeObjectURL(x.url); desenhar(); });
     B.querySelectorAll('[data-ed]').forEach(b => b.onclick = async () => { lerTextos(); const open = B.querySelector('details.mais') && B.querySelector('details.mais').open; const rol = B.scrollTop;
       if (await editarFoto(novas[+b.dataset.ed])) { desenhar(); if (B.querySelector('details.mais')) B.querySelector('details.mais').open = open; B.scrollTop = rol; } });
-    const addFotos = async (files, origem) => { lerTextos(); if (files.length) toast(origem === 'camera' ? 'Preparando a foto (data e local)…' : 'Preparando as fotos…', 4000); for (const arq of files) { try { const { blob, geo } = await fotoNova(arq, origem); novas.push({ fid: uuid(), blob, url: URL.createObjectURL(blob), geo }); } catch (e) { toast('Não foi possível ler a foto.'); } } fimPreparo(); desenhar(); };
+    const addFotos = (files, origem) => preparar((async () => { lerTextos(); if (files.length) toast(origem === 'camera' ? 'Preparando a foto (data e local)…' : 'Preparando as fotos…', 4000); for (const arq of files) { try { const { blob, geo } = await fotoNova(arq, origem); novas.push({ fid: uuid(), blob, url: URL.createObjectURL(blob), geo }); } catch (e) { toast('Não foi possível ler a foto.'); } } fimPreparo(); desenhar(); })());
     $('fCam').onchange = e => addFotos([...e.target.files], 'camera'); $('fGal').onchange = e => addFotos([...e.target.files], 'galeria');
     pintarFotos(B);
     // planta: toque marca o local (só troca o alfinete, sem redesenhar o formulário)
@@ -1253,7 +1258,7 @@ function formPend(id, encaminhar) {
   openSheet(titulo, '', `<span class="msg" id="pMsg"></span><button class="btn ghost" id="pC" type="button">Cancelar</button><button class="btn" id="pOk" type="button">${BOTAO[modo()] || (ed ? 'Salvar' : 'Registrar')}</button>`, true);
   desenhar();
   $('pC').onclick = () => { if (novas.length && !confirm('Descartar as fotos tiradas?')) return; novas.forEach(x => URL.revokeObjectURL(x.url)); closeSheet(); };
-  $('pOk').onclick = async () => {
+  $('pOk').onclick = async () => { await esperarFotos($('pMsg'));
     desenhar.ler();
     const falta = [];
     if (!ed && !novas.length) falta.push('foto do antes');
@@ -1320,7 +1325,7 @@ function fotosDasReinsp(p, reinsp) {
 }
 // modo de correção: apagar fotos e registros lançados por engano (RPCs do passo 34 do banco.sql)
 function ligarCorrecao(p, reinsp, daReinsp) {
-  const box = $('ovlB'), falta = e => /pendencia_apagar|schema cache|function/i.test((e && e.message) || '');
+  const box = $('ovlB'), falta = e => /pendencia_apagar|pendencia_editar|schema cache|function/i.test((e && e.message) || '');
   const erro = e => { toast(falta(e) ? 'Falta atualizar o banco: rode o banco.sql no Supabase.' : 'Não foi possível: ' + ((e && e.message) || e), 6000); };
   const apagarFoto = async fid => { const { data, error } = await sb.rpc('pendencia_apagar_foto', { p_foto: fid }); if (error) throw error;
     if (data) sb.storage.from((window.MAPA_CONFIG || {}).bucket || 'arquivos').remove([data]).catch(() => {}); };
@@ -1347,6 +1352,16 @@ function ligarCorrecao(p, reinsp, daReinsp) {
   box.querySelectorAll('[data-apev]').forEach(b => b.onclick = async () => { const e = p.eventos.find(x => String(x.id) === b.dataset.apev); if (!e) return;
     if (!confirm('Apagar este registro do histórico?\n\n' + nomeDe(e.por) + ' · ' + fmtDH(e.em) + (e.comentario ? '\n“' + e.comentario + '”' : ''))) return;
     b.disabled = true; await apagarEv(e); });
+  box.querySelectorAll('[data-edev]').forEach(b => b.onclick = async () => { const e = p.eventos.find(x => String(x.id) === b.dataset.edev); if (!e) return;
+    const t = prompt('Texto deste registro (deixe vazio para tirar o texto):', e.comentario || ''); if (t === null || t.trim() === (e.comentario || '').trim()) return;
+    b.disabled = true;
+    try { const { error } = await sb.rpc('pendencia_editar_evento', { p_evento: Number(e.id), p_comentario: t.trim() }); if (error) throw error;
+      toast('Texto alterado.'); await carregarServidor(); detalhe(p.id, true); } catch (x) { b.disabled = false; erro(x); } });
+  if ($('dAddDep')) $('dAddDep').onclick = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
+    inp.onchange = () => preparar((async () => { const fs = [...inp.files]; if (!fs.length) return; toast('Preparando a foto…', 4000); const out = [];
+      for (const a of fs) { try { const { blob, geo } = await fotoNova(a, 'galeria'); const fid = uuid(); await idbPut('blobs', fid, blob); URLS.set(fid, URL.createObjectURL(blob)); out.push(Object.assign({ fid, tipo: 'depois' }, geo || {})); } catch (x) { toast('Não foi possível ler a foto.'); } }
+      fimPreparo(); if (out.length) { await enfileirar({ op: 'fotos', id: p.id, fotos: out }); toast('Foto adicionada.'); detalhe(p.id, true); } })());
+    inp.click(); };
   box.querySelectorAll('[data-apri]').forEach(b => b.onclick = async () => { const i = +b.dataset.apri, e = reinsp[i], fs = (daReinsp[i] || []).filter(f => f.id && !f.local);
     if (!confirm('Apagar a ' + (i + 1) + 'ª reinspeção (' + fmtD(e.em) + ', ' + (e.para === 'resolvida' ? 'resolvida' : 'continua') + ')' + (fs.length ? ' e a(s) ' + fs.length + ' foto(s) dela' : '') + '?\n\nNão dá para desfazer.')) return;
     b.disabled = true; await apagarEv(e, fs); });
@@ -1386,9 +1401,15 @@ function detalhe(id, mantemRolagem) {
   // (a foto de "resolvida" é do tipo "depois" e entra na caixa da reinspeção que a fechou)
   const reinsp = p.eventos.filter(e => e.acao === 'reinspecao').sort((a, b) => String(a.em).localeCompare(String(b.em)));
   const daReinsp = fotosDasReinsp(p, reinsp);
-  const caixasReinsp = reinsp.map((e, i) => { const arr = daReinsp[i];
-    return `<div class="fi-fb ri ${e.para}"><span class="fi-fl">${i + 1}ª reinspeção · ${fmtD(e.em)} · <b>${e.para === 'resolvida' ? '✓ resolvida' : '✗ continua'}</b></span>${arr.length ? galeria(arr) : '<span class="muted fi-sem">Sem foto</span>'}${e.comentario ? `<span class="muted" style="justify-self:start">${esc(e.comentario)}</span>` : ''}${corr && e.id && !e.local ? `<button type="button" class="btn sm danger" style="justify-self:start" data-apri="${i}">Apagar esta reinspeção</button>` : ''}</div>`; }).join('');
-  const depoisSoltas = fotos('depois').filter(f => !daReinsp.some(a => a.includes(f)));
+  // a reinspeção que fechou a pendência (a última, se resolvida) é o "Depois": uma caixa só, com as fotos dela e as do depois
+  const ultRes = reinsp.length && reinsp[reinsp.length - 1].para === 'resolvida' && p.status === 'fechada' ? reinsp.length - 1 : -1;
+  const botoesRi = e => corr && e.id && !e.local ? `<span class="acts" style="justify-self:start"><button type="button" class="btn sm ghost" data-edev="${esc(String(e.id))}">Editar texto</button><button type="button" class="btn sm danger" data-apri="${reinsp.indexOf(e)}">Apagar esta reinspeção</button></span>` : '';
+  const caixasReinsp = reinsp.map((e, i) => { if (i === ultRes) return ''; const arr = daReinsp[i];
+    return `<div class="fi-fb ri ${e.para}"><span class="fi-fl">${i + 1}ª reinspeção · ${fmtD(e.em)} · <b>${e.para === 'resolvida' ? '✓ resolvida' : '✗ continua'}</b></span>${arr.length ? galeria(arr) : '<span class="muted fi-sem">Sem foto</span>'}${e.comentario ? `<span class="muted" style="justify-self:start">${esc(e.comentario)}</span>` : ''}${botoesRi(e)}</div>`; }).join('');
+  const depoisSoltas = fotos('depois').filter(f => !daReinsp.some((a, i) => i !== ultRes && a.includes(f)));
+  const addDepois = pode.corrigir ? '<button type="button" class="btn ghost fi-add" id="dCor2">+ Adicionar foto</button>' : corr && !p._fila ? '<button type="button" class="btn ghost fi-add" id="dAddDep">+ Adicionar foto do depois</button>' : '';
+  const caixaDepois = ultRes < 0 ? caixaFotos('depois', 'Depois', addDepois, depoisSoltas) : (() => { const e = reinsp[ultRes];
+    return `<div class="fi-fb ri resolvida"><span class="fi-fl">Depois · ${ultRes + 1}ª reinspeção · ${fmtD(e.em)} · <b>✓ resolvida</b></span>${depoisSoltas.length ? galeria(depoisSoltas) : '<span class="muted fi-sem">Sem foto do depois</span>'}${e.comentario ? `<span class="muted" style="justify-self:start">${esc(e.comentario)}</span>` : ''}${addDepois}${botoesRi(e)}</div>`; })();
   const insp = fotos('antes')[0], dIns = insp ? fmtD(insp.tirada_em || insp.em || p.criado_em) : fmtD(p.criado_em);
   const kv = [
     ['Bloqueia', (p.bloqueios || []).length ? p.bloqueios.map(b => b.servico + (b.local ? ' (' + b.local + ')' : '')).join('; ') : ''],
@@ -1408,13 +1429,13 @@ function detalhe(id, mantemRolagem) {
     ${aval ? `<div class="aviso info">${fecha(p) ? (p.seguranca ? 'Pendência de segurança para você avaliar.' : 'Sugestão para você avaliar.') + ' Escolha quem corrige e encaminhe, ou não aprove.' : 'Aguardando ' + quemAvalia(p) + ' avaliar.'}</div>` : ''}
     ${op ? `<div class="aviso">Não foi enviado: ${esc(op.erro)}<div class="acts" style="margin-top:6px"><button class="btn sm" id="dRetry" type="button">Tentar de novo</button><button class="btn sm danger" id="dDescartar" type="button">Descartar esta alteração</button></div></div>` : ''}
     <div class="fi-meio${temPlanta ? '' : ' so'}">
-      <section><h3>Fotos</h3><div class="fi-fotos">${caixaFotos('antes', reinsp.length ? 'Inspeção · ' + dIns : 'Antes')}${caixasReinsp}${caixaFotos('depois', 'Depois', pode.corrigir ? '<button type="button" class="btn ghost fi-add" id="dCor2">+ Adicionar foto</button>' : '', depoisSoltas)}</div></section>
+      <section><h3>Fotos</h3><div class="fi-fotos">${caixaFotos('antes', reinsp.length ? 'Inspeção · ' + dIns : 'Antes')}${caixasReinsp}${caixaDepois}</div></section>
       ${temPlanta ? `<section><h3>Local na planta</h3><p class="muted fi-sub">${esc(rotLocal(p))}</p><div class="fi-pl">${plantaBox(p.ponto.pav, [{ u: p.ponto.u, v: p.ponto.v, cor: COR_ST[p.status] }], 'ficha')}<button type="button" class="btn sm fi-amp" id="dAmp">Ampliar planta</button></div></section>` : ''}
     </div>
     <section class="fi-at"><h3>Atividade</h3>
       ${tem ? `<div class="com"><textarea id="dCom" rows="1" maxlength="2000" placeholder="Adicionar comentário" aria-label="Comentário (não muda o status)"></textarea><button class="btn ghost" id="dComOk" type="button">Enviar</button></div>` : ''}
       ${corr ? '<div class="aviso info">Modo de correção: toque em ✕ para apagar uma foto ou um registro lançado por engano. Cada correção fica anotada no histórico (só aparece aqui).</div>' : ''}
-      <div class="fi-hist">${evs.map(e => `<div${e.acao === 'ajuste' ? ' class="aj"' : ''}>${corr && e.id && !e.local && e.acao !== 'criada' && e.acao !== 'ajuste' ? `<button type="button" class="ev-x" data-apev="${esc(String(e.id))}" aria-label="Apagar este registro">✕</button>` : ''}<b>${esc(nomeDe(e.por))}</b> ${esc(evTxt(e))}<small>${fmtDH(e.em)}${e.local ? ' · aguardando envio' : ''}</small>${e.comentario ? `<span class="cm">${esc(e.comentario)}</span>` : ''}</div>`).join('')}</div>
+      <div class="fi-hist">${evs.map(e => `<div${e.acao === 'ajuste' ? ' class="aj"' : ''}>${corr && e.id && !e.local && e.acao !== 'criada' && e.acao !== 'ajuste' ? `<button type="button" class="ev-x" data-apev="${esc(String(e.id))}" aria-label="Apagar este registro">✕</button>${['comentario', 'status', 'reinspecao'].includes(e.acao) ? `<button type="button" class="ev-x ed" data-edev="${esc(String(e.id))}" aria-label="Editar o texto">✏️</button>` : ''}` : ''}<b>${esc(nomeDe(e.por))}</b> ${esc(evTxt(e))}<small>${fmtDH(e.em)}${e.local ? ' · aguardando envio' : ''}</small>${e.comentario ? `<span class="cm">${esc(e.comentario)}</span>` : ''}</div>`).join('')}</div>
     </section></div>`,
     `<span class="msg" id="dMsg"></span>
      ${editarNoRodape ? '<button class="btn ghost" id="dEd" type="button">Editar</button>' : ''}
@@ -1466,7 +1487,7 @@ function formCorrigida(p) {
       <div class="fld"><label for="cCom">Comentário (opcional)</label><textarea id="cCom" placeholder="O que foi feito">${esc(desenhar.c || '')}</textarea></div>
       <p class="muted" style="margin:0">${p.seguranca ? 'A Segurança' : 'A Engenharia'} confere e dá a baixa final.</p>`;
     $('cCom').oninput = e => { desenhar.c = e.target.value; };
-    const add = async (files, origem) => { if (files.length) toast('Preparando a foto (data e local)…', 4000); for (const a of files) { try { const { blob, geo } = await fotoNova(a, origem); novas.push({ fid: uuid(), blob, url: URL.createObjectURL(blob), geo }); } catch (e) { toast('Não foi possível ler a foto.'); } } fimPreparo(); desenhar(); };
+    const add = (files, origem) => preparar((async () => { if (files.length) toast('Preparando a foto (data e local)…', 4000); for (const a of files) { try { const { blob, geo } = await fotoNova(a, origem); novas.push({ fid: uuid(), blob, url: URL.createObjectURL(blob), geo }); } catch (e) { toast('Não foi possível ler a foto.'); } } fimPreparo(); desenhar(); })());
     $('cCam').onchange = e => add([...e.target.files], 'camera'); $('cGal').onchange = e => add([...e.target.files], 'galeria');
     $('ovlB').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const x = novas.splice(+b.dataset.rm, 1)[0]; URL.revokeObjectURL(x.url); desenhar(); });
     $('ovlB').querySelectorAll('[data-ed]').forEach(b => b.onclick = async () => { if (await editarFoto(novas[+b.dataset.ed])) desenhar(); });
@@ -1474,7 +1495,7 @@ function formCorrigida(p) {
   openSheet('Marcar como corrigida', '', '<span class="msg" id="cMsg"></span><button class="btn ghost" id="cC" type="button">Voltar</button><button class="btn" id="cOk" type="button">Marcar como corrigida</button>', true);
   desenhar();
   $('cC').onclick = () => { novas.forEach(x => URL.revokeObjectURL(x.url)); delete $('ovl').dataset.form; detalhe(p.id); };
-  $('cOk').onclick = async () => {
+  $('cOk').onclick = async () => { $('cOk').disabled = true; await esperarFotos($('cMsg')); $('cOk').disabled = false;
     if (!novas.length) { $('cMsg').className = 'msg err'; $('cMsg').textContent = 'Tire ao menos uma foto do depois.'; return; }
     $('cOk').disabled = true;
     try {
@@ -1557,9 +1578,9 @@ async function formReinsp(ids, i) {
     B.querySelectorAll('[data-res]').forEach(b => b.onclick = () => { ler(); f.res = b.dataset.res; rascunho(); desenhar(); });
     B.querySelectorAll('[data-pz]').forEach(b => b.onclick = () => { ler(); f.prazo = b.dataset.pz; rascunho(); desenhar(); });
     // a foto vai para o aparelho na hora (não se perde se o navegador recarregar)
-    const add = async (files, origem) => { ler(); if (files.length) toast('Preparando a foto (data e local)…', 4000);
+    const add = (files, origem) => preparar((async () => { ler(); if (files.length) toast('Preparando a foto (data e local)…', 4000);
       for (const a of files) { try { const { blob, geo } = await fotoNova(a, origem); const x = { fid: uuid(), blob, url: URL.createObjectURL(blob), geo }; await idbPut('blobs', x.fid, blob); novas.push(x); } catch (e) { toast('Não foi possível ler a foto.'); } }
-      fimPreparo(); rascunho(); desenhar(); };
+      fimPreparo(); rascunho(); desenhar(); })());
     $('riCam').onchange = e => add([...e.target.files], 'camera'); $('riGal').onchange = e => add([...e.target.files], 'galeria');
     B.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { ler(); const x = novas.splice(+b.dataset.rm, 1)[0]; URL.revokeObjectURL(x.url); idbDel('blobs', x.fid).catch(() => {}); rascunho(); desenhar(); });
   };
@@ -1572,9 +1593,11 @@ async function formReinsp(ids, i) {
   if ($('riPula')) $('riPula').onclick = () => { for (const x of novas) idbDel('blobs', x.fid).catch(() => {}); largar(); sv.feitos[p.id] = 'pulada'; sv.rasc = null; sv.i = i + 1; riGravar(sv);
     if (i + 1 < ids.length) proxima(); else fimAndar(); };
   $('riOk').onclick = async () => {
+    $('riOk').disabled = true; await esperarFotos($('riMsg')); $('riOk').disabled = false;
     if ($('riCom')) f.com = $('riCom').value; if ($('riData')) f.data = $('riData').value;
     const erro = t => { $('riMsg').className = 'msg err'; $('riMsg').textContent = t; };
     if (!f.res) return erro('Escolha: continua pendente ou resolvida.');
+    if (f.res === 'resolvida' && !novas.length) return erro('Tire a foto do resolvido: ela fica como a foto do depois.');
     const prazo = f.res !== 'continua' || f.prazo === 'manter' ? null : f.prazo === 'data' ? f.data : somaDias(hoje(), +f.prazo);
     if (f.res === 'continua' && f.prazo === 'data' && !f.data) return erro('Escolha a data do prazo.');
     $('riOk').disabled = true;

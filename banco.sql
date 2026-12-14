@@ -1182,6 +1182,34 @@ $p34$;
 end $passo$;
 
 -- =====================================================================
+-- Passo 35: o administrador corrige o texto de um registro do histórico
+-- (comentário da reinspeção, motivo da reabertura, comentário).
+-- =====================================================================
+do $passo$ begin
+  if (select versao from public.banco_versao) >= 35 then return; end if;
+  execute $p35$
+create or replace function public.pendencia_editar_evento(p_evento bigint, p_comentario text)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare e public.pendencia_eventos; eu text := lower(auth.jwt() ->> 'email');
+begin
+  if not public.eh_admin() then raise exception 'Só o administrador corrige o histórico.' using errcode = '42501'; end if;
+  select * into e from public.pendencia_eventos where id = p_evento;
+  if not found then raise exception 'Registro não encontrado.'; end if;
+  if e.acao not in ('comentario', 'status', 'reinspecao') then raise exception 'Este registro não tem texto para editar.'; end if;
+  if e.acao = 'comentario' and coalesce(trim(p_comentario), '') = '' then raise exception 'O comentário não pode ficar vazio (apague o registro).'; end if;
+  update public.pendencia_eventos set comentario = nullif(trim(coalesce(p_comentario, '')), '') where id = e.id;
+  insert into public.pendencia_eventos (pendencia, por, acao, de, comentario)
+  values (e.pendencia, eu, 'ajuste', e.acao, 'Alterou o texto de ' || to_char(e.em at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI')
+          || ': antes “' || left(coalesce(e.comentario, ''), 120) || '”');
+end $$;
+grant execute on function public.pendencia_editar_evento(bigint, text) to authenticated;
+$p35$;
+  update public.banco_versao set versao = 35, atualizado_em = now();
+  raise notice 'Passo 35 aplicado: editar texto do histórico das pendências';
+end $passo$;
+
+-- =====================================================================
 -- Conferência final
 -- =====================================================================
 do $fim$ begin
