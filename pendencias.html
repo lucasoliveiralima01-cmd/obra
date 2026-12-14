@@ -1473,7 +1473,7 @@ function detalhe(id, mantemRolagem) {
   if (B('dEd')) B('dEd').onclick = () => formPend(id);
   if (B('dRei')) B('dRei').onclick = () => formReinsp([p.id], 0);
   if (B('dPdf')) B('dPdf').onclick = () => exportarIndividual(p);
-  if (B('dSemCor')) B('dSemCor').onclick = () => formComentario(p, 'Fechar sem correção', 'Justificativa da aceitação (obrigatório; ex.: desvio de planicidade dentro da tolerância)', 'Fechar sem correção', 'sem_correcao');
+  if (B('dSemCor')) B('dSemCor').onclick = () => { riGravar({ pav: null, ids: [p.id], i: 0, feitos: {}, rasc: { id: p.id, res: 'sem_correcao', prazo: 'manter', data: '', com: '', fotos: [] } }); formReinsp([p.id], 0); };
   if (B('dCorr')) B('dCorr').onclick = () => { CORRIGIR = corr ? null : id; detalhe(id, true); };
   if (corr) ligarCorrecao(p, reinsp, daReinsp);
   if (B('dIni')) B('dIni').onclick = async () => { await enfileirar({ op: 'status', id, para: 'em_correcao' }); toast('Correção iniciada.'); detalhe(id); };
@@ -1574,7 +1574,7 @@ async function formReinsp(ids, i) {
         ${ur ? `<div class="ri-ja${diaLocal(ur.em) === hoje() ? ' hoje' : ''}">${diaLocal(ur.em) === hoje() ? '<b>Já reinspecionada hoje</b>' : 'Última reinspeção em <b>' + fmtD(ur.em) + '</b>'} às ${new Date(ur.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${RI_TXT[ur.para] || ur.para}${evR.length > 1 ? ' · ' + evR.length + ' reinspeções' : ''}${ur.local ? ' · <i>aguardando envio</i>' : ''}${ur.comentario ? '<br><span class="muted">“' + esc(ur.comentario) + '”</span>' : ''}</div>` : ''}
         ${ult.length ? `<div class="fotos">${ult.map(x => `<span class="ft"><span class="ph muted" style="display:grid;place-items:center;height:100%;font-size:.7rem">…</span>${dataFoto(x) ? `<span class="ft-dt">${dataFoto(x)}</span>` : ''}<img data-zoom alt="Foto" data-foto='${esc(JSON.stringify(x))}' hidden></span>`).join('')}</div>` : ''}</div>
       <div class="ri-res"><button type="button" class="ri-b nao" data-res="continua" aria-pressed="${f.res === 'continua'}">✗ Continua pendente</button><button type="button" class="ri-b sim" data-res="resolvida" aria-pressed="${f.res === 'resolvida'}">✓ Resolvida</button><button type="button" class="ri-b assim" data-res="sem_correcao" aria-pressed="${f.res === 'sem_correcao'}">⊘ Aceita sem correção</button></div>
-      <div class="fld"><span class="l">Foto de hoje ${f.res === 'resolvida' ? '(do resolvido)' : f.res === 'sem_correcao' ? '(situação aceita — opcional)' : '(como está)'}</span><div class="fotos">${novas.map((x, k) => `<span class="ft"><img data-zoom alt="Foto" src="${x.url}" data-geo='${esc(JSON.stringify(x.geo || {}))}'><button type="button" data-rm="${k}" aria-label="Remover">×</button></span>`).join('')}</div>
+      <div class="fld"><span class="l">Foto de hoje ${f.res === 'resolvida' ? '(do resolvido)' : f.res === 'sem_correcao' ? '(condição aceita)' : '(como está)'}</span><div class="fotos">${novas.map((x, k) => `<span class="ft"><img data-zoom alt="Foto" src="${x.url}" data-geo='${esc(JSON.stringify(x.geo || {}))}'><button type="button" data-rm="${k}" aria-label="Remover">×</button></span>`).join('')}</div>
         <div class="addft"><label>📷 Tirar foto<input type="file" accept="image/*" capture="environment" id="riCam"></label><label>🖼 Da galeria<input type="file" accept="image/*" multiple id="riGal"></label></div></div>
       ${f.res === 'continua' ? `<div class="fld"><span class="l">Prazo</span><div class="opts">
         <button type="button" class="opt" data-pz="manter" aria-pressed="${f.prazo === 'manter'}">Manter${p.prazo ? ' (' + fmtD(p.prazo).slice(0, 5) + ')' : ''}</button>
@@ -1610,6 +1610,7 @@ async function formReinsp(ids, i) {
     const erro = t => { $('riMsg').className = 'msg err'; $('riMsg').textContent = t; };
     if (!f.res) return erro('Escolha: continua pendente ou resolvida.');
     if (f.res === 'sem_correcao' && !f.com.trim()) return erro('Escreva a justificativa da aceitação.');
+    if (f.res === 'sem_correcao' && !novas.length) return erro('Tire a foto da condição aceita: ela é o registro do que foi aceito.');
     if (f.res === 'resolvida' && !novas.length) return erro('Tire a foto do resolvido: ela fica como a foto do depois.');
     const prazo = f.res !== 'continua' || f.prazo === 'manter' ? null : f.prazo === 'data' ? f.data : somaDias(hoje(), +f.prazo);
     if (f.res === 'continua' && f.prazo === 'data' && !f.data) return erro('Escolha a data do prazo.');
