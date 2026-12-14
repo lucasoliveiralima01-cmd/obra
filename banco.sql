@@ -1112,6 +1112,76 @@ $p33$;
 end $passo$;
 
 -- =====================================================================
+-- Passo 34: correção do histórico das pendências pelo administrador.
+-- Apaga um registro lançado por engano (reinspeção, reabertura, comentário…)
+-- e fotos erradas; pode voltar a situação para como estava antes do registro.
+-- Cada correção fica anotada (acao 'ajuste'), visível no modo de correção.
+-- =====================================================================
+do $passo$ begin
+  if (select versao from public.banco_versao) >= 34 then return; end if;
+  execute $p34$
+create or replace function public.pendencia_apagar_evento(p_evento bigint, p_reverter boolean default false)
+returns text
+language plpgsql security definer set search_path = public as $$
+declare e public.pendencia_eventos; st public.pendencia_eventos; p public.pendencias;
+        eu text := lower(auth.jwt() ->> 'email'); volta text; txt text;
+begin
+  if not public.eh_admin() then raise exception 'Só o administrador corrige o histórico.' using errcode = '42501'; end if;
+  select * into e from public.pendencia_eventos where id = p_evento;
+  if not found then raise exception 'Registro não encontrado.'; end if;
+  if e.acao = 'criada' then raise exception 'O registro de criação não pode ser apagado (exclua a pendência).'; end if;
+  select * into p from public.pendencias where id = e.pendencia for update;
+  delete from public.pendencia_eventos where id = e.id;
+  if e.acao = 'reinspecao' then
+    -- a mudança de status que a reinspeção gerou vai junto
+    select * into st from public.pendencia_eventos
+     where pendencia = e.pendencia and acao = 'status' and em between e.em and e.em + interval '10 seconds'
+       and comentario in ('Resolvida na reinspeção', 'Continua pendente na reinspeção')
+     order by em limit 1;
+    if found then delete from public.pendencia_eventos where id = st.id; if p.status = st.para then volta := st.de; end if; end if;
+    txt := 'reinspeção (' || coalesce(e.para, '') || ') de ' || to_char(e.em at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI');
+  elsif e.acao = 'status' then
+    if p.status = e.para then volta := e.de; end if;
+    txt := 'mudança de status (' || coalesce(e.de, '') || ' → ' || coalesce(e.para, '') || ') de ' || to_char(e.em at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI');
+  else
+    txt := e.acao || ' de ' || to_char(e.em at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI');
+  end if;
+  if coalesce(e.comentario, '') <> '' then txt := txt || ': “' || left(e.comentario, 120) || '”'; end if;
+  if p_reverter and volta is not null and volta <> p.status then
+    perform set_config('app.mudanca_status', '1', true);
+    update public.pendencias set status = volta where id = p.id;
+    perform set_config('app.mudanca_status', '', true);
+    txt := txt || '; situação voltou para ' || volta;
+  else volta := null;
+  end if;
+  insert into public.pendencia_eventos (pendencia, por, acao, de, para, comentario)
+  values (e.pendencia, eu, 'ajuste', e.acao, volta, 'Removeu do histórico: ' || txt);
+  return volta;
+end $$;
+grant execute on function public.pendencia_apagar_evento(bigint, boolean) to authenticated;
+
+create or replace function public.pendencia_apagar_foto(p_foto uuid)
+returns text
+language plpgsql security definer set search_path = public as $$
+declare f public.pendencia_fotos; eu text := lower(auth.jwt() ->> 'email');
+begin
+  if not public.eh_admin() then raise exception 'Só o administrador corrige o histórico.' using errcode = '42501'; end if;
+  select * into f from public.pendencia_fotos where id = p_foto;
+  if not found then return null; end if;
+  delete from public.pendencia_fotos where id = f.id;
+  delete from public.pendencia_eventos where id = (select id from public.pendencia_eventos
+    where pendencia = f.pendencia and acao = 'foto' and para = f.tipo and em = f.criado_em order by id limit 1);
+  insert into public.pendencia_eventos (pendencia, por, acao, de, comentario)
+  values (f.pendencia, eu, 'ajuste', 'foto', 'Removeu do histórico: foto (' || f.tipo || ') de ' || to_char(f.criado_em at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI'));
+  return f.caminho;
+end $$;
+grant execute on function public.pendencia_apagar_foto(uuid) to authenticated;
+$p34$;
+  update public.banco_versao set versao = 34, atualizado_em = now();
+  raise notice 'Passo 34 aplicado: correção do histórico das pendências';
+end $passo$;
+
+-- =====================================================================
 -- Conferência final
 -- =====================================================================
 do $fim$ begin

@@ -209,6 +209,9 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 24px;display:grid;gap:14px
 .fi-hist div{position:relative;font-size:.9rem}
 .fi-hist div::before{content:"";position:absolute;left:-19px;top:6px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
 .fi-hist small{display:block;color:var(--muted);font-size:.78rem}
+.fi-hist .aj{color:var(--muted)} .fi-hist .aj::before{background:var(--line)}
+.fi-hist .ev-x{float:right;margin-left:8px;border:1px solid var(--bad);color:var(--bad);background:transparent;border-radius:50%;width:26px;height:26px;line-height:22px;padding:0;cursor:pointer}
+.fotos .ft .ft-x{left:3px;right:auto;z-index:2;background:var(--bad)}
 .fi-hist .cm{display:block;background:var(--bg);border-radius:6px;padding:6px 9px;margin-top:4px}
 .ficha-ovl .sheet>footer .btn{padding:10px 18px}
 .ficha-ovl .sheet>footer:not(:has(.btn)){display:none}
@@ -1299,20 +1302,70 @@ function formPend(id, encaminhar) {
 }
 
 /* ---------------- detalhe ---------------- */
+let CORRIGIR = null;   // pendência com o modo de correção do histórico aberto (só administrador)
+const ehAdmin = () => !!(NV && (NV.admin || perfil() === 'admin'));
+function fotosDasReinsp(p, reinsp) {
+  const ms = x => Date.parse(x) || 0, out = reinsp.map(() => []);
+  for (const f of p.fotos) {
+    if (f.tipo !== 'reinspecao' && f.tipo !== 'depois') continue;
+    let i;
+    if (f.local) i = reinsp.findIndex(e => e.local && e.em === f.em);
+    else { const t = ms(f.em); i = reinsp.findIndex(e => !e.local && ms(e.em) >= t - 60000);
+      // "depois" só entra se subiu junto com uma reinspeção que resolveu (poucos minutos antes)
+      if (f.tipo === 'depois' && (i < 0 || reinsp[i].para !== 'resolvida' || ms(reinsp[i].em) - t > 5 * 60000)) i = -1; }
+    if (i < 0 && f.tipo === 'reinspecao' && reinsp.length) { const dia = String(f.tirada_em || f.em || '').slice(0, 10); i = reinsp.findIndex(e => String(e.em).slice(0, 10) === dia); if (i < 0) i = reinsp.length - 1; }
+    if (i >= 0) out[i].push(f);
+  }
+  return out;
+}
+// modo de correção: apagar fotos e registros lançados por engano (RPCs do passo 34 do banco.sql)
+function ligarCorrecao(p, reinsp, daReinsp) {
+  const box = $('ovlB'), falta = e => /pendencia_apagar|schema cache|function/i.test((e && e.message) || '');
+  const erro = e => { toast(falta(e) ? 'Falta atualizar o banco: rode o banco.sql no Supabase.' : 'Não foi possível: ' + ((e && e.message) || e), 6000); };
+  const apagarFoto = async fid => { const { data, error } = await sb.rpc('pendencia_apagar_foto', { p_foto: fid }); if (error) throw error;
+    if (data) sb.storage.from((window.MAPA_CONFIG || {}).bucket || 'arquivos').remove([data]).catch(() => {}); };
+  const statusDepois = e => { // para onde a situação volta se este registro sair (só se nada depois dele mexeu no status)
+    const t0 = Date.parse(e.em) + (e.acao === 'reinspecao' ? 10000 : 0);
+    if (p.eventos.some(x => x !== e && (x.acao === 'reinspecao' || (x.acao === 'status' && !(e.acao === 'reinspecao' && /reinspeção/i.test(x.comentario || '') && Date.parse(x.em) <= t0))) && Date.parse(x.em) > Date.parse(e.em))) return null;
+    if (e.acao === 'status') return p.status === e.para ? e.de : null;
+    if (e.acao === 'reinspecao') { const t = Date.parse(e.em); const st = p.eventos.find(x => x.acao === 'status' && /reinspeção/i.test(x.comentario || '') && Date.parse(x.em) >= t && Date.parse(x.em) - t <= 10000);
+      return st && p.status === st.para ? st.de : null; }
+    return null; };
+  const apagarEv = async (e, fotosJunto) => {
+    const volta = statusDepois(e);
+    let rev = false;
+    if (volta && volta !== p.status) rev = confirm('A situação agora é “' + (ST[p.status] || p.status) + '”, resultado deste registro.\n\nVoltar para “' + (ST[volta] || volta) + '”, como estava antes dele?\n\nOK = voltar · Cancelar = manter “' + (ST[p.status] || p.status) + '”');
+    try {
+      for (const f of fotosJunto || []) await apagarFoto(f.id);
+      const { error } = await sb.rpc('pendencia_apagar_evento', { p_evento: Number(e.id), p_reverter: rev }); if (error) throw error;
+      toast('Registro apagado do histórico.'); await carregarServidor(); detalhe(p.id, true);
+    } catch (x) { erro(x); }
+  };
+  box.querySelectorAll('[data-apfoto]').forEach(b => b.onclick = async ev => { ev.stopPropagation();
+    if (!confirm('Apagar esta foto da pendência? Não dá para desfazer.')) return;
+    b.disabled = true; try { await apagarFoto(b.dataset.apfoto); toast('Foto apagada.'); await carregarServidor(); detalhe(p.id, true); } catch (x) { b.disabled = false; erro(x); } });
+  box.querySelectorAll('[data-apev]').forEach(b => b.onclick = async () => { const e = p.eventos.find(x => String(x.id) === b.dataset.apev); if (!e) return;
+    if (!confirm('Apagar este registro do histórico?\n\n' + nomeDe(e.por) + ' · ' + fmtDH(e.em) + (e.comentario ? '\n“' + e.comentario + '”' : ''))) return;
+    b.disabled = true; await apagarEv(e); });
+  box.querySelectorAll('[data-apri]').forEach(b => b.onclick = async () => { const i = +b.dataset.apri, e = reinsp[i], fs = (daReinsp[i] || []).filter(f => f.id && !f.local);
+    if (!confirm('Apagar a ' + (i + 1) + 'ª reinspeção (' + fmtD(e.em) + ', ' + (e.para === 'resolvida' ? 'resolvida' : 'continua') + ')' + (fs.length ? ' e a(s) ' + fs.length + ' foto(s) dela' : '') + '?\n\nNão dá para desfazer.')) return;
+    b.disabled = true; await apagarEv(e, fs); });
+}
 function detalhe(id, mantemRolagem) {
   const p = itens().find(x => x.id === id); if (!p) { closeSheet(); return; }
   const rol = mantemRolagem ? $('ovlB').scrollTop : 0;
   const op = FILA.find(o => o.id === id && o.erro);
   const fotos = t => p.fotos.filter(x => x.tipo === t);
-  const galeria = arr => arr.length ? `<div class="fotos">${arr.map(x => `<span class="ft"><span class="ph muted" style="display:grid;place-items:center;height:100%;font-size:.7rem">${x.local ? 'no aparelho' : 'carregando'}</span>${dataFoto(x) ? `<span class="ft-dt">${dataFoto(x)}</span>` : ''}<img data-zoom alt="Foto" data-foto='${esc(JSON.stringify(x))}' hidden style="position:absolute;inset:0"></span>`).join('')}</div>` : '<span class="muted">Nenhuma.</span>';
+  const corr = CORRIGIR === id && ehAdmin();
+  const galeria = arr => arr.length ? `<div class="fotos">${arr.map(x => `<span class="ft">${corr && x.id && !x.local ? `<button type="button" class="ft-x" data-apfoto="${esc(x.id)}" aria-label="Apagar esta foto">✕</button>` : ''}<span class="ph muted" style="display:grid;place-items:center;height:100%;font-size:.7rem">${x.local ? 'no aparelho' : 'carregando'}</span>${dataFoto(x) ? `<span class="ft-dt">${dataFoto(x)}</span>` : ''}<img data-zoom alt="Foto" data-foto='${esc(JSON.stringify(x))}' hidden style="position:absolute;inset:0"></span>`).join('')}</div>` : '<span class="muted">Nenhuma.</span>';
   const evTxt = e => e.acao === 'criada' ? (e.para === 'avaliacao' ? (p.seguranca ? 'registrou e mandou para a Segurança avaliar' : 'sugeriu a pendência') : 'registrou a pendência')
     : e.acao === 'status' && e.de === 'avaliacao' && e.para === 'aberta' ? 'aprovou e encaminhou para correção'
     : e.acao === 'status' && e.para === 'recusada' ? 'não aprovou' : e.acao === 'editada' ? 'editou os dados' : e.acao === 'foto' ? (e.para === 'reinspecao' ? 'anexou foto da reinspeção' : 'anexou foto do ' + e.para)
     : e.acao === 'reinspecao' ? (e.para === 'resolvida' ? 'reinspecionou: resolvida' : 'reinspecionou: continua pendente')
     : e.acao === 'status' && /reinspeção/i.test(e.comentario || '') ? 'mudou para “' + (ST[e.para] || e.para) + '”'
-    : e.acao === 'comentario' ? 'comentou' : e.acao === 'excluida' ? (/restaurada/.test(e.comentario || '') ? 'restaurou da lixeira' : 'mandou para a lixeira')
+    : e.acao === 'ajuste' ? 'corrigiu o histórico' : e.acao === 'comentario' ? 'comentou' : e.acao === 'excluida' ? (/restaurada/.test(e.comentario || '') ? 'restaurou da lixeira' : 'mandou para a lixeira')
     : (e.para === 'aberta' && (e.de === 'corrigida' || e.de === 'fechada')) ? (e.de === 'fechada' ? 'reabriu' : 'reprovou a correção') : 'mudou para “' + (ST[e.para] || e.para) + '”';
-  const evs = p.eventos.slice().sort((a, b) => String(b.em).localeCompare(String(a.em)));
+  const evs = p.eventos.filter(e => corr || e.acao !== 'ajuste').sort((a, b) => String(b.em).localeCompare(String(a.em)));
   const tem = podeCriar();   // todos menos Consulta
   const aval = p.status === 'avaliacao';
   const pode = { iniciar: tem && p.status === 'aberta', corrigir: tem && (p.status === 'aberta' || p.status === 'em_correcao'), fechar: p.status === 'corrigida' && fecha(p), reprovar: p.status === 'corrigida' && fecha(p), reabrir: p.status === 'fechada' && fecha(p),
@@ -1323,15 +1376,19 @@ function detalhe(id, mantemRolagem) {
     reabrir: ['dReab', 'ghost', 'Reabrir'], recusar: ['dRec', 'danger', 'Não aprovar'], encaminhar: ['dEnc', 'ok', 'Encaminhar para correção'] };
   const doStatus = Object.keys(BT).filter(k => pode[k]);
   const editarNoRodape = pode.editar && doStatus.length < 2;
-  const menu = [pode.editar && !editarNoRodape ? '<button type="button" role="menuitem" id="dEd">Editar</button>' : '', '<button type="button" role="menuitem" id="dPdf">Exportar PDF (individual)</button>', pode.excluir ? '<button type="button" role="menuitem" class="ruim" id="dDel">Excluir</button>' : ''].filter(Boolean);
+  const menu = [pode.editar && !editarNoRodape ? '<button type="button" role="menuitem" id="dEd">Editar</button>' : '', '<button type="button" role="menuitem" id="dPdf">Exportar PDF (individual)</button>', ehAdmin() && !p._fila ? `<button type="button" role="menuitem" id="dCorr">${corr ? 'Sair da correção do histórico' : 'Corrigir histórico e fotos'}</button>` : '', pode.excluir ? '<button type="button" role="menuitem" class="ruim" id="dDel">Excluir</button>' : ''].filter(Boolean);
   // título: a descrição curta; sem descrição (ou muito longa), o tipo do problema
   const desc = String(p.descricao || '').trim(), descTitulo = desc && desc.length <= 90 && !desc.includes('\n');
   const prazoTxt = p.status === 'fechada' ? '' : vencida(p) ? `<b class="ruim">Venceu em ${fmtD(p.prazo)}</b>` : p.prazo ? `<span>Prazo ${fmtD(p.prazo)}</span>` : '<span class="muted">Sem prazo</span>';
-  const caixaFotos = (t, rot, botao) => { const arr = fotos(t); return `<div class="fi-fb"><span class="fi-fl">${rot}</span>${arr.length ? galeria(arr) : `<span class="muted fi-sem">Sem foto do ${t}</span>`}${botao || ''}</div>`; };
-  // reinspeções: uma caixa por dia, com o resultado (continua / resolvida) e as fotos daquele dia
+  const caixaFotos = (t, rot, botao, lista) => { const arr = lista || fotos(t); return `<div class="fi-fb"><span class="fi-fl">${rot}</span>${arr.length ? galeria(arr) : `<span class="muted fi-sem">Sem foto do ${t}</span>`}${botao || ''}</div>`; };
+  // reinspeções: uma caixa para cada, com o resultado e as fotos tiradas nela. As fotos sobem logo antes
+  // do registro da reinspeção: cada uma vai para a primeira reinspeção registrada depois dela
+  // (a foto de "resolvida" é do tipo "depois" e entra na caixa da reinspeção que a fechou)
   const reinsp = p.eventos.filter(e => e.acao === 'reinspecao').sort((a, b) => String(a.em).localeCompare(String(b.em)));
-  const caixasReinsp = reinsp.map((e, i) => { const dia = String(e.em).slice(0, 10), arr = fotos('reinspecao').filter(f => String(f.tirada_em || f.em || '').slice(0, 10) === dia || (f.local && e.local));
-    return `<div class="fi-fb ri ${e.para}"><span class="fi-fl">${i + 1}ª reinspeção · ${fmtD(e.em)} · <b>${e.para === 'resolvida' ? '✓ resolvida' : '✗ continua'}</b></span>${arr.length ? galeria(arr) : '<span class="muted fi-sem">Sem foto</span>'}${e.comentario ? `<span class="muted" style="justify-self:start">${esc(e.comentario)}</span>` : ''}</div>`; }).join('');
+  const daReinsp = fotosDasReinsp(p, reinsp);
+  const caixasReinsp = reinsp.map((e, i) => { const arr = daReinsp[i];
+    return `<div class="fi-fb ri ${e.para}"><span class="fi-fl">${i + 1}ª reinspeção · ${fmtD(e.em)} · <b>${e.para === 'resolvida' ? '✓ resolvida' : '✗ continua'}</b></span>${arr.length ? galeria(arr) : '<span class="muted fi-sem">Sem foto</span>'}${e.comentario ? `<span class="muted" style="justify-self:start">${esc(e.comentario)}</span>` : ''}${corr && e.id && !e.local ? `<button type="button" class="btn sm danger" style="justify-self:start" data-apri="${i}">Apagar esta reinspeção</button>` : ''}</div>`; }).join('');
+  const depoisSoltas = fotos('depois').filter(f => !daReinsp.some(a => a.includes(f)));
   const insp = fotos('antes')[0], dIns = insp ? fmtD(insp.tirada_em || insp.em || p.criado_em) : fmtD(p.criado_em);
   const kv = [
     ['Bloqueia', (p.bloqueios || []).length ? p.bloqueios.map(b => b.servico + (b.local ? ' (' + b.local + ')' : '')).join('; ') : ''],
@@ -1351,12 +1408,13 @@ function detalhe(id, mantemRolagem) {
     ${aval ? `<div class="aviso info">${fecha(p) ? (p.seguranca ? 'Pendência de segurança para você avaliar.' : 'Sugestão para você avaliar.') + ' Escolha quem corrige e encaminhe, ou não aprove.' : 'Aguardando ' + quemAvalia(p) + ' avaliar.'}</div>` : ''}
     ${op ? `<div class="aviso">Não foi enviado: ${esc(op.erro)}<div class="acts" style="margin-top:6px"><button class="btn sm" id="dRetry" type="button">Tentar de novo</button><button class="btn sm danger" id="dDescartar" type="button">Descartar esta alteração</button></div></div>` : ''}
     <div class="fi-meio${temPlanta ? '' : ' so'}">
-      <section><h3>Fotos</h3><div class="fi-fotos">${caixaFotos('antes', reinsp.length ? 'Inspeção · ' + dIns : 'Antes')}${caixasReinsp}${caixaFotos('depois', 'Depois', pode.corrigir ? '<button type="button" class="btn ghost fi-add" id="dCor2">+ Adicionar foto</button>' : '')}</div></section>
+      <section><h3>Fotos</h3><div class="fi-fotos">${caixaFotos('antes', reinsp.length ? 'Inspeção · ' + dIns : 'Antes')}${caixasReinsp}${caixaFotos('depois', 'Depois', pode.corrigir ? '<button type="button" class="btn ghost fi-add" id="dCor2">+ Adicionar foto</button>' : '', depoisSoltas)}</div></section>
       ${temPlanta ? `<section><h3>Local na planta</h3><p class="muted fi-sub">${esc(rotLocal(p))}</p><div class="fi-pl">${plantaBox(p.ponto.pav, [{ u: p.ponto.u, v: p.ponto.v, cor: COR_ST[p.status] }], 'ficha')}<button type="button" class="btn sm fi-amp" id="dAmp">Ampliar planta</button></div></section>` : ''}
     </div>
     <section class="fi-at"><h3>Atividade</h3>
       ${tem ? `<div class="com"><textarea id="dCom" rows="1" maxlength="2000" placeholder="Adicionar comentário" aria-label="Comentário (não muda o status)"></textarea><button class="btn ghost" id="dComOk" type="button">Enviar</button></div>` : ''}
-      <div class="fi-hist">${evs.map(e => `<div><b>${esc(nomeDe(e.por))}</b> ${esc(evTxt(e))}<small>${fmtDH(e.em)}${e.local ? ' · aguardando envio' : ''}</small>${e.comentario ? `<span class="cm">${esc(e.comentario)}</span>` : ''}</div>`).join('')}</div>
+      ${corr ? '<div class="aviso info">Modo de correção: toque em ✕ para apagar uma foto ou um registro lançado por engano. Cada correção fica anotada no histórico (só aparece aqui).</div>' : ''}
+      <div class="fi-hist">${evs.map(e => `<div${e.acao === 'ajuste' ? ' class="aj"' : ''}>${corr && e.id && !e.local && e.acao !== 'criada' && e.acao !== 'ajuste' ? `<button type="button" class="ev-x" data-apev="${esc(String(e.id))}" aria-label="Apagar este registro">✕</button>` : ''}<b>${esc(nomeDe(e.por))}</b> ${esc(evTxt(e))}<small>${fmtDH(e.em)}${e.local ? ' · aguardando envio' : ''}</small>${e.comentario ? `<span class="cm">${esc(e.comentario)}</span>` : ''}</div>`).join('')}</div>
     </section></div>`,
     `<span class="msg" id="dMsg"></span>
      ${editarNoRodape ? '<button class="btn ghost" id="dEd" type="button">Editar</button>' : ''}
@@ -1383,6 +1441,8 @@ function detalhe(id, mantemRolagem) {
   if (B('dEd')) B('dEd').onclick = () => formPend(id);
   if (B('dRei')) B('dRei').onclick = () => formReinsp([p.id], 0);
   if (B('dPdf')) B('dPdf').onclick = () => exportarIndividual(p);
+  if (B('dCorr')) B('dCorr').onclick = () => { CORRIGIR = corr ? null : id; detalhe(id, true); };
+  if (corr) ligarCorrecao(p, reinsp, daReinsp);
   if (B('dIni')) B('dIni').onclick = async () => { await enfileirar({ op: 'status', id, para: 'em_correcao' }); toast('Correção iniciada.'); detalhe(id); };
   if (B('dCor')) B('dCor').onclick = () => formCorrigida(p);
   if (B('dFec')) B('dFec').onclick = async () => { await enfileirar({ op: 'status', id, para: 'fechada' }); toast('Pendência aprovada e fechada.'); detalhe(id); };
