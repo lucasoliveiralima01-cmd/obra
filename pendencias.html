@@ -420,7 +420,7 @@ const ST = { avaliacao: 'Em avaliação', aberta: 'Aberta', em_correcao: 'Em cor
 // "fechada sem correção": status fechada com a marca sem_correcao (não vai ser corrigida, fica assim)
 const stK = p => p.status === 'fechada' && p.sem_correcao ? 'sem_correcao' : p.status;
 const stTxt = p => ST[stK(p)] || p.status;
-const RI_TXT = { resolvida: '✓ resolvida', continua: '✗ continua', sem_correcao: '— fica assim (sem correção)' };
+const RI_TXT = { resolvida: '✓ resolvida', continua: '✗ continua', sem_correcao: '⊘ aceita sem correção' };
 const ST_ORD = ['avaliacao', 'aberta', 'em_correcao', 'corrigida', 'fechada'];
 // sem ofício escolhido (sugestão de quem é de campo ou pendência que a Segurança ainda vai avaliar)
 const A_DEFINIR = 'A definir';
@@ -1048,7 +1048,7 @@ function cardHtml(p) {
       <span class="sub">${esc(p.tipo)}</span>
       <span class="sub">${esc(quemC)}</span>
       ${(() => { const r = (p.eventos || p.pendencia_eventos || []).filter(e => e.acao === 'reinspecao').sort((a, c) => String(c.em).localeCompare(String(a.em)))[0];
-        return r ? `<span class="sub ri-${r.para}">${r.para === 'resolvida' ? '✓ Resolvida' : r.para === 'sem_correcao' ? '— Fechada sem correção' : '✗ Continua'} na reinspeção ${diaLocal(r.em) === hoje() ? 'de hoje' : 'de ' + fmtD(r.em).slice(0, 5)}${r.local ? ' · aguardando envio' : ''}</span>` : ''; })()}
+        return r ? `<span class="sub ri-${r.para}">${r.para === 'resolvida' ? '✓ Resolvida' : r.para === 'sem_correcao' ? '⊘ Aceita sem correção' : '✗ Continua'} na reinspeção ${diaLocal(r.em) === hoje() ? 'de hoje' : 'de ' + fmtD(r.em).slice(0, 5)}${r.local ? ' · aguardando envio' : ''}</span>` : ''; })()}
     </span>
     <span class="cr"><span class="prib pri-${p.prioridade}">${PRI[p.prioridade][0]}</span><span class="chev" aria-hidden="true">›</span></span>
     <span class="cft"><span>${prazo}${p._erro ? ' <span class="tag err">erro ao enviar</span>' : p._fila ? ' <span class="tag fila">aguardando envio</span>' : ''}</span>${nb ? `<span class="muted">Bloqueia ${nb} serviço${nb > 1 ? 's' : ''}</span>` : ''}</span>
@@ -1386,7 +1386,7 @@ function detalhe(id, mantemRolagem) {
   const evTxt = e => e.acao === 'criada' ? (e.para === 'avaliacao' ? (p.seguranca ? 'registrou e mandou para a Segurança avaliar' : 'sugeriu a pendência') : 'registrou a pendência')
     : e.acao === 'status' && e.de === 'avaliacao' && e.para === 'aberta' ? 'aprovou e encaminhou para correção'
     : e.acao === 'status' && e.para === 'recusada' ? 'não aprovou' : e.acao === 'editada' ? 'editou os dados' : e.acao === 'foto' ? (e.para === 'reinspecao' ? 'anexou foto da reinspeção' : 'anexou foto do ' + e.para)
-    : e.acao === 'reinspecao' ? (e.para === 'resolvida' ? 'reinspecionou: resolvida' : e.para === 'sem_correcao' ? 'reinspecionou: fica assim — fechou sem correção' : 'reinspecionou: continua pendente')
+    : e.acao === 'reinspecao' ? (e.para === 'resolvida' ? 'reinspecionou: resolvida' : e.para === 'sem_correcao' ? 'reinspecionou: aceita sem correção' : 'reinspecionou: continua pendente')
     : e.acao === 'status' && e.para === 'sem_correcao' ? (/reinspeção/i.test(e.comentario || '') ? 'mudou para “Fechada sem correção”' : 'fechou sem correção')
     : e.acao === 'status' && /reinspeção/i.test(e.comentario || '') ? 'mudou para “' + (ST[e.para] || e.para) + '”'
     : e.acao === 'ajuste' ? 'corrigiu o histórico' : e.acao === 'comentario' ? 'comentou' : e.acao === 'excluida' ? (/restaurada/.test(e.comentario || '') ? 'restaurou da lixeira' : 'mandou para a lixeira')
@@ -1473,7 +1473,7 @@ function detalhe(id, mantemRolagem) {
   if (B('dEd')) B('dEd').onclick = () => formPend(id);
   if (B('dRei')) B('dRei').onclick = () => formReinsp([p.id], 0);
   if (B('dPdf')) B('dPdf').onclick = () => exportarIndividual(p);
-  if (B('dSemCor')) B('dSemCor').onclick = () => formComentario(p, 'Fechar sem correção', 'Por que não vai ser corrigida? (obrigatório; ex.: desvio de esquadro aceito, fica assim)', 'Fechar sem correção', 'sem_correcao');
+  if (B('dSemCor')) B('dSemCor').onclick = () => formComentario(p, 'Fechar sem correção', 'Justificativa da aceitação (obrigatório; ex.: desvio de planicidade dentro da tolerância)', 'Fechar sem correção', 'sem_correcao');
   if (B('dCorr')) B('dCorr').onclick = () => { CORRIGIR = corr ? null : id; detalhe(id, true); };
   if (corr) ligarCorrecao(p, reinsp, daReinsp);
   if (B('dIni')) B('dIni').onclick = async () => { await enfileirar({ op: 'status', id, para: 'em_correcao' }); toast('Correção iniciada.'); detalhe(id); };
@@ -1573,15 +1573,15 @@ async function formReinsp(ids, i) {
         <span class="muted">Inspecionada em ${fmtD(p.criado_em)} · ${stTxt(p)}${p.prazo ? ' · prazo ' + fmtD(p.prazo) : ''}</span>
         ${ur ? `<div class="ri-ja${diaLocal(ur.em) === hoje() ? ' hoje' : ''}">${diaLocal(ur.em) === hoje() ? '<b>Já reinspecionada hoje</b>' : 'Última reinspeção em <b>' + fmtD(ur.em) + '</b>'} às ${new Date(ur.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${RI_TXT[ur.para] || ur.para}${evR.length > 1 ? ' · ' + evR.length + ' reinspeções' : ''}${ur.local ? ' · <i>aguardando envio</i>' : ''}${ur.comentario ? '<br><span class="muted">“' + esc(ur.comentario) + '”</span>' : ''}</div>` : ''}
         ${ult.length ? `<div class="fotos">${ult.map(x => `<span class="ft"><span class="ph muted" style="display:grid;place-items:center;height:100%;font-size:.7rem">…</span>${dataFoto(x) ? `<span class="ft-dt">${dataFoto(x)}</span>` : ''}<img data-zoom alt="Foto" data-foto='${esc(JSON.stringify(x))}' hidden></span>`).join('')}</div>` : ''}</div>
-      <div class="ri-res"><button type="button" class="ri-b nao" data-res="continua" aria-pressed="${f.res === 'continua'}">✗ Continua pendente</button><button type="button" class="ri-b sim" data-res="resolvida" aria-pressed="${f.res === 'resolvida'}">✓ Resolvida</button><button type="button" class="ri-b assim" data-res="sem_correcao" aria-pressed="${f.res === 'sem_correcao'}">— Não vai ser corrigida (fica assim)</button></div>
-      <div class="fld"><span class="l">Foto de hoje ${f.res === 'resolvida' ? '(do resolvido)' : f.res === 'sem_correcao' ? '(como fica — opcional)' : '(como está)'}</span><div class="fotos">${novas.map((x, k) => `<span class="ft"><img data-zoom alt="Foto" src="${x.url}" data-geo='${esc(JSON.stringify(x.geo || {}))}'><button type="button" data-rm="${k}" aria-label="Remover">×</button></span>`).join('')}</div>
+      <div class="ri-res"><button type="button" class="ri-b nao" data-res="continua" aria-pressed="${f.res === 'continua'}">✗ Continua pendente</button><button type="button" class="ri-b sim" data-res="resolvida" aria-pressed="${f.res === 'resolvida'}">✓ Resolvida</button><button type="button" class="ri-b assim" data-res="sem_correcao" aria-pressed="${f.res === 'sem_correcao'}">⊘ Aceita sem correção</button></div>
+      <div class="fld"><span class="l">Foto de hoje ${f.res === 'resolvida' ? '(do resolvido)' : f.res === 'sem_correcao' ? '(situação aceita — opcional)' : '(como está)'}</span><div class="fotos">${novas.map((x, k) => `<span class="ft"><img data-zoom alt="Foto" src="${x.url}" data-geo='${esc(JSON.stringify(x.geo || {}))}'><button type="button" data-rm="${k}" aria-label="Remover">×</button></span>`).join('')}</div>
         <div class="addft"><label>📷 Tirar foto<input type="file" accept="image/*" capture="environment" id="riCam"></label><label>🖼 Da galeria<input type="file" accept="image/*" multiple id="riGal"></label></div></div>
       ${f.res === 'continua' ? `<div class="fld"><span class="l">Prazo</span><div class="opts">
         <button type="button" class="opt" data-pz="manter" aria-pressed="${f.prazo === 'manter'}">Manter${p.prazo ? ' (' + fmtD(p.prazo).slice(0, 5) + ')' : ''}</button>
         ${[2, 7].map(n => `<button type="button" class="opt" data-pz="${n}" aria-pressed="${f.prazo === String(n)}">+${n} dias (${fmtD(somaDias(hoje(), n)).slice(0, 5)})</button>`).join('')}
         <button type="button" class="opt" data-pz="data" aria-pressed="${f.prazo === 'data'}">Outra data</button></div>
         ${f.prazo === 'data' ? `<input type="date" id="riData" value="${esc(f.data)}" min="${hoje()}" style="max-width:200px">` : ''}</div>` : ''}
-      ${f.res ? `<div class="fld"><label for="riCom">${f.res === 'sem_correcao' ? 'Por que não vai ser corrigida? <span class="req">*</span>' : 'Comentário (opcional)'}</label><input id="riCom" value="${esc(f.com)}" placeholder="${f.res === 'continua' ? 'Ex.: fizeram só metade' : f.res === 'sem_correcao' ? 'Ex.: desvio de esquadro aceito' : 'Ex.: conferido com o mestre'}"></div>${f.res === 'sem_correcao' ? '<p class="muted" style="margin:0">A pendência fecha como “Fechada sem correção”.</p>' : ''}` : ''}
+      ${f.res ? `<div class="fld"><label for="riCom">${f.res === 'sem_correcao' ? 'Justificativa da aceitação <span class="req">*</span>' : 'Comentário (opcional)'}</label><input id="riCom" value="${esc(f.com)}" placeholder="${f.res === 'continua' ? 'Ex.: fizeram só metade' : f.res === 'sem_correcao' ? 'Ex.: desvio de esquadro dentro da tolerância' : 'Ex.: conferido com o mestre'}"></div>${f.res === 'sem_correcao' ? '<p class="muted" style="margin:0">A pendência fecha como “Fechada sem correção”.</p>' : ''}` : ''}
     </div>`;
     const B = $('ovlB');
     pintarFotos(B);
@@ -1609,7 +1609,7 @@ async function formReinsp(ids, i) {
     if ($('riCom')) f.com = $('riCom').value; if ($('riData')) f.data = $('riData').value;
     const erro = t => { $('riMsg').className = 'msg err'; $('riMsg').textContent = t; };
     if (!f.res) return erro('Escolha: continua pendente ou resolvida.');
-    if (f.res === 'sem_correcao' && !f.com.trim()) return erro('Escreva por que não vai ser corrigida.');
+    if (f.res === 'sem_correcao' && !f.com.trim()) return erro('Escreva a justificativa da aceitação.');
     if (f.res === 'resolvida' && !novas.length) return erro('Tire a foto do resolvido: ela fica como a foto do depois.');
     const prazo = f.res !== 'continua' || f.prazo === 'manter' ? null : f.prazo === 'data' ? f.data : somaDias(hoje(), +f.prazo);
     if (f.res === 'continua' && f.prazo === 'data' && !f.data) return erro('Escolha a data do prazo.');

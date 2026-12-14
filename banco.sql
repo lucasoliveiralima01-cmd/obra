@@ -1242,7 +1242,7 @@ begin
     raise exception '%', case when p.seguranca then 'Só a Segurança do Trabalho fecha esta pendência.' else 'Só a Engenharia fecha a pendência.' end using errcode = '42501';
   end if;
   if p.status not in ('aberta', 'em_correcao', 'corrigida') then raise exception 'Só dá para fechar sem correção pendência em aberto, em correção ou corrigida.'; end if;
-  if coalesce(trim(p_motivo), '') = '' then raise exception 'Escreva por que não vai ser corrigida.'; end if;
+  if coalesce(trim(p_motivo), '') = '' then raise exception 'Escreva a justificativa da aceitação.'; end if;
   perform set_config('app.mudanca_status', '1', true);
   update public.pendencias set status = 'fechada', sem_correcao = true where id = p_id;
   perform set_config('app.mudanca_status', '', true);
@@ -1264,7 +1264,7 @@ begin
   end if;
   if p.status not in ('aberta', 'em_correcao', 'corrigida') then raise exception 'Só dá para reinspecionar pendência em aberto, em correção ou corrigida.'; end if;
   if p_resultado not in ('continua', 'resolvida', 'sem_correcao') then raise exception 'Resultado inválido.'; end if;
-  if p_resultado = 'sem_correcao' and coalesce(trim(p_comentario), '') = '' then raise exception 'Escreva por que não vai ser corrigida.'; end if;
+  if p_resultado = 'sem_correcao' and coalesce(trim(p_comentario), '') = '' then raise exception 'Escreva a justificativa da aceitação.'; end if;
   novo := case when p_resultado in ('resolvida', 'sem_correcao') then 'fechada' when p.status = 'corrigida' then 'aberta' else p.status end;
   insert into public.pendencia_eventos (pendencia, por, acao, de, para, comentario)
   values (p_id, eu, 'reinspecao', p.status, p_resultado, nullif(trim(coalesce(p_comentario, '')), ''));
