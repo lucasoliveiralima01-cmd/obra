@@ -1210,6 +1210,126 @@ $p35$;
 end $passo$;
 
 -- =====================================================================
+-- Passo 36: "Fechada sem correção" — a pendência é encerrada sabendo que não
+-- vai ser corrigida (ex.: esquadro/planicidade aceitos). Fica fechada, com a
+-- marca sem_correcao e o motivo no histórico. Reabrir tira a marca.
+-- =====================================================================
+do $passo$ begin
+  if (select versao from public.banco_versao) >= 36 then return; end if;
+  execute $p36$
+alter table public.pendencias add column if not exists sem_correcao boolean not null default false;
+-- a marca só muda pelas funções; fora de "fechada" ela não vale
+create or replace function public.pend_sem_correcao_guarda() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.sem_correcao is distinct from old.sem_correcao and coalesce(current_setting('app.mudanca_status', true), '') <> '1' then
+    new.sem_correcao := old.sem_correcao;
+  end if;
+  if new.status <> 'fechada' then new.sem_correcao := false; end if;
+  return new;
+end $$;
+drop trigger if exists pend_sem_correcao_guarda on public.pendencias;
+create trigger pend_sem_correcao_guarda before update on public.pendencias for each row execute function public.pend_sem_correcao_guarda();
+
+create or replace function public.pendencia_fechar_sem_correcao(p_id uuid, p_motivo text)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.pendencias; eu text := lower(auth.jwt() ->> 'email');
+begin
+  select * into p from public.pendencias where id = p_id and excluida_em is null for update;
+  if not found then raise exception 'Pendência não encontrada.'; end if;
+  if not public.pend_decide(p.obra, p.seguranca) then
+    raise exception '%', case when p.seguranca then 'Só a Segurança do Trabalho fecha esta pendência.' else 'Só a Engenharia fecha a pendência.' end using errcode = '42501';
+  end if;
+  if p.status not in ('aberta', 'em_correcao', 'corrigida') then raise exception 'Só dá para fechar sem correção pendência em aberto, em correção ou corrigida.'; end if;
+  if coalesce(trim(p_motivo), '') = '' then raise exception 'Escreva por que não vai ser corrigida.'; end if;
+  perform set_config('app.mudanca_status', '1', true);
+  update public.pendencias set status = 'fechada', sem_correcao = true where id = p_id;
+  perform set_config('app.mudanca_status', '', true);
+  insert into public.pendencia_eventos (pendencia, por, acao, de, para, comentario)
+  values (p_id, eu, 'status', p.status, 'sem_correcao', trim(p_motivo));
+end $$;
+grant execute on function public.pendencia_fechar_sem_correcao(uuid, text) to authenticated;
+
+-- reinspeção: além de continua/resolvida, "sem_correcao" (fica assim; fecha sem correção)
+create or replace function public.pendencia_reinspecionar(p_id uuid, p_resultado text, p_comentario text default null, p_prazo date default null)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.pendencias; eu text := lower(auth.jwt() ->> 'email'); novo text;
+begin
+  select * into p from public.pendencias where id = p_id and excluida_em is null for update;
+  if not found then raise exception 'Pendência não encontrada.'; end if;
+  if not public.pend_decide(p.obra, p.seguranca) then
+    raise exception '%', case when p.seguranca then 'Quem reinspeciona esta pendência é a Segurança do Trabalho.' else 'Quem reinspeciona é a Engenharia.' end using errcode = '42501';
+  end if;
+  if p.status not in ('aberta', 'em_correcao', 'corrigida') then raise exception 'Só dá para reinspecionar pendência em aberto, em correção ou corrigida.'; end if;
+  if p_resultado not in ('continua', 'resolvida', 'sem_correcao') then raise exception 'Resultado inválido.'; end if;
+  if p_resultado = 'sem_correcao' and coalesce(trim(p_comentario), '') = '' then raise exception 'Escreva por que não vai ser corrigida.'; end if;
+  novo := case when p_resultado in ('resolvida', 'sem_correcao') then 'fechada' when p.status = 'corrigida' then 'aberta' else p.status end;
+  insert into public.pendencia_eventos (pendencia, por, acao, de, para, comentario)
+  values (p_id, eu, 'reinspecao', p.status, p_resultado, nullif(trim(coalesce(p_comentario, '')), ''));
+  if novo <> p.status then
+    perform set_config('app.mudanca_status', '1', true);
+    update public.pendencias set status = novo, sem_correcao = (p_resultado = 'sem_correcao') where id = p_id;
+    perform set_config('app.mudanca_status', '', true);
+    insert into public.pendencia_eventos (pendencia, por, acao, de, para, comentario)
+    values (p_id, eu, 'status', p.status, case when p_resultado = 'sem_correcao' then 'sem_correcao' else novo end,
+            case when p_resultado = 'sem_correcao' then 'Fechada sem correção na reinspeção' when novo = 'fechada' then 'Resolvida na reinspeção' else 'Continua pendente na reinspeção' end);
+  end if;
+  if p_resultado = 'continua' and p_prazo is not null and p_prazo is distinct from p.prazo then
+    perform set_config('app.renomeando', '1', true);
+    update public.pendencias set prazo = p_prazo where id = p_id;
+    perform set_config('app.renomeando', '', true);
+  end if;
+end $$;
+grant execute on function public.pendencia_reinspecionar(uuid, text, text, date) to authenticated;
+
+-- apagar do histórico: entende o "sem correção" (status 'sem_correcao' = fechada com a marca)
+create or replace function public.pendencia_apagar_evento(p_evento bigint, p_reverter boolean default false)
+returns text
+language plpgsql security definer set search_path = public as $$
+declare e public.pendencia_eventos; st public.pendencia_eventos; p public.pendencias;
+        eu text := lower(auth.jwt() ->> 'email'); volta text; txt text;
+begin
+  if not public.eh_admin() then raise exception 'Só o administrador corrige o histórico.' using errcode = '42501'; end if;
+  select * into e from public.pendencia_eventos where id = p_evento;
+  if not found then raise exception 'Registro não encontrado.'; end if;
+  if e.acao = 'criada' then raise exception 'O registro de criação não pode ser apagado (exclua a pendência).'; end if;
+  select * into p from public.pendencias where id = e.pendencia for update;
+  delete from public.pendencia_eventos where id = e.id;
+  if e.acao = 'reinspecao' then
+    -- a mudança de status que a reinspeção gerou vai junto
+    select * into st from public.pendencia_eventos
+     where pendencia = e.pendencia and acao = 'status' and em between e.em and e.em + interval '10 seconds'
+       and comentario like '%na reinspeção'
+     order by em limit 1;
+    if found then delete from public.pendencia_eventos where id = st.id; if p.status = (case when st.para = 'sem_correcao' then 'fechada' else st.para end) then volta := st.de; end if; end if;
+    txt := 'reinspeção (' || coalesce(e.para, '') || ') de ' || to_char(e.em at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI');
+  elsif e.acao = 'status' then
+    if p.status = (case when e.para = 'sem_correcao' then 'fechada' else e.para end) then volta := e.de; end if;
+    txt := 'mudança de status (' || coalesce(e.de, '') || ' → ' || coalesce(e.para, '') || ') de ' || to_char(e.em at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI');
+  else
+    txt := e.acao || ' de ' || to_char(e.em at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI');
+  end if;
+  if coalesce(e.comentario, '') <> '' then txt := txt || ': “' || left(e.comentario, 120) || '”'; end if;
+  if p_reverter and volta is not null and volta <> p.status then
+    perform set_config('app.mudanca_status', '1', true);
+    update public.pendencias set status = volta where id = p.id;
+    perform set_config('app.mudanca_status', '', true);
+    txt := txt || '; situação voltou para ' || volta;
+  else volta := null;
+  end if;
+  insert into public.pendencia_eventos (pendencia, por, acao, de, para, comentario)
+  values (e.pendencia, eu, 'ajuste', e.acao, volta, 'Removeu do histórico: ' || txt);
+  return volta;
+end $$;
+grant execute on function public.pendencia_apagar_evento(bigint, boolean) to authenticated;
+$p36$;
+  update public.banco_versao set versao = 36, atualizado_em = now();
+  raise notice 'Passo 36 aplicado: fechada sem correção';
+end $passo$;
+
+-- =====================================================================
 -- Conferência final
 -- =====================================================================
 do $fim$ begin

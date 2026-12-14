@@ -24,7 +24,7 @@
   };
   const SELO = {   // status: fundo, texto
     avaliacao: [[221, 234, 245], [33, 98, 140]], aberta: [[251, 226, 222], [178, 46, 34]], em_correcao: [[252, 238, 212], [160, 96, 0]],
-    corrigida: [[222, 233, 246], [47, 111, 176]], fechada: [[224, 243, 230], [30, 120, 66]]
+    corrigida: [[222, 233, 246], [47, 111, 176]], fechada: [[224, 243, 230], [30, 120, 66]], sem_correcao: [[232, 235, 238], [90, 102, 114]]
   };
   const COR_PRI = { critica: [178, 46, 34], alta: [176, 104, 0], media: [26, 36, 46], baixa: [104, 118, 130] };
   const PG = { W: 210, H: 297, M: 14 };
@@ -169,11 +169,11 @@
   /* ================= Consolidado: versões "Em aberto" e "Pós-correção" ================= */
   const C2 = {
     navy: [16, 52, 84], tinta: [28, 36, 46], cinza: [96, 110, 124], rot: [72, 86, 102], borda: [208, 216, 224], faixa: [237, 241, 245], painel: [242, 245, 248],
-    pill: { aberto: [[253, 238, 214], [150, 82, 0]], avaliacao: [[230, 232, 250], [80, 70, 170]], corrigida: [[222, 233, 246], [40, 100, 168]], fechada: [[226, 244, 231], [30, 120, 62]] },
+    pill: { aberto: [[253, 238, 214], [150, 82, 0]], avaliacao: [[230, 232, 250], [80, 70, 170]], corrigida: [[222, 233, 246], [40, 100, 168]], fechada: [[226, 244, 231], [30, 120, 62]], sem_correcao: [[232, 235, 238], [90, 102, 114]] },
     chip: { reg: [[226, 236, 247], [22, 70, 120]], cor: [[253, 240, 222], [176, 96, 0]], fec: [[228, 244, 231], [30, 120, 62]], nada: [[238, 240, 243], [140, 150, 160]] }
   };
   const L2 = { cabTit: 18, cabSub: 24.5, cabLinha: 30.5, obraY: 38.5, card1: 46, cardH: 114, gap: 6, rodLinha: 284, rodTxt: 289.5 };
-  const PILL_TXT = { aberta: 'EM ABERTO', em_correcao: 'EM CORREÇÃO', avaliacao: 'EM AVALIAÇÃO', corrigida: 'CORRIGIDA', fechada: 'FECHADA' };
+  const PILL_TXT = { aberta: 'EM ABERTO', em_correcao: 'EM CORREÇÃO', avaliacao: 'EM AVALIAÇÃO', corrigida: 'CORRIGIDA', fechada: 'FECHADA', sem_correcao: 'SEM CORREÇÃO' };
   function cab2(pdf, o, versaoTxt, n) {
     if (o.logo) { let h = 15, w = h * o.logo.r; if (w > 50) { w = 50; h = w / o.logo.r; } pdf.addImage(o.logo.d, o.logo.tipo || 'PNG', PG.M, 9 + (15 - h) / 2, w, h); }
     else { fonte(pdf, 'bold', 16, C2.navy); pdf.text(uma(pdf, o.empresa || o.obra, 80), PG.M, 20); }

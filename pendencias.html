@@ -122,7 +122,7 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 24px;display:grid;gap:14px
 .l0{display:flex;flex-wrap:wrap;gap:2px 5px;align-items:center;font-size:.78rem;color:var(--muted)}
 .l0 .num{font:600 .8rem var(--f-body);color:var(--muted)}
 .l0 .stt{font-weight:600}
-.stt.st-avaliacao{color:var(--accent)} .stt.st-aberta{color:var(--muted)} .stt.st-em_correcao{color:var(--warn)} .stt.st-corrigida{color:var(--info)} .stt.st-fechada{color:var(--ok)}
+.stt.st-avaliacao{color:var(--accent)} .stt.st-aberta{color:var(--muted)} .stt.st-em_correcao{color:var(--warn)} .stt.st-corrigida{color:var(--info)} .stt.st-fechada{color:var(--ok)} .stt.st-sem_correcao{color:var(--muted)}
 .l0 .inc{color:var(--warn);font-weight:600}
 .cb .loc{font:700 .98rem/1.25 var(--f-body);overflow-wrap:anywhere;margin-top:1px}
 .cb .sub{font-size:.85rem;color:var(--muted);overflow-wrap:anywhere}
@@ -165,7 +165,7 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 24px;display:grid;gap:14px
 .fi-pills{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:.88rem;margin:2px 0}
 .fi-pr,.fi-st{font:600 .8rem var(--f-body);padding:3px 10px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
 .fi-pr.pri-critica{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)} .fi-pr.pri-alta{background:var(--warn-soft);border-color:var(--warn);color:var(--warn)}
-.fi-st.st-avaliacao{border-color:var(--accent)} .fi-st.st-aberta{border-color:var(--bad)} .fi-st.st-em_correcao{border-color:var(--warn)} .fi-st.st-corrigida{border-color:var(--info)} .fi-st.st-fechada{border-color:var(--ok)}
+.fi-st.st-avaliacao{border-color:var(--accent)} .fi-st.st-aberta{border-color:var(--bad)} .fi-st.st-em_correcao{border-color:var(--warn)} .fi-st.st-corrigida{border-color:var(--info)} .fi-st.st-fechada{border-color:var(--ok)} .fi-st.st-sem_correcao{border-color:var(--muted);border-style:dashed}
 .fi-pills .inc{color:var(--warn);font-weight:600}
 .fi-tipo{margin:0;color:var(--muted)}
 .fi-desc{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -185,17 +185,18 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 24px;display:grid;gap:14px
 .fi-fb .fotos .ft img{object-fit:cover}
 .fotos .ft .ft-dt{position:absolute;right:4px;top:4px;z-index:1;background:rgba(0,0,0,.66);color:#fff;border-radius:6px;padding:1px 6px;font:700 .7rem/1.4 var(--f-body);pointer-events:none}
 .fi-fb.ri.continua{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 5%,transparent)} .fi-fb.ri.continua .fi-fl b{color:var(--bad)}
-.fi-fb.ri.resolvida{border-color:var(--ok)} .fi-fb.ri.resolvida .fi-fl b{color:var(--ok)}
+.fi-fb.ri.resolvida{border-color:var(--ok)} .fi-fb.ri.sem_correcao{border-color:var(--muted);border-style:dashed} .fi-fb.ri.resolvida .fi-fl b{color:var(--ok)}
 .ri-top{display:grid;gap:3px}
 .ri-prog{display:grid;gap:6px;font-size:.86rem;color:var(--muted)} .ri-prog b{color:var(--ink)}
 .ri-trilha{display:flex;gap:3px} .ri-trilha i{flex:1;height:6px;border-radius:3px;background:var(--line)} .ri-trilha i.feito{background:var(--ok)} .ri-trilha i.aqui{background:var(--accent)} .ri-top .fotos .ft{width:96px;height:96px}
 .ri-res{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .ri-b{border:2px solid var(--line);background:var(--panel);color:var(--ink);border-radius:12px;padding:16px 8px;font:700 1rem var(--f-body);cursor:pointer}
 .ri-b.nao[aria-pressed="true"]{background:var(--bad);border-color:var(--bad);color:#fff} .ri-b.sim[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:#fff}
+.ri-b.assim{grid-column:1/-1;padding:10px 8px;font-size:.9rem;border-style:dashed} .ri-b.assim[aria-pressed="true"]{background:var(--muted);border-color:var(--muted);border-style:solid;color:#fff}
 .ri-ja{border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-size:.88rem;background:var(--bg)} .ri-ja.hoje{border-color:var(--warn);background:var(--warn-soft)}
 .ri-bar.and{border-color:var(--warn);background:var(--warn-soft)}
 .ri-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--accent);border-radius:var(--r);padding:10px 12px}
-.sub.ri-continua{color:var(--bad);font-weight:600} .sub.ri-resolvida{color:var(--ok);font-weight:600}
+.sub.ri-continua{color:var(--bad);font-weight:600} .sub.ri-resolvida{color:var(--ok);font-weight:600} .sub.ri-sem_correcao{color:var(--muted);font-weight:600}
 .fi-sem{align-self:center;margin:auto 0}
 .fi-add{width:100%}
 .fi-sub{margin:-4px 0 0}
@@ -415,7 +416,11 @@ const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xx
 const clone = o => JSON.parse(JSON.stringify(o));
 const semRede = e => !navigator.onLine || /Failed to fetch|NetworkError|network|fetch|Load failed|conex/i.test(String((e && (e.message || e.error_description)) || e));
 
-const ST = { avaliacao: 'Em avaliação', aberta: 'Aberta', em_correcao: 'Em correção', corrigida: 'Corrigida', fechada: 'Fechada' };
+const ST = { avaliacao: 'Em avaliação', aberta: 'Aberta', em_correcao: 'Em correção', corrigida: 'Corrigida', fechada: 'Fechada', sem_correcao: 'Fechada sem correção' };
+// "fechada sem correção": status fechada com a marca sem_correcao (não vai ser corrigida, fica assim)
+const stK = p => p.status === 'fechada' && p.sem_correcao ? 'sem_correcao' : p.status;
+const stTxt = p => ST[stK(p)] || p.status;
+const RI_TXT = { resolvida: '✓ resolvida', continua: '✗ continua', sem_correcao: '— fica assim (sem correção)' };
 const ST_ORD = ['avaliacao', 'aberta', 'em_correcao', 'corrigida', 'fechada'];
 // sem ofício escolhido (sugestão de quem é de campo ou pendência que a Segurança ainda vai avaliar)
 const A_DEFINIR = 'A definir';
@@ -753,9 +758,11 @@ function itens() {
     if (op.op === 'editar') Object.assign(p, op.campos);
     if (op.op === 'criar' || op.op === 'fotos' || op.op === 'reinspecao') for (const f of op.fotos || []) p.fotos.push({ fid: f.fid, tipo: f.tipo, local: true, em: op.em, tirada_em: f.tirada_em || op.em });
     if (op.op === 'reinspecao') { p.eventos.push({ em: op.em, por: NV.usuario.email, acao: 'reinspecao', de: p.status, para: op.resultado, comentario: op.comentario, local: true });
-      p.status = op.resultado === 'resolvida' ? 'fechada' : p.status === 'corrigida' ? 'aberta' : p.status; if (op.resultado === 'continua' && op.prazo) p.prazo = op.prazo; }
+      p.status = op.resultado === 'resolvida' || op.resultado === 'sem_correcao' ? 'fechada' : p.status === 'corrigida' ? 'aberta' : p.status; p.sem_correcao = op.resultado === 'sem_correcao'; if (op.resultado === 'continua' && op.prazo) p.prazo = op.prazo; }
     if (op.op === 'status' && op.para === 'recusada') { m.delete(op.id); continue; }
     if (op.op === 'status') { p.eventos.push({ em: op.em, por: NV.usuario.email, acao: 'status', de: p.status, para: op.para, comentario: op.comentario, local: true }); p.status = op.para; }
+    if (op.op === 'semcorrecao') { p.eventos.push({ em: op.em, por: NV.usuario.email, acao: 'status', de: p.status, para: 'sem_correcao', comentario: op.comentario, local: true }); p.status = 'fechada'; p.sem_correcao = true; }
+    if (op.op === 'status') p.sem_correcao = false;
     if (op.op === 'comentario') p.eventos.push({ em: op.em, por: NV.usuario.email, acao: 'comentario', comentario: op.texto, local: true });
     if (op.op === 'excluir') m.delete(op.id);
   }
@@ -838,6 +845,8 @@ async function executar(op) {
     const { error } = await sb.rpc('pendencia_reinspecionar', { p_id: op.id, p_resultado: op.resultado, p_comentario: op.comentario || null, p_prazo: op.prazo || null });
     if (error) { if (/pendencia_reinspecionar|reinspecao|schema cache/i.test(error.message || '')) error.message = 'Falta atualizar o banco (rode o banco.sql no Supabase) para registrar reinspeções.'; throw error; } }
   else if (op.op === 'status') { const { error } = await sb.rpc('pendencia_mudar', { p_id: op.id, p_para: op.para, p_comentario: op.comentario || null }); if (error) throw error; }
+  else if (op.op === 'semcorrecao') { const { error } = await sb.rpc('pendencia_fechar_sem_correcao', { p_id: op.id, p_motivo: op.comentario });
+    if (error) { if (/pendencia_fechar_sem_correcao|schema cache/i.test(error.message || '')) error.message = 'Falta atualizar o banco (rode o banco.sql no Supabase) para fechar sem correção.'; throw error; } }
   else if (op.op === 'comentario') { const { error } = await sb.rpc('pendencia_comentar', { p_id: op.id, p_texto: op.texto }); if (error) throw error; }
   else if (op.op === 'excluir') {
     // vai para a lixeira (30 dias); sem a lixeira no banco, apaga de vez como antes
@@ -1034,12 +1043,12 @@ function cardHtml(p) {
   return `<button class="card pri-${p.prioridade}" data-p="${esc(p.id)}">
     <span class="th"><span class="ph">sem foto</span>${ft ? `<img alt="" hidden data-foto='${esc(JSON.stringify(ft))}'>` : ''}${(p.fotos || []).length > 1 ? `<span class="n">${p.fotos.length}</span>` : ''}</span>
     <span class="cb">
-      <span class="l0"><span class="num">${p.numero ? '#' + p.numero : 'nº pendente'}</span><span class="dot">·</span><span class="stt st-${p.status}">${ST[p.status]}</span>${incompleta(p) && p.status !== 'fechada' ? '<span class="dot">·</span><span class="inc">Incompleta</span>' : ''}</span>
+      <span class="l0"><span class="num">${p.numero ? '#' + p.numero : 'nº pendente'}</span><span class="dot">·</span><span class="stt st-${stK(p)}">${stTxt(p)}</span>${incompleta(p) && p.status !== 'fechada' ? '<span class="dot">·</span><span class="inc">Incompleta</span>' : ''}</span>
       <span class="loc">${esc(rotLocal(p))}</span>
       <span class="sub">${esc(p.tipo)}</span>
       <span class="sub">${esc(quemC)}</span>
       ${(() => { const r = (p.eventos || p.pendencia_eventos || []).filter(e => e.acao === 'reinspecao').sort((a, c) => String(c.em).localeCompare(String(a.em)))[0];
-        return r ? `<span class="sub ri-${r.para}">${r.para === 'resolvida' ? '✓ Resolvida' : '✗ Continua'} na reinspeção ${diaLocal(r.em) === hoje() ? 'de hoje' : 'de ' + fmtD(r.em).slice(0, 5)}${r.local ? ' · aguardando envio' : ''}</span>` : ''; })()}
+        return r ? `<span class="sub ri-${r.para}">${r.para === 'resolvida' ? '✓ Resolvida' : r.para === 'sem_correcao' ? '— Fechada sem correção' : '✗ Continua'} na reinspeção ${diaLocal(r.em) === hoje() ? 'de hoje' : 'de ' + fmtD(r.em).slice(0, 5)}${r.local ? ' · aguardando envio' : ''}</span>` : ''; })()}
     </span>
     <span class="cr"><span class="prib pri-${p.prioridade}">${PRI[p.prioridade][0]}</span><span class="chev" aria-hidden="true">›</span></span>
     <span class="cft"><span>${prazo}${p._erro ? ' <span class="tag err">erro ao enviar</span>' : p._fila ? ' <span class="tag fila">aguardando envio</span>' : ''}</span>${nb ? `<span class="muted">Bloqueia ${nb} serviço${nb > 1 ? 's' : ''}</span>` : ''}</span>
@@ -1060,7 +1069,7 @@ function renderPlanta(its) {
       <select class="fsel" id="plPav" aria-label="Pavimento">${pavs.map(n => `<option ${n === PAV_PLANTA ? 'selected' : ''} value="${esc(n)}">${esc(n)} (${cont(n)})</option>`).join('')}</select>
       ${ST_ORD.map(s => `<button class="chip" data-st="${s}" aria-pressed="${F.st.has(s)}">${ST[s]}</button>`).join('')}</div>
       <div class="legst">${ST_ORD.map(s => `<span><i style="background:${COR_ST[s]}"></i>${ST[s]}</span>`).join('')}</div></div>
-    <div class="box">${plantaBox(KEY, com.map(p => ({ u: p.ponto.u, v: p.ponto.v, cor: COR_ST[p.status], id: p.id, rot: p.numero ? String(p.numero) : '?', tit: (p.numero ? '#' + p.numero + ' · ' : '') + p.tipo + ' · ' + rotLocal(p) })), false)}
+    <div class="box">${plantaBox(KEY, com.map(p => ({ u: p.ponto.u, v: p.ponto.v, cor: COR_ST[stK(p)], id: p.id, rot: p.numero ? String(p.numero) : '?', tit: (p.numero ? '#' + p.numero + ' · ' : '') + p.tipo + ' · ' + rotLocal(p) })), false)}
       ${sem.length ? `<p class="muted" style="margin:0">${sem.length} pendência(s) deste pavimento sem local marcado: ${sem.map(p => `<a href="#" data-p="${esc(p.id)}">${p.numero ? '#' + p.numero : 'nova'}</a>`).join(', ')}.</p>` : ''}</div>`;
   const b = $('tabBody');
   $('plPav').onchange = e => { PAV_PLANTA = e.target.value; render(); };
@@ -1084,7 +1093,7 @@ function renderResumo(its) {
     </div>
     <div class="cols"><div class="box"><h3>Por ofício de quem corrige</h3>${tabela(mD, [...mD.keys()].sort(), 'Ofício')}</div><div class="box"><h3>Por pavimento</h3>${tabela(mP, ordP, 'Pavimento')}</div></div>
 
-    <div class="box"><h3>Frentes bloqueadas (pendências não fechadas)</h3>${blq.length ? `<div class="bl">${blq.sort((a, b) => String(a.b.servico).localeCompare(String(b.b.servico))).map(({ p, b }) => `<button data-p="${esc(p.id)}"><b>${esc(b.servico)}</b><span>${esc(b.local || rotLocal(p))}</span><small>${p.numero ? '#' + p.numero : 'nº pendente'} · ${esc(p.tipo)} · ${esc(rotResp(p))} · ${ST[p.status]}${vencida(p) ? ' · em atraso' : ''}</small></button>`).join('')}</div>` : '<p class="muted" style="margin:0">Nenhum serviço travado por pendência.</p>'}</div>`;
+    <div class="box"><h3>Frentes bloqueadas (pendências não fechadas)</h3>${blq.length ? `<div class="bl">${blq.sort((a, b) => String(a.b.servico).localeCompare(String(b.b.servico))).map(({ p, b }) => `<button data-p="${esc(p.id)}"><b>${esc(b.servico)}</b><span>${esc(b.local || rotLocal(p))}</span><small>${p.numero ? '#' + p.numero : 'nº pendente'} · ${esc(p.tipo)} · ${esc(rotResp(p))} · ${stTxt(p)}${vencida(p) ? ' · em atraso' : ''}</small></button>`).join('')}</div>` : '<p class="muted" style="margin:0">Nenhum serviço travado por pendência.</p>'}</div>`;
   $('tabBody').querySelectorAll('[data-p]').forEach(x => x.onclick = () => detalhe(x.dataset.p));
   $('tabBody').querySelectorAll('[data-res]').forEach(x => x.onclick = () => {
     const r = x.dataset.res; Object.assign(F, { blq: false, inc: false, venc: false, fila: false, minhas: false, paraMim: false, meu: false, resp: '', pav: '', disc: '', tipo: '', pri: '', q: '' });
@@ -1094,7 +1103,7 @@ function renderResumo(its) {
 }
 
 /* ======================= planta: marcar e mostrar o local ======================= */
-const COR_ST = { avaliacao: '#6a5acd', aberta: '#c23b2f', em_correcao: '#b86e00', corrigida: '#2f6fb0', fechada: '#23804a' };
+const COR_ST = { avaliacao: '#6a5acd', aberta: '#c23b2f', em_correcao: '#b86e00', corrigida: '#2f6fb0', fechada: '#23804a', sem_correcao: '#6b7785' };
 // pins: [{u, v, cor, id, rot}] com u, v de 0 a 1 sobre a imagem
 // pav: nome da planta do IFC (plantaDe(pavimento))
 function plantaBox(pav, pins, marcavel) {
@@ -1332,9 +1341,10 @@ function ligarCorrecao(p, reinsp, daReinsp) {
   const statusDepois = e => { // para onde a situação volta se este registro sair (só se nada depois dele mexeu no status)
     const t0 = Date.parse(e.em) + (e.acao === 'reinspecao' ? 10000 : 0);
     if (p.eventos.some(x => x !== e && (x.acao === 'reinspecao' || (x.acao === 'status' && !(e.acao === 'reinspecao' && /reinspeção/i.test(x.comentario || '') && Date.parse(x.em) <= t0))) && Date.parse(x.em) > Date.parse(e.em))) return null;
-    if (e.acao === 'status') return p.status === e.para ? e.de : null;
+    const pk = x => x === 'sem_correcao' ? 'fechada' : x;
+    if (e.acao === 'status') return p.status === pk(e.para) ? e.de : null;
     if (e.acao === 'reinspecao') { const t = Date.parse(e.em); const st = p.eventos.find(x => x.acao === 'status' && /reinspeção/i.test(x.comentario || '') && Date.parse(x.em) >= t && Date.parse(x.em) - t <= 10000);
-      return st && p.status === st.para ? st.de : null; }
+      return st && p.status === pk(st.para) ? st.de : null; }
     return null; };
   const apagarEv = async (e, fotosJunto) => {
     const volta = statusDepois(e);
@@ -1363,7 +1373,7 @@ function ligarCorrecao(p, reinsp, daReinsp) {
       fimPreparo(); if (out.length) { await enfileirar({ op: 'fotos', id: p.id, fotos: out }); toast('Foto adicionada.'); detalhe(p.id, true); } })());
     inp.click(); };
   box.querySelectorAll('[data-apri]').forEach(b => b.onclick = async () => { const i = +b.dataset.apri, e = reinsp[i], fs = (daReinsp[i] || []).filter(f => f.id && !f.local);
-    if (!confirm('Apagar a ' + (i + 1) + 'ª reinspeção (' + fmtD(e.em) + ', ' + (e.para === 'resolvida' ? 'resolvida' : 'continua') + ')' + (fs.length ? ' e a(s) ' + fs.length + ' foto(s) dela' : '') + '?\n\nNão dá para desfazer.')) return;
+    if (!confirm('Apagar a ' + (i + 1) + 'ª reinspeção (' + fmtD(e.em) + ', ' + (RI_TXT[e.para] || e.para).replace(/^\S+ /, '') + ')' + (fs.length ? ' e a(s) ' + fs.length + ' foto(s) dela' : '') + '?\n\nNão dá para desfazer.')) return;
     b.disabled = true; await apagarEv(e, fs); });
 }
 function detalhe(id, mantemRolagem) {
@@ -1376,7 +1386,8 @@ function detalhe(id, mantemRolagem) {
   const evTxt = e => e.acao === 'criada' ? (e.para === 'avaliacao' ? (p.seguranca ? 'registrou e mandou para a Segurança avaliar' : 'sugeriu a pendência') : 'registrou a pendência')
     : e.acao === 'status' && e.de === 'avaliacao' && e.para === 'aberta' ? 'aprovou e encaminhou para correção'
     : e.acao === 'status' && e.para === 'recusada' ? 'não aprovou' : e.acao === 'editada' ? 'editou os dados' : e.acao === 'foto' ? (e.para === 'reinspecao' ? 'anexou foto da reinspeção' : 'anexou foto do ' + e.para)
-    : e.acao === 'reinspecao' ? (e.para === 'resolvida' ? 'reinspecionou: resolvida' : 'reinspecionou: continua pendente')
+    : e.acao === 'reinspecao' ? (e.para === 'resolvida' ? 'reinspecionou: resolvida' : e.para === 'sem_correcao' ? 'reinspecionou: fica assim — fechou sem correção' : 'reinspecionou: continua pendente')
+    : e.acao === 'status' && e.para === 'sem_correcao' ? (/reinspeção/i.test(e.comentario || '') ? 'mudou para “Fechada sem correção”' : 'fechou sem correção')
     : e.acao === 'status' && /reinspeção/i.test(e.comentario || '') ? 'mudou para “' + (ST[e.para] || e.para) + '”'
     : e.acao === 'ajuste' ? 'corrigiu o histórico' : e.acao === 'comentario' ? 'comentou' : e.acao === 'excluida' ? (/restaurada/.test(e.comentario || '') ? 'restaurou da lixeira' : 'mandou para a lixeira')
     : (e.para === 'aberta' && (e.de === 'corrigida' || e.de === 'fechada')) ? (e.de === 'fechada' ? 'reabriu' : 'reprovou a correção') : 'mudou para “' + (ST[e.para] || e.para) + '”';
@@ -1391,7 +1402,7 @@ function detalhe(id, mantemRolagem) {
     reabrir: ['dReab', 'ghost', 'Reabrir'], recusar: ['dRec', 'danger', 'Não aprovar'], encaminhar: ['dEnc', 'ok', 'Encaminhar para correção'] };
   const doStatus = Object.keys(BT).filter(k => pode[k]);
   const editarNoRodape = pode.editar && doStatus.length < 2;
-  const menu = [pode.editar && !editarNoRodape ? '<button type="button" role="menuitem" id="dEd">Editar</button>' : '', '<button type="button" role="menuitem" id="dPdf">Exportar PDF (individual)</button>', ehAdmin() && !p._fila ? `<button type="button" role="menuitem" id="dCorr">${corr ? 'Sair da correção do histórico' : 'Corrigir histórico e fotos'}</button>` : '', pode.excluir ? '<button type="button" role="menuitem" class="ruim" id="dDel">Excluir</button>' : ''].filter(Boolean);
+  const menu = [pode.editar && !editarNoRodape ? '<button type="button" role="menuitem" id="dEd">Editar</button>' : '', pode.reinsp ? '<button type="button" role="menuitem" id="dSemCor">Fechar sem correção</button>' : '', '<button type="button" role="menuitem" id="dPdf">Exportar PDF (individual)</button>', ehAdmin() && !p._fila ? `<button type="button" role="menuitem" id="dCorr">${corr ? 'Sair da correção do histórico' : 'Corrigir histórico e fotos'}</button>` : '', pode.excluir ? '<button type="button" role="menuitem" class="ruim" id="dDel">Excluir</button>' : ''].filter(Boolean);
   // título: a descrição curta; sem descrição (ou muito longa), o tipo do problema
   const desc = String(p.descricao || '').trim(), descTitulo = desc && desc.length <= 90 && !desc.includes('\n');
   const prazoTxt = p.status === 'fechada' ? '' : vencida(p) ? `<b class="ruim">Venceu em ${fmtD(p.prazo)}</b>` : p.prazo ? `<span>Prazo ${fmtD(p.prazo)}</span>` : '<span class="muted">Sem prazo</span>';
@@ -1405,10 +1416,10 @@ function detalhe(id, mantemRolagem) {
   const ultRes = reinsp.length && reinsp[reinsp.length - 1].para === 'resolvida' && p.status === 'fechada' ? reinsp.length - 1 : -1;
   const botoesRi = e => corr && e.id && !e.local ? `<span class="acts" style="justify-self:start"><button type="button" class="btn sm ghost" data-edev="${esc(String(e.id))}">Editar texto</button><button type="button" class="btn sm danger" data-apri="${reinsp.indexOf(e)}">Apagar esta reinspeção</button></span>` : '';
   const caixasReinsp = reinsp.map((e, i) => { if (i === ultRes) return ''; const arr = daReinsp[i];
-    return `<div class="fi-fb ri ${e.para}"><span class="fi-fl">${i + 1}ª reinspeção · ${fmtD(e.em)} · <b>${e.para === 'resolvida' ? '✓ resolvida' : '✗ continua'}</b></span>${arr.length ? galeria(arr) : '<span class="muted fi-sem">Sem foto</span>'}${e.comentario ? `<span class="muted" style="justify-self:start">${esc(e.comentario)}</span>` : ''}${botoesRi(e)}</div>`; }).join('');
+    return `<div class="fi-fb ri ${e.para}"><span class="fi-fl">${i + 1}ª reinspeção · ${fmtD(e.em)} · <b>${RI_TXT[e.para] || e.para}</b></span>${arr.length ? galeria(arr) : '<span class="muted fi-sem">Sem foto</span>'}${e.comentario ? `<span class="muted" style="justify-self:start">${esc(e.comentario)}</span>` : ''}${botoesRi(e)}</div>`; }).join('');
   const depoisSoltas = fotos('depois').filter(f => !daReinsp.some((a, i) => i !== ultRes && a.includes(f)));
   const addDepois = pode.corrigir ? '<button type="button" class="btn ghost fi-add" id="dCor2">+ Adicionar foto</button>' : corr && !p._fila ? '<button type="button" class="btn ghost fi-add" id="dAddDep">+ Adicionar foto do depois</button>' : '';
-  const caixaDepois = ultRes < 0 ? caixaFotos('depois', 'Depois', addDepois, depoisSoltas) : (() => { const e = reinsp[ultRes];
+  const caixaDepois = ultRes < 0 && stK(p) === 'sem_correcao' && !depoisSoltas.length && !addDepois ? '' : ultRes < 0 ? caixaFotos('depois', 'Depois', addDepois, depoisSoltas) : (() => { const e = reinsp[ultRes];
     return `<div class="fi-fb ri resolvida"><span class="fi-fl">Depois · ${ultRes + 1}ª reinspeção · ${fmtD(e.em)} · <b>✓ resolvida</b></span>${depoisSoltas.length ? galeria(depoisSoltas) : '<span class="muted fi-sem">Sem foto do depois</span>'}${e.comentario ? `<span class="muted" style="justify-self:start">${esc(e.comentario)}</span>` : ''}${addDepois}${botoesRi(e)}</div>`; })();
   const insp = fotos('antes')[0], dIns = insp ? fmtD(insp.tirada_em || insp.em || p.criado_em) : fmtD(p.criado_em);
   const kv = [
@@ -1420,7 +1431,7 @@ function detalhe(id, mantemRolagem) {
     <div class="fi-top">
       <h2 class="fi-tit">${esc(descTitulo ? desc : p.tipo)}</h2>
       <p class="fi-loc">${esc(rotLocal(p))}</p>
-      <div class="fi-pills"><span class="fi-pr pri-${p.prioridade}">${PRI[p.prioridade][0]}</span><span class="fi-st st-${p.status}">${ST[p.status]}</span>${p.seguranca ? '<span class="fi-st">Segurança do trabalho</span>' : ''}${prazoTxt}${incompleta(p) && p.status !== 'fechada' ? '<span class="inc">Incompleta</span>' : ''}${p._fila ? '<span class="tag fila">aguardando envio</span>' : ''}</div>
+      <div class="fi-pills"><span class="fi-pr pri-${p.prioridade}">${PRI[p.prioridade][0]}</span><span class="fi-st st-${stK(p)}">${stTxt(p)}</span>${p.seguranca ? '<span class="fi-st">Segurança do trabalho</span>' : ''}${prazoTxt}${incompleta(p) && p.status !== 'fechada' ? '<span class="inc">Incompleta</span>' : ''}${p._fila ? '<span class="tag fila">aguardando envio</span>' : ''}</div>
       ${descTitulo ? `<p class="fi-tipo">${esc(p.tipo)}</p>` : desc ? `<p class="fi-desc">${esc(desc)}</p>` : ''}
       <div class="fi-resp"><span class="fi-l">Responsável pela correção</span><b>${esc([p.disciplina && p.disciplina !== A_DEFINIR ? p.disciplina : 'Ofício a definir', rotQuemCorrige(p)].filter(Boolean).join(' · '))}</b></div>
       ${kv.length ? `<dl class="fi-kv">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
@@ -1430,7 +1441,7 @@ function detalhe(id, mantemRolagem) {
     ${op ? `<div class="aviso">Não foi enviado: ${esc(op.erro)}<div class="acts" style="margin-top:6px"><button class="btn sm" id="dRetry" type="button">Tentar de novo</button><button class="btn sm danger" id="dDescartar" type="button">Descartar esta alteração</button></div></div>` : ''}
     <div class="fi-meio${temPlanta ? '' : ' so'}">
       <section><h3>Fotos</h3><div class="fi-fotos">${caixaFotos('antes', reinsp.length ? 'Inspeção · ' + dIns : 'Antes')}${caixasReinsp}${caixaDepois}</div></section>
-      ${temPlanta ? `<section><h3>Local na planta</h3><p class="muted fi-sub">${esc(rotLocal(p))}</p><div class="fi-pl">${plantaBox(p.ponto.pav, [{ u: p.ponto.u, v: p.ponto.v, cor: COR_ST[p.status] }], 'ficha')}<button type="button" class="btn sm fi-amp" id="dAmp">Ampliar planta</button></div></section>` : ''}
+      ${temPlanta ? `<section><h3>Local na planta</h3><p class="muted fi-sub">${esc(rotLocal(p))}</p><div class="fi-pl">${plantaBox(p.ponto.pav, [{ u: p.ponto.u, v: p.ponto.v, cor: COR_ST[stK(p)] }], 'ficha')}<button type="button" class="btn sm fi-amp" id="dAmp">Ampliar planta</button></div></section>` : ''}
     </div>
     <section class="fi-at"><h3>Atividade</h3>
       ${tem ? `<div class="com"><textarea id="dCom" rows="1" maxlength="2000" placeholder="Adicionar comentário" aria-label="Comentário (não muda o status)"></textarea><button class="btn ghost" id="dComOk" type="button">Enviar</button></div>` : ''}
@@ -1462,6 +1473,7 @@ function detalhe(id, mantemRolagem) {
   if (B('dEd')) B('dEd').onclick = () => formPend(id);
   if (B('dRei')) B('dRei').onclick = () => formReinsp([p.id], 0);
   if (B('dPdf')) B('dPdf').onclick = () => exportarIndividual(p);
+  if (B('dSemCor')) B('dSemCor').onclick = () => formComentario(p, 'Fechar sem correção', 'Por que não vai ser corrigida? (obrigatório; ex.: desvio de esquadro aceito, fica assim)', 'Fechar sem correção', 'sem_correcao');
   if (B('dCorr')) B('dCorr').onclick = () => { CORRIGIR = corr ? null : id; detalhe(id, true); };
   if (corr) ligarCorrecao(p, reinsp, daReinsp);
   if (B('dIni')) B('dIni').onclick = async () => { await enfileirar({ op: 'status', id, para: 'em_correcao' }); toast('Correção iniciada.'); detalhe(id); };
@@ -1558,18 +1570,18 @@ async function formReinsp(ids, i) {
     $('ovlB').innerHTML = `<div style="display:grid;gap:12px">
       ${seq ? `<div class="ri-prog"><span>${esc(p.pavimento)}: local <b>${nLugar} de ${lugares.length}</b> · pendência <b>${i + 1} de ${ids.length}</b></span><span class="ri-trilha">${lugares.map((l, k) => `<i class="${k + 1 < nLugar ? 'feito' : k + 1 === nLugar ? 'aqui' : ''}" title="${esc(l)}"></i>`).join('')}</span></div>` : ''}
       <div class="ri-top"><b>${p.numero ? '#' + p.numero : 'Pendência'} · ${esc(String(p.descricao || '').trim() || p.tipo)}</b><span class="muted">${esc(rotLocal(p))} · ${esc(p.disciplina || '')}</span>
-        <span class="muted">Inspecionada em ${fmtD(p.criado_em)} · ${ST[p.status]}${p.prazo ? ' · prazo ' + fmtD(p.prazo) : ''}</span>
-        ${ur ? `<div class="ri-ja${diaLocal(ur.em) === hoje() ? ' hoje' : ''}">${diaLocal(ur.em) === hoje() ? '<b>Já reinspecionada hoje</b>' : 'Última reinspeção em <b>' + fmtD(ur.em) + '</b>'} às ${new Date(ur.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${ur.para === 'resolvida' ? '✓ resolvida' : '✗ continua'}${evR.length > 1 ? ' · ' + evR.length + ' reinspeções' : ''}${ur.local ? ' · <i>aguardando envio</i>' : ''}${ur.comentario ? '<br><span class="muted">“' + esc(ur.comentario) + '”</span>' : ''}</div>` : ''}
+        <span class="muted">Inspecionada em ${fmtD(p.criado_em)} · ${stTxt(p)}${p.prazo ? ' · prazo ' + fmtD(p.prazo) : ''}</span>
+        ${ur ? `<div class="ri-ja${diaLocal(ur.em) === hoje() ? ' hoje' : ''}">${diaLocal(ur.em) === hoje() ? '<b>Já reinspecionada hoje</b>' : 'Última reinspeção em <b>' + fmtD(ur.em) + '</b>'} às ${new Date(ur.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${RI_TXT[ur.para] || ur.para}${evR.length > 1 ? ' · ' + evR.length + ' reinspeções' : ''}${ur.local ? ' · <i>aguardando envio</i>' : ''}${ur.comentario ? '<br><span class="muted">“' + esc(ur.comentario) + '”</span>' : ''}</div>` : ''}
         ${ult.length ? `<div class="fotos">${ult.map(x => `<span class="ft"><span class="ph muted" style="display:grid;place-items:center;height:100%;font-size:.7rem">…</span>${dataFoto(x) ? `<span class="ft-dt">${dataFoto(x)}</span>` : ''}<img data-zoom alt="Foto" data-foto='${esc(JSON.stringify(x))}' hidden></span>`).join('')}</div>` : ''}</div>
-      <div class="ri-res"><button type="button" class="ri-b nao" data-res="continua" aria-pressed="${f.res === 'continua'}">✗ Continua pendente</button><button type="button" class="ri-b sim" data-res="resolvida" aria-pressed="${f.res === 'resolvida'}">✓ Resolvida</button></div>
-      <div class="fld"><span class="l">Foto de hoje ${f.res === 'resolvida' ? '(do resolvido)' : '(como está)'}</span><div class="fotos">${novas.map((x, k) => `<span class="ft"><img data-zoom alt="Foto" src="${x.url}" data-geo='${esc(JSON.stringify(x.geo || {}))}'><button type="button" data-rm="${k}" aria-label="Remover">×</button></span>`).join('')}</div>
+      <div class="ri-res"><button type="button" class="ri-b nao" data-res="continua" aria-pressed="${f.res === 'continua'}">✗ Continua pendente</button><button type="button" class="ri-b sim" data-res="resolvida" aria-pressed="${f.res === 'resolvida'}">✓ Resolvida</button><button type="button" class="ri-b assim" data-res="sem_correcao" aria-pressed="${f.res === 'sem_correcao'}">— Não vai ser corrigida (fica assim)</button></div>
+      <div class="fld"><span class="l">Foto de hoje ${f.res === 'resolvida' ? '(do resolvido)' : f.res === 'sem_correcao' ? '(como fica — opcional)' : '(como está)'}</span><div class="fotos">${novas.map((x, k) => `<span class="ft"><img data-zoom alt="Foto" src="${x.url}" data-geo='${esc(JSON.stringify(x.geo || {}))}'><button type="button" data-rm="${k}" aria-label="Remover">×</button></span>`).join('')}</div>
         <div class="addft"><label>📷 Tirar foto<input type="file" accept="image/*" capture="environment" id="riCam"></label><label>🖼 Da galeria<input type="file" accept="image/*" multiple id="riGal"></label></div></div>
       ${f.res === 'continua' ? `<div class="fld"><span class="l">Prazo</span><div class="opts">
         <button type="button" class="opt" data-pz="manter" aria-pressed="${f.prazo === 'manter'}">Manter${p.prazo ? ' (' + fmtD(p.prazo).slice(0, 5) + ')' : ''}</button>
         ${[2, 7].map(n => `<button type="button" class="opt" data-pz="${n}" aria-pressed="${f.prazo === String(n)}">+${n} dias (${fmtD(somaDias(hoje(), n)).slice(0, 5)})</button>`).join('')}
         <button type="button" class="opt" data-pz="data" aria-pressed="${f.prazo === 'data'}">Outra data</button></div>
         ${f.prazo === 'data' ? `<input type="date" id="riData" value="${esc(f.data)}" min="${hoje()}" style="max-width:200px">` : ''}</div>` : ''}
-      ${f.res ? `<div class="fld"><label for="riCom">Comentário (opcional)</label><input id="riCom" value="${esc(f.com)}" placeholder="${f.res === 'continua' ? 'Ex.: fizeram só metade' : 'Ex.: conferido com o mestre'}"></div>` : ''}
+      ${f.res ? `<div class="fld"><label for="riCom">${f.res === 'sem_correcao' ? 'Por que não vai ser corrigida? <span class="req">*</span>' : 'Comentário (opcional)'}</label><input id="riCom" value="${esc(f.com)}" placeholder="${f.res === 'continua' ? 'Ex.: fizeram só metade' : f.res === 'sem_correcao' ? 'Ex.: desvio de esquadro aceito' : 'Ex.: conferido com o mestre'}"></div>${f.res === 'sem_correcao' ? '<p class="muted" style="margin:0">A pendência fecha como “Fechada sem correção”.</p>' : ''}` : ''}
     </div>`;
     const B = $('ovlB');
     pintarFotos(B);
@@ -1597,6 +1609,7 @@ async function formReinsp(ids, i) {
     if ($('riCom')) f.com = $('riCom').value; if ($('riData')) f.data = $('riData').value;
     const erro = t => { $('riMsg').className = 'msg err'; $('riMsg').textContent = t; };
     if (!f.res) return erro('Escolha: continua pendente ou resolvida.');
+    if (f.res === 'sem_correcao' && !f.com.trim()) return erro('Escreva por que não vai ser corrigida.');
     if (f.res === 'resolvida' && !novas.length) return erro('Tire a foto do resolvido: ela fica como a foto do depois.');
     const prazo = f.res !== 'continua' || f.prazo === 'manter' ? null : f.prazo === 'data' ? f.data : somaDias(hoje(), +f.prazo);
     if (f.res === 'continua' && f.prazo === 'data' && !f.data) return erro('Escolha a data do prazo.');
@@ -1608,7 +1621,7 @@ async function formReinsp(ids, i) {
     } catch (e) { $('riOk').disabled = false; return erro('Não foi possível salvar: ' + ((e && e.message) || e)); }
     delete $('ovl').dataset.form;
     sv.feitos[p.id] = f.res; sv.rasc = null; sv.i = i + 1; riGravar(seq ? sv : null);
-    toast((p.numero ? '#' + p.numero + ': ' : '') + (f.res === 'resolvida' ? 'resolvida e fechada.' : 'continua pendente' + (prazo ? ', prazo ' + fmtD(prazo).slice(0, 5) : '') + '.'), 3500);
+    toast((p.numero ? '#' + p.numero + ': ' : '') + (f.res === 'resolvida' ? 'resolvida e fechada.' : f.res === 'sem_correcao' ? 'fechada sem correção.' : 'continua pendente' + (prazo ? ', prazo ' + fmtD(prazo).slice(0, 5) : '') + '.'), 3500);
     if (seq && i + 1 < ids.length) proxima(); else if (seq) fimAndar(); else detalhe(p.id);
   };
 }
@@ -1616,7 +1629,7 @@ async function formReinsp(ids, i) {
 function fimAndar() {
   const ses = riLer(); riGravar(null); closeSheet();
   const v = Object.values((ses && ses.feitos) || {}), n = k => v.filter(x => x === k).length;
-  toast('Reinspeção do andar terminada: ' + n('continua') + ' continuam, ' + n('resolvida') + ' resolvida(s)' + (n('pulada') ? ', ' + n('pulada') + ' pulada(s)' : '') + '.', 6000);
+  toast('Reinspeção do andar terminada: ' + n('continua') + ' continuam, ' + n('resolvida') + ' resolvida(s)' + (n('sem_correcao') ? ', ' + n('sem_correcao') + ' fechada(s) sem correção' : '') + (n('pulada') ? ', ' + n('pulada') + ' pulada(s)' : '') + '.', 6000);
 }
 function formComentario(p, titulo, rotulo, botao, para) {
   openSheet(titulo, `<p style="margin:0"><b>${p.numero ? '#' + p.numero : 'Pendência'}</b> · ${esc(rotLocal(p))}</p><div class="fld"><label for="rCom">${esc(rotulo)}</label><textarea id="rCom"></textarea></div>`,
@@ -1624,6 +1637,7 @@ function formComentario(p, titulo, rotulo, botao, para) {
   $('rCom').focus();
   $('rC').onclick = () => { delete $('ovl').dataset.form; detalhe(p.id); };
   $('rOk').onclick = async () => { const c = $('rCom').value.trim(); if (!c) { $('rMsg').className = 'msg err'; $('rMsg').textContent = 'Escreva o motivo.'; return; }
+    if (para === 'sem_correcao') { await enfileirar({ op: 'semcorrecao', id: p.id, comentario: c }); delete $('ovl').dataset.form; toast('Fechada sem correção.', 4000); detalhe(p.id); return; }
     await enfileirar({ op: 'status', id: p.id, para: para || 'aberta', comentario: c }); delete $('ovl').dataset.form;
     if (para === 'recusada') { toast('Não aprovada. Ela sai da lista e fica 30 dias na lixeira.', 5000); closeSheet(); return; }
     toast(botao === 'Reprovar' ? 'Correção reprovada. A pendência voltou para “aberta”.' : 'Pendência reaberta.', 5000); detalhe(p.id); };
@@ -1631,7 +1645,7 @@ function formComentario(p, titulo, rotulo, botao, para) {
 
 /* ---------------- relatório em PDF ---------------- */
 const GRUPOS = { disciplina: 'Ofício de quem corrige', tipo: 'Tipo de problema', pavimento: 'Pavimento' };
-const FSTATUS = { naberto: ['Abertas, em correção e em avaliação', p => ['aberta', 'em_correcao', 'avaliacao'].includes(p.status)], corfec: ['Corrigidas e fechadas', p => p.status === 'corrigida' || p.status === 'fechada'], nfechadas: ['Não fechadas', p => p.status !== 'fechada'], avaliacao: ['Em avaliação', p => p.status === 'avaliacao'], abertas: ['Abertas e em correção', p => p.status === 'aberta' || p.status === 'em_correcao'], corrigidas: ['Corrigidas (aguardando aprovação)', p => p.status === 'corrigida'], fechadas: ['Fechadas', p => p.status === 'fechada'], todas: ['Todas', () => true] };
+const FSTATUS = { naberto: ['Abertas, em correção e em avaliação', p => ['aberta', 'em_correcao', 'avaliacao'].includes(p.status)], corfec: ['Corrigidas e fechadas', p => p.status === 'corrigida' || p.status === 'fechada'], nfechadas: ['Não fechadas', p => p.status !== 'fechada'], avaliacao: ['Em avaliação', p => p.status === 'avaliacao'], abertas: ['Abertas e em correção', p => p.status === 'aberta' || p.status === 'em_correcao'], corrigidas: ['Corrigidas (aguardando aprovação)', p => p.status === 'corrigida'], fechadas: ['Fechadas', p => p.status === 'fechada'], semcor: ['Fechadas sem correção', p => p.status === 'fechada' && p.sem_correcao], todas: ['Todas', () => true] };
 // opções do relatório fotográfico guardadas neste aparelho (logo da empresa e endereço de cada obra)
 const lsLer = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
 const lsGravar = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); return true; } catch (e) { return false; } };
@@ -1675,7 +1689,7 @@ async function formRelatorio() {
   let mod = lsLer('pend_rel_mod2') || 'consolidado';
   let ver = lsLer('pend_rel_ver') || 'aberto';
   // status de cada versão do consolidado
-  const SV = { aberto: [['abertas', 'Abertas e em correção'], ['avaliacao', 'Em avaliação'], ['naberto', 'Abertas, em correção e em avaliação']], pos: [['corfec', 'Corrigidas e fechadas'], ['corrigidas', 'Só corrigidas (aguardando aprovação)'], ['fechadas', 'Só fechadas']] };
+  const SV = { aberto: [['abertas', 'Abertas e em correção'], ['avaliacao', 'Em avaliação'], ['naberto', 'Abertas, em correção e em avaliação']], pos: [['corfec', 'Corrigidas e fechadas'], ['corrigidas', 'Só corrigidas (aguardando aprovação)'], ['fechadas', 'Só fechadas'], ['semcor', 'Só fechadas sem correção']] };
   const encherStatus = () => { const sel = $('rgS'), at = sel.value;
     const L3 = mod === 'consolidado' ? SV[ver] : Object.entries(FSTATUS).filter(([k]) => !['naberto', 'corfec'].includes(k)).map(([k, v]) => [k, v[0]]);
     sel.innerHTML = L3.map(([k, n]) => `<option value="${k}">${n}</option>`).join(''); if (L3.some(x => x[0] === at)) sel.value = at; };
@@ -1750,7 +1764,7 @@ async function plantaInteira(p) {
   cv.width = Math.round(img.naturalWidth * sc); cv.height = Math.round(img.naturalHeight * sc); const g = cv.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
   const px = p.ponto.u * cv.width, py = p.ponto.v * cv.height, rr = Math.max(9, cv.width / 70);
-  g.fillStyle = COR_ST[p.status] || '#c23b2f'; g.strokeStyle = '#fff'; g.lineWidth = rr / 3.5;
+  g.fillStyle = COR_ST[stK(p)] || '#c23b2f'; g.strokeStyle = '#fff'; g.lineWidth = rr / 3.5;
   g.beginPath(); g.arc(px, py - rr * 1.35, rr, 0, Math.PI * 2); g.moveTo(px - rr * .75, py - rr * .7); g.lineTo(px, py); g.lineTo(px + rr * .75, py - rr * .7); g.fill(); g.stroke();
   const d = cv.toDataURL('image/jpeg', .85), w = cv.width, h = cv.height; cv.width = cv.height = 0; return { d, w, h };
 }
@@ -1768,13 +1782,13 @@ async function prepararPend(p, comPlanta, contar) {
   const evs = (p.eventos || []).slice().sort(ord); let ini = 0;
   evs.forEach((e, i) => { if (e.acao === 'status' && e.para === 'aberta' && (e.de === 'corrigida' || e.de === 'fechada')) ini = i + 1; });
   const depoisDe = evs.slice(ini);
-  const cor = depoisDe.filter(e => e.para === 'corrigida').pop(), fec = depoisDe.filter(e => e.para === 'fechada').pop();
+  const cor = depoisDe.filter(e => e.para === 'corrigida').pop(), fec = depoisDe.filter(e => e.para === 'fechada' || e.para === 'sem_correcao').pop();
   const desc = String(p.descricao || '').trim(), descTitulo = desc && desc.length <= 90 && !desc.includes('\n');
   const planta = comPlanta ? await plantaInteira(p).catch(() => ({ erro: true })) : null; if (planta && planta.erro) contar();
   return {
     numeroTxt: p.numero ? '#' + p.numero : '(nº pendente)', titulo: descTitulo ? desc : p.tipo, descricao: desc,
     localTxt: [p.pavimento, p.local_tipo === 'Apartamento' && p.unidade ? 'Apto ' + p.unidade : [p.local_tipo, p.unidade].filter(Boolean).join(' '), p.comodo].filter(Boolean).join('  /  '),
-    status: p.status, statusTxt: ST[p.status] || p.status, prioridade: p.prioridade, prioridadeTxt: (PRI[p.prioridade] || ['—'])[0],
+    status: stK(p), statusTxt: stTxt(p), prioridade: p.prioridade, prioridadeTxt: (PRI[p.prioridade] || ['—'])[0],
     servico: p.tipo, responsavel: [p.disciplina && p.disciplina !== A_DEFINIR ? p.disciplina : '', p.responsavel_nome || (p.equipe ? EQUIPE[p.equipe] : '')].filter(Boolean).join(' · ') || 'A definir',
     bloqueia: (p.bloqueios || []).map(b => b.servico + (b.local ? ' (' + b.local + ')' : '')).join('; '),
     registrada: fmtDH(p.criado_em) + ' · ' + nomeDe(p.criado_por), regEm: fmtDH(p.criado_em), regPor: nomeDe(p.criado_por),
@@ -1828,7 +1842,7 @@ async function plantaParaPdf(p) {
   const cv = document.createElement('canvas'); cv.width = 600; cv.height = Math.round(600 * ch / cw); const g = cv.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, x0, y0, cw, ch, 0, 0, cv.width, cv.height);
   const px = (cx - x0) / cw * cv.width, py = (cy - y0) / ch * cv.height;
-  g.fillStyle = COR_ST[p.status] || '#c23b2f'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(px, py - 16, 12, 0, Math.PI * 2); g.moveTo(px - 9, py - 8); g.lineTo(px, py); g.lineTo(px + 9, py - 8); g.fill(); g.stroke();
+  g.fillStyle = COR_ST[stK(p)] || '#c23b2f'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(px, py - 16, 12, 0, Math.PI * 2); g.moveTo(px - 9, py - 8); g.lineTo(px, py); g.lineTo(px + 9, py - 8); g.fill(); g.stroke();
   g.strokeStyle = '#8a949c'; g.lineWidth = 2; g.strokeRect(1, 1, cv.width - 2, cv.height - 2);
   return { d: cv.toDataURL('image/jpeg', .85), w: cv.width, h: cv.height, tipo: 'planta' };
 }
@@ -1861,7 +1875,7 @@ async function gerarPdf(arr, g, stTxt, comFotos, prog) {
         for (const f of sel) { const im = await fotoParaPdf(f).catch(() => null); if (im) fimgs.push(Object.assign(im, { tipo: f.tipo })); } }
       const hTxt = 7 + ls.reduce((s, l) => s + l.length * 4, 0); const hFt = fimgs.length ? 46 : 0;
       precisa(Math.min(hTxt + hFt + 4, H - 40));
-      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11); pdf.text((p.numero ? '#' + p.numero : 'nº pendente') + '  ·  ' + ST[p.status], M, y);
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11); pdf.text((p.numero ? '#' + p.numero : 'nº pendente') + '  ·  ' + stTxt(p), M, y);
       pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5); pdf.setTextColor(90, 107, 120); pdf.text('Registrada em ' + fmtDH(p.criado_em) + ' por ' + nomeDe(p.criado_por), W - M, y, { align: 'right' }); pdf.setTextColor(20, 34, 46); y += 5.5;
       info.forEach(([a], i) => { precisa(ls[i].length * 4 + 1); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.text(a + ':', M, y); pdf.setFont('helvetica', 'normal'); pdf.text(ls[i], M + 30, y); y += ls[i].length * 4; });
       if (fimgs.length) { precisa(46); let x = M; const hh = 40;
