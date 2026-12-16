@@ -18,7 +18,7 @@ function dxf() {
     ...ret('ARQ-ParedeGesso', 430, 520, 492, 525), ...ret('ARQ-ParedeGesso', 430, 365, 435, 520),   // closet (sem porta)
     ...ret('ARQ-Pilares', 0, 0, 30, 30), ...ret('ARQ-Pilares', 970, 0, 1000, 30), ...ret('ARQ-Pilares', 0, 570, 30, 600), ...ret('ARQ-Pilares', 970, 570, 1000, 600), ...ret('ARQ-Pilares', 485, 570, 515, 600),
     ...ins('ARQ-Esquadria', 'PORTA 90', 100, 365, 0), ...ins('ARQ-Esquadria', 'PORTA 90', 700, 365, 0), ...ins('ARQ-Esquadria', 'PORTA 90', 315, 540, 270),
-    ...ins('ARQ-Equipamento', 'VASO SANITÁRIO PLENO', 350, 400, 0), ...ins('ARQ-Móveis', 'SOFÁ 210X90 PLENO', 800, 500, 0),
+    ...ins('ARQ-Equipamento', 'VASO SANITÁRIO PLENO', 350, 400, 0), ...ins('ARQ-Móveis', 'SOFÁ 210X90 PLENO', 800, 500, 0), ...ret('ARQ-Móveis', 600, 400, 680, 460),   // mesa: polilinha solta, fora de bloco
     ...mtext('ARQ-Textos', 150, 470, 10, 'APTOS\\P101 a 301'), ...mtext('ARQ-Textos', 750, 450, 10, 'APTOS\\P102 a 302'),
     ...mtext('ARQ-Textos', 380, 520, 10, 'DORMITÓRIO'), ...mtext('ARQ-Textos', 200, 530, 10, 'ESTAR'), ...mtext('ARQ-Textos', 500, 200, 10, 'CIRCULAÇÃO'),
     ...mtext('ARQ-Texto Esquadria', 145, 330, 7, 'PM01\\POSSO 98x217')

@@ -9,7 +9,7 @@ test('base: unidade pelo tamanho do prédio (cabeçalho errado), peças por fam�
   const b = base();
   assert.strictEqual(b.unidade, 0.01, 'cm, apesar do $INSUNITS = 1 (polegada)');
   assert.deepStrictEqual(b.bb, [0, 0, 10, 6]);
-  assert.deepStrictEqual(b.pecas.map(p => p.fam).sort(), ['Sofá', 'Vaso sanitário']);
+  assert.deepStrictEqual(b.pecas.map(p => p.fam).sort(), ['Móveis (outros)', 'Sofá', 'Vaso sanitário'], 'a mesa (polilinha solta na camada de móveis) também é peça');
   const k = Object.fromEntries(b.textos.map(t => [t.t.split('\n')[0], t.k]));
   assert.deepStrictEqual(k, { APTOS: 'apto', 'DORMITÓRIO': 'nome', ESTAR: 'nome', 'CIRCULAÇÃO': 'nome', PM01: 'etiqueta' });
 });
@@ -29,8 +29,11 @@ test('recorte de um final: linhas cortadas no contorno, peças e textos de dentr
   const b = base(), [a] = B.proporFinais(b), r = B.recorteFinal(b, a.poly);
   assert.deepStrictEqual(r.pecas.map(p => p.fam), ['Vaso sanitário']);
   assert.ok(r.textos.some(t => t.t === 'DORMITÓRIO') && !r.textos.some(t => t.t === 'CIRCULAÇÃO'));
-  assert.ok(r.linhas.every(l => l.segs.every(s => s[0] < 5.4 && s[2] < 5.4)), 'nada do 02 além da divisa');
-  const sul = B.cortarSeg([-1, 0.5], [2, 0.5], [[0, 0], [1, 0], [1, 1], [0, 1]]); assert.deepStrictEqual(sul, [[0, 0.5, 1, 0.5]]);
+  assert.ok(r.linhas.every(l => l.segs.every(s => s[0] < 5.65 && s[2] < 5.65)), 'do 02, no máximo a fachada até 50 cm além da divisa');
+  assert.ok(r.linhas.some(l => l.cat === 'parede' && l.segs.some(s => Math.abs(s[0] - 5.07) < 0.01 && Math.abs(s[2] - 5.07) < 0.01)), 'a face do lado do 02 da parede de divisa sai');
+  const Q = [[0, 0], [1, 0], [1, 1], [0, 1]], arred = l => l.map(s => s.map(v => +v.toFixed(3)));
+  assert.deepStrictEqual(arred(B.cortarSeg([-1, 0.5], [2, 0.5], Q)), [[-0.08, 0.5, 1.08, 0.5]], 'corta com 8 cm de folga');
+  assert.deepStrictEqual(arred(B.cortarSeg([-3, 1.03], [9, 1.03], Q)), [[-0.074, 1.03, 1.074, 1.03]], 'face de fora (3 cm fora do contorno): fica o trecho ao lado, inteiro');
 });
 
 test('folha NBR: margens, selo de 178 mm, dobras do A3, escala que cabe', () => {

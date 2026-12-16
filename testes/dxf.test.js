@@ -9,9 +9,11 @@ const g = pares => pares.map(([c, v]) => c + '\n' + v).join('\n');
 const ret = (cam, x0, y0, x1, y1) => [[0, 'LWPOLYLINE'], [8, cam], [90, 4], [70, 1], [10, x0], [20, y0], [10, x1], [20, y0], [10, x1], [20, y1], [10, x0], [20, y1]];
 function dxfExemplo(pilares) {
   return g([[0, 'SECTION'], [2, 'HEADER'], [9, '$ACADVER'], [1, 'AC1032'], [9, '$INSUNITS'], [70, 5], [0, 'ENDSEC'],
-    [0, 'SECTION'], [2, 'BLOCKS'], [0, 'BLOCK'], [8, '0'], [2, 'CADEIRA'], [10, 0], [20, 0], [0, 'LINE'], [8, '0'], [10, 0], [20, 0], [11, 50], [21, 0], [0, 'ENDBLK'], [0, 'ENDSEC'],
+    [0, 'SECTION'], [2, 'BLOCKS'], [0, 'BLOCK'], [8, '0'], [2, 'CADEIRA'], [10, 0], [20, 0], [0, 'LINE'], [8, '0'], [10, 0], [20, 0], [11, 50], [21, 0], [0, 'ENDBLK'],
+    [0, 'BLOCK'], [8, '0'], [2, 'BANCO'], [10, 0], [20, 0], [0, 'LINE'], [8, '0'], [10, 10], [20, 0], [11, 10], [21, 50], [0, 'ENDBLK'], [0, 'ENDSEC'],
     [0, 'SECTION'], [2, 'ENTITIES'],
     [0, 'INSERT'], [8, 'ARQ-Móveis'], [2, 'CADEIRA'], [10, 100], [20, 100], [50, 90],
+    [0, 'INSERT'], [8, 'ARQ-Móveis'], [2, 'BANCO'], [10, 300], [20, 100], [41, -1],
     [0, 'LWPOLYLINE'], [8, 'ARQ-Esquadria'], [90, 2], [70, 0], [10, 0], [20, 0], [42, 1], [10, 200], [20, 0],
     [0, 'MTEXT'], [8, 'ARQ-Textos'], [10, 250], [20, 450], [40, 10], [1, '\\pxqc;{\\fArial|b0;DORMIT\\U+00D3RIO}'],
     [0, 'MTEXT'], [8, 'ARQ-Textos'], [10, 250], [20, 420], [40, 8], [1, 'FORRO H=240cm'], [101, 'Embedded Object'], [10, 1], [20, 0], [11, 250], [21, 420],
@@ -25,6 +27,8 @@ test('DXF: blocos girados, arco pelo bulge, texto do MTEXT limpo', () => {
   assert.strictEqual(d.versao, 'AC1032');
   const cad = d.entidades.find(e => e.bloco === 'CADEIRA'); assert.strictEqual(cad.camada, 'ARQ-Móveis', 'herda a camada do INSERT');
   assert.ok(Math.abs(cad.pts[1][0] - 100) < 1e-9 && Math.abs(cad.pts[1][1] - 150) < 1e-9, 'girada 90°: a linha de 50 sobe');
+  const esp = d.entidades.find(e => e.bloco === 'BANCO');   // espelhada: só 41 = -1 (o 42 omitido vale 1, não -1)
+  assert.deepStrictEqual(esp.pts, [[290, 100], [290, 150]], 'espelhada em x, sem virar de cabeça para baixo');
   const arc = d.entidades.find(e => e.camada === 'ARQ-Esquadria'); assert.ok(arc.pts.length > 5);
   assert.ok(arc.pts.every(p => Math.abs(Math.hypot(p[0] - 100, p[1]) - 100) < 1e-6), 'semicírculo de raio 100 com centro (100, 0)');
   assert.ok(arc.pts.some(p => p[1] < -90), 'bulge 1 (positivo): da esquerda para a direita, passa por baixo');

@@ -45,7 +45,8 @@
         textos.push({ x: m(e.x), y: m(e.y), h: r3(e.h * f), rot: Math.round(e.rot * 1000) / 1000, t, k: tipoTexto(t, cat) }); continue; }
       const pts = e.pts.map(p => [m(p[0]), m(p[1])]);
       if (cat === 'parede' || cat === 'pilar') for (const [x, y] of pts) { if (x < bb[0]) bb[0] = x; if (y < bb[1]) bb[1] = y; if (x > bb[2]) bb[2] = x; if (y > bb[3]) bb[3] = y; }   // o prédio: o resto do DXF (quadro da folha, peças soltas) fica fora
-      if (cat === 'peca' && e.peca) { const id = 'p' + e.peca; let p = pecas.get(id); if (!p) pecas.set(id, p = { id, fam: familia(e.bloco, e.camada), linhas: [] }); p.linhas.push(pts); continue; }
+      // linha solta numa camada de móveis/equipamentos (ex.: a mesa) também é peça
+      if (cat === 'peca') { const id = e.peca ? 'p' + e.peca : 'l' + linhas.length + '_' + pecas.size; let p = pecas.get(id); if (!p) pecas.set(id, p = { id, fam: familia(e.bloco, e.camada), linhas: [] }); p.linhas.push(pts); continue; }
       linhas.push({ cat, pts, fechado: e.fechado, peca: e.peca || 0 });
     }
     if (!isFinite(bb[0])) for (const l of linhas) for (const [x, y] of l.pts) { if (x < bb[0]) bb[0] = x; if (y < bb[1]) bb[1] = y; if (x > bb[2]) bb[2] = x; if (y > bb[3]) bb[3] = y; }
@@ -140,8 +141,8 @@
           if (ln >= 0 && ln !== l) { if (ok(ln) && !(vistos.get(ln) <= d)) vistos.set(ln, d); continue; } dist.set(n, d + 1); fila.push(n); } }
       const dmin = Math.min(...vistos.values()), perto = [...vistos].filter(([, d]) => d <= dmin + 1).map(([v]) => dono.has(v) ? dono.get(v) : -1), ap = new Set(perto);
       if (ap.size === 1 && !ap.has(-1)) dono.set(l, perto[0]); }
-    // contorno: os cômodos + até 30 cm por cima das paredes (e dos vãos minúsculos dentro delas), cada apartamento por si
-    const k = Math.round(0.3 / g);
+    // contorno: os cômodos + até 50 cm por cima das paredes (e dos vãos minúsculos dentro delas), cada apartamento por si
+    const k = Math.round(0.5 / g);   // até 50 cm de parede (a de divisa entra inteira); para antes de qualquer cômodo
     return finais.map((f, i) => {
       const reg = new Uint8Array(R.W * R.H), dist = new Uint8Array(R.W * R.H), fila = [];
       for (let c = 0; c < reg.length; c++) { const l = R.lab[c]; if (l >= 0 && dono.get(l) === i) { reg[c] = 1; fila.push(c); } }
@@ -155,19 +156,30 @@
 
   /* ---------------- recorte de um final ---------------- */
   const dentro = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
-  // trechos de um segmento dentro do polígono: corta nas interseções com as bordas e fica com os pedaços de dentro
-  function cortarSeg(a, b, P) {
-    const ts = [0, 1], dx = b[0] - a[0], dy = b[1] - a[1];
-    for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length], ex = q[0] - p[0], ey = q[1] - p[1], den = dx * ey - dy * ex; if (Math.abs(den) < 1e-12) continue;
-      const t = ((p[0] - a[0]) * ey - (p[1] - a[1]) * ex) / den, u = ((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) / den; if (t > 0 && t < 1 && u >= 0 && u <= 1) ts.push(t); }
-    ts.sort((x, y) => x - y); const o = [];
-    for (let i = 0; i + 1 < ts.length; i++) { const t0 = ts[i], t1 = ts[i + 1]; if (t1 - t0 < 1e-9) continue; const tm = (t0 + t1) / 2; if (!dentro(a[0] + dx * tm, a[1] + dy * tm, P)) continue;
-      const s = [a[0] + dx * t0, a[1] + dy * t0, a[0] + dx * t1, a[1] + dy * t1]; const l = o[o.length - 1]; if (l && Math.abs(l[2] - s[0]) < 1e-9 && Math.abs(l[3] - s[1]) < 1e-9) { l[2] = s[2]; l[3] = s[3]; } else o.push(s); }
-    return o;
+  // trechos de um segmento dentro do polígono, com folga de 8 cm: a face de fora da parede cai em cima do contorno (que vem
+  // de uma grade de 5 cm) e não pode sumir aos pedaços. Percorre o segmento a cada 2 cm e acha a entrada e a saída por bisseção.
+  // Pedaço cortado com menos de 30 cm some (toco de parede do vizinho encostando na divisa: as do próprio apartamento não são
+  // cortadas); falha de até 30 cm entre pedaços fecha.
+  const BORDA = 0.08;
+  const distPoli = (x, y, P) => { let m = Infinity; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1e-12;
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / L2)); m = Math.min(m, Math.hypot(x - a[0] - t * (b[0] - a[0]), y - a[1] - t * (b[1] - a[1]))); } return m; };
+  function cortarSeg(a, b, P, bb) {
+    bb = bb || [Math.min(...P.map(p => p[0])), Math.min(...P.map(p => p[1])), Math.max(...P.map(p => p[0])), Math.max(...P.map(p => p[1]))];
+    if (Math.max(a[0], b[0]) < bb[0] - BORDA || Math.min(a[0], b[0]) > bb[2] + BORDA || Math.max(a[1], b[1]) < bb[1] - BORDA || Math.min(a[1], b[1]) > bb[3] + BORDA) return [];
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy), ok = t => { const x = a[0] + dx * t, y = a[1] + dy * t; return dentro(x, y, P) || distPoli(x, y, P) < BORDA; };
+    const n = Math.max(1, Math.ceil(L / 0.02)), tr = [], pedaco = (t0, t1) => { if (t1 - t0 > 1e-6) tr.push([t0, t1]); };
+    let ant = ok(0), ini = 0;
+    for (let i = 1; i <= n; i++) { const v = ok(i / n); if (v === ant) continue; let lo = (i - 1) / n, hi = i / n; for (let k = 0; k < 20; k++) { const m = (lo + hi) / 2; if (ok(m) === ant) lo = m; else hi = m; }
+      if (ant) pedaco(ini, lo); else ini = hi; ant = v; }
+    if (ant) pedaco(ini, 1);
+    // falha de até 30 cm na mesma linha (a face oscila em cima do contorno): fecha; depois tira os tocos
+    for (let i = tr.length - 1; i > 0; i--) if ((tr[i][0] - tr[i - 1][1]) * L < 0.3) { tr[i - 1][1] = tr[i][1]; tr.splice(i, 1); }
+    return tr.filter(([t0, t1]) => t1 - t0 > 1 - 1e-9 || (t1 - t0) * L >= 0.3).map(([t0, t1]) => [a[0] + dx * t0, a[1] + dy * t0, a[0] + dx * t1, a[1] + dy * t1]);
   }
   function recorteFinal(base, P) {
     const linhas = []; let bb = [Infinity, Infinity, -Infinity, -Infinity]; const inc = (x, y) => { bb[0] = Math.min(bb[0], x); bb[1] = Math.min(bb[1], y); bb[2] = Math.max(bb[2], x); bb[3] = Math.max(bb[3], y); };
-    for (const l of base.linhas) { const segs = []; for (let i = 0; i + 1 < l.pts.length; i++) segs.push(...cortarSeg(l.pts[i], l.pts[i + 1], P)); if (segs.length) { linhas.push({ cat: l.cat, segs, fechado: l.fechado && segs.length === l.pts.length - 1, pts: l.pts }); segs.forEach(s => { inc(s[0], s[1]); inc(s[2], s[3]); }); } }
+    const bbP = [Math.min(...P.map(p => p[0])), Math.min(...P.map(p => p[1])), Math.max(...P.map(p => p[0])), Math.max(...P.map(p => p[1]))];
+    for (const l of base.linhas) { const segs = []; for (let i = 0; i + 1 < l.pts.length; i++) segs.push(...cortarSeg(l.pts[i], l.pts[i + 1], P, bbP)); if (segs.length) { linhas.push({ cat: l.cat, segs, fechado: l.fechado && segs.length === l.pts.length - 1, pts: l.pts }); segs.forEach(s => { inc(s[0], s[1]); inc(s[2], s[3]); }); } }
     const pecas = base.pecas.filter(p => dentro(p.c[0], p.c[1], P)), textos = base.textos.filter(t => dentro(t.x, t.y, P));
     P.forEach(q => inc(q[0], q[1]));
     return { linhas, pecas, textos, bb };

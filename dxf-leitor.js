@@ -90,7 +90,7 @@
           case 'MULTILEADER': { const t = um(e, 304, ''); if (!t) break; const ix = e.g.findIndex(x => x[0] === 12); const x = ix >= 0 ? +e.g[ix][1] : num(e, 10, 0), y = ix >= 0 ? +(e.g.slice(ix).find(q => q[0] === 22) || [0, 0])[1] : num(e, 20, 0);
             texto(M, cam, blocoN, x, y, num(e, 41, 1), 0, t); break; }
           case 'INSERT': { const antes = peca; if (!prof) peca = ++inst; const b = blocos.get(um(e, 2, '')); (e.atr || []).forEach(a => texto(M, cam, blocoN || um(e, 2, ''), num(a, 10, 0), num(a, 20, 0), num(a, 40, 1), rad(num(a, 50, 0)), um(a, 1, '')));
-            if (!b || prof > 8) { peca = antes; break; } const sx = num(e, 41, 1), sy = num(e, 42, sx), r = rad(num(e, 50, 0)), nc = num(e, 70, 1) || 1, nr = num(e, 71, 1) || 1, dc = num(e, 44, 0), dr = num(e, 45, 0);
+            if (!b || prof > 8) { peca = antes; break; } const sx = num(e, 41, 1), sy = num(e, 42, 1), r = rad(num(e, 50, 0)), nc = num(e, 70, 1) || 1, nr = num(e, 71, 1) || 1, dc = num(e, 44, 0), dr = num(e, 45, 0);
             for (let ci = 0; ci < nc; ci++) for (let ri = 0; ri < nr; ri++) {
               const cos = Math.cos(r), sin = Math.sin(r), ox = num(e, 10, 0) + cos * ci * dc - sin * ri * dr, oy = num(e, 20, 0) + sin * ci * dc + cos * ri * dr;
               const T = [cos * sx, sin * sx, -sin * sy, cos * sy, ox - (cos * sx * b.x - sin * sy * b.y), oy - (sin * sx * b.x + cos * sy * b.y)];
