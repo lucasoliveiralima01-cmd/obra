@@ -11,10 +11,17 @@
         "source": "github",
         "repo": "DietrichGebert/ponytail"
       }
+    },
+    "gstack": {
+      "source": {
+        "source": "github",
+        "repo": "garrytan/gstack"
+      }
     }
   },
   "enabledPlugins": {
     "claude-code-setup@claude-plugins-official": true,
-    "ponytail@ponytail": true
+    "ponytail@ponytail": true,
+    "gstack@gstack": true
   }
 }
