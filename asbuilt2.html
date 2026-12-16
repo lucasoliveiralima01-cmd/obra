@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#22425c">
+<title>As-built · tipo</title>
+<link rel="icon" href="icones/asbuilt.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700&family=Source+Sans+3:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="estilo.css">
+<style>
+/* cores e fontes comuns: estilo.css; aqui só as desta página */
+:root{--plan-bg:#fbfcfc;--wall:#1d2b36;--fin:#7d8b96;--peca:#9aa6af;--pil:#9aa5ae;--sel:#c2410c}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--plan-bg:#0f1b24;--wall:#d8e2ea;--fin:#7f93a2;--peca:#566a79;--pil:#4d5d69;--sel:#fb923c}}
+:root[data-theme="dark"]{--plan-bg:#0f1b24;--wall:#d8e2ea;--fin:#7f93a2;--peca:#566a79;--pil:#4d5d69;--sel:#fb923c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px var(--f-body)}
+.brand{background:var(--navy);color:var(--brand-ink)}
+.brand-in{display:flex;align-items:center;gap:14px;max-width:1400px;margin:0 auto;padding:10px 16px}
+.brand img{height:36px;width:36px}.ttl h1{font:700 1.3rem/1.1 var(--f-disp);margin:0}.ttl span{font-size:.82rem;color:#d4e4ee}
+main{max-width:1400px;margin:0 auto;padding:14px 16px 28px;display:grid;gap:14px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tab{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px 18px;font:700 .92rem var(--f-body);color:var(--ink);min-height:44px}
+.tab[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;gap:12px;align-content:start}
+.card h2{margin:0;font:700 1.05rem var(--f-disp);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.card h2 small{font:500 .8rem var(--f-body);color:var(--muted)}
+.muted{color:var(--muted);font-size:.88rem}
+.btn{background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent);border-radius:7px;padding:8px 14px;font:600 .9rem var(--f-body);min-height:44px}
+.btn.ghost{background:none;color:var(--accent)}
+.lnk{background:none;border:0;color:var(--accent);font:600 .88rem var(--f-body);padding:6px 2px;min-height:36px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fld{display:grid;gap:5px}.fld>label,.fld>.l{font:600 .72rem var(--f-disp);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.fld input:not([type=file]):not([type=checkbox]),.fld select,.fld textarea{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:9px;width:100%;font-size:1rem;color:var(--ink)}
+.fld small{color:var(--muted);font-size:.8rem}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.opt{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:600 .9rem var(--f-body);color:var(--ink);min-height:44px}
+.opt[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.fins{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}.fins .opt{display:grid;line-height:1.1}.fins small{font:500 .66rem var(--f-body);opacity:.8}
+.lay{display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:860px){.lay{grid-template-columns:1fr}}
+.plano{position:relative;background:var(--plan-bg);border:1px solid var(--line);border-radius:var(--r);height:72vh;height:72dvh;min-height:360px;overflow:hidden;touch-action:none}
+.plano canvas{display:block;width:100%;height:100%}
+.pov{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
+.ibtn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 11px;font:600 .85rem var(--f-body);color:var(--ink);min-height:44px}
+.dica{position:absolute;left:50%;top:8px;transform:translateX(-50%);background:var(--ink);color:var(--panel);font-size:.84rem;padding:6px 11px;border-radius:7px;max-width:calc(100% - 16px)}
+details>summary{font:700 .95rem var(--f-disp);cursor:pointer;min-height:32px}
+.chks{display:grid;gap:2px;margin:6px 0 10px}.chk{display:flex;gap:8px;align-items:center;font-size:.92rem;min-height:34px}.chk input{width:20px;height:20px}
+.folha{background:#fff;border:1px solid var(--line);border-radius:6px;width:100%;display:block}
+.logo{display:flex;gap:10px;align-items:center}.logo img{max-height:48px;max-width:140px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:2px}
+.vazio{border:1px dashed var(--line);border-radius:var(--r);padding:24px;display:grid;gap:10px;justify-items:start}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:9px 15px;border-radius:8px;font-size:.88rem;z-index:50;max-width:calc(100% - 32px)}
+.msg{font-size:.86rem}.msg.err{color:var(--bad)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="brand"><div class="brand-in"><img src="icones/asbuilt.svg" alt=""><div class="ttl"><h1>As-built</h1><span id="sub">Apartamento-tipo</span></div></div></header>
+<main>
+  <nav class="tabs" aria-label="Etapas"><button class="tab" data-aba="base">Base do tipo</button><button class="tab" data-aba="prancha">Prancha</button><button class="tab" data-aba="modelo">Modelo de exportação</button></nav>
+  <section id="corpo"><p class="muted">Carregando…</p></section>
+</main>
+<div class="toast" id="toast" hidden role="status"></div>
+<script src="app.js"></script>
+<script src="dxf-leitor.js"></script>
+<script src="ab2-base.js"></script>
+<script src="ab2-prancha.js"></script>
+<script>
+{
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const toast = (t, ms) => { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms || 3800); };
+const tok = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const B = window.AB2Base, PR = window.AB2Prancha;
+
+/* armazenamento neste navegador (IndexedDB); sem ele, só na memória desta aba */
+const DB = (() => { let p = null; const mem = new Map();
+  const abrir = () => p || (p = new Promise((ok, er) => { try { const r = indexedDB.open('asbuilt2', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => er(r.error); } catch (e) { er(e); } }));
+  return {
+    async ler(k) { try { const d = await abrir(); return await new Promise((ok, er) => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => er(q.error); }); } catch (e) { return mem.get(k); } },
+    async gravar(k, v) { mem.set(k, v); try { const d = await abrir(); await new Promise((ok, er) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; t.onerror = () => er(t.error); }); } catch (e) { toast('Não foi possível salvar neste navegador; os dados ficam só nesta aba.'); } }
+  }; })();
+
+const S = { aba: 'base', tipo: null, modelo: {}, sel: null, verTodo: false, editar: false, view: null, pr: { formato: 'a3', orient: 'paisagem', escala: 0, titulo: '', notas: 'Medidas em centímetros.' } };
+const salvarTipo = () => DB.gravar('tipoA', S.tipo), salvarModelo = () => DB.gravar('modelo', S.modelo);
+const finalSel = () => S.tipo && S.tipo.finais.find(f => f.final === S.sel);
+const faixa = f => f.pavs.length ? f.pavs[0] + f.final + (f.pavs.length > 1 ? ' a ' + f.pavs[f.pavs.length - 1] + f.final : '') : f.final;
+const pavsTexto = f => f.pavs.length ? f.pavs[0] + 'º' + (f.pavs.length > 1 ? ' ao ' + f.pavs[f.pavs.length - 1] + 'º' : '') : '—';
+// recorte de cada final, refeito só quando o contorno muda
+const RECS = new Map();
+const recorte = f => { const k = JSON.stringify(f.poly), c = RECS.get(f.final); if (c && c.k === k) return c.r; const r = B.recorteFinal(S.tipo.base, f.poly); RECS.set(f.final, { k, r }); return r; };
+
+function abas() { document.querySelectorAll('[data-aba]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.aba === S.aba); b.onclick = () => { S.aba = b.dataset.aba; S.editar = false; abas(); tela(); }; }); }
+function tela() { ({ base: telaBase, prancha: telaPrancha, modelo: telaModelo })[S.aba](); }
+
+/* ======================= base do tipo ======================= */
+async function carregarDxf(arq) {
+  const msg = $('mDxf'); if (msg) { msg.className = 'msg'; msg.textContent = 'Lendo ' + arq.name + '…'; }
+  try {
+    const dxf = DXFLeitor.lerDXF(await arq.arrayBuffer()), base = B.montarBase(dxf);
+    if (!base.linhas.some(l => l.cat === 'parede')) throw new Error('não achei paredes (camada com "parede" no nome).');
+    const finais = B.proporFinais(base).map(f => ({ final: f.final, pavs: f.pavs, poly: f.poly }));
+    const fam = {}; base.pecas.forEach(p => { fam[p.fam] = true; });
+    S.tipo = { nome: 'Tipo A', arquivo: arq.name, base, finais, vis: { cat: Object.assign({}, PR.VIS_PADRAO.cat), fam, txt: Object.assign({}, PR.VIS_PADRAO.txt) } };
+    S.sel = finais[0] ? finais[0].final : null; S.view = null; RECS.clear(); await salvarTipo();
+    toast(finais.length ? finais.length + ' finais encontrados. Confira o contorno de cada um.' : 'Base carregada. Não achei os títulos dos apartamentos ("APTOS 402 a 702"): crie os finais.');
+    tela();
+  } catch (e) { console.error(e); if (msg) { msg.className = 'msg err'; msg.textContent = 'Não foi possível ler o DXF: ' + (e.message || e); } }
+}
+function telaBase() {
+  const C = $('corpo');
+  if (!S.tipo) { C.innerHTML = `<div class="card"><h2>Tipo A <small>4º ao 7º pavimento</small></h2><div class="vazio">
+      <b>Planta de arquitetura do pavimento tipo (DXF)</b>
+      <span class="muted">É a base de todas as disciplinas. Os finais (01 a 12) saem dos títulos da planta ("APTOS 402 a 702"); o contorno de cada um é uma proposta para conferir e ajustar. No AutoCAD: Salvar como → DXF.</span>
+      <input type="file" id="fDxf" accept=".dxf"><span class="msg" id="mDxf"></span></div></div>`;
+    $('fDxf').onchange = () => $('fDxf').files[0] && carregarDxf($('fDxf').files[0]); return; }
+  const t = S.tipo, base = t.base;
+  if (!finalSel() && t.finais.length) S.sel = t.finais[0].final;
+  const fams = [...new Set(base.pecas.map(p => p.fam))].sort((a, b) => a.localeCompare(b, 'pt'));
+  const ck = (k, rot, v) => `<label class="chk"><input type="checkbox" data-vis="${k}" ${v ? 'checked' : ''}>${esc(rot)}</label>`;
+  const cats = [['parede', 'Paredes'], ['pilar', 'Pilares'], ['esquadria', 'Portas e janelas'], ['forro', 'Forro e sanca'], ['hachura', 'Hachuras'], ['cota', 'Cotas do projeto'], ['outro', 'Outras linhas']];
+  const txts = [['nome', 'Nomes dos cômodos'], ['etiqueta', 'Etiquetas das esquadrias'], ['nota', 'Notas do projeto'], ['apto', 'Títulos dos apartamentos']];
+  C.innerHTML = `<div class="lay"><aside class="card">
+      <h2>${esc(t.nome)} <small>${esc(t.arquivo)}</small></h2>
+      <div class="fld"><span class="l">Finais</span><div class="fins">${t.finais.map(f => `<button class="opt" data-fin="${esc(f.final)}" aria-pressed="${f.final === S.sel && !S.verTodo}">${esc(f.final)}<small>${esc(faixa(f))}</small></button>`).join('')}</div></div>
+      <div class="row"><button class="opt" id="bTodo" aria-pressed="${S.verTodo}">Pavimento todo</button><button class="opt" id="bEdit" aria-pressed="${S.editar}" ${finalSel() ? '' : 'disabled'}>Ajustar contorno</button></div>
+      <div class="row"><button class="lnk" id="bProp" ${finalSel() ? '' : 'disabled'}>Refazer a proposta deste final</button><button class="lnk" id="bNovo">Novo final</button><button class="lnk" id="bTroca">Trocar o DXF</button></div>
+      <details open><summary>O que aparece</summary>
+        <div class="chks">${cats.map(c => ck('cat:' + c[0], c[1], t.vis.cat[c[0]])).join('')}</div>
+        ${fams.length ? `<span class="muted">Peças</span><div class="chks">${fams.map(f => ck('fam:' + f, f, t.vis.fam[f] !== false)).join('')}</div>` : ''}
+        <span class="muted">Textos</span><div class="chks">${txts.map(c => ck('txt:' + c[0], c[1], t.vis.txt[c[0]])).join('')}</div>
+        <small class="muted">Vale para a tela e para as pranchas de todos os finais.</small></details>
+    </aside>
+    <div class="plano" id="plano"><canvas id="cv" aria-label="Planta do pavimento tipo"></canvas><div class="pov"><button class="ibtn" id="bFit">Enquadrar</button></div><div class="dica" id="dica" ${S.editar ? '' : 'hidden'}>Arraste os cantos · toque no meio de um lado para criar um canto · duplo toque apaga</div></div></div>`;
+  C.querySelectorAll('[data-fin]').forEach(b => b.onclick = () => { S.sel = b.dataset.fin; S.verTodo = false; S.view = null; telaBase(); });
+  $('bTodo').onclick = () => { S.verTodo = !S.verTodo; S.editar = false; S.view = null; telaBase(); };
+  $('bEdit').onclick = () => { S.editar = !S.editar; S.verTodo = false; S.view = null; telaBase(); };
+  $('bProp').onclick = async () => { const f = finalSel(), p = B.proporFinais(base).find(x => x.final === f.final); if (!p || !p.poly.length) return toast('Sem proposta para o final ' + f.final + '.'); f.poly = p.poly; await salvarTipo(); telaBase(); toast('Contorno do final ' + f.final + ' refeito.'); };
+  $('bNovo').onclick = async () => { const n = prompt('Número do final (ex.: 13)'); if (!n) return; const fin = String(+n || n).padStart(2, '0'); if (t.finais.some(f => f.final === fin)) return toast('O final ' + fin + ' já existe.');
+    const v = S.view || { cx: (base.bb[0] + base.bb[2]) / 2, cy: (base.bb[1] + base.bb[3]) / 2 }, cx = v.cx, cy = v.cy;
+    t.finais.push({ final: fin, pavs: (t.finais[0] || { pavs: [] }).pavs.slice(), poly: [[cx - 2, cy - 2], [cx + 2, cy - 2], [cx + 2, cy + 2], [cx - 2, cy + 2]] }); t.finais.sort((a, b) => a.final.localeCompare(b.final));
+    S.sel = fin; S.editar = true; S.verTodo = false; await salvarTipo(); telaBase(); };
+  $('bTroca').onclick = async () => { if (!confirm('Trocar a planta do tipo? Os contornos ajustados à mão serão refeitos.')) return; S.tipo = null; await salvarTipo(); telaBase(); };
+  C.querySelectorAll('[data-vis]').forEach(c => c.onchange = async () => { const [g, k] = c.dataset.vis.split(/:(.*)/); t.vis[g][k] = c.checked; await salvarTipo(); desenhar(); });
+  $('bFit').onclick = () => { S.view = null; desenhar(); };
+  ligarPlano(); desenhar();
+}
+
+/* ---------------- planta (canvas) ---------------- */
+let CV = null;
+const SX = x => CV.clientWidth / 2 + (x - S.view.cx) * S.view.s, SY = y => CV.clientHeight / 2 - (y - S.view.cy) * S.view.s;
+const WX = px => S.view.cx + (px - CV.clientWidth / 2) / S.view.s, WY = py => S.view.cy - (py - CV.clientHeight / 2) / S.view.s;
+function enquadrar(bb) { const r = CV.getBoundingClientRect(); S.view = { s: Math.min((r.width - 40) / (bb[2] - bb[0] || 1), (r.height - 40) / (bb[3] - bb[1] || 1)), cx: (bb[0] + bb[2]) / 2, cy: (bb[1] + bb[3]) / 2 }; }
+function desenhar() {
+  CV = $('cv'); if (!CV || !S.tipo) return; const c = CV.getContext('2d'), dpr = window.devicePixelRatio || 1, r = CV.getBoundingClientRect();
+  CV.width = Math.round(r.width * dpr); CV.height = Math.round(r.height * dpr); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const t = S.tipo, f = finalSel(), todo = S.verTodo || S.editar || !f;
+  const rec = todo ? { linhas: t.base.linhas.map(l => ({ cat: l.cat, pts: l.pts, fechado: l.fechado, segs: null })), pecas: t.base.pecas, textos: t.base.textos, bb: t.base.bb } : recorte(f);
+  if (!S.view) enquadrar(S.editar && f ? polyBB(f.poly, 1.5) : rec.bb);
+  c.fillStyle = tok('--plan-bg'); c.fillRect(0, 0, r.width, r.height);
+  const vis = t.vis, ve = k => vis.cat[k] !== undefined ? vis.cat[k] : PR.VIS_PADRAO.cat[k];
+  const cor = { parede: tok('--wall'), pilar: tok('--wall'), esquadria: tok('--fin'), forro: tok('--peca'), hachura: tok('--peca'), cota: tok('--peca'), outro: tok('--peca'), texto: tok('--peca'), etiqueta: tok('--peca') };
+  c.fillStyle = tok('--pil');
+  for (const l of rec.linhas) if (l.cat === 'pilar' && l.fechado && ve('pilar')) { c.beginPath(); l.pts.forEach((p, i) => i ? c.lineTo(SX(p[0]), SY(p[1])) : c.moveTo(SX(p[0]), SY(p[1]))); c.closePath(); c.fill(); }
+  for (const l of rec.linhas) { if (!ve(l.cat)) continue; c.strokeStyle = cor[l.cat] || cor.outro; c.lineWidth = l.cat === 'parede' ? 1.4 : 1; c.beginPath();
+    if (l.segs) l.segs.forEach(s => { c.moveTo(SX(s[0]), SY(s[1])); c.lineTo(SX(s[2]), SY(s[3])); }); else l.pts.forEach((p, i) => i ? c.lineTo(SX(p[0]), SY(p[1])) : c.moveTo(SX(p[0]), SY(p[1]))); c.stroke(); }
+  c.strokeStyle = tok('--peca'); c.lineWidth = 1; c.beginPath();
+  for (const p of rec.pecas) { if (vis.fam[p.fam] === false) continue; for (const q of p.linhas) q.forEach((v, i) => i ? c.lineTo(SX(v[0]), SY(v[1])) : c.moveTo(SX(v[0]), SY(v[1]))); } c.stroke();
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const x of rec.textos) { if (!(vis.txt[x.k] !== undefined ? vis.txt[x.k] : PR.VIS_PADRAO.txt[x.k])) continue; const px = Math.max(10, Math.min(15, x.h * S.view.s)); if (x.h * S.view.s < 4) continue;
+    c.save(); c.translate(SX(x.x), SY(x.y)); c.rotate(-x.rot); c.fillStyle = x.k === 'nome' ? tok('--ink') : tok('--muted'); c.font = (x.k === 'nome' ? '700 ' : '400 ') + px + 'px ' + tok('--f-body');
+    const ls = x.t.split('\n'); ls.forEach((s, i) => c.fillText(s, 0, (i - (ls.length - 1) / 2) * px * 1.2)); c.restore(); }
+  // contornos dos finais
+  const poli = P => { c.beginPath(); P.forEach((p, i) => i ? c.lineTo(SX(p[0]), SY(p[1])) : c.moveTo(SX(p[0]), SY(p[1]))); c.closePath(); };
+  if (todo) for (const g of t.finais) { if (!g.poly.length) continue; const s = f && g.final === f.final; poli(g.poly); c.fillStyle = s ? 'rgba(194,65,12,.10)' : 'rgba(43,120,180,.06)'; c.fill(); c.strokeStyle = s ? tok('--sel') : 'rgba(43,120,180,.55)'; c.lineWidth = s ? 2.4 : 1.2; c.stroke();
+    const xs = g.poly.map(p => p[0]), ys = g.poly.map(p => p[1]); c.font = '700 13px ' + tok('--f-body'); c.fillStyle = s ? tok('--sel') : 'rgba(43,120,180,.9)'; c.fillText(g.final, SX((Math.min(...xs) + Math.max(...xs)) / 2), SY(Math.max(...ys)) + 12); }
+  else if (f) { poli(f.poly); c.setLineDash([6, 5]); c.strokeStyle = tok('--sel'); c.lineWidth = 1; c.stroke(); c.setLineDash([]); }
+  if (S.editar && f) { c.fillStyle = tok('--panel'); c.strokeStyle = tok('--sel'); c.lineWidth = 2;
+    f.poly.forEach(p => { c.beginPath(); c.rect(SX(p[0]) - 6, SY(p[1]) - 6, 12, 12); c.fill(); c.stroke(); });
+    f.poly.forEach((p, i) => { const q = f.poly[(i + 1) % f.poly.length]; c.beginPath(); c.arc(SX((p[0] + q[0]) / 2), SY((p[1] + q[1]) / 2), 4.5, 0, 7); c.fillStyle = tok('--sel'); c.fill(); });
+    if (SNAP) { c.strokeStyle = tok('--accent'); c.beginPath(); c.arc(SX(SNAP[0]), SY(SNAP[1]), 9, 0, 7); c.stroke(); } }
+}
+const polyBB = (P, m) => { const xs = P.map(p => p[0]), ys = P.map(p => p[1]); return [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m]; };
+// cantos das paredes, pilares e esquadrias: o contorno encaixa neles ao arrastar
+let PONTOS = null, SNAP = null;
+const pontosSnap = () => PONTOS || (PONTOS = S.tipo.base.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar' || l.cat === 'esquadria').flatMap(l => l.pts));
+function ligarPlano() {
+  const cv = $('cv'), P = new Map(); let arr = null, pan = null, pin = null;
+  const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const alvo = (x, y) => { const f = finalSel(); if (!S.editar || !f) return null;
+    for (let i = 0; i < f.poly.length; i++) if (Math.hypot(SX(f.poly[i][0]) - x, SY(f.poly[i][1]) - y) < 14) return i;
+    for (let i = 0; i < f.poly.length; i++) { const p = f.poly[i], q = f.poly[(i + 1) % f.poly.length]; if (Math.hypot(SX((p[0] + q[0]) / 2) - x, SY((p[1] + q[1]) / 2) - y) < 12) { f.poly.splice(i + 1, 0, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]); return i + 1; } }
+    return null; };
+  cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); const [x, y] = pos(e); P.set(e.pointerId, [x, y]);
+    if (P.size === 2) { arr = null; const [a, b] = [...P.values()]; pin = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: S.view.s }; return; }
+    const i = alvo(x, y); if (i != null) { arr = i; return; } pan = { x, y, cx: S.view.cx, cy: S.view.cy }; };
+  cv.onpointermove = e => { if (!P.has(e.pointerId)) return; const [x, y] = pos(e); P.set(e.pointerId, [x, y]);
+    if (pin && P.size === 2) { const [a, b] = [...P.values()]; S.view.s = Math.max(2, Math.min(2000, pin.s * Math.hypot(a[0] - b[0], a[1] - b[1]) / pin.d)); desenhar(); return; }
+    if (arr != null) { let wx = WX(x), wy = WY(y); SNAP = null; let bd = 12;
+      for (const p of pontosSnap()) { const d = Math.hypot(SX(p[0]) - x, SY(p[1]) - y); if (d < bd) { bd = d; SNAP = p; } }
+      if (SNAP) { wx = SNAP[0]; wy = SNAP[1]; } finalSel().poly[arr] = [Math.round(wx * 1000) / 1000, Math.round(wy * 1000) / 1000]; desenhar(); return; }
+    if (pan) { S.view.cx = pan.cx - (x - pan.x) / S.view.s; S.view.cy = pan.cy + (y - pan.y) / S.view.s; desenhar(); } };
+  const fim = async e => { P.delete(e.pointerId); if (P.size < 2) pin = null; if (arr != null && !P.size) { arr = null; SNAP = null; RECS.delete(S.sel); await salvarTipo(); desenhar(); } if (!P.size) pan = null; };
+  cv.onpointerup = fim; cv.onpointercancel = fim;
+  cv.ondblclick = async e => { const f = finalSel(); if (!S.editar || !f || f.poly.length <= 3) return; const [x, y] = pos(e);
+    const i = f.poly.findIndex(p => Math.hypot(SX(p[0]) - x, SY(p[1]) - y) < 14); if (i < 0) return; f.poly.splice(i, 1); RECS.delete(S.sel); await salvarTipo(); desenhar(); };
+  cv.onwheel = e => { e.preventDefault(); const [x, y] = pos(e), wx = WX(x), wy = WY(y); S.view.s = Math.max(2, Math.min(2000, S.view.s * Math.exp(-e.deltaY * 0.0015))); S.view.cx = wx - (x - CV.clientWidth / 2) / S.view.s; S.view.cy = wy + (y - CV.clientHeight / 2) / S.view.s; desenhar(); };
+}
+new ResizeObserver(() => { if (S.aba === 'base') desenhar(); else if (S.aba === 'prancha') previa(); }).observe(document.body);
+
+/* ======================= prancha ======================= */
+const hoje = () => { const d = new Date(); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear(); };
+function paramsPrancha() {
+  const f = finalSel(), p = S.pr, m = S.modelo;
+  return { formato: p.formato, orient: p.orient, escala: +p.escala || 0, recorte: recorte(f), vis: S.tipo.vis,
+    titulo: p.titulo || 'PLANTA BAIXA · APTOS ' + faixa(f).toUpperCase(), notas: p.notas.split('\n').map(s => s.trim()).filter(Boolean),
+    d: { empresa: m.empresa, empreendimento: m.empreendimento, endereco: m.endereco, proprietario: m.proprietario, responsavel: m.responsavel, registro: m.registro, logoEmpresa: m.logoEmpresa, logoEmpreendimento: m.logoEmpreendimento,
+      conteudo: 'Planta baixa · base do apartamento-tipo · final ' + f.final, unidade: 'Final ' + f.final + ' (' + faixa(f) + ')', pavimentos: pavsTexto(f) + ' (' + S.tipo.nome + ')', disciplina: 'Arquitetura', data: hoje(), revisao: m.revisao || 'R00', folha: '01/01' } };
+}
+function telaPrancha() {
+  const C = $('corpo'); if (!S.tipo || !S.tipo.finais.length) { C.innerHTML = `<div class="card"><p class="muted">Carregue a base do tipo e confira os finais primeiro.</p></div>`; return; }
+  if (!finalSel()) S.sel = S.tipo.finais[0].final; const p = S.pr;
+  const sel = (id, v, ops) => `<select id="${id}">${ops.map(o => `<option value="${o[0]}" ${String(v) === String(o[0]) ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
+  C.innerHTML = `<div class="lay"><aside class="card"><h2>Prancha do final</h2>
+      <div class="fld"><label for="pFin">Final</label>${sel('pFin', S.sel, S.tipo.finais.map(f => [f.final, f.final + ' · ' + faixa(f)]))}</div>
+      <div class="grid2"><div class="fld"><label for="pFmt">Folha</label>${sel('pFmt', p.formato, [['a4', 'A4'], ['a3', 'A3']])}</div>
+        <div class="fld"><label for="pOri">Orientação</label>${sel('pOri', p.orient, [['paisagem', 'Paisagem'], ['retrato', 'Retrato']])}</div></div>
+      <div class="fld"><label for="pEsc">Escala</label>${sel('pEsc', p.escala, [[0, 'A maior que cabe'], [25, '1:25'], [50, '1:50'], [75, '1:75'], [100, '1:100']])}</div>
+      <div class="fld"><label for="pTit">Título do desenho</label><input id="pTit" value="${esc(p.titulo)}" placeholder="PLANTA BAIXA · APTOS ${esc(faixa(finalSel()).toUpperCase())}"></div>
+      <div class="fld"><label for="pNot">Notas (uma por linha)</label><textarea id="pNot" rows="3">${esc(p.notas)}</textarea></div>
+      <div class="row"><button class="btn" id="pPdf">Baixar PDF</button><span class="msg" id="pMsg"></span></div>
+      <small class="muted">Margens, selo e dobras conforme NBR 10068 e NBR 13142. Dados do selo e logotipos: aba Modelo de exportação.</small></aside>
+    <div class="card"><canvas class="folha" id="pCv" aria-label="Pré-visualização da prancha"></canvas></div></div>`;
+  const re = () => previa();
+  $('pFin').onchange = () => { S.sel = $('pFin').value; telaPrancha(); };
+  $('pFmt').onchange = () => { p.formato = $('pFmt').value; re(); }; $('pOri').onchange = () => { p.orient = $('pOri').value; re(); };
+  $('pEsc').onchange = () => { p.escala = +$('pEsc').value; re(); }; $('pTit').oninput = () => { p.titulo = $('pTit').value; re(); }; $('pNot').oninput = () => { p.notas = $('pNot').value; re(); };
+  $('pPdf').onclick = baixarPdf; previa();
+}
+function previa() {
+  const cv = $('pCv'); if (!cv || !finalSel()) return; const F = PR.folha(S.pr.formato, S.pr.orient), w = cv.clientWidth, s = w / F.W, dpr = window.devicePixelRatio || 1;
+  cv.style.height = (F.H * s) + 'px'; cv.width = Math.round(w * dpr); cv.height = Math.round(F.H * s * dpr); const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.fillStyle = '#fff'; c.fillRect(0, 0, w, F.H * s);
+  try { const r = PR.prancha(PR.telaPdf(c, s, () => previa()), paramsPrancha()); const m = $('pMsg'); if (m) { m.className = 'msg'; m.textContent = 'Escala 1:' + r.escala; } } catch (e) { console.error(e); }
+}
+function carregarJsPdf() { return window.jspdf ? Promise.resolve() : (window.AppObra && AppObra.lib ? AppObra.lib('jspdf') : new Promise((ok, er) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'; s.onload = ok; s.onerror = er; document.head.appendChild(s); })); }
+async function baixar(nome, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }
+async function baixarPdf() {
+  const m = $('pMsg'); m.className = 'msg'; m.textContent = 'Gerando…';
+  try { await carregarJsPdf(); const p = S.pr, F = PR.folha(p.formato, p.orient);
+    const pdf = new window.jspdf.jsPDF({ orientation: F.orient === 'retrato' ? 'portrait' : 'landscape', unit: 'mm', format: p.formato, compress: true });
+    const prm = paramsPrancha(); pdf.setProperties({ title: prm.d.conteudo, creator: 'As-built' }); const r = PR.prancha(pdf, prm);
+    await baixar(('AsBuilt_ARQ_final' + finalSel().final + '_' + p.formato.toUpperCase() + '.pdf'), pdf.output('blob')); m.textContent = 'PDF baixado (escala 1:' + r.escala + ').'; }
+  catch (e) { console.error(e); m.className = 'msg err'; m.textContent = 'Não foi possível gerar: ' + (e.message || e); }
+}
+
+/* ======================= modelo de exportação ======================= */
+async function reduzirImg(arq, lado) { const u = URL.createObjectURL(arq), im = new Image(); await new Promise((ok, er) => { im.onload = ok; im.onerror = er; im.src = u; });
+  const k = Math.min(1, lado / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement('canvas'); cv.width = Math.round(im.naturalWidth * k); cv.height = Math.round(im.naturalHeight * k);
+  cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); return cv.toDataURL('image/png'); }
+function telaModelo() {
+  const C = $('corpo'), m = S.modelo, campo = (k, rot, dica) => `<div class="fld"><label for="m_${k}">${rot}</label><input id="m_${k}" data-m="${k}" value="${esc(m[k] || '')}" placeholder="${esc(dica || '')}"></div>`;
+  const logo = (k, rot) => `<div class="fld"><span class="l">${rot}</span><div class="logo">${m[k] ? `<img src="${m[k]}" alt="${esc(rot)}"><button class="lnk" data-tira="${k}">Tirar</button>` : '<span class="muted">Nenhum</span>'}</div><input type="file" accept="image/png,image/jpeg,image/webp" data-logo="${k}" aria-label="${esc(rot)}"></div>`;
+  C.innerHTML = `<div class="lay"><aside class="card"><h2>Modelo de exportação <small>vale para todas as pranchas</small></h2>
+      ${campo('empreendimento', 'Empreendimento', 'Edifício Residencial …')}${campo('endereco', 'Endereço', 'Av. …, nº …')}${campo('empresa', 'Empresa', 'Construtora …')}
+      ${campo('proprietario', 'Proprietário', '')}${campo('responsavel', 'Responsável técnico', 'Nome')}${campo('registro', 'Registro profissional', 'CREA / CAU nº')}${campo('revisao', 'Revisão', 'R00')}
+      ${logo('logoEmpresa', 'Logotipo da empresa (selo, à esquerda)')}${logo('logoEmpreendimento', 'Logotipo do empreendimento (selo, à direita)')}
+      <small class="muted">Fica salvo neste navegador para esta obra, para quem gerar as pranchas aqui.</small></aside>
+    <div class="card"><h2>Selo <small>como sai na prancha</small></h2><canvas class="folha" id="mCv" aria-label="Pré-visualização do selo"></canvas></div></div>`;
+  const prev = () => { const cv = $('mCv'), w = cv.clientWidth, s = w / 180, dpr = window.devicePixelRatio || 1; cv.style.height = (56 * s) + 'px'; cv.width = Math.round(w * dpr); cv.height = Math.round(56 * s * dpr);
+    const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#fff'; c.fillRect(0, 0, w, 56 * s);
+    PR.selo(PR.telaPdf(c, s, prev), [1, 2, 178, 52], Object.assign({}, m, { conteudo: 'Planta baixa · base do apartamento-tipo · final 02', unidade: 'Final 02 (402 a 702)', pavimentos: '4º ao 7º (Tipo A)', disciplina: 'Arquitetura', escala: '1:50', data: hoje(), revisao: m.revisao || 'R00', folha: '01/01' })); };
+  let tm = null; C.querySelectorAll('[data-m]').forEach(i => i.oninput = () => { m[i.dataset.m] = i.value; prev(); clearTimeout(tm); tm = setTimeout(salvarModelo, 400); });
+  C.querySelectorAll('[data-logo]').forEach(i => i.onchange = async () => { if (!i.files[0]) return; try { m[i.dataset.logo] = await reduzirImg(i.files[0], 600); await salvarModelo(); telaModelo(); } catch (e) { toast('Não foi possível ler a imagem.'); } });
+  C.querySelectorAll('[data-tira]').forEach(b => b.onclick = async () => { delete m[b.dataset.tira]; await salvarModelo(); telaModelo(); });
+  prev();
+}
+
+(async () => { S.tipo = await DB.ler('tipoA') || null; S.modelo = await DB.ler('modelo') || {}; if (S.tipo && S.tipo.finais[0]) S.sel = S.tipo.finais[0].final; abas(); tela(); })();
+}
+</script>
+</body>
+</html>

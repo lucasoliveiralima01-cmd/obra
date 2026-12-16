@@ -1,0 +1,43 @@
+/* Testes do As-built 2 (base do tipo pelo DXF e folha NBR). Rodar: node --test testes/*.test.js */
+'use strict';
+const test = require('node:test'), assert = require('node:assert');
+require('../dxf-leitor.js'); require('../ab2-base.js'); require('../ab2-prancha.js');
+const B = globalThis.AB2Base, F = globalThis.AB2Prancha, G = require('./gerar-dxf.js');
+const base = () => B.montarBase(DXFLeitor.lerDXF(G.dxf()));
+
+test('base: unidade pelo tamanho do prédio (cabeçalho errado), peças por família, textos classificados', () => {
+  const b = base();
+  assert.strictEqual(b.unidade, 0.01, 'cm, apesar do $INSUNITS = 1 (polegada)');
+  assert.deepStrictEqual(b.bb, [0, 0, 10, 6]);
+  assert.deepStrictEqual(b.pecas.map(p => p.fam).sort(), ['Sofá', 'Vaso sanitário']);
+  const k = Object.fromEntries(b.textos.map(t => [t.t.split('\n')[0], t.k]));
+  assert.deepStrictEqual(k, { APTOS: 'apto', 'DORMITÓRIO': 'nome', ESTAR: 'nome', 'CIRCULAÇÃO': 'nome', PM01: 'etiqueta' });
+});
+
+test('finais: pelos títulos; cômodos ligados por porta; closet sem porta entra; circulação fica de fora', () => {
+  const b = base(), fs = B.proporFinais(b);
+  assert.deepStrictEqual(fs.map(f => [f.final, f.pavs]), [['01', [1, 2, 3]], ['02', [1, 2, 3]]]);
+  const [a, c] = fs, d = (x, y, f) => B.dentro(x, y, f.poly);
+  assert.ok(d(1.5, 4.5, a) && d(3.8, 5.0, a), '01: sala e dormitório (pela porta)');
+  assert.ok(d(4.65, 4.2, a), '01: closet sem porta, cercado só pelo 01');
+  assert.ok(!d(1.5, 2.0, a) && !d(1.5, 2.0, c), 'circulação: de ninguém');
+  assert.ok(d(7.5, 4.5, c) && !d(7.5, 4.5, a) && !d(3.8, 5, c));
+  assert.ok(d(4.99, 4.5, a) && d(4.99, 4.5, c), 'a parede de divisa entra inteira nos dois');
+});
+
+test('recorte de um final: linhas cortadas no contorno, peças e textos de dentro', () => {
+  const b = base(), [a] = B.proporFinais(b), r = B.recorteFinal(b, a.poly);
+  assert.deepStrictEqual(r.pecas.map(p => p.fam), ['Vaso sanitário']);
+  assert.ok(r.textos.some(t => t.t === 'DORMITÓRIO') && !r.textos.some(t => t.t === 'CIRCULAÇÃO'));
+  assert.ok(r.linhas.every(l => l.segs.every(s => s[0] < 5.4 && s[2] < 5.4)), 'nada do 02 além da divisa');
+  const sul = B.cortarSeg([-1, 0.5], [2, 0.5], [[0, 0], [1, 0], [1, 1], [0, 1]]); assert.deepStrictEqual(sul, [[0, 0.5, 1, 0.5]]);
+});
+
+test('folha NBR: margens, selo de 178 mm, dobras do A3, escala que cabe', () => {
+  const a3 = F.folha('a3', 'paisagem'), a4 = F.folha('a4', 'retrato');
+  assert.deepStrictEqual(a3.quadro, [25, 10, 385, 277], 'A3: 25 à esquerda, 10 nas outras');
+  assert.deepStrictEqual(a4.quadro, [25, 7, 178, 283], 'A4: 25 à esquerda, 7 nas outras');
+  assert.strictEqual(a3.selo[2], 178); assert.strictEqual(a3.selo[0] + a3.selo[2], 410, 'selo encostado no canto inferior direito');
+  assert.deepStrictEqual(a3.dobras, [235, 117.5], 'A3 dobra a 185 mm da direita e o resto ao meio');
+  assert.strictEqual(F.escalaQueCabe(10, 6, a3.area), 50); assert.strictEqual(F.escalaQueCabe(10, 6, a4.area), 75);
+});

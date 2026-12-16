@@ -2,7 +2,8 @@
    Lê LINE, LWPOLYLINE, POLYLINE, ARC, CIRCLE, ELLIPSE (aprox.), SPLINE (pelos pontos), TEXT, MTEXT, ATTRIB,
    MULTILEADER (só o texto) e INSERT (blocos, com escala, giro, repetição e aninhados). Cotas e hachuras ficam de fora:
    as medidas vêm do IFC e do campo. Coordenadas nas unidades do desenho.
-   Saída: { versao, unidades, entidades: [{ tipo: 'linha', camada, bloco, pts, fechado } | { tipo: 'texto', camada, bloco, x, y, h, rot, texto }] } */
+   Saída: { versao, unidades, entidades: [{ tipo: 'linha', camada, bloco, pts, fechado } | { tipo: 'texto', camada, bloco, x, y, h, rot, texto }] }
+   x, y dos textos de várias linhas (MTEXT): o centro da caixa do texto. */
 (function (root) {
   'use strict';
   const TAU = Math.PI * 2, rad = g => g * Math.PI / 180;
@@ -61,9 +62,10 @@
     // M: [a, b, c, d, e, f] → x' = a x + c y + e ; y' = b x + d y + f
     const ap = (M, x, y) => [M[0] * x + M[2] * y + M[4], M[1] * x + M[3] * y + M[5]];
     const mul = (A, B) => [A[0] * B[0] + A[2] * B[1], A[1] * B[0] + A[3] * B[1], A[0] * B[2] + A[2] * B[3], A[1] * B[2] + A[3] * B[3], A[0] * B[4] + A[2] * B[5] + A[4], A[1] * B[4] + A[3] * B[5] + A[5]];
-    const linha = (M, camada, blocoN, pts, fechado) => { if (pts.length < 2) return; out.push({ tipo: 'linha', camada, bloco: blocoN, pts: pts.map(p => ap(M, p[0], p[1])), fechado: !!fechado }); };
+    let inst = 0, peca = 0;   // peca: nº do INSERT de primeiro nível (as linhas de uma mesma peça, como um vaso, ficam juntas)
+    const linha = (M, camada, blocoN, pts, fechado) => { if (pts.length < 2) return; out.push({ tipo: 'linha', camada, bloco: blocoN, peca, pts: pts.map(p => ap(M, p[0], p[1])), fechado: !!fechado }); };
     const texto = (M, camada, blocoN, x, y, h, rot, t) => { t = limparMtext(t); if (!t) return; const [X, Y] = ap(M, x, y), esc = Math.hypot(M[0], M[1]);
-      out.push({ tipo: 'texto', camada, bloco: blocoN, x: X, y: Y, h: h * esc, rot: rot + Math.atan2(M[1], M[0]), texto: t }); };
+      out.push({ tipo: 'texto', camada, bloco: blocoN, peca, x: X, y: Y, h: h * esc, rot: rot + Math.atan2(M[1], M[0]), texto: t }); };
     function emitir(lista, M, camadaPai, blocoN, prof) {
       for (const e of juntarVertices(lista)) {
         let cam = um(e, 8, '0'); if (cam === '0' && camadaPai) cam = camadaPai;
@@ -78,17 +80,22 @@
             const n = 48; let a1 = t1; while (a1 <= t0) a1 += TAU; for (let i = 0; i <= n; i++) { const t = t0 + (a1 - t0) * i / n; o.push([cx + mx * Math.cos(t) - my * k * Math.sin(t), cy + my * Math.cos(t) + mx * k * Math.sin(t)]); } linha(M, cam, blocoN, o); break; }
           case 'SPLINE': { const o = []; const fit = e.g.some(x => x[0] === 11); for (const [c, v] of e.g) { if (c === (fit ? 11 : 10)) o.push([+v, 0]); else if (c === (fit ? 21 : 20) && o.length) o[o.length - 1][1] = +v; } linha(M, cam, blocoN, o); break; }
           case 'TEXT': case 'ATTRIB': { const al = e.g.some(x => x[0] === 11) && (num(e, 72, 0) || num(e, 73, 0)); texto(M, cam, blocoN, num(e, al ? 11 : 10, 0), num(e, al ? 21 : 20, 0), num(e, 40, 1), rad(num(e, 50, 0)), um(e, 1, '')); break; }
-          case 'MTEXT': { const t = e.g.filter(x => x[0] === 3).map(x => x[1]).join('') + um(e, 1, ''); const dx = num(e, 11, null), dy = num(e, 21, null);
-            texto(M, cam, blocoN, num(e, 10, 0), num(e, 20, 0), num(e, 40, 1), dx != null ? Math.atan2(dy || 0, dx) : rad(num(e, 50, 0)), t); break; }
+          case 'MTEXT': { const fim = e.g.findIndex(x => x[0] === 101), m = fim >= 0 ? { t: e.t, g: e.g.slice(0, fim) } : e;   // depois do 101 ("Embedded Object") os códigos se repetem com outro sentido
+            const t = m.g.filter(x => x[0] === 3).map(x => x[1]).join('') + um(m, 1, ''); const dx = num(m, 11, null), dy = num(m, 21, null);
+            // o ponto do DXF é o de encaixe (71: 1 = em cima à esquerda … 9 = embaixo à direita): leva para o centro da caixa do texto
+            const r = dx != null ? Math.atan2(dy || 0, dx) : num(m, 50, 0), h = num(m, 40, 1), ap = num(m, 71, 1) || 1, nl = limparMtext(t).split('\n').length;
+            const w = num(m, 41, 0) || Math.max(...limparMtext(t).split('\n').map(x => x.length)) * h * 0.7, hh = num(m, 46, 0) || nl * h * 1.6;
+            const ox = [0.5, 0, -0.5][(ap - 1) % 3] * w, oy = [-0.5, 0, 0.5][Math.floor((ap - 1) / 3)] * hh;
+            texto(M, cam, blocoN, num(m, 10, 0) + ox * Math.cos(r) - oy * Math.sin(r), num(m, 20, 0) + ox * Math.sin(r) + oy * Math.cos(r), h, r, t); break; }
           case 'MULTILEADER': { const t = um(e, 304, ''); if (!t) break; const ix = e.g.findIndex(x => x[0] === 12); const x = ix >= 0 ? +e.g[ix][1] : num(e, 10, 0), y = ix >= 0 ? +(e.g.slice(ix).find(q => q[0] === 22) || [0, 0])[1] : num(e, 20, 0);
             texto(M, cam, blocoN, x, y, num(e, 41, 1), 0, t); break; }
-          case 'INSERT': { const b = blocos.get(um(e, 2, '')); (e.atr || []).forEach(a => texto(M, cam, blocoN || um(e, 2, ''), num(a, 10, 0), num(a, 20, 0), num(a, 40, 1), rad(num(a, 50, 0)), um(a, 1, '')));
-            if (!b || prof > 8) break; const sx = num(e, 41, 1), sy = num(e, 42, sx), r = rad(num(e, 50, 0)), nc = num(e, 70, 1) || 1, nr = num(e, 71, 1) || 1, dc = num(e, 44, 0), dr = num(e, 45, 0);
+          case 'INSERT': { const antes = peca; if (!prof) peca = ++inst; const b = blocos.get(um(e, 2, '')); (e.atr || []).forEach(a => texto(M, cam, blocoN || um(e, 2, ''), num(a, 10, 0), num(a, 20, 0), num(a, 40, 1), rad(num(a, 50, 0)), um(a, 1, '')));
+            if (!b || prof > 8) { peca = antes; break; } const sx = num(e, 41, 1), sy = num(e, 42, sx), r = rad(num(e, 50, 0)), nc = num(e, 70, 1) || 1, nr = num(e, 71, 1) || 1, dc = num(e, 44, 0), dr = num(e, 45, 0);
             for (let ci = 0; ci < nc; ci++) for (let ri = 0; ri < nr; ri++) {
               const cos = Math.cos(r), sin = Math.sin(r), ox = num(e, 10, 0) + cos * ci * dc - sin * ri * dr, oy = num(e, 20, 0) + sin * ci * dc + cos * ri * dr;
               const T = [cos * sx, sin * sx, -sin * sy, cos * sy, ox - (cos * sx * b.x - sin * sy * b.y), oy - (sin * sx * b.x + cos * sy * b.y)];
               emitir(b.ents, mul(M, T), cam, blocoN || b.nome, prof + 1); }
-            break; }
+            peca = antes; break; }
           default: break;   // DIMENSION, HATCH, VIEWPORT, …: fora
         }
       }

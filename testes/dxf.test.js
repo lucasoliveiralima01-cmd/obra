@@ -14,7 +14,7 @@ function dxfExemplo(pilares) {
     [0, 'INSERT'], [8, 'ARQ-Móveis'], [2, 'CADEIRA'], [10, 100], [20, 100], [50, 90],
     [0, 'LWPOLYLINE'], [8, 'ARQ-Esquadria'], [90, 2], [70, 0], [10, 0], [20, 0], [42, 1], [10, 200], [20, 0],
     [0, 'MTEXT'], [8, 'ARQ-Textos'], [10, 250], [20, 450], [40, 10], [1, '\\pxqc;{\\fArial|b0;DORMIT\\U+00D3RIO}'],
-    [0, 'MTEXT'], [8, 'ARQ-Textos'], [10, 250], [20, 420], [40, 8], [1, 'FORRO H=240cm'],
+    [0, 'MTEXT'], [8, 'ARQ-Textos'], [10, 250], [20, 420], [40, 8], [1, 'FORRO H=240cm'], [101, 'Embedded Object'], [10, 1], [20, 0], [11, 250], [21, 420],
     [0, 'MTEXT'], [8, 'ARQ-Texto Esquadria'], [10, 250], [20, 310], [40, 7], [1, 'PM11\\POSSO 82,5x213/20'],
     ...pilares.flatMap(([x, y]) => ret('ARQ-Pilares', x - 10, y - 10, x + 10, y + 10)),
     [0, 'ENDSEC'], [0, 'EOF']]);
@@ -29,6 +29,7 @@ test('DXF: blocos girados, arco pelo bulge, texto do MTEXT limpo', () => {
   assert.ok(arc.pts.every(p => Math.abs(Math.hypot(p[0] - 100, p[1]) - 100) < 1e-6), 'semicírculo de raio 100 com centro (100, 0)');
   assert.ok(arc.pts.some(p => p[1] < -90), 'bulge 1 (positivo): da esquerda para a direita, passa por baixo');
   assert.deepStrictEqual(d.entidades.filter(e => e.tipo === 'texto').map(e => e.texto), ['DORMITÓRIO', 'FORRO H=240cm', 'PM11\nOSSO 82,5x213/20']);
+  assert.ok(d.entidades.filter(e => e.tipo === 'texto').every(e => e.rot === 0), 'texto deitado (o 11/21 depois do 101 não é a direção)');
 });
 
 test('DXF: encaixe no IFC pelos pilares (centímetros, girado e deslocado)', () => {
