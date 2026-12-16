@@ -56,6 +56,12 @@ const falha = m => { console.error('FALHOU: ' + m); process.exitCode = 1; };
     // 4. prancha
     const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#cPdf')]);
     const pdf = path.join(SAIDA, 'prancha-01.pdf'); await dl.saveAs(pdf); const tam = fs.statSync(pdf).size; console.log('prancha:', tam, 'bytes'); if (tam < 5000) falha('prancha muito pequena');
+    // 5. prancha arquitetônica: a parede movida muda a medida do cômodo
+    await p.getByRole('button', { name: 'Pranchas' }).click(); await p.waitForSelector('#pArq');
+    const [dl2] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#pArq')]);
+    const pdf2 = path.join(SAIDA, 'arquitetonico-01.pdf'); await dl2.saveAs(pdf2);
+    const msgA = await p.textContent('#pMsg'); console.log('arquitetônico:', msgA);
+    if (!/[1-9]\d* medida\(s\) diferente/.test(msgA)) falha('a parede movida devia mudar uma medida do cômodo: ' + msgA);
   } catch (e) { falha(e.message); await tela('erro').catch(() => {}); }
   if (erros.length) falha('erros na página: ' + erros.join(' | '));
   await nav.close(); srv.close();

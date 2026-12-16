@@ -65,6 +65,15 @@
     return out;
   }
 
+  // polígono cortado na faixa a <= s <= b do eixo d (Sutherland-Hodgman nos dois lados)
+  function cortarFaixa(q, d, a, b) {
+    const lado = (pts, f) => { const o = []; for (let i = 0; i < pts.length; i++) { const A = pts[i], B = pts[(i + 1) % pts.length], fa = f(A), fb = f(B);
+      if (fa >= 0) o.push(A); if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb); o.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]); } } return o; };
+    const sv = v => v[0] * d[0] + v[1] * d[1]; let o = q;
+    if (isFinite(a)) o = lado(o, v => sv(v) - a); if (isFinite(b) && o.length) o = lado(o, v => b - sv(v));
+    return o;
+  }
+
   // nível de referência das alturas (m) e qual ponto da caixa é medido
   function nivelRef(gab, cfg) {
     cfg = cfg || {}; if (cfg.nivel === 'outro' && isFinite(+cfg.nivelOutro)) return +cfg.nivelOutro;
@@ -134,6 +143,7 @@ function pilaresAuto(gab) {
       if (L.length > 3 && fim === k(L[0][0], L[0][1])) loops.push(L.slice(0, -1)); }
     return loops;
   }
+  const CACHE_C = new WeakMap(); const contornosDe = w => CACHE_C.get(w) || (CACHE_C.set(w, contornos(w.sec)), CACHE_C.get(w));
   const CACHE = new WeakMap();
   const cache = (gab, nome, f) => { let c = CACHE.get(gab); if (!c) CACHE.set(gab, c = {}); return c[nome] || (c[nome] = f()); };
   // estrutura: do IFC da estrutura quando foi carregado; senão, os pilares prováveis
@@ -143,7 +153,8 @@ function pilaresAuto(gab) {
   // parede (pano) de cada porta e janela: a que contém o centro do vão
   const hospedeAberturas = gab => cache(gab, 'ab', () => { const m = new Map();
     for (const a of gab.aberturas) { const r = a.ret; if (!r) continue; const cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2; let best = null, bd = 0.12;
-      for (const pn of gab.panos) { if (pn.esp < 0.03) continue; const s = cx * pn.d[0] + cy * pn.d[1], n = cx * -pn.d[1] + cy * pn.d[0]; if (s < pn.s0 - 0.02 || s > pn.s1 + 0.02) continue;
+      for (const pn of gab.panos) { if (pn.esp < 0.03) continue; const s = cx * pn.d[0] + cy * pn.d[1], n = cx * -pn.d[1] + cy * pn.d[0]; const meia = (Math.abs((r[2] - r[0]) * pn.d[0]) + Math.abs((r[3] - r[1]) * pn.d[1])) / 2;   // parede partida na porta: a porta fica na ponta
+        if (s < pn.s0 - meia - 0.02 || s > pn.s1 + meia + 0.02) continue;
         const d = n < pn.n0 ? pn.n0 - n : n > pn.n1 ? n - pn.n1 : 0; if (d < bd) { bd = d; best = pn; } }
       if (best) m.set(a.id, best.id); }
     return m; });
@@ -172,10 +183,34 @@ function pilaresAuto(gab) {
     for (const w of gab.paredes) { const pn = panos.get(w.pano); const s0 = !P.length ? w.sec : pn ? w.sec.flatMap(s => recortarNoEixo(s, pn, trechosDe(pn))) : w.sec.flatMap(s => recortar(s, P)); if (!s0.length) continue;
       const [dx, dy] = shift(w.pano); usados.add(w.pano); let est = false;
       const segs = s0.map(s => { const q = [s[0] + dx, s[1] + dy, s[2] + dx, s[3] + dy]; if (movidas.length && esticar(w, s, q)) est = true; return q; });
-      paredes.push({ id: w.id, pano: w.pano, nucleo: w.larg >= 0.05, mov: !!(dx || dy) || est, estendida: est, segs }); }
+      // a mesma parede como polígonos fechados (para o desenho cheio): cortada nos mesmos trechos, movida e esticada vértice a vértice
+      let L = contornosDe(w); if (P.length) L = pn ? L.flatMap(q => trechosDe(pn).map(t => cortarFaixa(q, pn.d, t[0], t[1]))).filter(q => q.length >= 3) : L.filter(q => q.some(v => ins(v[0], v[1])));
+      const dir = pn ? pn.d : [1, 0];
+      const polys = L.map(q => q.map(v => { const o = [v[0], v[1], v[0] + dir[0] * 1e-3, v[1] + dir[1] * 1e-3], r = [o[0] + dx, o[1] + dy, o[2] + dx, o[3] + dy]; if (movidas.length) esticar(w, o, r); return [r[0], r[1]]; }));
+      paredes.push({ id: w.id, pano: w.pano, nucleo: w.larg >= 0.05, mov: !!(dx || dy) || est, estendida: est, segs, polys }); }
     const hosp = hospedeAberturas(gab);
     const aberturas = gab.aberturas.map(a => { const [dx, dy] = hosp.has(a.id) ? shift(hosp.get(a.id)) : [0, 0];
       return { id: a.id, k: a.k, pano: hosp.get(a.id) || null, mov: !!(dx || dy), segs: a.sec.flatMap(s => recortar(s, P)).map(s => [s[0] + dx, s[1] + dy, s[2] + dx, s[3] + dy]) }; }).filter(a => a.segs.length);
+    // símbolo de cada vão (porta de giro: folha e arco; de correr; janela), na parede onde está
+    const amb = (gab.ambientes || []).filter(a => a.apto === pos);
+    const vaos = gab.aberturas.map(a => { const pid = hosp.get(a.id), pn = pid && panos.get(pid); if (!pn) return null;
+      const pts = a.sec.length ? a.sec.flatMap(q => [[q[0], q[1]], [q[2], q[3]]]) : a.ret ? [[a.ret[0], a.ret[1]], [a.ret[2], a.ret[3]], [a.ret[0], a.ret[3]], [a.ret[2], a.ret[1]]] : [];
+      if (!pts.length) return null; const ss = pts.map(v => v[0] * pn.d[0] + v[1] * pn.d[1]); const s0 = Math.min(...ss), s1 = Math.max(...ss); if (s1 - s0 < 0.2) return null;
+      const n = [-pn.d[1], pn.d[0]], [dx, dy] = shift(pid), m = (dp[pid] && dp[pid].desloc || 0) / 100, n0 = pn.n0 + m, n1 = pn.n1 + m;
+      const Pt = (ss, nn) => [pn.d[0] * ss + n[0] * nn, pn.d[1] * ss + n[1] * nn];   // nn já com o deslocamento da parede
+      const meio = Pt((s0 + s1) / 2, (n0 + n1) / 2); if (P.length && !dentroOuBorda(meio[0], meio[1], P)) return null;
+      const v = { id: a.id, k: a.k, nome: a.nome || '', s0, s1, n0, n1, d: pn.d, n, mov: !!(dx || dy), Pt };
+      if (a.k !== 'porta') { v.tipo = 'janela'; return v; }
+      if (/correr|elevador|camar/i.test(a.nome || '')) { v.tipo = 'correr'; return v; }
+      // shortcut: o IFC não diz o lado da dobradiça nem para onde abre; abre para dentro do apartamento ou do cômodo menor,
+      // com a dobradiça do lado mais perto de uma parede. Trocar quando o IFC trouxer o tipo de abertura (SINGLE_SWING_LEFT/RIGHT).
+      const ladoDe = sg => { const q = Pt((s0 + s1) / 2, (sg > 0 ? n1 : n0) + sg * 0.35); const r = amb.find(x => dentro(q[0], q[1], x.poly)); return { dentro: !P.length || dentro(q[0], q[1], P), area: r ? r.area : Infinity }; };
+      const A = ladoDe(1), B = ladoDe(-1); const sg = A.dentro !== B.dentro ? (A.dentro ? 1 : -1) : A.area <= B.area ? 1 : -1;
+      const face = sg > 0 ? n1 : n0; v.tipo = 'giro'; v.sg = sg;
+      const ate = (ss, dir) => { const q = Pt(ss, face + sg * 0.1); return raio({ paredes, estrutura: [] }, q[0], q[1], pn.d[0] * dir, pn.d[1] * dir, null); };
+      v.dob = ate(s0, -1) <= ate(s1, 1) ? 0 : 1; v.face = face;
+      return v; }).filter(Boolean);
+    const loucas = (gab.loucas || []).filter(o => { if (!P.length) return true; const xs = o.sec.flatMap(q => [q[0], q[2]]), ys = o.sec.flatMap(q => [q[1], q[3]]); return dentro((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2, P); }).map(o => o.sec);
     const estrutura = estruturaDe(gab).filter(e => !P.length || e.segs.some(s => ins(s[0], s[1]) || ins(s[2], s[3])));
     const outros = (gab.outros || []).map(o => o.sec.flatMap(s => recortar(s, P))).filter(s => s.length);
     const ign = new Set(((cfg || {}).ignorar || {})[gab.disciplina || 'eletrica'] || []);
@@ -195,7 +230,7 @@ function pilaresAuto(gab) {
     ord.forEach((p, i) => { p.n = i + 1; });
     let bb = [Infinity, Infinity, -Infinity, -Infinity]; const inc = (x, y) => { bb[0] = Math.min(bb[0], x); bb[1] = Math.min(bb[1], y); bb[2] = Math.max(bb[2], x); bb[3] = Math.max(bb[3], y); };
     (P.length ? P : []).forEach(q => inc(q[0], q[1])); paredes.forEach(w => w.segs.forEach(s => { inc(s[0], s[1]); inc(s[2], s[3]); }));
-    return { apto: ap, poly: P, paredes, aberturas, outros, estrutura, pontos: ord, bb, panos };
+    return { apto: ap, poly: P, paredes, aberturas, outros, estrutura, pontos: ord, bb, panos, vaos, loucas, ambientes: amb };
   }
 
   // interseção de um raio com os segmentos (distância ao 1º, ignorando os de um pano)
@@ -305,13 +340,83 @@ function pilaresAuto(gab) {
     campo('Responsável', d.responsavel, x, 2 * c3); campo('Data', d.data, x + 2 * c3, c3); pdf.line(x + 2 * c3, yy, x + 2 * c3, yy + lh); linha();
     campo('Escala', d.escala, x, c3); campo('Revisão', d.revisao, x + c3, c3); campo('Prancha', d.prancha, x + 2 * c3, c3); [1, 2].forEach(i => pdf.line(x + c3 * i, yy, x + c3 * i, yy + lh)); linha();
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(5.5); pdf.setTextColor(110);
-    pdf.text(pdf.splitTextToSize('Projeto original (IFC) + desvios medidos em campo. Alturas: ' + d.nivel + '.', w - 3), x + 1.5, yy + 2.6);
+    pdf.text(pdf.splitTextToSize('Projeto original (IFC) + desvios medidos em campo.' + (d.nivel ? ' Alturas: ' + d.nivel + '.' : ''), w - 3), x + 1.5, yy + 2.6);
+  }
+
+  // planta base: paredes cheias com contorno único (traço largo e depois o preenchimento por cima: só sobra o contorno de
+  // fora, as divisas entre núcleo e revestimento somem), estrutura, louças, guarda-corpos e o símbolo de cada vão
+  function desenharBase(pdf, geo, X, Y) {
+    const caminho = (q, estilo) => { const rel = q.slice(1).map((t, i) => [X(t[0]) - X(q[i][0]), Y(t[1]) - Y(q[i][1])]); pdf.lines(rel, X(q[0][0]), Y(q[0][1]), [1, 1], estilo, true); };
+    const linha = q => pdf.line(X(q[0]), Y(q[1]), X(q[2]), Y(q[3]));
+    pdf.setLineWidth(0.5); geo.paredes.forEach(w => { pdf.setDrawColor(...(w.mov ? [200, 40, 40] : [25, 25, 25])); w.polys.forEach(q => caminho(q, 'S')); });
+    pdf.setFillColor(222, 222, 222); geo.paredes.forEach(w => w.polys.forEach(q => caminho(q, 'F')));
+    pdf.setLineWidth(0.2); geo.paredes.filter(w => !w.polys.length).forEach(w => { pdf.setDrawColor(...(w.mov ? [200, 40, 40] : [25, 25, 25])); w.segs.forEach(linha); });
+    for (const e of geo.estrutura) { pdf.setFillColor(...(e.auto ? [205, 205, 205] : [150, 150, 150])); pdf.setDrawColor(40); pdf.setLineWidth(0.25); e.polys.forEach(q => caminho(q, 'FD')); if (!e.polys.length) e.segs.forEach(linha); }
+    pdf.setDrawColor(130); pdf.setLineWidth(0.1); (geo.loucas || []).forEach(o => o.forEach(linha)); geo.outros.forEach(o => o.forEach(linha));
+    const comSimb = new Set((geo.vaos || []).map(v => v.id));
+    pdf.setLineWidth(0.12); geo.aberturas.filter(a => !comSimb.has(a.id)).forEach(a => { pdf.setDrawColor(...(a.mov ? [200, 40, 40] : [120, 120, 120])); a.segs.forEach(linha); });
+    for (const v of geo.vaos || []) { const P = v.Pt, cor = v.mov ? [200, 40, 40] : [40, 40, 40]; const ret = [P(v.s0, v.n0), P(v.s1, v.n0), P(v.s1, v.n1), P(v.s0, v.n1)];
+      pdf.setFillColor(255, 255, 255); caminho(ret, 'F'); pdf.setDrawColor(...cor); pdf.setLineWidth(0.15);
+      if (v.tipo === 'janela') { caminho(ret, 'S'); for (const f of [0.4, 0.6]) { const a = P(v.s0, v.n0 + (v.n1 - v.n0) * f), b = P(v.s1, v.n0 + (v.n1 - v.n0) * f); pdf.line(X(a[0]), Y(a[1]), X(b[0]), Y(b[1])); } continue; }
+      for (const ss of [v.s0, v.s1]) { const a = P(ss, v.n0), b = P(ss, v.n1); pdf.line(X(a[0]), Y(a[1]), X(b[0]), Y(b[1])); }   // batentes
+      if (v.tipo === 'correr') { const w = v.s1 - v.s0, m = (v.n0 + v.n1) / 2; for (const [a0, a1, o] of [[v.s0, v.s0 + 0.55 * w, -0.012], [v.s1 - 0.55 * w, v.s1, 0.012]]) { const a = P(a0, m + o), b = P(a1, m + o); pdf.line(X(a[0]), Y(a[1]), X(b[0]), Y(b[1])); } continue; }
+      const sH = v.dob ? v.s1 : v.s0, sO = v.dob ? v.s0 : v.s1, w = v.s1 - v.s0, H = P(sH, v.face), du = sO > sH ? 1 : -1;
+      const ponto = t => [H[0] + (v.d[0] * du * Math.cos(t) + v.n[0] * v.sg * Math.sin(t)) * w, H[1] + (v.d[1] * du * Math.cos(t) + v.n[1] * v.sg * Math.sin(t)) * w];
+      const fim = ponto(Math.PI / 2); pdf.setLineWidth(0.25); pdf.line(X(H[0]), Y(H[1]), X(fim[0]), Y(fim[1]));   // folha aberta
+      pdf.setLineWidth(0.1); const arco = []; for (let i = 0; i <= 16; i++) arco.push(ponto(Math.PI / 2 * i / 16));
+      for (let i = 0; i < 16; i++) pdf.line(X(arco[i][0]), Y(arco[i][1]), X(arco[i + 1][0]), Y(arco[i + 1][1])); }
+  }
+
+  const distPoli = (x, y, P) => { let m = Infinity; for (let j = 0; j < P.length; j++) { const A = P[j], B = P[(j + 1) % P.length], L2 = (B[0] - A[0]) ** 2 + (B[1] - A[1]) ** 2 || 1e-12;
+    const t = Math.max(0, Math.min(1, ((x - A[0]) * (B[0] - A[0]) + (y - A[1]) * (B[1] - A[1])) / L2)); m = Math.min(m, Math.hypot(x - A[0] - t * (B[0] - A[0]), y - A[1] - t * (B[1] - A[1]))); } return m; };
+  // cotas internas de cada cômodo (medidas com as paredes como estão no campo): de um ponto bem no meio do cômodo,
+  // até a parede nos dois sentidos, ao longo da direção principal do cômodo e na perpendicular
+  function cotasAmbientes(geo) {
+    return (geo.ambientes || []).map((a, i) => {
+      const P = a.poly; if (P.length < 3) return null;
+      const xs = P.map(q => q[0]), ys = P.map(q => q[1]), bb = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      const distBorda = (x, y) => distPoli(x, y, P);
+      let c = null, cd = -1; for (let y = bb[1] + 0.05; y < bb[3]; y += 0.1) for (let x = bb[0] + 0.05; x < bb[2]; x += 0.1) { if (!dentro(x, y, P)) continue; const d = distBorda(x, y); if (d > cd) { cd = d; c = [x, y]; } }
+      if (!c) return null;
+      let d = [1, 0], dl = 0; for (let j = 0; j < P.length; j++) { const A = P[j], B = P[(j + 1) % P.length], l = Math.hypot(B[0] - A[0], B[1] - A[1]); if (l > dl) { dl = l; d = [(B[0] - A[0]) / l, (B[1] - A[1]) / l]; } }
+      // a direção exata vem da parede mais alinhada (o contorno do cômodo é de grade)
+      let bp = -1; for (const pn of geo.panos.values()) { const v = Math.abs(pn.d[0] * d[0] + pn.d[1] * d[1]); if (v > bp) { bp = v; d = pn.d.slice(); } }
+      if (Math.abs(d[0]) < Math.abs(d[1])) d = [d[1], -d[0]]; if (d[0] < 0) d = [-d[0], -d[1]];   // a primeira cota fica "deitada"
+      const n = [-d[1], d[0]];
+      const med = u => { const a1 = raio(geo, c[0], c[1], u[0], u[1], null), a2 = raio(geo, c[0], c[1], -u[0], -u[1], null); return isFinite(a1) && isFinite(a2) && a1 + a2 < 30 ? { p1: [c[0] - u[0] * a2, c[1] - u[1] * a2], p2: [c[0] + u[0] * a1, c[1] + u[1] * a1], cm: Math.round((a1 + a2) * 100) } : null; };
+      return { n: i + 1, area: a.area, c, folga: cd, cotas: [med(d), med(n)].filter(Boolean) };
+    }).filter(Boolean);
+  }
+  function desenharCotasAmb(pdf, geo, lista, X, Y) {
+    for (const r of lista) {
+      for (const ct of r.cotas) { const x1 = X(ct.p1[0]), y1 = Y(ct.p1[1]), x2 = X(ct.p2[0]), y2 = Y(ct.p2[1]); const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+        const cor = ct.mudou ? [200, 40, 40] : [30, 30, 30]; pdf.setDrawColor(...cor); pdf.setLineWidth(0.12); pdf.line(x1, y1, x2, y2);
+        for (const [x, y] of [[x1, y1], [x2, y2]]) pdf.line(x - (ux - uy) * 0.9, y - (uy + ux) * 0.9, x + (ux - uy) * 0.9, y + (uy + ux) * 0.9);   // traço a 45°
+        let ang = -Math.atan2(uy, ux) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang <= -90) ang += 180; const t = ang * Math.PI / 180;
+        const fx = x1 + (x2 - x1) * 0.75, fy = y1 + (y2 - y1) * 0.75, mx = fx - Math.sin(t) * 1.1, my = fy - Math.cos(t) * 1.1;   // a 3/4: as duas cotas se cruzam no meio
+        pdf.setFont('helvetica', ct.mudou ? 'bold' : 'normal'); pdf.setFontSize(8); pdf.setTextColor(...cor);
+        pdf.text(String(ct.cm) + (ct.mudou ? ' (proj. ' + ct.proj + ')' : ''), mx, my, { align: 'center', angle: ang }); }
+      // número do cômodo e área, num canto livre do cômodo
+      const q = r.rot || r.c; pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7); pdf.setTextColor(60);
+      pdf.text(r.n + ' · ' + String(r.area.toFixed(2)).replace('.', ',') + ' m²', X(q[0]), Y(q[1]), { align: 'center' });
+    }
   }
 
   function prancha(pdf, gab, pos, uni, cfg, info) {
     cfg = cfg || {}; info = info || {};
     const geo = montarApto(gab, pos, uni, cfg); if (!geo) throw new Error('Apartamento ' + pos + ' não está no gabarito.');
-    const ele = !gab.disciplina || gab.disciplina === 'eletrica';
+    const arq = gab.disciplina === 'arquitetura', ele = !arq && (!gab.disciplina || gab.disciplina === 'eletrica');
+    // arquitetônico: cotas de cada cômodo, comparadas com o projeto (sem as paredes movidas)
+    let cAmb = [];
+    if (arq) { cAmb = cotasAmbientes(geo); const g0 = uni && uni.paredes && Object.keys(uni.paredes).length ? montarApto(gab, pos, null, cfg) : null;
+      if (g0) cAmb.forEach(r => r.cotas.forEach(ct => { const u = [ct.p2[0] - ct.p1[0], ct.p2[1] - ct.p1[1]], L = Math.hypot(u[0], u[1]); const a1 = raio(g0, r.c[0], r.c[1], u[0] / L, u[1] / L, null), a2 = raio(g0, r.c[0], r.c[1], -u[0] / L, -u[1] / L, null);
+        const p = Math.round((a1 + a2) * 100); if (isFinite(p) && p !== ct.cm) { ct.mudou = true; ct.proj = p; } }));
+      // rótulo do cômodo: o ponto livre mais longe das cotas
+      cAmb.forEach(r => { const amb = geo.ambientes[r.n - 1]; let best = null, bd = -1; const xs = amb.poly.map(q => q[0]), ys = amb.poly.map(q => q[1]);
+        for (let y = Math.min(...ys) + 0.05; y < Math.max(...ys); y += 0.1) for (let x = Math.min(...xs) + 0.05; x < Math.max(...xs); x += 0.1) { if (!dentro(x, y, amb.poly)) continue;
+          const dl = Math.min(...r.cotas.map(ct => { const ux = ct.p2[0] - ct.p1[0], uy = ct.p2[1] - ct.p1[1], L2 = ux * ux + uy * uy || 1e-9, t = Math.max(0, Math.min(1, ((x - ct.p1[0]) * ux + (y - ct.p1[1]) * uy) / L2)); return Math.hypot(x - ct.p1[0] - t * ux, y - ct.p1[1] - t * uy); }), 9);
+          const v = Math.min(dl, distPoli(x, y, amb.poly), ...(geo.loucas || []).flat().map(q => Math.hypot(x - (q[0] + q[2]) / 2, y - (q[1] + q[3]) / 2))); if (v > bd) { bd = v; best = [x, y]; } }
+        r.rot = best; }); }
     const nbr = ele && (cfg.simbologia || 'nbr') === 'nbr'; const leg = nbr ? legendaNBR(geo.pontos) : null;
     const [W, H] = FORMATOS[cfg.formato || 'a3'] || FORMATOS.a3; const M = 10;
     pdf.setLineWidth(0.5); pdf.setDrawColor(30); pdf.rect(M / 2, M / 2, W - M, H - M);
@@ -323,14 +428,9 @@ function pilaresAuto(gab) {
     const ox = ax + (aw - bw * k) / 2 - geo.bb[0] * k, oy = ay + 14 + (ah - 14 - bh * k) / 2 + geo.bb[3] * k;
     const X = x => ox + x * k, Y = y => oy - y * k;
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(14); pdf.setTextColor(20); pdf.text('Apartamento ' + info.unidade + ' · As-built de ' + (info.disciplina || 'elétrica'), ax, ay + 6);
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(90); pdf.text('Planta · escala 1:' + esc + ' · medidas em centímetros · alturas: ' + textoNivel(gab, cfg), ax, ay + 11);
-    // estrutura (pilares): cinza cheio; os prováveis (sem IFC da estrutura) em cinza claro
-    for (const e of geo.estrutura) { pdf.setFillColor(...(e.auto ? [205, 205, 205] : [150, 150, 150])); pdf.setDrawColor(70); pdf.setLineWidth(0.2);
-      e.polys.forEach(q => { const rel = q.slice(1).map((t, i) => [(t[0] - q[i][0]) * k, -(t[1] - q[i][1]) * k]); pdf.lines(rel, X(q[0][0]), Y(q[0][1]), [1, 1], 'FD', true); });
-      if (!e.polys.length) e.segs.forEach(s => pdf.line(X(s[0]), Y(s[1]), X(s[2]), Y(s[3]))); }
-    // paredes (movidas em vermelho) e aberturas
-    geo.paredes.forEach(w => { pdf.setDrawColor(w.mov ? 200 : 25, w.mov ? 40 : 25, w.mov ? 40 : 25); pdf.setLineWidth(w.nucleo ? 0.35 : 0.12); w.segs.forEach(s => pdf.line(X(s[0]), Y(s[1]), X(s[2]), Y(s[3]))); });
-    pdf.setLineWidth(0.12); geo.aberturas.forEach(a => { pdf.setDrawColor(...(a.mov ? [200, 40, 40] : [120, 120, 120])); a.segs.forEach(s => pdf.line(X(s[0]), Y(s[1]), X(s[2]), Y(s[3]))); }); pdf.setDrawColor(120); geo.outros.forEach(o => o.forEach(s => pdf.line(X(s[0]), Y(s[1]), X(s[2]), Y(s[3]))));
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(90); pdf.text('Planta · escala 1:' + esc + ' · medidas em centímetros' + (arq ? '' : ' · alturas: ' + textoNivel(gab, cfg)), ax, ay + 11);
+    desenharBase(pdf, geo, X, Y);
+    if (arq) desenharCotasAmb(pdf, geo, cAmb, X, Y);
     // pontos, alturas e cotas. Pontos no mesmo lugar (ex.: duas caixas na mesma prumada) ficam lado a lado
     // ao longo da parede, com um rótulo só ("2·3  h67·h187").
     const grupos = []; { const feito = new Set(); for (const p of geo.pontos) { if (feito.has(p)) continue; const g = [p]; feito.add(p);
@@ -362,8 +462,21 @@ function pilaresAuto(gab) {
       let hx = lx; g.forEach(p => { if (p.h == null || p.removido) return; const t = 'h' + p.h + (p.hMudou ? ' (proj. ' + p.h0 + ')' : ''); pdf.setFont('helvetica', p.hMudou ? 'bold' : 'normal'); pdf.setFontSize(5.2);
         pdf.setTextColor(p.hMudou ? 200 : 70, p.hMudou ? 30 : 70, p.hMudou ? 30 : 70); pdf.text(t, hx, ly + 2.2); hx += pdf.getTextWidth(t + ' '); });
     }
-    // tabela de pontos
     const tx = W - M - colW, tw = colW; let ty = ay + 2;
+    if (arq) {   // tabela dos cômodos, nota e selo
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(20); pdf.text('Cômodos (' + cAmb.length + ')', tx, ty + 3); ty += 6;
+      const cl = [[0, 10, 'Nº'], [10, tw - 40, 'Medidas internas (cm)'], [tw - 30, 30, 'Área (m²)']], rh = 4.6;
+      pdf.setFillColor(230, 235, 240); pdf.rect(tx, ty, tw, rh, 'F'); pdf.setFontSize(6.4); cl.forEach(c => pdf.text(c[2], tx + c[0] + 0.8, ty + rh - 1.3)); ty += rh;
+      pdf.setFont('helvetica', 'normal');
+      for (const r of cAmb) { const mud = r.cotas.some(c => c.mudou); if (mud) { pdf.setFillColor(253, 232, 228); pdf.rect(tx, ty, tw, rh, 'F'); } pdf.setTextColor(mud ? 170 : 20, mud ? 30 : 20, mud ? 30 : 20);
+        const v = [String(r.n), r.cotas.map(c => c.cm + (c.mudou ? ' (proj. ' + c.proj + ')' : '')).join(' × ') || '—', r.area.toFixed(2).replace('.', ',')];
+        cl.forEach((c, i) => pdf.text(v[i], tx + c[0] + 0.8, ty + rh - 1.3)); pdf.setDrawColor(220); pdf.setLineWidth(0.08); pdf.line(tx, ty + rh, tx + tw, ty + rh); ty += rh; }
+      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(5.6); pdf.setTextColor(90);
+      pdf.text(pdf.splitTextToSize('Medidas internas de face a face das paredes, no meio de cada cômodo, já com as paredes na posição medida em campo. Em vermelho: parede ou medida diferente do projeto. Cinza escuro: estrutura.', tw), tx, ty + 4);
+      desenharSelo(pdf, tx, H - M - seloH, tw, seloH, Object.assign({}, info, { escala: '1:' + esc, nivel: '' }));
+      return { escala: esc, pontos: 0, desvios: cAmb.reduce((n, r) => n + r.cotas.filter(c => c.mudou).length, 0) };
+    }
+    // tabela de pontos
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(20); pdf.text('Pontos (' + geo.pontos.length + ')', tx, ty + 3); ty += 6;
     const cols = [[0, 7, 'Nº'], [7, 10, 'Tipo'], [17, tw - 17 - 50, 'Conteúdo'], [tw - 50, 18, ele ? 'Circuito' : 'Sistema'], [tw - 32, 16, 'Alt. proj.'], [tw - 16, 16, 'Alt. real']];
     const legH = nbr ? 6 + Math.ceil(leg.length / 2) * 4.4 + 6 : 0;
@@ -395,5 +508,5 @@ function pilaresAuto(gab) {
     return { escala: esc, pontos: geo.pontos.length, desvios: geo.pontos.filter(p => p.mudou).length };
   }
 
-  root.AsBuiltPrancha = { SIMB, TIPOS, simbNBR, legendaNBR, estruturaDe, pilaresAuto, sentido, semAltura, nivelRef, alturaProjeto, textoNivel, montarApto, cotas, medidaInterna, faces, raio, prancha, desenharSelo, FORMATOS, dentro, recortar, faixasNoPoligono, recortarNoEixo };
+  root.AsBuiltPrancha = { SIMB, TIPOS, simbNBR, legendaNBR, estruturaDe, pilaresAuto, sentido, semAltura, nivelRef, alturaProjeto, textoNivel, montarApto, cotas, medidaInterna, faces, raio, prancha, desenharSelo, FORMATOS, dentro, recortar, faixasNoPoligono, recortarNoEixo, cotasAmbientes, cortarFaixa };
 })(typeof window !== 'undefined' ? window : globalThis);

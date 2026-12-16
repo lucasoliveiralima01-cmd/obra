@@ -120,3 +120,16 @@ test('sacada corrida com guarda-corpo: cada apartamento fica com o seu trecho', 
   assert.ok(a.length && Math.min(...a) <= 1.001 && Math.max(...a) > 4.7 && Math.max(...a) < 5.3, '01: do canto até a divisa');
   assert.ok(b.length && Math.max(...b) >= 8.999 && Math.min(...b) > 4.7 && Math.min(...b) < 5.3, '02: da divisa até o canto');
 });
+
+test('arquitetônico: cotas internas de cada cômodo, com a parede movida', () => {
+  const gab = gabDe(pav()), pano = gab.paredes.find(w => w.id === 'divisa').pano;
+  const med = uni => AP.cotasAmbientes(AP.montarApto(gab, '01', uni, {})).map(r => r.cotas.map(c => c.cm).sort((a, b) => a - b));
+  assert.deepStrictEqual(med(null), [[275, 470], [275, 470]], 'sala e quarto: 4,70 x 2,75 (faces 0,20 a 4,90 e 0,20 a 2,95 / 3,05 a 5,80)');
+  assert.deepStrictEqual(med({ paredes: { [pano]: { desloc: 3 } } }), [[275, 467], [275, 467]], 'divisa 3 cm para dentro: os dois cômodos encolhem');
+});
+
+test('porta de giro: abre para o cômodo menor, com a dobradiça do lado da parede mais perto', () => {
+  const v = AP.montarApto(gabDe(pav()), '01', null, {}).vaos.find(q => q.id === 'porta-1');
+  assert.strictEqual(v.tipo, 'giro'); assert.strictEqual(v.sg, 1, 'abre para o quarto (em cima), que é menor que a sala');
+  assert.strictEqual(v.dob, 0, 'dobradiça em x = 2 (1,8 m da parede oeste; o outro lado fica a 1,9 m da divisa)');
+});

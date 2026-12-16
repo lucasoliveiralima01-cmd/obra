@@ -165,8 +165,11 @@
   function planta(arq, nivel, opt) {
     opt = opt || {}; const oA = arq.origin, corte = opt.corte || SEC, zCorte = nivel.elev + corte;
     const st = new Set(nivel.storeys); const elsA = arq.elements.filter(e => st.has(e.storey) && e.pos);
-    const paredes = [], aberturas = [], outros = [];
+    const paredes = [], aberturas = [], outros = [], loucas = [];
     for (const e of elsA) {
+      // louças e metais ficam abaixo do corte: cortadas na altura delas (base, meio e topo), sem chuveiro e o que está no alto
+      if (/IFCFLOWTERMINAL|IFCSANITARYTERMINAL/.test(e.type)) { const z0 = e.bb[2], h = e.bb[5] - z0; if (z0 + oA[2] > nivel.elev + 1.2 || h < 0.05) continue;
+        const sec = [0.2, 0.6, 0.97].flatMap(f => cortar(e.pos, z0 + h * f, oA[0], oA[1])); if (sec.length) loucas.push({ id: e.gid, nome: partesNome(e.name).familia, sec }); continue; }
       if (e.bb[2] + oA[2] > zCorte + 0.01 || e.bb[5] + oA[2] < zCorte - 0.01) { if (!(e.type === 'IFCDOOR' || e.type === 'IFCWINDOW')) continue; }
       const sec = cortar(e.pos, zCorte - oA[2], oA[0], oA[1]);
       if (/^IFCWALL|IFCCURTAINWALL|IFCCOLUMN/.test(e.type)) {
@@ -185,7 +188,7 @@
     paredes.forEach(p => p.sec.forEach(s => { bb[0] = Math.min(bb[0], s[0], s[2]); bb[1] = Math.min(bb[1], s[1], s[3]); bb[2] = Math.max(bb[2], s[0], s[2]); bb[3] = Math.max(bb[3], s[1], s[3]); }));
     return {
       corte, bbox: bb.map(r3), paredes: paredes.map(p => ({ id: p.id, pano: panoDe.get(p.id), tipo: p.tipo, larg: p.larg, sec: p.sec })), panos,
-      aberturas: aberturas.filter(a => a.sec.length || a.ret).map(a => ({ id: a.id, k: a.k, nome: a.nome, sec: a.sec, ret: a.ret })), outros,
+      aberturas: aberturas.filter(a => a.sec.length || a.ret).map(a => ({ id: a.id, k: a.k, nome: a.nome, sec: a.sec, ret: a.ret })), outros, loucas,
       arq: { arquivo: opt.nome || '', schema: arq.schema, pav: nivel.nome, elev: nivel.elev }
     };
   }
