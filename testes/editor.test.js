@@ -1,0 +1,46 @@
+/* Testes do editor de linhas do As-built 2. Rodar: node --test testes/*.test.js */
+'use strict';
+const test = require('node:test'), assert = require('node:assert');
+require('../ab2-editor.js'); const E = globalThis.AB2Editor;
+// um "L": parede horizontal de (0,0) a (4,0) e vertical de (2,-1) a (2,3); uma solta de (5,1) a (6,1)
+const des = () => ({ linhas: [{ id: 'h', cat: 'parede', a: [0, 0], b: [4, 0] }, { id: 'v', cat: 'parede', a: [2, -1], b: [2, 3] }, { id: 's', cat: 'parede', a: [5, 1], b: [6, 1] }], pecas: [], textos: [], cheios: [] });
+
+test('encaixe: ponta antes de interseção, interseção antes de meio, perpendicular a partir do ponto anterior', () => {
+  const d = des();
+  assert.deepStrictEqual(E.encaixe(d, [3.98, 0.02], 0.1).tipo, 'ponta');
+  assert.deepStrictEqual(E.encaixe(d, [2.03, 0.04], 0.1), { p: [2, 0], tipo: 'interseção', ord: 1 });
+  assert.strictEqual(E.encaixe(d, [5.52, 1.03], 0.1).tipo, 'meio');
+  const pp = E.encaixe(d, [3.1, 0.05], 0.15, [3, 2]); assert.strictEqual(pp.tipo, 'perpendicular'); assert.deepStrictEqual(pp.p, [3, 0]);
+});
+
+test('ponto digitado: comprimento na direção do cursor (com orto), ângulo e relativo', () => {
+  assert.deepStrictEqual(E.pontoDigitado([1, 1], '250', [3, 1.4], true), [3.5, 1]);
+  assert.deepStrictEqual(E.pontoDigitado([0, 0], '100<90', null), [0, 1]);
+  assert.deepStrictEqual(E.pontoDigitado([1, 1], '@30;-12', null), [1.3, 0.88]);
+  assert.deepStrictEqual(E.pontoDigitado([1, 1], '@30,-12', null), [1.3, 0.88]);
+  assert.strictEqual(E.pontoDigitado([1, 1], 'abc', [2, 2]), null);
+});
+
+test('aparar: tira só o trecho entre cruzamentos; sem cruzamento, a linha toda', () => {
+  const d = des(); E.aparar(d, 'h', [3, 0]);   // corta a parte da direita da horizontal (depois do cruzamento em x = 2)
+  assert.deepStrictEqual(d.linhas.filter(l => l.a[1] === 0 && l.b[1] === 0).map(l => [l.a, l.b]), [[[0, 0], [2, 0]]]);
+  E.aparar(d, 's', [5.5, 1]); assert.ok(!d.linhas.some(l => l.id === 's'));
+});
+
+test('estender até a próxima linha; comprimento em cm; mover e copiar; apagar', () => {
+  const d = des(); d.linhas.push({ id: 'c', cat: 'parede', a: [0, 2], b: [1, 2] });
+  assert.ok(E.estender(d, 'c', [0.9, 2])); assert.deepStrictEqual(d.linhas.find(l => l.id === 'c').b, [2, 2], 'até a vertical');
+  assert.ok(E.comprimento(d, 's', 250)); assert.deepStrictEqual(d.linhas.find(l => l.id === 's').b, [7.5, 1]);
+  const novos = E.mover(d, ['s'], 0, 1, true); assert.strictEqual(novos.length, 1); assert.deepStrictEqual(d.linhas.find(l => l.id === novos[0]).a, [5, 2]);
+  E.mover(d, ['s'], -1, 0); assert.deepStrictEqual(d.linhas.find(l => l.id === 's').a, [4, 1]);
+  assert.ok(E.apagar(d, ['s'])); assert.ok(!d.linhas.some(l => l.id === 's'));
+});
+
+test('congelar e voltar para o formato da prancha (pilar cheio continua cheio)', () => {
+  const rec = { linhas: [{ cat: 'parede', segs: [[0, 0, 1, 0]] }, { cat: 'pilar', segs: [[0, 0, 0.2, 0]], fechado: true, pts: [[0, 0], [0.2, 0], [0.2, 0.2], [0, 0.2], [0, 0]] }],
+    pecas: [{ fam: 'Vaso sanitário', c: [0.5, 0.5], linhas: [[[0.4, 0.4], [0.6, 0.6]]] }], textos: [{ x: 0.5, y: 0.8, h: 0.1, rot: 0, t: 'BANHO', k: 'nome' }] };
+  const d = E.congelar(rec), r = E.paraRecorte(d);
+  assert.strictEqual(d.linhas.length, 2); assert.strictEqual(d.cheios.length, 1); assert.ok(d.pecas[0].id && d.textos[0].id);
+  assert.ok(r.linhas.some(l => l.cat === 'pilar' && l.fechado && l.pts.length === 5)); assert.deepStrictEqual(r.bb, [0, 0, 1, 0.6]);
+  assert.deepStrictEqual(E.naJanela(d, [0.35, 0.35, 0.65, 0.9]).length, 2, 'a janela pega o vaso e o texto');
+});

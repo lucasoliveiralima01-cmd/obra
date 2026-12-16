@@ -28,6 +28,20 @@ srv.listen(0, async () => {
     await p.click('#bEdit');
     // desligar o vaso
     await p.uncheck('[data-vis="fam:Vaso sanitário"]');
+    // editor: congelar, desenhar uma linha de 150 cm pelo teclado (L, clique, 150 Enter), desfazer, refazer
+    await p.click('#bDes'); await p.waitForSelector('#edCmd');
+    const lerDes = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais[0].desenho); }; }));
+    await p.waitForTimeout(400); const d0 = await lerDes(); if (!d0 || !d0.linhas.length) falha('desenho não foi congelado');
+    const cv2 = await (await p.$('#cv')).boundingBox();
+    await p.keyboard.type('L'); await p.keyboard.press('Enter');
+    await p.mouse.click(cv2.x + cv2.width / 2 + 13, cv2.y + cv2.height / 2 + 17); await p.mouse.move(cv2.x + cv2.width / 2 + 200, cv2.y + cv2.height / 2 + 19);
+    await p.keyboard.type('150'); await p.keyboard.press('Enter'); await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+    const d1 = await lerDes(), nova = d1.linhas.find(l => !d0.linhas.some(o => o.id === l.id));
+    if (!nova) falha('a linha não foi criada'); else { const L = Math.hypot(nova.b[0] - nova.a[0], nova.b[1] - nova.a[1]); console.log('linha nova:', (L * 100).toFixed(1), 'cm'); if (Math.abs(L - 1.5) > 1e-6 || Math.abs(nova.a[1] - nova.b[1]) > 1e-9) falha('linha com orto de 150 cm esperada'); }
+    await p.keyboard.press('Control+z'); await p.waitForTimeout(500); if ((await lerDes()).linhas.length !== d0.linhas.length) falha('desfazer não tirou a linha');
+    await p.keyboard.press('Control+y'); await p.waitForTimeout(500); if ((await lerDes()).linhas.length !== d0.linhas.length + 1) falha('refazer não voltou a linha');
+    await tela('2b-editor');
+    await p.click('#edSair');
     // prancha
     await p.getByRole('button', { name: 'Prancha' }).click(); await p.waitForSelector('#pCv');
     const esc = await p.textContent('#pMsg'); if (!/1:25/.test(esc)) falha('escala na A3: ' + esc);
