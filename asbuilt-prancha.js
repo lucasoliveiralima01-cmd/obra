@@ -21,6 +21,28 @@
   const semAltura = k => k === 'luz' || k === 'exaustor' || k === 'caixa-piso' || k === 'tomada-piso' || k === 'ralo' || k === 'caixa-sifonada';
   const dentro = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; } return c; };
 
+  // dentro do polígono ou a até 6 cm da borda: a face de fora da parede cai em cima do contorno, ou logo fora dele
+  // (o contorno vem de uma grade de 5 cm)
+  const BORDA = 0.06;
+  const dentroOuBorda = (x, y, P) => dentro(x, y, P) || P.some((a, i) => { const b = P[(i + 1) % P.length], L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1e-12;
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / L2)); return Math.hypot(x - a[0] - t * (b[0] - a[0]), y - a[1] - t * (b[1] - a[1])) < BORDA; });
+  // pedaços de um segmento [x1,y1,x2,y2] que ficam dentro do polígono (com a folga da borda). Paredes compridas, como
+  // a fachada, passam por vários apartamentos: cada um desenha só o seu trecho. Percorre o segmento a cada 2 cm e
+  // acha o ponto exato onde ele entra e sai por bisseção.
+  function recortar(s, P) {
+    if (!P || !P.length) return [s];
+    const ex = s[2] - s[0], ey = s[3] - s[1], ok = t => dentroOuBorda(s[0] + ex * t, s[1] + ey * t, P);
+    const bx = P.reduce((m, q) => [Math.min(m[0], q[0]), Math.min(m[1], q[1]), Math.max(m[2], q[0]), Math.max(m[3], q[1])], [Infinity, Infinity, -Infinity, -Infinity]);
+    if (Math.max(s[0], s[2]) < bx[0] - BORDA || Math.min(s[0], s[2]) > bx[2] + BORDA || Math.max(s[1], s[3]) < bx[1] - BORDA || Math.min(s[1], s[3]) > bx[3] + BORDA) return [];
+    const n = Math.max(1, Math.ceil(Math.hypot(ex, ey) / 0.02)), out = [], pedaco = (a, b) => { if (b - a > 1e-4) out.push([s[0] + ex * a, s[1] + ey * a, s[0] + ex * b, s[1] + ey * b]); };
+    let ant = ok(0), ini = 0;
+    for (let i = 1; i <= n; i++) { const v = ok(i / n); if (v === ant) continue;
+      let a = (i - 1) / n, b = i / n; for (let k = 0; k < 24; k++) { const m = (a + b) / 2; if (ok(m) === ant) a = m; else b = m; }
+      if (ant) pedaco(ini, a); else ini = b; ant = v; }
+    if (ant) pedaco(ini, 1);
+    return out;
+  }
+
   // nível de referência das alturas (m) e qual ponto da caixa é medido
   function nivelRef(gab, cfg) {
     cfg = cfg || {}; if (cfg.nivel === 'outro' && isFinite(+cfg.nivelOutro)) return +cfg.nivelOutro;
@@ -123,15 +145,15 @@ function pilaresAuto(gab) {
           q[e * 2] += dx; q[e * 2 + 1] += dy; mudou = true; } }
       return mudou; };
     const paredes = []; const usados = new Set();
-    for (const w of gab.paredes) { const s0 = w.sec.filter(s => ins((s[0] + s[2]) / 2, (s[1] + s[3]) / 2)); if (!s0.length) continue;
+    for (const w of gab.paredes) { const s0 = w.sec.flatMap(s => recortar(s, P)); if (!s0.length) continue;
       const [dx, dy] = shift(w.pano); usados.add(w.pano); let est = false;
       const segs = s0.map(s => { const q = [s[0] + dx, s[1] + dy, s[2] + dx, s[3] + dy]; if (movidas.length && esticar(w, s, q)) est = true; return q; });
       paredes.push({ id: w.id, pano: w.pano, nucleo: w.larg >= 0.05, mov: !!(dx || dy) || est, estendida: est, segs }); }
     const hosp = hospedeAberturas(gab);
     const aberturas = gab.aberturas.map(a => { const [dx, dy] = hosp.has(a.id) ? shift(hosp.get(a.id)) : [0, 0];
-      return { id: a.id, k: a.k, pano: hosp.get(a.id) || null, mov: !!(dx || dy), segs: a.sec.filter(s => ins((s[0] + s[2]) / 2, (s[1] + s[3]) / 2)).map(s => [s[0] + dx, s[1] + dy, s[2] + dx, s[3] + dy]) }; }).filter(a => a.segs.length);
+      return { id: a.id, k: a.k, pano: hosp.get(a.id) || null, mov: !!(dx || dy), segs: a.sec.flatMap(s => recortar(s, P)).map(s => [s[0] + dx, s[1] + dy, s[2] + dx, s[3] + dy]) }; }).filter(a => a.segs.length);
     const estrutura = estruturaDe(gab).filter(e => !P.length || e.segs.some(s => ins(s[0], s[1]) || ins(s[2], s[3])));
-    const outros = (gab.outros || []).map(o => o.sec.filter(s => ins((s[0] + s[2]) / 2, (s[1] + s[3]) / 2))).filter(s => s.length);
+    const outros = (gab.outros || []).map(o => o.sec.flatMap(s => recortar(s, P))).filter(s => s.length);
     const ign = new Set(((cfg || {}).ignorar || {})[gab.disciplina || 'eletrica'] || []);
     const pontos = gab.pontos.filter(p => p.apto === pos && !ign.has(p.k)).map(p => {
       const d = ds[p.id] || {}; const [sx, sy] = p.pano ? shift(p.pano) : [0, 0]; const pn = p.pano && panos.get(p.pano);
@@ -181,7 +203,8 @@ function pilaresAuto(gab) {
     const pt = nn => [f.d[0] * s + f.n[0] * nn, f.d[1] * s + f.n[1] * nn];
     const [ax, ay] = pt(f.n1 + 0.002), [bx, by] = pt(f.n0 - 0.002);
     const mais = raio(geo, ax, ay, f.n[0], f.n[1], panoId), menos = raio(geo, bx, by, -f.n[0], -f.n[1], panoId);
-    return { mais: isFinite(mais) && mais < 15 ? Math.round(mais * 1000) / 10 : null, menos: isFinite(menos) && menos < 15 ? Math.round(menos * 1000) / 10 : null, n: f.n, s };
+    const cm = t => isFinite(t) && t < 15 ? Math.round((t + 0.002) * 1000) / 10 : null;   // + os 2 mm de onde o raio sai
+    return { mais: cm(mais), menos: cm(menos), n: f.n, s };
   }
 
   /* ---------------- simbologia normativa (NBR 5444) ----------------
@@ -348,5 +371,5 @@ function pilaresAuto(gab) {
     return { escala: esc, pontos: geo.pontos.length, desvios: geo.pontos.filter(p => p.mudou).length };
   }
 
-  root.AsBuiltPrancha = { SIMB, TIPOS, simbNBR, legendaNBR, estruturaDe, pilaresAuto, sentido, semAltura, nivelRef, alturaProjeto, textoNivel, montarApto, cotas, medidaInterna, faces, raio, prancha, desenharSelo, FORMATOS, dentro };
+  root.AsBuiltPrancha = { SIMB, TIPOS, simbNBR, legendaNBR, estruturaDe, pilaresAuto, sentido, semAltura, nivelRef, alturaProjeto, textoNivel, montarApto, cotas, medidaInterna, faces, raio, prancha, desenharSelo, FORMATOS, dentro, recortar };
 })(typeof window !== 'undefined' ? window : globalThis);

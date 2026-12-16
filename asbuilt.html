@@ -817,7 +817,7 @@ function previa(mod, blobs) {
   const dpr = window.devicePixelRatio || 1; const r = cv.getBoundingClientRect(); cv.width = r.width * dpr; cv.height = r.height * dpr;
   const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, r.width, r.height); const bb = g.bbox; const s = Math.min((r.width - 20) / (bb[2] - bb[0]), (r.height - 20) / (bb[3] - bb[1]));
   const X = x => 10 + (x - bb[0]) * s + ((r.width - 20) - (bb[2] - bb[0]) * s) / 2, Y = y => r.height - 10 - (y - bb[1]) * s - ((r.height - 20) - (bb[3] - bb[1]) * s) / 2;
-  g.aptos.forEach((a, i) => { if (!a.poly.length) return; c.beginPath(); a.poly.forEach((q, k) => k ? c.lineTo(X(q[0]), Y(q[1])) : c.moveTo(X(q[0]), Y(q[1]))); c.closePath(); c.fillStyle = CORES[i % CORES.length] + '22'; c.fill(); c.strokeStyle = CORES[i % CORES.length]; c.lineWidth = 1.5; c.stroke(); });
+  g.aptos.forEach((a, i) => { const P = a.divisa && a.divisa.length ? a.divisa : a.poly; if (!P.length) return; c.beginPath(); P.forEach((q, k) => k ? c.lineTo(X(q[0]), Y(q[1])) : c.moveTo(X(q[0]), Y(q[1]))); c.closePath(); c.fillStyle = CORES[i % CORES.length] + '22'; c.fill(); c.strokeStyle = CORES[i % CORES.length]; c.lineWidth = 1.5; c.stroke(); });
   c.fillStyle = tok('--est'); (g.estrutura || []).forEach(e => { c.beginPath(); e.sec.forEach(q => { c.moveTo(X(q[0]), Y(q[1])); c.lineTo(X(q[2]), Y(q[3])); }); c.strokeStyle = tok('--muted'); c.lineWidth = 1.2; c.stroke(); });
   c.strokeStyle = tok('--wall'); c.lineWidth = 0.7; c.beginPath(); g.paredes.forEach(w => w.sec.forEach(q => { c.moveTo(X(q[0]), Y(q[1])); c.lineTo(X(q[2]), Y(q[3])); })); c.stroke();
   const idx = new Map(g.aptos.map((a, i) => [a.pos, i]));
