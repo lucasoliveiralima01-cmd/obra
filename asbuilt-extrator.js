@@ -193,6 +193,42 @@
     };
   }
 
+  /* anotações do projeto arquitetônico em DXF, já encaixado (coordenadas do IFC, em metros): só o que o IFC não tem.
+     Camadas pelo nome: textos (nomes dos cômodos, forro, notas), etiquetas de esquadria, arcos das portas, mobiliário e
+     equipamentos (desenho de fundo). Paredes, pilares, cotas e hachuras ficam de fora: vêm do IFC e do campo. */
+  const CAM = { fundo: /m[oó]ve|mobili|layout|furn|equip|lou[cç]|bancad|sanit|metais/i, esq: /esquadr|porta|janela|door|window/i, fora: /cota|dim|hachur|hatch|parede|wall|pilar|column|estrut|viewport|forro|avista/i };
+  function anotacoesDXF(ents, bb) {
+    const em = (x, y) => x > bb[0] - 1 && x < bb[2] + 1 && y > bb[1] - 1 && y < bb[3] + 1, o = { textos: [], fundo: [], arcos: [] };
+    for (const e of ents) {
+      if (e.tipo === 'texto') { const t = e.texto.replace(/\s+\n\s*|\n/g, '\n').trim(); if (!t || /^LEADER_LINE$/i.test(t) || /cota|dim/i.test(e.camada) || !em(e.x, e.y)) continue;
+        o.textos.push({ x: r3(e.x), y: r3(e.y), h: r3(e.h), rot: Math.round(e.rot * 1000) / 1000, t, esq: CAM.esq.test(e.camada) || /\b(OSSO|LUZ)\b/.test(t) }); continue; }
+      const xs = e.pts.map(p => p[0]), ys = e.pts.map(p => p[1]); if (!em((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2)) continue;
+      const pts = e.pts.map(p => [r3(p[0]), r3(p[1])]);
+      if (CAM.esq.test(e.camada) && !e.fechado && pts.length >= 5) { const a = pts[0], b = pts[pts.length - 1], m = pts[pts.length >> 1];   // arco de porta: centro = dobradiça
+        const d = 2 * (a[0] * (m[1] - b[1]) + m[0] * (b[1] - a[1]) + b[0] * (a[1] - m[1])); if (Math.abs(d) < 1e-9) continue;
+        const ux = ((a[0] ** 2 + a[1] ** 2) * (m[1] - b[1]) + (m[0] ** 2 + m[1] ** 2) * (b[1] - a[1]) + (b[0] ** 2 + b[1] ** 2) * (a[1] - m[1])) / d, uy = ((a[0] ** 2 + a[1] ** 2) * (b[0] - m[0]) + (m[0] ** 2 + m[1] ** 2) * (a[0] - b[0]) + (b[0] ** 2 + b[1] ** 2) * (m[0] - a[0])) / d;
+        const r = Math.hypot(a[0] - ux, a[1] - uy); if (r > 0.4 && r < 1.4) o.arcos.push({ c: [r3(ux), r3(uy)], m, r: r3(r) }); continue; }
+      if (CAM.fundo.test(e.camada) && !CAM.fora.test(e.camada)) o.fundo.push(pts);
+    }
+    return o;
+  }
+  // distribui as anotações: nome e forro dos cômodos, etiqueta e arco de cada vão, notas soltas
+  const NAO_NOME = /FORRO|SANCA|H\s*=|Ø|AL[CÇ]AP|EXAUST|GRELHA|PROJE[CÇ]|VIGA|OSSO|LUZ|APTO|CONDENS|GUARDA|ABA |INC[EÊ]NDIO|MEDIDOR|LEADER|\d{2,}/i;
+  function aplicarAnotacoes(an, amb, aberturas) {
+    const usados = new Set(), notas = [];
+    for (const a of amb) { const dentro = an.textos.filter(t => !t.esq && dentroPoli(t.x, t.y, a.poly));
+      const nomes = dentro.filter(t => !NAO_NOME.test(t.t) && /[A-ZÀ-Ú]{3}/.test(t.t)).sort((p, q) => q.h - p.h);
+      if (nomes.length) { a.nome = [...new Set(nomes.map(t => t.t.replace(/\s*\n\s*/g, ' ')))].join(' · '); nomes.forEach(t => usados.add(t)); }
+      const fo = dentro.find(t => /FORRO/i.test(t.t) && /H\s*=\s*[\d,.]+/i.test(t.t)); if (fo) { a.forro = +fo.t.match(/H\s*=\s*([\d,.]+)/i)[1].replace(',', '.'); usados.add(fo); } }
+    for (const t of an.textos.filter(t => t.esq)) { let best = null, bd = 1.5; for (const ab of aberturas) { if (!ab.ret) continue; const d = Math.hypot(t.x - (ab.ret[0] + ab.ret[2]) / 2, t.y - (ab.ret[1] + ab.ret[3]) / 2); if (d < bd) { bd = d; best = ab; } }
+      if (best && (!best.tagD || bd < best.tagD)) { best.tag = t.t.replace(/\s*\n\s*/g, ' · '); best.tagD = bd; } usados.add(t); }
+    for (const ab of aberturas) { delete ab.tagD; if (ab.k !== 'porta' || !ab.ret) continue; const cx = (ab.ret[0] + ab.ret[2]) / 2, cy = (ab.ret[1] + ab.ret[3]) / 2;
+      const arc = an.arcos.filter(q => Math.hypot(q.c[0] - cx, q.c[1] - cy) < q.r + 0.15).sort((p, q) => Math.hypot(p.c[0] - cx, p.c[1] - cy) - Math.hypot(q.c[0] - cx, q.c[1] - cy))[0];
+      if (arc) ab.giro = { h: arc.c, m: arc.m }; }
+    for (const t of an.textos) if (!usados.has(t)) notas.push(t);
+    return notas;
+  }
+
   // estrutura cortada na altura do corte de cada pavimento. Se nada for cortado, tenta compensar uma diferença de
   // cota entre os modelos (estrutura modelada com outra origem vertical), pelos números dos pavimentos.
   function estruturaPorNivel(est, L, opt) {
@@ -440,6 +476,9 @@
       if (!a.poly.length) avisos.push('Não foi possível recortar o apartamento da posição ' + a.pos + ' (sem ambientes fechados).');
     });
     const amb = []; for (const [l, pos] of regApto) { const reg = R.regs[l]; if (reg.area < 0.8) continue; amb.push({ id: 'r' + l, apto: pos, area: r3(reg.area), poly: contorno(R, i => R.lab[i] === l) }); }
+    // anotações do DXF (nomes, forro, esquadrias, portas, notas, mobiliário)
+    const aberturas = pl.aberturas.map(a => Object.assign({}, a)); let notas = [], fundo = [];
+    if (pl.anot) { notas = aplicarAnotacoes(pl.anot, amb, aberturas); fundo = pl.anot.fundo; }
     // pano (parede) de cada ponto: o mais perto, até 12 cm da face
     const hospedar = pts => { for (const p of pts) { let best = null, bd = 0.12; delete p.pano;
       for (const pn of pl.panos) { const s = p.x * pn.d[0] + p.y * pn.d[1], n = p.x * -pn.d[1] + p.y * pn.d[0]; if (s < pn.s0 - 0.05 || s > pn.s1 + 0.05) continue; const d = n < pn.n0 ? pn.n0 - n : n > pn.n1 ? n - pn.n1 : 0; if (d < bd) { bd = d; best = pn; } }
@@ -453,7 +492,7 @@
         if (a) { q.apto = a.pos; q.via = 'planta'; } else { let best = null, bd = 0.4; for (const b of aptos) { if (!b.divisa.length) continue; const dd = distPoli(q.x, q.y, b.divisa); if (dd < bd) { bd = dd; best = b; } } if (best) { q.apto = best.pos; q.via = 'proximidade'; } else { q.apto = null; comum++; } }
         return q; });
       pontos[disc] = hospedar(pts); if (comum) avisos.push(comum + ' ponto(s) de ' + NOME_DISC[disc] + ' fora dos apartamentos (áreas comuns, shafts): não entram nas pranchas.'); }
-    const base = Object.assign({}, pl, { estrutura: est || [], ambientes: amb, aptos });
+    const base = Object.assign({}, pl, { estrutura: est || [], ambientes: amb, aptos, aberturas, notas, fundo });
     if (opt.depurar) opt.depurar({ R, regApto, perto, lote, sacadas });
     return { base, pontos, avisos };
   }
@@ -492,5 +531,5 @@
     return Object.assign({}, m.base, { v: 1, disciplina, pontos: m.pontos[disciplina], niveis: [{ id: 'dis', nome: 'Nível da ' + NOME_DISC[disciplina] + ' (' + r.nivel.nome + ')', elev: r.nivel.elev }, { id: 'arq', nome: 'Nível da arquitetura (' + l.nome + ')', elev: l.elev }], avisos: m.avisos });
   }
 
-  root.AsBuiltExtrator = { niveis, panosDe, eixoDe, numeroPav, nomeDoNum, nivelDaCota, planta, estruturaPorNivel, lerDisciplina, montarPavimento, comparar, compararEstrutura, extrair, cortar, dentroPoli, partesNome, tipoPonto, NOME_DISC };
+  root.AsBuiltExtrator = { anotacoesDXF, aplicarAnotacoes, niveis, panosDe, eixoDe, numeroPav, nomeDoNum, nivelDaCota, planta, estruturaPorNivel, lerDisciplina, montarPavimento, comparar, compararEstrutura, extrair, cortar, dentroPoli, partesNome, tipoPonto, NOME_DISC };
 })(typeof window !== 'undefined' ? window : globalThis);

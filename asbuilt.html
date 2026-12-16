@@ -604,9 +604,10 @@ async function exportarHtml() {
 // arquivos por grupo de pavimentos (ex.: 4º ao 7º, 8º, 9º ao 11º). A categoria e os pavimentos de cada arquivo são
 // deduzidos do nome e podem ser corrigidos. O que já foi processado fica guardado: dá para mandar só um arquivo novo
 // (ex.: só a estrutura) e o resto é refeito com os dados salvos.
-const CATS = [['arq', 'Arquitetura'], ['est', 'Estrutura'], ['eletrica', 'Elétrica'], ['hidraulica', 'Hidráulica'], ['gas', 'Gás']];
+const CATS = [['arq', 'Arquitetura'], ['est', 'Estrutura'], ['dxf', 'Arquitetura DXF (nomes, esquadrias, mobiliário)'], ['eletrica', 'Elétrica'], ['hidraulica', 'Hidráulica'], ['gas', 'Gás']];
 const CAT_NOME = Object.fromEntries(CATS);
 function detectar(nome) {
+  if (/\.DXF$/i.test(nome)) return { cat: 'dxf', pavs: '' };   // planta do CAD: os pavimentos saem do encaixe pelos pilares
   const n = nome.toUpperCase().replace(/\.IFC$/, '');
   const cat = /(^|[-_ .])G[AÁ]S\b/.test(n) ? 'gas' : /(^|[-_ .])HID|HIDR/.test(n) ? 'hidraulica' : /(^|[-_ .])EL[EÉ]|EL[EÉ]TR/.test(n) ? 'eletrica' : /(^|[-_ .])EST|ESTRUT/.test(n) ? 'est' : /(^|[-_ .])ARQ|ARQUIT/.test(n) ? 'arq' : '';
   let pavs = ''; const r = n.match(/(?<![\d])(\d{1,2})\s*[°ºO]?\s*(?:PAV\w*)?\s+(?:AO|A|AT[EÉ])\s+(\d{1,2})(?!\d)/) || n.match(/(?<![\d])(\d{1,2})\s*[°º]\s*(?:PAV\w*)?\s*[-–]\s*(\d{1,2})\s*[°º]/);
@@ -621,7 +622,7 @@ function telaPreparar() {
   const C = $('corpo'); const cfg = S.cfg; const E = S.ext && S.ext.mod ? S.ext : null; const mod = E ? E.mod : S.mod; const blobs = E ? E.blobs : S.blobs;
   const disp = mod && mod.pavs.length ? mod : null;
   C.innerHTML = `<div class="card"><h2>1. Modelos IFC <small>no computador; o campo usa só o modelo leve</small></h2>
-    <div class="fld"><label for="iArqs">Adicionar arquivos IFC</label><input type="file" id="iArqs" accept=".ifc" multiple><small>Arquitetura e estrutura do prédio todo; elétrica, hidráulica e gás podem vir em vários arquivos (por pavimento ou grupo). Arquivos grandes (100 MB ou mais) levam alguns minutos.</small></div>
+    <div class="fld"><label for="iArqs">Adicionar arquivos IFC (e DXF da arquitetura)</label><input type="file" id="iArqs" accept=".ifc,.dxf" multiple><small>Arquitetura e estrutura do prédio todo; elétrica, hidráulica e gás podem vir em vários arquivos (por pavimento ou grupo). Arquivos grandes (100 MB ou mais) levam alguns minutos. O DXF da planta de arquitetura é opcional: traz nomes dos cômodos, forro, esquadrias, portas, mobiliário e notas; ele se encaixa no IFC pelos pilares (precisa do IFC da estrutura).</small></div>
     ${S.fila.length ? `<div class="tbw"><table class="tb"><thead><tr><th>Arquivo</th><th>Disciplina</th><th>Pavimentos</th><th></th></tr></thead><tbody>${S.fila.map((f, i) => `<tr><td>${esc(f.nome)}<br><small class="muted">${tamanho(f.f.size)}</small></td>
       <td><select data-cat="${i}"><option value="">—</option>${CATS.map(c => `<option value="${c[0]}" ${f.cat === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select></td>
       <td>${f.cat === 'arq' || f.cat === 'est' ? '<span class="muted">todos</span>' : `<input data-pv="${i}" value="${esc(f.pavs)}" placeholder="automático" style="width:120px">`}</td><td><button class="lnk" data-tira="${i}" type="button">tirar</button></td></tr>`).join('')}</tbody></table></div>
@@ -736,10 +737,10 @@ async function processar() {
     // 1. o que já está salvo
     if (S.mod && !S.mod.legado) { L = (S.mod.niveis || []).slice();
       for (const pv of S.mod.pavs) { const b = S.blobs.get(pv.base); if (!b) continue;
-        const w = { nivel: { num: pv.num, nome: pv.nome, elev: pv.elev }, planta: { bbox: b.bbox, corte: b.corte, paredes: b.paredes, panos: b.panos, aberturas: b.aberturas, outros: b.outros || [], loucas: b.loucas || [], arq: (b.fontes || {}).arq }, est: b.estrutura || [], estFonte: (b.fontes || {}).est || null, disc: {} };
+        const w = { nivel: { num: pv.num, nome: pv.nome, elev: pv.elev }, planta: { bbox: b.bbox, corte: b.corte, paredes: b.paredes, panos: b.panos, aberturas: b.aberturas, outros: b.outros || [], loucas: b.loucas || [], anot: b.anot || null, arq: (b.fontes || {}).arq }, est: b.estrutura || [], estFonte: (b.fontes || {}).est || null, disc: {} };
         for (const [d, h] of Object.entries(pv.disc)) { const x = S.blobs.get(h); if (!x) continue; w.disc[d] = { pontos: x.pontos, nivel: x.nivel, arquivo: (x.fontes && x.fontes.dis || {}).arquivo || '', origem: (pv.origem || {})[d] || pv.num, aptos: d === 'eletrica' ? b.aptos : undefined, arqElev: x.arqElev, arqPav: x.arqPav }; }
         W.set(pv.num, w); } }
-    const ordem = ['arq', 'est', 'eletrica', 'hidraulica', 'gas']; fila.sort((a, b) => ordem.indexOf(a.cat) - ordem.indexOf(b.cat));
+    const ordem = ['arq', 'est', 'dxf', 'eletrica', 'hidraulica', 'gas']; fila.sort((a, b) => ordem.indexOf(a.cat) - ordem.indexOf(b.cat));
     const nF = fila.length; let iF = 0; const faixa = (a, b) => (t, x) => prog(t, (iF + a + (b - a) * x) / nF);
     const ler = async (f, opt, rot) => { const txt = await f.f.text(); return await IFCReader.readIFC(txt, Object.assign({ onProgress: (t, x) => faixa(0, 0.8)(rot + ' · ' + f.nome + ': ' + t.toLowerCase(), x) }, opt)); };
     for (const f of fila) {
@@ -749,7 +750,16 @@ async function processar() {
         for (const l of Ln) { if (l.paredes < 30) continue; const pl = X.planta(arq, l, { nome: f.nome }); if (!pl) continue;
           const w = W.get(l.num) || { est: [], estFonte: null, disc: {} }; w.nivel = { num: l.num, nome: l.nome, elev: l.elev }; w.planta = pl; W.set(l.num, w); await faixa(0.8, 1)('Paredes do ' + l.nome, Ln.indexOf(l) / Ln.length); }
       } else if (!L) throw new Error('Falta a arquitetura: ela define os pavimentos e as paredes. Adicione o IFC da arquitetura.');
-      else if (f.cat === 'est') {
+      else if (f.cat === 'dxf') {
+        if (!window.DXFLeitor) await carregarScript('dxf-leitor.js'); await faixa(0, 0.5)('Lendo o DXF · ' + f.nome, 0);
+        const D = window.DXFLeitor, dxf = D.lerDXF(await f.f.arrayBuffer()), pd = D.pilaresDXF(dxf), alvo = listaPavs(f.pavs), usados = [];
+        if (pd.length < 3) avisos.push(f.nome + ': não achei pilares (camada com "pilar" no nome); sem eles o DXF não se encaixa no IFC.');
+        for (const [num, w] of W) { if (!w.planta || (alvo.length && !alvo.includes(num))) continue;
+          const pi = (w.est || []).map(e => { const xs = e.sec.flatMap(q => [q[0], q[2]]), ys = e.sec.flatMap(q => [q[1], q[3]]); return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }; });
+          const a = pd.length >= 3 && D.alinhar(pd, pi); if (!a || a.ok < Math.max(4, 0.95 * a.total)) continue;
+          w.planta.anot = X.anotacoesDXF(D.transformar(dxf, a.M), w.planta.bbox); usados.push(numPav(num)); await faixa(0.5, 1)('Encaixando o DXF', usados.length / W.size); }
+        if (pd.length >= 3) avisos.push(f.nome + ': ' + (usados.length ? 'encaixado pelos pilares em ' + usados.join(', ') + '.' : 'não encaixou em nenhum pavimento (os pilares não batem com os do IFC da estrutura' + ([...W.values()].some(w => (w.est || []).length) ? '' : ', que não foi carregado') + ').'));
+      } else if (f.cat === 'est') {
         const est = await ler(f, { keep: t => /^IFCCOLUMN|^IFCWALL|IFCBUILDINGELEMENTPROXY|IFCMEMBER/.test(t) }, 'Estrutura');
         await faixa(0.8, 1)('Cortando os pilares', 0.5);
         const r = X.estruturaPorNivel(est, [...W.values()].map(w => w.nivel), { nome: f.nome }); r.avisos.forEach(a => avisos.push('Estrutura: ' + a));
@@ -787,7 +797,7 @@ async function processar() {
       const outros = {}; for (const d of ['hidraulica', 'gas']) if (w.disc[d]) outros[d] = w.disc[d];
       const r = X.montarPavimento(w.planta, w.est, ele, outros);
       if (!r.base.aptos.length) continue;
-      const base = { bbox: r.base.bbox, corte: r.base.corte, paredes: r.base.paredes, panos: r.base.panos, aberturas: r.base.aberturas, outros: r.base.outros, loucas: r.base.loucas || [], estrutura: r.base.estrutura, ambientes: r.base.ambientes, aptos: r.base.aptos,
+      const base = { bbox: r.base.bbox, corte: r.base.corte, paredes: r.base.paredes, panos: r.base.panos, aberturas: r.base.aberturas, outros: r.base.outros, loucas: r.base.loucas || [], anot: r.base.anot || null, notas: r.base.notas || [], estrutura: r.base.estrutura, ambientes: r.base.ambientes, aptos: r.base.aptos,
         fontes: { arq: w.planta.arq, est: w.estFonte } };
       const pv = { num: w.nivel.num, nome: w.nivel.nome, elev: w.nivel.elev, aptos: base.aptos.map(a => a.pos), disc: {}, origem: {}, avisos: r.avisos };
       const hb = hashDe(JSON.stringify(base)); blobs.set(hb, base); pv.base = hb;

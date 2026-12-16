@@ -19,7 +19,7 @@ node testes/gerar-ifc.js >/dev/null && mkdir -p "$DEST/exemplos" && cp testes/ar
 echo "Site de teste em $DEST"
 # versão para publicar como artefato no Claude: só o painel as-built, sem banco (modo local)
 ART="$(dirname "$DEST")/artefato"; rm -rf "$ART"; mkdir -p "$ART/icones"
-cp "$DEST"/{app.js,estilo.css,teste-ambiente.js,asbuilt-prancha.js,asbuilt-extrator.js,ifc-leitor.js} "$ART"/; cp icones/asbuilt.svg "$ART/icones/"
+cp "$DEST"/{app.js,estilo.css,teste-ambiente.js,asbuilt-prancha.js,asbuilt-extrator.js,ifc-leitor.js,dxf-leitor.js} "$ART"/; cp icones/asbuilt.svg "$ART/icones/"
 grep -v 'supabase-js\|src="config.js"\|NUVEM_FERRAMENTA\|src="nuvem.js"\|rel="manifest"' "$DEST/asbuilt.html" \
   | sed 's#<title>As-built</title>#<title>As-built · ambiente de teste</title>\n<meta name="claude:search" content="Cópia de teste do painel de as-built de obra: importa arquivos IFC de arquitetura e elétrica, monta as pranchas por apartamento, permite registrar desvios de paredes e pontos e gerar a prancha em PDF. Os dados ficam só no navegador.">#' > "$ART/index.html"
 echo "Artefato em $ART"

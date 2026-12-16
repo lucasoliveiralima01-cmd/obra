@@ -199,18 +199,25 @@ function pilaresAuto(gab) {
       const n = [-pn.d[1], pn.d[0]], [dx, dy] = shift(pid), m = (dp[pid] && dp[pid].desloc || 0) / 100, n0 = pn.n0 + m, n1 = pn.n1 + m;
       const Pt = (ss, nn) => [pn.d[0] * ss + n[0] * nn, pn.d[1] * ss + n[1] * nn];   // nn já com o deslocamento da parede
       const meio = Pt((s0 + s1) / 2, (n0 + n1) / 2); if (P.length && !dentroOuBorda(meio[0], meio[1], P)) return null;
-      const v = { id: a.id, k: a.k, nome: a.nome || '', s0, s1, n0, n1, d: pn.d, n, mov: !!(dx || dy), Pt };
+      const v = { id: a.id, k: a.k, nome: a.nome || '', s0, s1, n0, n1, d: pn.d, n, mov: !!(dx || dy), Pt, tag: a.tag || '' };
       if (a.k !== 'porta') { v.tipo = 'janela'; return v; }
       if (/correr|elevador|camar/i.test(a.nome || '')) { v.tipo = 'correr'; return v; }
       // shortcut: o IFC não diz o lado da dobradiça nem para onde abre; abre para dentro do apartamento ou do cômodo menor,
       // com a dobradiça do lado mais perto de uma parede. Trocar quando o IFC trouxer o tipo de abertura (SINGLE_SWING_LEFT/RIGHT).
+      if (a.giro) {   // arco da porta no projeto (DXF): dobradiça no centro do arco, abre para o lado do arco
+        const sh = a.giro.h[0] * pn.d[0] + a.giro.h[1] * pn.d[1], nm = a.giro.m[0] * n[0] + a.giro.m[1] * n[1] + m, sg = nm > (n0 + n1) / 2 ? 1 : -1;
+        Object.assign(v, { tipo: 'giro', sg, face: sg > 0 ? n1 : n0, dob: Math.abs(sh - s1) < Math.abs(sh - s0) ? 1 : 0, tag: a.tag }); return v; }
       const ladoDe = sg => { const q = Pt((s0 + s1) / 2, (sg > 0 ? n1 : n0) + sg * 0.35); const r = amb.find(x => dentro(q[0], q[1], x.poly)); return { dentro: !P.length || dentro(q[0], q[1], P), area: r ? r.area : Infinity }; };
       const A = ladoDe(1), B = ladoDe(-1); const sg = A.dentro !== B.dentro ? (A.dentro ? 1 : -1) : A.area <= B.area ? 1 : -1;
       const face = sg > 0 ? n1 : n0; v.tipo = 'giro'; v.sg = sg;
       const ate = (ss, dir) => { const q = Pt(ss, face + sg * 0.1); return raio({ paredes, estrutura: [] }, q[0], q[1], pn.d[0] * dir, pn.d[1] * dir, null); };
       v.dob = ate(s0, -1) <= ate(s1, 1) ? 0 : 1; v.face = face;
       return v; }).filter(Boolean);
-    const loucas = (gab.loucas || []).filter(o => { if (!P.length) return true; const xs = o.sec.flatMap(q => [q[0], q[2]]), ys = o.sec.flatMap(q => [q[1], q[3]]); return dentro((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2, P); }).map(o => o.sec);
+    // mobiliário, notas e louças: só os que estão num cômodo do apartamento (o recorte tem folga sobre corredor e vizinho)
+    const noApto = (x, y) => !P.length || (amb.length ? amb.some(a => dentro(x, y, a.poly)) : dentro(x, y, P));
+    const centro = pts => { const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; };
+    const fundo = (gab.fundo || (gab.anot || {}).fundo || []).filter(q => noApto(...centro(q))), notas = (gab.notas || []).filter(t => noApto(t.x, t.y));
+    const loucas = (gab.loucas || []).filter(o => noApto(...centro(o.sec.flatMap(q => [[q[0], q[1]], [q[2], q[3]]])))).map(o => o.sec);
     const estrutura = estruturaDe(gab).filter(e => !P.length || e.segs.some(s => ins(s[0], s[1]) || ins(s[2], s[3])));
     const outros = (gab.outros || []).map(o => o.sec.flatMap(s => recortar(s, P))).filter(s => s.length);
     const ign = new Set(((cfg || {}).ignorar || {})[gab.disciplina || 'eletrica'] || []);
@@ -230,7 +237,7 @@ function pilaresAuto(gab) {
     ord.forEach((p, i) => { p.n = i + 1; });
     let bb = [Infinity, Infinity, -Infinity, -Infinity]; const inc = (x, y) => { bb[0] = Math.min(bb[0], x); bb[1] = Math.min(bb[1], y); bb[2] = Math.max(bb[2], x); bb[3] = Math.max(bb[3], y); };
     (P.length ? P : []).forEach(q => inc(q[0], q[1])); paredes.forEach(w => w.segs.forEach(s => { inc(s[0], s[1]); inc(s[2], s[3]); }));
-    return { apto: ap, poly: P, paredes, aberturas, outros, estrutura, pontos: ord, bb, panos, vaos, loucas, ambientes: amb };
+    return { apto: ap, poly: P, paredes, aberturas, outros, estrutura, pontos: ord, bb, panos, vaos, loucas, ambientes: amb, fundo, notas };
   }
 
   // interseção de um raio com os segmentos (distância ao 1º, ignorando os de um pano)
@@ -345,9 +352,10 @@ function pilaresAuto(gab) {
 
   // planta base: paredes cheias com contorno único (traço largo e depois o preenchimento por cima: só sobra o contorno de
   // fora, as divisas entre núcleo e revestimento somem), estrutura, louças, guarda-corpos e o símbolo de cada vão
-  function desenharBase(pdf, geo, X, Y) {
+  function desenharBase(pdf, geo, X, Y, arq) {
     const caminho = (q, estilo) => { const rel = q.slice(1).map((t, i) => [X(t[0]) - X(q[i][0]), Y(t[1]) - Y(q[i][1])]); pdf.lines(rel, X(q[0][0]), Y(q[0][1]), [1, 1], estilo, true); };
     const linha = q => pdf.line(X(q[0]), Y(q[1]), X(q[2]), Y(q[3]));
+    if (arq) pdf.setDrawColor(175), pdf.setLineWidth(0.08), (geo.fundo || []).forEach(q => { for (let i = 0; i + 1 < q.length; i++) pdf.line(X(q[i][0]), Y(q[i][1]), X(q[i + 1][0]), Y(q[i + 1][1])); });   // mobiliário (DXF)
     pdf.setLineWidth(0.5); geo.paredes.forEach(w => { pdf.setDrawColor(...(w.mov ? [200, 40, 40] : [25, 25, 25])); w.polys.forEach(q => caminho(q, 'S')); });
     pdf.setFillColor(222, 222, 222); geo.paredes.forEach(w => w.polys.forEach(q => caminho(q, 'F')));
     pdf.setLineWidth(0.2); geo.paredes.filter(w => !w.polys.length).forEach(w => { pdf.setDrawColor(...(w.mov ? [200, 40, 40] : [25, 25, 25])); w.segs.forEach(linha); });
@@ -365,6 +373,15 @@ function pilaresAuto(gab) {
       const fim = ponto(Math.PI / 2); pdf.setLineWidth(0.25); pdf.line(X(H[0]), Y(H[1]), X(fim[0]), Y(fim[1]));   // folha aberta
       pdf.setLineWidth(0.1); const arco = []; for (let i = 0; i <= 16; i++) arco.push(ponto(Math.PI / 2 * i / 16));
       for (let i = 0; i < 16; i++) pdf.line(X(arco[i][0]), Y(arco[i][1]), X(arco[i + 1][0]), Y(arco[i + 1][1])); }
+    // etiqueta da esquadria (DXF), do lado de fora do vão, ao longo da parede; notas do projeto onde estão
+    const ang = (dx, dy) => { let a = Math.atan2(dy, dx) * 180 / Math.PI; if (a > 90) a -= 180; if (a <= -90) a += 180; return a; };
+    if (!arq) return;
+    pdf.setFont('helvetica', 'normal'); pdf.setTextColor(0, 110, 150);
+    for (const v of geo.vaos || []) { if (!v.tag) continue; const lado = v.tipo === 'giro' ? -v.sg : 1, q = v.Pt((v.s0 + v.s1) / 2, (lado > 0 ? v.n1 : v.n0) + lado * 0.12);
+      const a = ang(X(v.d[0]) - X(0), Y(v.d[1]) - Y(0)); pdf.setFontSize(4.6); pdf.text(v.tag.split(' · ').filter(t => !/^LUZ/.test(t)).join(' · '), X(q[0]), Y(q[1]), { align: 'center', angle: a }); }
+    pdf.setTextColor(110);
+    for (const t of geo.notas || []) { const a = ang(Math.cos(t.rot), -Math.sin(t.rot)); pdf.setFontSize(Math.max(4, Math.min(7, t.h * (X(1) - X(0)) * 2.83 * 0.8)));
+      pdf.text(t.t.split('\n'), X(t.x), Y(t.y), { angle: a }); }
   }
 
   const distPoli = (x, y, P) => { let m = Infinity; for (let j = 0; j < P.length; j++) { const A = P[j], B = P[(j + 1) % P.length], L2 = (B[0] - A[0]) ** 2 + (B[1] - A[1]) ** 2 || 1e-12;
@@ -384,7 +401,7 @@ function pilaresAuto(gab) {
       if (Math.abs(d[0]) < Math.abs(d[1])) d = [d[1], -d[0]]; if (d[0] < 0) d = [-d[0], -d[1]];   // a primeira cota fica "deitada"
       const n = [-d[1], d[0]];
       const med = u => { const a1 = raio(geo, c[0], c[1], u[0], u[1], null), a2 = raio(geo, c[0], c[1], -u[0], -u[1], null); return isFinite(a1) && isFinite(a2) && a1 + a2 < 30 ? { p1: [c[0] - u[0] * a2, c[1] - u[1] * a2], p2: [c[0] + u[0] * a1, c[1] + u[1] * a1], cm: Math.round((a1 + a2) * 100) } : null; };
-      return { n: i + 1, area: a.area, c, folga: cd, cotas: [med(d), med(n)].filter(Boolean) };
+      return { n: i + 1, nome: a.nome || '', forro: a.forro || null, area: a.area, c, folga: cd, cotas: [med(d), med(n)].filter(Boolean) };
     }).filter(Boolean);
   }
   function desenharCotasAmb(pdf, geo, lista, X, Y) {
@@ -398,7 +415,7 @@ function pilaresAuto(gab) {
         pdf.text(String(ct.cm) + (ct.mudou ? ' (proj. ' + ct.proj + ')' : ''), mx, my, { align: 'center', angle: ang }); }
       // número do cômodo e área, num canto livre do cômodo
       const q = r.rot || r.c; pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7); pdf.setTextColor(60);
-      pdf.text(r.n + ' · ' + String(r.area.toFixed(2)).replace('.', ',') + ' m²', X(q[0]), Y(q[1]), { align: 'center' });
+      pdf.text((r.nome || String(r.n)) + ' · ' + String(r.area.toFixed(2)).replace('.', ',') + ' m²', X(q[0]), Y(q[1]), { align: 'center' });
     }
   }
 
@@ -429,8 +446,10 @@ function pilaresAuto(gab) {
     const X = x => ox + x * k, Y = y => oy - y * k;
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(14); pdf.setTextColor(20); pdf.text('Apartamento ' + info.unidade + ' · As-built de ' + (info.disciplina || 'elétrica'), ax, ay + 6);
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(90); pdf.text('Planta · escala 1:' + esc + ' · medidas em centímetros' + (arq ? '' : ' · alturas: ' + textoNivel(gab, cfg)), ax, ay + 11);
-    desenharBase(pdf, geo, X, Y);
+    desenharBase(pdf, geo, X, Y, arq);
     if (arq) desenharCotasAmb(pdf, geo, cAmb, X, Y);
+    else { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6); pdf.setTextColor(150);   // instalações: só o nome do cômodo, discreto
+      (geo.ambientes || []).forEach(a => { if (!a.nome) return; const r = cotasAmbientes({ ambientes: [a], panos: geo.panos, paredes: geo.paredes, estrutura: geo.estrutura })[0]; if (r) pdf.text(a.nome, X(r.c[0]), Y(r.c[1]) + 6, { align: 'center' }); }); }
     // pontos, alturas e cotas. Pontos no mesmo lugar (ex.: duas caixas na mesma prumada) ficam lado a lado
     // ao longo da parede, com um rótulo só ("2·3  h67·h187").
     const grupos = []; { const feito = new Set(); for (const p of geo.pontos) { if (feito.has(p)) continue; const g = [p]; feito.add(p);
@@ -465,14 +484,14 @@ function pilaresAuto(gab) {
     const tx = W - M - colW, tw = colW; let ty = ay + 2;
     if (arq) {   // tabela dos cômodos, nota e selo
       pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(20); pdf.text('Cômodos (' + cAmb.length + ')', tx, ty + 3); ty += 6;
-      const cl = [[0, 10, 'Nº'], [10, tw - 40, 'Medidas internas (cm)'], [tw - 30, 30, 'Área (m²)']], rh = 4.6;
+      const cl = [[0, 7, 'Nº'], [7, 48, 'Cômodo'], [55, tw - 55 - 38, 'Medidas internas (cm)'], [tw - 38, 20, 'Área (m²)'], [tw - 18, 18, 'Forro (cm)']], rh = 4.6;
       pdf.setFillColor(230, 235, 240); pdf.rect(tx, ty, tw, rh, 'F'); pdf.setFontSize(6.4); cl.forEach(c => pdf.text(c[2], tx + c[0] + 0.8, ty + rh - 1.3)); ty += rh;
       pdf.setFont('helvetica', 'normal');
       for (const r of cAmb) { const mud = r.cotas.some(c => c.mudou); if (mud) { pdf.setFillColor(253, 232, 228); pdf.rect(tx, ty, tw, rh, 'F'); } pdf.setTextColor(mud ? 170 : 20, mud ? 30 : 20, mud ? 30 : 20);
-        const v = [String(r.n), r.cotas.map(c => c.cm + (c.mudou ? ' (proj. ' + c.proj + ')' : '')).join(' × ') || '—', r.area.toFixed(2).replace('.', ',')];
-        cl.forEach((c, i) => pdf.text(v[i], tx + c[0] + 0.8, ty + rh - 1.3)); pdf.setDrawColor(220); pdf.setLineWidth(0.08); pdf.line(tx, ty + rh, tx + tw, ty + rh); ty += rh; }
+        const v = [String(r.n), r.nome || '—', r.cotas.map(c => c.cm + (c.mudou ? ' (proj. ' + c.proj + ')' : '')).join(' × ') || '—', r.area.toFixed(2).replace('.', ','), r.forro ? String(r.forro) : '—'];
+        cl.forEach((c, i) => pdf.text(pdf.splitTextToSize(v[i], c[1] - 1.2)[0] || '', tx + c[0] + 0.8, ty + rh - 1.3)); pdf.setDrawColor(220); pdf.setLineWidth(0.08); pdf.line(tx, ty + rh, tx + tw, ty + rh); ty += rh; }
       pdf.setFont('helvetica', 'normal'); pdf.setFontSize(5.6); pdf.setTextColor(90);
-      pdf.text(pdf.splitTextToSize('Medidas internas de face a face das paredes, no meio de cada cômodo, já com as paredes na posição medida em campo. Em vermelho: parede ou medida diferente do projeto. Cinza escuro: estrutura.', tw), tx, ty + 4);
+      pdf.text(pdf.splitTextToSize('Medidas internas de face a face das paredes, no meio de cada cômodo, já com as paredes na posição medida em campo. Em vermelho: parede ou medida diferente do projeto. Cinza escuro: estrutura.' + (geo.fundo && geo.fundo.length ? ' Nomes, forro, esquadrias, mobiliário e notas: do projeto arquitetônico (DXF); o mobiliário não acompanha paredes movidas.' : ''), tw), tx, ty + 4);
       desenharSelo(pdf, tx, H - M - seloH, tw, seloH, Object.assign({}, info, { escala: '1:' + esc, nivel: '' }));
       return { escala: esc, pontos: 0, desvios: cAmb.reduce((n, r) => n + r.cotas.filter(c => c.mudou).length, 0) };
     }
