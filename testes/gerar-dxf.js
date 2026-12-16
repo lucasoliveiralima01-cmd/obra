@@ -13,7 +13,7 @@ function dxf() {
     // porta interna do 01 na parede x 300–315, em y 450–540
     ...ret('ARQ-Paredes', 0, 0, 1000, 15), ...ret('ARQ-Paredes', 0, 585, 1000, 600), ...ret('ARQ-Paredes', 0, 15, 15, 585), ...ret('ARQ-Paredes', 985, 15, 1000, 585),
     ...ret('ARQ-Paredes', 15, 350, 100, 365), ...ret('ARQ-Paredes', 190, 350, 700, 365), ...ret('ARQ-Paredes', 790, 350, 985, 365),
-    ...ret('ARQ-Paredes', 492, 365, 507, 585),
+    ...ret('ARQ-Paredes', 492, 365, 507, 585), ...ret('ARQ-Paredes', 507, 450, 650, 460),   // divisa; parede do 02 nascendo nela
     ...ret('ARQ-Paredes', 300, 365, 315, 450), ...ret('ARQ-Paredes', 300, 540, 315, 585),
     ...ret('ARQ-ParedeGesso', 430, 520, 492, 525), ...ret('ARQ-ParedeGesso', 430, 365, 435, 520),   // closet (sem porta)
     ...ret('ARQ-Pilares', 0, 0, 30, 30), ...ret('ARQ-Pilares', 970, 0, 1000, 30), ...ret('ARQ-Pilares', 0, 570, 30, 600), ...ret('ARQ-Pilares', 970, 570, 1000, 600), ...ret('ARQ-Pilares', 485, 570, 515, 600),

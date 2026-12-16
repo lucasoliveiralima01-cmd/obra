@@ -31,6 +31,7 @@ test('recorte de um final: linhas cortadas no contorno, peças e textos de dentr
   assert.ok(r.textos.some(t => t.t === 'DORMITÓRIO') && !r.textos.some(t => t.t === 'CIRCULAÇÃO'));
   assert.ok(r.linhas.every(l => l.segs.every(s => s[0] < 5.65 && s[2] < 5.65)), 'do 02, no máximo a fachada até 50 cm além da divisa');
   assert.ok(r.linhas.some(l => l.cat === 'parede' && l.segs.some(s => Math.abs(s[0] - 5.07) < 0.01 && Math.abs(s[2] - 5.07) < 0.01)), 'a face do lado do 02 da parede de divisa sai');
+  assert.ok(!r.linhas.some(l => l.segs.some(s => Math.max(s[0], s[2]) > 5.12 && Math.min(s[1], s[3]) > 4.45 && Math.max(s[1], s[3]) < 4.65)), 'a parede do 02 que nasce na divisa não aparece no 01');
   const Q = [[0, 0], [1, 0], [1, 1], [0, 1]], arred = l => l.map(s => s.map(v => +v.toFixed(3)));
   assert.deepStrictEqual(arred(B.cortarSeg([-1, 0.5], [2, 0.5], Q)), [[-0.08, 0.5, 1.08, 0.5]], 'corta com 8 cm de folga');
   assert.deepStrictEqual(arred(B.cortarSeg([-3, 1.03], [9, 1.03], Q)), [[-0.074, 1.03, 1.074, 1.03]], 'face de fora (3 cm fora do contorno): fica o trecho ao lado, inteiro');
