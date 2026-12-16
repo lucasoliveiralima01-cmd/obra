@@ -44,6 +44,27 @@
     return out;
   }
 
+  // trechos [s0, s1] do eixo de um pano em que alguma parte da espessura está dentro do polígono (a cada 2 cm).
+  // Pano fino (revestimento solto) vale com a folga da borda. Trecho cortado com menos de 10 cm some.
+  function faixasNoPoligono(pn, P) {
+    const d = pn.d, n = [-d[1], d[0]], pt = (s, m) => [d[0] * s + n[0] * m, d[1] * s + n[1] * m], fino = pn.esp < 0.03;
+    const ns = fino ? [(pn.n0 + pn.n1) / 2] : [pn.n0 + 0.01, (pn.n0 + pn.n1) / 2, pn.n1 - 0.01];
+    const ok = s => ns.some(m => { const [x, y] = pt(s, m); return fino ? dentroOuBorda(x, y, P) : dentro(x, y, P); });
+    const L = pn.s1 - pn.s0, k = Math.max(1, Math.ceil(L / 0.02)), out = []; let ini = null;
+    for (let i = 0; i <= k; i++) { const s = pn.s0 + L * i / k, v = ok(s);
+      if (v && ini == null) ini = i ? s - L / k / 2 : pn.s0; if (!v && ini != null) { out.push([ini, s - L / k / 2]); ini = null; } }
+    if (ini != null) out.push([ini, pn.s1]);
+    return out.filter(t => t[1] - t[0] >= 0.1 || t[1] - t[0] >= L - 1e-6).map(t => [t[0] === pn.s0 ? -Infinity : t[0], t[1] === pn.s1 ? Infinity : t[1]]);
+  }
+  // pedaços de um segmento da parede dentro dos trechos do eixo
+  function recortarNoEixo(sg, pn, tr) {
+    const a = sg[0] * pn.d[0] + sg[1] * pn.d[1], b = sg[2] * pn.d[0] + sg[3] * pn.d[1], out = [];
+    if (Math.abs(b - a) < 1e-6) return tr.some(t => a >= t[0] - 1e-3 && a <= t[1] + 1e-3) ? [sg] : [];
+    for (const t of tr) { const u = Math.max(0, Math.min(1, (t[0] - a) / (b - a))), v = Math.max(0, Math.min(1, (t[1] - a) / (b - a))), t0 = Math.min(u, v), t1 = Math.max(u, v);
+      if (t1 - t0 > 1e-4) out.push([sg[0] + (sg[2] - sg[0]) * t0, sg[1] + (sg[3] - sg[1]) * t0, sg[0] + (sg[2] - sg[0]) * t1, sg[1] + (sg[3] - sg[1]) * t1]); }
+    return out;
+  }
+
   // nível de referência das alturas (m) e qual ponto da caixa é medido
   function nivelRef(gab, cfg) {
     cfg = cfg || {}; if (cfg.nivel === 'outro' && isFinite(+cfg.nivelOutro)) return +cfg.nivelOutro;
@@ -146,7 +167,9 @@ function pilaresAuto(gab) {
           q[e * 2] += dx; q[e * 2 + 1] += dy; mudou = true; } }
       return mudou; };
     const paredes = []; const usados = new Set();
-    for (const w of gab.paredes) { const s0 = w.sec.flatMap(s => recortar(s, P)); if (!s0.length) continue;
+    // a parede é cortada só no comprimento: onde qualquer parte da espessura está no apartamento, saem as duas faces
+    const trechos = new Map(), trechosDe = pn => trechos.get(pn.id) || trechos.set(pn.id, faixasNoPoligono(pn, P)).get(pn.id);
+    for (const w of gab.paredes) { const pn = panos.get(w.pano); const s0 = !P.length ? w.sec : pn ? w.sec.flatMap(s => recortarNoEixo(s, pn, trechosDe(pn))) : w.sec.flatMap(s => recortar(s, P)); if (!s0.length) continue;
       const [dx, dy] = shift(w.pano); usados.add(w.pano); let est = false;
       const segs = s0.map(s => { const q = [s[0] + dx, s[1] + dy, s[2] + dx, s[3] + dy]; if (movidas.length && esticar(w, s, q)) est = true; return q; });
       paredes.push({ id: w.id, pano: w.pano, nucleo: w.larg >= 0.05, mov: !!(dx || dy) || est, estendida: est, segs }); }
@@ -372,5 +395,5 @@ function pilaresAuto(gab) {
     return { escala: esc, pontos: geo.pontos.length, desvios: geo.pontos.filter(p => p.mudou).length };
   }
 
-  root.AsBuiltPrancha = { SIMB, TIPOS, simbNBR, legendaNBR, estruturaDe, pilaresAuto, sentido, semAltura, nivelRef, alturaProjeto, textoNivel, montarApto, cotas, medidaInterna, faces, raio, prancha, desenharSelo, FORMATOS, dentro, recortar };
+  root.AsBuiltPrancha = { SIMB, TIPOS, simbNBR, legendaNBR, estruturaDe, pilaresAuto, sentido, semAltura, nivelRef, alturaProjeto, textoNivel, montarApto, cotas, medidaInterna, faces, raio, prancha, desenharSelo, FORMATOS, dentro, recortar, faixasNoPoligono, recortarNoEixo };
 })(typeof window !== 'undefined' ? window : globalThis);

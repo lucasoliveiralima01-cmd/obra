@@ -27,7 +27,7 @@ const g = AP.montarApto(gab, pos, null, {}), a = m.base.aptos.find(q => q.pos ==
 const bx = a.poly.map(q => q[0]), by = a.poly.map(q => q[1]);
 const aptoSvg = svg([Math.min(...bx) - 0.5, Math.min(...by) - 0.5, Math.max(...bx) + 0.5, Math.max(...by) + 0.5], (seg, pol) =>
   pol(a.poly, '#e6194b', 1) + pol(a.divisa, '#3cb44b', 1) +
-  g.paredes.flatMap(p => p.segs.map(q => seg(q, '#dde', 1.5))).join('') + (g.estrutura || []).flatMap(e => (e.segs || e.sec || []).map(q => seg(q, '#fa0', 2))).join(''), 1600);
+  g.paredes.flatMap(p => p.segs.map(q => seg(q, '#dde', 1.5))).join('') + (g.outros || []).flatMap(o => o.map(q => seg(q, '#f0f', 1.5))).join('') + (g.estrutura || []).flatMap(e => (e.segs || e.sec || []).map(q => seg(q, '#fa0', 2))).join(''), 1600);
 
 (async () => {
   const b = await chromium.launch(), p = await b.newPage();

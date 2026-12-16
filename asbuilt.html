@@ -13,9 +13,9 @@
 <link rel="stylesheet" href="estilo.css">
 <style data-pv>
 /* cores e fontes comuns: estilo.css; aqui só as desta página */
-:root{--plan-bg:#fbfcfc;--wall:#1d2b36;--wall-fin:#8d9aa5;--moved:#c23b2f;--pt:#0b4f7d;--pt-bg:#ffffff;--est:#8d99a3;--est-auto:#c9d1d7;--apto:rgba(7,70,105,.06);--cota:#2b78b4;--novo:#23804a}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--plan-bg:#0f1b24;--wall:#d8e2ea;--wall-fin:#5d6f7d;--moved:#f07a6c;--pt:#8cc8ea;--pt-bg:#14212c;--est:#5f6f7c;--est-auto:#33434f;--apto:rgba(98,174,211,.07);--cota:#62aed3;--novo:#53c07f}}
-:root[data-theme="dark"]{--plan-bg:#0f1b24;--wall:#d8e2ea;--wall-fin:#5d6f7d;--moved:#f07a6c;--pt:#8cc8ea;--pt-bg:#14212c;--est:#5f6f7c;--est-auto:#33434f;--apto:rgba(98,174,211,.07);--cota:#62aed3;--novo:#53c07f}
+:root{--plan-bg:#fbfcfc;--wall:#1d2b36;--wall-fin:#8d9aa5;--moved:#c23b2f;--pt:#0b4f7d;--pt-bg:#ffffff;--est:#8d99a3;--est-auto:#c9d1d7;--cota:#2b78b4;--novo:#23804a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--plan-bg:#0f1b24;--wall:#d8e2ea;--wall-fin:#5d6f7d;--moved:#f07a6c;--pt:#8cc8ea;--pt-bg:#14212c;--est:#5f6f7c;--est-auto:#33434f;--cota:#62aed3;--novo:#53c07f}}
+:root[data-theme="dark"]{--plan-bg:#0f1b24;--wall:#d8e2ea;--wall-fin:#5d6f7d;--moved:#f07a6c;--pt:#8cc8ea;--pt-bg:#14212c;--est:#5f6f7c;--est-auto:#33434f;--cota:#62aed3;--novo:#53c07f}
 html,body{min-height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px var(--f-body);-webkit-tap-highlight-color:transparent}
 .brand{background:var(--navy);color:var(--brand-ink);position:relative;overflow:hidden}
@@ -363,7 +363,6 @@ function desenhar() {
   CV.width = Math.round(r.width * dpr); CV.height = Math.round(r.height * dpr); CTX.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (!S.view) encaixar(); const c = CTX, s = S.view.s;
   c.fillStyle = tok('--plan-bg'); c.fillRect(0, 0, r.width, r.height);
-  if (GEO.poly.length) { c.beginPath(); GEO.poly.forEach((q, i) => i ? c.lineTo(SX(q[0]), SY(q[1])) : c.moveTo(SX(q[0]), SY(q[1]))); c.closePath(); c.fillStyle = tok('--apto'); c.fill(); }
   const seg = (q) => { c.moveTo(SX(q[0]), SY(q[1])); c.lineTo(SX(q[2]), SY(q[3])); };
   // estrutura (pilares): cheia; os prováveis (sem o IFC da estrutura) mais claros
   for (const e of GEO.estrutura) { c.fillStyle = e.auto ? tok('--est-auto') : tok('--est'); c.strokeStyle = tok('--wall'); c.lineWidth = 1;

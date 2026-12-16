@@ -99,3 +99,24 @@ test('divisa com duas paredes e folga entre elas: cada apartamento desenha só a
   assert.ok(tem('01', 'div-01') && !tem('01', 'div-02'), '01: a sua parede, não a do 02');
   assert.ok(tem('02', 'div-02') && !tem('02', 'div-01'), '02: a sua parede, não a do 01');
 });
+
+test('parede cortada só no comprimento: a face de fora sai junto com a de dentro', () => {
+  const P = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  // parede de 20 cm atravessando a borda de cima: face de dentro em y 0,95, face de fora em y 1,15 (fora do contorno)
+  const pn = { d: [1, 0], s0: 0.2, s1: 0.8, n0: 0.95, n1: 1.15, esp: 0.2 };
+  const tr = AP.faixasNoPoligono(pn, P), fora = AP.recortarNoEixo([0.2, 1.15, 0.8, 1.15], pn, tr);
+  assert.strictEqual(fora.length, 1); assert.ok(Math.abs(fora[0][2] - fora[0][0] - 0.6) < 1e-6, 'face de fora inteira');
+  assert.deepStrictEqual(AP.recortar([0.2, 1.15, 0.8, 1.15], P), [], 'o recorte simples perdia essa face');
+});
+
+test('sacada corrida com guarda-corpo: cada apartamento fica com o seu trecho', () => {
+  const pl = planta(); pl.bbox = [0, -0.7, 10, 6];
+  const r = (x0, y0, x1, y1) => [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]];
+  pl.outros = [{ id: 'gc', sec: [...r(1, -0.65, 1.05, 0), ...r(1, -0.65, 9, -0.6), ...r(8.95, -0.65, 9, 0)] }];
+  pl.aberturas.push({ id: 'jan-1', k: 'janela', nome: 'Janela de correr', sec: [], ret: [2, 0, 3, 0.2] }, { id: 'jan-2', k: 'janela', nome: 'Janela de correr', sec: [], ret: [7, 0, 8, 0.2] });
+  const m = X.montarPavimento(pl, [], eletrica(), {}), gab = gabDe(m);
+  const xs = pos => AP.montarApto(gab, pos, null, {}).outros.flat().flatMap(s => [s[0], s[2]]);
+  const a = xs('01'), b = xs('02');
+  assert.ok(a.length && Math.min(...a) <= 1.001 && Math.max(...a) > 4.7 && Math.max(...a) < 5.3, '01: do canto até a divisa');
+  assert.ok(b.length && Math.max(...b) >= 8.999 && Math.min(...b) > 4.7 && Math.min(...b) < 5.3, '02: da divisa até o canto');
+});

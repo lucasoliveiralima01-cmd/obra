@@ -404,17 +404,35 @@
     //    lados), mais até 60 cm por paredes e vãos livres que não são de apartamento (folga entre revestimento e parede,
     //    shaft, rua, corredor), aí dividido com os vizinhos pelo meio (folga entre duas paredes de divisa não pega a do vizinho);
     //  - divisa (lote para hidráulica e gás): até 30 cm só por paredes, dividido com os vizinhos pelo meio, sem sobrepor.
+    // sacada: vão livre (não é de apartamento nem rua) cercado por guarda-corpo e com porta ou janela para um cômodo de
+    // apartamento. Pode ser corrida, passando por vários apartamentos: é dividida entre eles pela proximidade.
+    const cel = (x, y) => { const i = Math.floor((x - R.x0) / R.g), j = Math.floor((y - R.y0) / R.g); return i < 0 || j < 0 || i >= R.W || j >= R.H ? -1 : j * R.W + i; };
+    const labsPerto = (x, y, r) => { const o = new Set(); for (let dy = -r; dy <= r; dy += R.g) for (let dx = -r; dx <= r; dx += R.g) { const c = cel(x + dx, y + dy); if (c >= 0 && R.lab[c] >= 0) o.add(R.lab[c]); } return o; };
+    const comGuarda = new Set();
+    (pl.outros || []).forEach(o => o.sec.forEach(q => { const n = Math.ceil(Math.hypot(q[2] - q[0], q[3] - q[1]) / R.g) + 1;
+      for (let i = 0; i <= n; i++) labsPerto(q[0] + (q[2] - q[0]) * i / n, q[1] + (q[3] - q[1]) * i / n, 2 * R.g).forEach(l => comGuarda.add(l)); }));
+    const sacadas = new Set();
+    pl.aberturas.forEach(ab => { if (!ab.ret) return; const e = ab.ret, ls = new Set(); for (let y = e[1] - 0.15; y <= e[3] + 0.15; y += R.g) for (let x = e[0] - 0.15; x <= e[2] + 0.15; x += R.g) { const c = cel(x, y); if (c >= 0 && R.lab[c] >= 0) ls.add(R.lab[c]); }
+      if (![...ls].some(l => regApto.has(l))) return;
+      for (const l of ls) if (!regApto.has(l) && !R.regs[l].fora && R.regs[l].area > 0.3 && comGuarda.has(l)) sacadas.add(l); });
+    // livre(l): 0 = não entra; 1 = entra até o limite k. Sacada: só quando todos crescem juntos (so == null), sem limite,
+    // dividida pelo meio entre os vizinhos, e mais 20 cm depois dela (o guarda-corpo)
     const idx = new Map(aptos.map((a, i) => [a.pos, i]));
-    const crescer = (so, k, livres) => { const dono = new Int16Array(R.W * R.H).fill(-1), dist = new Uint8Array(R.W * R.H), fila = [];
-      for (let i = 0; i < dono.length; i++) { const l = R.lab[i]; if (l < 0 || !regApto.has(l)) continue; const ai = idx.get(regApto.get(l)); if (ai == null || (so != null && ai !== so)) continue; dono[i] = ai; fila.push(i); }
-      for (let h = 0; h < fila.length; h++) { const c = fila[h]; if (dist[c] >= k) continue; const x = c % R.W, y = (c - x) / R.W;
+    // cada célula guarda a célula de cômodo mais perto em linha reta (src), corrigida quando um vizinho traz uma mais perto,
+    // e fica com o apartamento dela: sem isso, no empate quem vem antes na fila ganha sempre e a divisão escorrega para o lado
+    const d2 = (a, b) => { const ax = a % R.W, bx = b % R.W, ay = (a - ax) / R.W, by = (b - bx) / R.W; return (ax - bx) ** 2 + (ay - by) ** 2; };
+    const crescer = (so, k, livre) => { const dono = new Int16Array(R.W * R.H).fill(-1), dist = new Uint16Array(R.W * R.H), src = new Int32Array(R.W * R.H).fill(-1), fila = [];
+      for (let i = 0; i < dono.length; i++) { const l = R.lab[i]; if (l < 0 || !regApto.has(l)) continue; const ai = idx.get(regApto.get(l)); if (ai == null || (so != null && ai !== so)) continue; dono[i] = ai; src[i] = i; fila.push(i); }
+      for (let h = 0; h < fila.length; h++) { const c = fila[h], naSacada = R.lab[c] >= 0 && sacadas.has(R.lab[c]); if (dist[c] >= k && !naSacada) continue; const x = c % R.W, y = (c - x) / R.W;
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if ((!dx && !dy) || xx < 0 || yy < 0 || xx >= R.W || yy >= R.H) continue;
-          const n = yy * R.W + xx, l = R.lab[n]; if (dono[n] >= 0 || (l >= 0 && (!livres || regApto.has(l)))) continue; dono[n] = dono[c]; dist[n] = dist[c] + 1; fila.push(n); } }
+          const n = yy * R.W + xx, l = R.lab[n], v = l < 0 ? 1 : regApto.has(l) ? 0 : sacadas.has(l) ? (so == null ? 2 : 0) : livre(l); if (!v) continue;
+          if (dono[n] >= 0 && (src[n] === src[c] || d2(n, src[c]) >= d2(n, src[n]))) continue;
+          dono[n] = dono[c]; src[n] = src[c]; dist[n] = v === 2 ? Math.min(dist[c], k) : naSacada ? Math.max(dist[c], k - 4) : dist[c] + 1; fila.push(n); } }
       return dono; };
-    const k30 = Math.round(0.3 / R.g), lote = crescer(null, k30, false), perto = crescer(null, 2 * k30, true);
+    const k30 = Math.round(0.3 / R.g), lote = crescer(null, k30, () => 0), perto = crescer(null, 2 * k30, () => 1);
     aptos.forEach((a, ai) => {
       const regs = [...regApto.entries()].filter(([, p]) => p === a.pos).map(([l]) => l);
-      const meu = crescer(ai, k30, false); a.poly = contorno(R, i => meu[i] === ai || perto[i] === ai); a.divisa = contorno(R, i => lote[i] === ai);
+      const meu = crescer(ai, k30, () => 0); a.poly = contorno(R, i => meu[i] === ai || perto[i] === ai); a.divisa = contorno(R, i => lote[i] === ai);
       a.ambientes = regs.length; a.area = r3(regs.reduce((s, l) => s + R.regs[l].area, 0));
       if (!a.poly.length) avisos.push('Não foi possível recortar o apartamento da posição ' + a.pos + ' (sem ambientes fechados).');
     });
@@ -433,6 +451,7 @@
         return q; });
       pontos[disc] = hospedar(pts); if (comum) avisos.push(comum + ' ponto(s) de ' + NOME_DISC[disc] + ' fora dos apartamentos (áreas comuns, shafts): não entram nas pranchas.'); }
     const base = Object.assign({}, pl, { estrutura: est || [], ambientes: amb, aptos });
+    if (opt.depurar) opt.depurar({ R, regApto, perto, lote, sacadas });
     return { base, pontos, avisos };
   }
 
