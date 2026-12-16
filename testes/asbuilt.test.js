@@ -78,5 +78,24 @@ test('ponta a ponta: IFCs gerados (4 apartamentos, com revestimentos) passam pel
   assert.deepStrictEqual(m.base.aptos.map(a => [a.pos, a.ambientes]), [['01', 2], ['02', 1], ['03', 2], ['04', 1]]);
   // revestimento externo da fachada (1 cm por fora do contorno) não pode seguir para dentro do vizinho
   const gab = Object.assign({}, m.base, { disciplina: 'eletrica', pontos: m.pontos.eletrica, niveis: [{ id: 'dis', nome: 'P', elev: 0 }] });
-  for (const pos of ['01', '03']) { const g = AP.montarApto(gab, pos, null, {}); assert.ok(g.bb[2] < 5.3, pos + ': desenho termina na divisa (bb ' + g.bb.map(v => v.toFixed(2)) + ')'); }
+  for (const pos of ['01', '03']) { const g = AP.montarApto(gab, pos, null, {}), mx = Math.max(...g.paredes.map(maxX)); assert.ok(mx < 5.3, pos + ': paredes terminam na divisa (até x ' + mx.toFixed(2) + ')'); }
+});
+
+// variações da planta de exemplo com o que apareceu nos IFCs reais (apto 402)
+const comParedes = (tira, poe) => { const pl = planta(); const ps = pl.paredes.filter(p => !tira.includes(p.id)).map(p => Object.assign({}, p, { ax: X.eixoDe(p.sec) }));
+  for (const [id, x0, y0, x1, y1] of poe) { const sec = [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]]; ps.push({ id, tipo: 'Alvenaria', larg: Math.min(x1 - x0, y1 - y0), sec, ax: X.eixoDe(sec) }); }
+  const panos = X.panosDe(ps); pl.paredes = ps.map(p => ({ id: p.id, pano: panos.find(q => q.membros.includes(p.id)).id, tipo: p.tipo, larg: p.larg, sec: p.sec })); pl.panos = panos; pl.bbox = [-0.5, 0, 10, 6]; return pl; };
+const comprimento = w => w ? w.segs.reduce((s, q) => s + Math.hypot(q[2] - q[0], q[3] - q[1]), 0) : 0;
+
+test('fachada com revestimento afastado da parede (mais de 30 cm da face de dentro): o revestimento sai inteiro', () => {
+  const m = X.montarPavimento(comParedes([], [['rev-oeste', -0.35, 0, -0.33, 6]]), [], eletrica(), {});
+  const g = AP.montarApto(gabDe(m), '01', null, {}), rev = g.paredes.find(w => w.id === 'rev-oeste');
+  assert.ok(comprimento(rev) > 2 * 5.9, 'as duas faces do revestimento, de ponta a ponta (' + comprimento(rev).toFixed(2) + ' m)');
+});
+
+test('divisa com duas paredes e folga entre elas: cada apartamento desenha só a sua', () => {
+  const m = X.montarPavimento(comParedes(['divisa'], [['div-01', 4.8, 0.2, 4.9, 5.8], ['div-02', 5.1, 0.2, 5.2, 5.8]]), [], eletrica(), {});
+  const tem = (pos, id) => comprimento(AP.montarApto(gabDe(m), pos, null, {}).paredes.find(w => w.id === id)) > 0.01;
+  assert.ok(tem('01', 'div-01') && !tem('01', 'div-02'), '01: a sua parede, não a do 02');
+  assert.ok(tem('02', 'div-02') && !tem('02', 'div-01'), '02: a sua parede, não a do 01');
 });

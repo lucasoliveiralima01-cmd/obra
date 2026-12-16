@@ -29,12 +29,13 @@
   // pedaços de um segmento [x1,y1,x2,y2] que ficam dentro do polígono (com a folga da borda). Paredes compridas, como
   // a fachada, passam por vários apartamentos: cada um desenha só o seu trecho. Percorre o segmento a cada 2 cm e
   // acha o ponto exato onde ele entra e sai por bisseção.
+  // pedaço cortado com menos de 10 cm some (ponta de parede do vizinho que encosta na divisa)
   function recortar(s, P) {
     if (!P || !P.length) return [s];
     const ex = s[2] - s[0], ey = s[3] - s[1], ok = t => dentroOuBorda(s[0] + ex * t, s[1] + ey * t, P);
     const bx = P.reduce((m, q) => [Math.min(m[0], q[0]), Math.min(m[1], q[1]), Math.max(m[2], q[0]), Math.max(m[3], q[1])], [Infinity, Infinity, -Infinity, -Infinity]);
     if (Math.max(s[0], s[2]) < bx[0] - BORDA || Math.min(s[0], s[2]) > bx[2] + BORDA || Math.max(s[1], s[3]) < bx[1] - BORDA || Math.min(s[1], s[3]) > bx[3] + BORDA) return [];
-    const n = Math.max(1, Math.ceil(Math.hypot(ex, ey) / 0.02)), out = [], pedaco = (a, b) => { if (b - a > 1e-4) out.push([s[0] + ex * a, s[1] + ey * a, s[0] + ex * b, s[1] + ey * b]); };
+    const n = Math.max(1, Math.ceil(Math.hypot(ex, ey) / 0.02)), out = [], pedaco = (a, b) => { if (b - a > 1e-4 && (b - a > 1 - 1e-9 || (b - a) * Math.hypot(ex, ey) >= 0.1)) out.push([s[0] + ex * a, s[1] + ey * a, s[0] + ex * b, s[1] + ey * b]); };
     let ant = ok(0), ini = 0;
     for (let i = 1; i <= n; i++) { const v = ok(i / n); if (v === ant) continue;
       let a = (i - 1) / n, b = i / n; for (let k = 0; k < 24; k++) { const m = (a + b) / 2; if (ok(m) === ant) a = m; else b = m; }

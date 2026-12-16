@@ -399,21 +399,22 @@
       const best = [...c.entries()].sort((a, b) => b[1] - a[1])[0]; if (best) { p.apto = best[0]; p.via = 'ambiente'; } else semApto.push(p); }
     for (const p of semApto) { let best = null, bd = 3; for (const q of pontosE) { if (!q.apto || q.via === 'proximidade') continue; const d = Math.hypot(p.x - q.x, p.y - q.y); if (d < bd) { bd = d; best = q; } }
       if (best) { p.apto = best.apto; p.via = 'proximidade'; } }
-    // recorte de cada apartamento: os seus cômodos + as paredes em volta, até 30 cm. A parede cresce só por paredes,
-    // nunca para dentro de um cômodo vizinho.
-    //  - poly: o desenho da prancha (a parede de divisa entra inteira nos dois lados);
-    //  - divisa: o lote do apartamento, com a divisa no meio da parede (sem sobrepor o vizinho), para hidráulica e gás.
-    const k = Math.round(0.3 / R.g), idx = new Map(aptos.map((a, i) => [a.pos, i]));
-    const crescer = so => { const dono = new Int16Array(R.W * R.H).fill(-1), dist = new Uint8Array(R.W * R.H), fila = [];
+    // recorte de cada apartamento: os seus cômodos + o que está em volta. Nunca entra num cômodo de outro apartamento.
+    //  - poly (desenho da prancha): até 30 cm por paredes e pilares, só deste apto (a parede de divisa entra inteira nos dois
+    //    lados), mais até 60 cm por paredes e vãos livres que não são de apartamento (folga entre revestimento e parede,
+    //    shaft, rua, corredor), aí dividido com os vizinhos pelo meio (folga entre duas paredes de divisa não pega a do vizinho);
+    //  - divisa (lote para hidráulica e gás): até 30 cm só por paredes, dividido com os vizinhos pelo meio, sem sobrepor.
+    const idx = new Map(aptos.map((a, i) => [a.pos, i]));
+    const crescer = (so, k, livres) => { const dono = new Int16Array(R.W * R.H).fill(-1), dist = new Uint8Array(R.W * R.H), fila = [];
       for (let i = 0; i < dono.length; i++) { const l = R.lab[i]; if (l < 0 || !regApto.has(l)) continue; const ai = idx.get(regApto.get(l)); if (ai == null || (so != null && ai !== so)) continue; dono[i] = ai; fila.push(i); }
       for (let h = 0; h < fila.length; h++) { const c = fila[h]; if (dist[c] >= k) continue; const x = c % R.W, y = (c - x) / R.W;
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if ((!dx && !dy) || xx < 0 || yy < 0 || xx >= R.W || yy >= R.H) continue;
-          const n = yy * R.W + xx; if (dono[n] >= 0 || R.lab[n] >= 0) continue; dono[n] = dono[c]; dist[n] = dist[c] + 1; fila.push(n); } }
+          const n = yy * R.W + xx, l = R.lab[n]; if (dono[n] >= 0 || (l >= 0 && (!livres || regApto.has(l)))) continue; dono[n] = dono[c]; dist[n] = dist[c] + 1; fila.push(n); } }
       return dono; };
-    const lote = crescer(null);
+    const k30 = Math.round(0.3 / R.g), lote = crescer(null, k30, false), perto = crescer(null, 2 * k30, true);
     aptos.forEach((a, ai) => {
       const regs = [...regApto.entries()].filter(([, p]) => p === a.pos).map(([l]) => l);
-      const meu = crescer(ai); a.poly = contorno(R, i => meu[i] === ai); a.divisa = contorno(R, i => lote[i] === ai);
+      const meu = crescer(ai, k30, false); a.poly = contorno(R, i => meu[i] === ai || perto[i] === ai); a.divisa = contorno(R, i => lote[i] === ai);
       a.ambientes = regs.length; a.area = r3(regs.reduce((s, l) => s + R.regs[l].area, 0));
       if (!a.poly.length) avisos.push('Não foi possível recortar o apartamento da posição ' + a.pos + ' (sem ambientes fechados).');
     });
