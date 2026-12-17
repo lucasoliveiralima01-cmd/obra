@@ -78,6 +78,19 @@ srv.listen(0, async () => {
     if (med.length !== 2 || !med.includes(247)) falha('medidas não ficaram salvas');
     if (!/^2 de/.test(await p.textContent('#cProg'))) falha('progresso não contou as medidas');
     await tela('2c-medicoes');
+    // disciplinas: posição pelos pilares (estrutura deslocada 30 m / -4 m) e a elétrica; 4 tomadas no 01, 2 no 02
+    await p.getByRole('button', { name: 'Base do tipo' }).click(); await p.waitForSelector('#fRef', { state: 'attached' });
+    await p.setInputFiles('#fRef', path.join(SITE, 'exemplos', 'ab2-est.ifc')); await p.waitForFunction(() => /Encaixada pelos pilares \(5 de 5\)/.test(document.body.textContent), null, { timeout: 20000 });
+    await p.setInputFiles('[data-dfile="eletrica"]', path.join(SITE, 'exemplos', 'ab2-ele.ifc')); await p.waitForFunction(() => /6 pontos · ab2-ele/.test(document.body.textContent), null, { timeout: 20000 });
+    const pE = await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.disc.eletrica.pontos); }; }));
+    console.log('elétrica:', pE.map(q => q.final + '@' + q.x + ',' + q.y + ' h' + q.h).join(' '));
+    if (pE.filter(q => q.final === '01').length !== 4 || !pE.some(q => q.x === 1.5 && q.y === 5.83 && q.h === 30)) falha('pontos da elétrica fora do lugar');
+    await tela('2d-disciplinas');
+    // altura medida no campo (camada Elétrica)
+    await p.getByRole('button', { name: 'Medições' }).click(); await p.click('[data-cam="eletrica"]'); await p.waitForSelector('#cVal');
+    if (!/0 de 4 alturas/.test(await p.textContent('#cProg'))) falha('alturas do 01: ' + await p.textContent('#cProg'));
+    await p.fill('#cVal', '33'); await p.press('#cVal', 'Enter'); await p.waitForTimeout(300); if (!/1 de 4 alturas/.test(await p.textContent('#cProg'))) falha('altura não contou');
+    await p.click('[data-cam="cotas"]');
     // prancha
     await p.getByRole('button', { name: 'Prancha' }).click(); await p.waitForSelector('#pCv');
     const esc = await p.textContent('#pMsg'); if (!/1:25/.test(esc)) falha('escala na A3: ' + esc);
@@ -90,6 +103,10 @@ srv.listen(0, async () => {
     await p.selectOption('#pApt', ''); await p.selectOption('#pEsc', '35'); if (!/1:35/.test(await p.textContent('#pMsg'))) falha('escala 1:35 não aplicada'); await tela('3b-prancha-tipo');
     const [dl2] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#pPdf')]); console.log('prancha do tipo:', dl2.suggestedFilename());
     if (dl2.suggestedFilename() !== 'AsBuilt_ARQ_final01_A3.pdf') falha('nome do PDF do tipo: ' + dl2.suggestedFilename()); await p.selectOption('#pEsc', '0');
+    // prancha da elétrica do apto medido
+    await p.selectOption('#pApt', await p.$eval('#pApt option:nth-child(2)', o => o.value)); await p.selectOption('#pDis', 'eletrica'); await tela('3c-prancha-ele');
+    const [dl3] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#pPdf')]); console.log('prancha elétrica:', dl3.suggestedFilename());
+    if (!/^AsBuilt_ELE_apto101_A3\.pdf$/.test(dl3.suggestedFilename())) falha('nome do PDF da elétrica: ' + dl3.suggestedFilename()); await dl3.saveAs(path.join(SAIDA, 'ab2-ele101.pdf'));
     // modelo de exportação: preencher e conferir que ficou salvo depois de recarregar
     await p.getByRole('button', { name: 'Modelo de exportação' }).click(); await p.fill('#m_empreendimento', 'Edifício Teste'); await p.waitForTimeout(600);
     await p.reload(); await p.getByRole('button', { name: 'Modelo de exportação' }).click();

@@ -1,0 +1,85 @@
+/* As-built 2 · disciplinas (elétrica, gás, hidráulica) sobre a base do tipo.
+   Os pontos vêm do IFC de cada disciplina (AsBuiltExtrator.lerDisciplina), no pavimento de referência do tipo (o 1º dele).
+   O IFC está nas coordenadas do projeto; a base é o DXF. O encaixe sai dos pilares: os do DXF (camada de pilar) casados
+   com os do IFC da estrutura (ou da arquitetura) cortados no mesmo pavimento (DXFLeitor.alinhar).
+   Cada ponto guarda a altura de projeto (cm, centro da caixa até o piso do pavimento da disciplina) e o lado da parede
+   para onde o símbolo abre. Em campo, como nas cotas, o desenho fica onde está e só o número (a altura) muda. */
+(function (root) {
+  'use strict';
+  const r3 = v => Math.round(v * 1000) / 1000;
+  const NOMES = { eletrica: 'Elétrica', hidraulica: 'Hidráulica', gas: 'Gás' };
+
+  // centro dos pilares que cruzam a altura z (IFC lido com bb; coordenadas absolutas)
+  function pilaresIfc(ifc, z) {
+    const o = ifc.origin;
+    return ifc.elements.filter(e => /^IFCCOLUMN/.test(e.type) && e.bb && e.bb[2] + o[2] <= z && e.bb[5] + o[2] >= z)
+      .map(e => ({ x: (e.bb[0] + e.bb[3]) / 2 + o[0], y: (e.bb[1] + e.bb[4]) / 2 + o[1] }));
+  }
+  // pilares da base (polígonos fechados da categoria pilar)
+  const pilaresBase = base => base.linhas.filter(l => l.cat === 'pilar' && l.fechado).map(l => { const xs = l.pts.map(p => p[0]), ys = l.pts.map(p => p[1]);
+    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }; });
+  // M leva a base ao IFC ([a,b,c,d,e,f]: x' = a x + c y + e); a inversa leva o IFC à base
+  function inversa(M) { const [a, b, c, d, e, f] = M, det = a * d - b * c; return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det]; }
+  const aplicar = (M, x, y) => [M[0] * x + M[2] * y + M[4], M[1] * x + M[3] * y + M[5]];
+
+  /* encaixe: niv = pavimento do IFC de referência ({elev}); devolve {M (IFC → base), ok, total} ou null.
+     Exige quase todos os pilares do DXF em cima de um do IFC (o mesmo critério do painel antigo). */
+  function encaixar(base, ifc, niv, D) {
+    const pd = pilaresBase(base), pi = pilaresIfc(ifc, niv.elev + 1.0), a = D.alinhar(pd, pi);
+    if (!a || a.escala !== 1 || a.ok < Math.max(3, 0.8 * a.total)) return a ? { erro: 'só ' + a.ok + ' de ' + a.total + ' pilares do DXF caíram sobre os do IFC', pilares: [pd.length, pi.length] } : { erro: 'pilares insuficientes (DXF ' + pd.length + ', IFC ' + pi.length + ')' };
+    return { M: inversa(a.M).map(v => Math.round(v * 1e9) / 1e9), ok: a.ok, total: a.total, espelho: a.espelho };
+  }
+
+  // para que lado da parede o ponto abre: a normal da parede mais perto que aponta para um cômodo (grade da base)
+  function sentido(R, segs, x, y) {
+    let best = null, bd = 0.35;
+    for (const s of segs) { const dx = s[2] - s[0], dy = s[3] - s[1], L2 = dx * dx + dy * dy; if (L2 < 1e-6) continue; const t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (y - s[1]) * dy) / L2));
+      const d = Math.hypot(x - s[0] - dx * t, y - s[1] - dy * t); if (d < bd) { bd = d; const L = Math.sqrt(L2); best = [-dy / L, dx / L]; } }
+    if (!best) return null;
+    const livre = (u, r) => { const c = R.cel(x + u[0] * r, y + u[1] * r); if (c < 0) return false; const l = R.lab[c]; return l >= 0 && !R.regs[l].fora; };
+    for (const r of [0.2, 0.35, 0.5]) { const a = livre(best, r), b = livre([-best[0], -best[1]], r); if (a !== b) return a ? best.map(r3) : [-best[0], -best[1]].map(r3); }
+    return best.map(r3);
+  }
+
+  /* pontos de um pavimento (resultado de lerDisciplina .por.get(num)) na base: x, y (m), h (cm), dir, final */
+  function importar(r, M, base, R, finais, dentro) {
+    const segs = base.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.pts.slice(1).map((q, i) => [l.pts[i][0], l.pts[i][1], q[0], q[1]]));
+    const elev = r.nivel.elev, sem = k => ['luz', 'exaustor', 'caixa-piso', 'tomada-piso', 'ralo', 'caixa-sifonada'].includes(k);
+    // de que final é o ponto: o do quadro (rede da elétrica), senão o contorno onde fica o lado para onde ele abre
+    // (na parede de divisa, que entra nos dois contornos, vale o cômodo)
+    return r.pontos.map(p => { const [x, y] = aplicar(M, p.x, p.y), dir = sentido(R, segs, x, y) || [0, 1], fin = (a, b) => finais.find(f => f.poly.length && dentro(a, b, f.poly));
+      const f = finais.find(f => f.final === p.apto) || fin(x + dir[0] * 0.3, y + dir[1] * 0.3) || fin(x, y);
+      return { id: p.id, k: p.k, x: r3(x), y: r3(y), h: sem(p.k) || p.z0 == null ? null : Math.round(((p.z0 + p.z1) / 2 - elev) * 100), nome: p.nome || '', conteudo: p.conteudo || '',
+        circ: (p.circ || []).filter(c => c && !/não nomeado/.test(c)).join(', '), final: f ? f.final : null, dir }; });
+  }
+
+  // altura do ponto no apartamento: a medida (uni.alturas[id]) ou a de projeto
+  function altura(p, uni) { const m = uni && uni.alturas ? uni.alturas[p.id] : undefined, real = m == null || m === '' ? null : +m;
+    return { proj: p.h, real, mudou: real != null && p.h != null && Math.abs(real - p.h) >= 0.5 }; }
+
+  /* desenho dos pontos (API do jsPDF, mm): símbolo NBR 5444 e a altura ao lado; em vermelho o que mudou.
+     AP = AsBuiltPrancha (simbNBR). kk: tamanho do símbolo (1 = o da norma em 1:50); cor0: cor da camada na tela
+     (lá, medido e igual = verde); selId: o ponto escolhido (laranja). */
+  function desenharPontos(pdf, X, Y, pontos, uni, AP, kk, PT, cor0, selId) {
+    // pontos do mesmo conjunto (até 15 cm) ficam lado a lado ao longo da parede, no papel
+    const grupos = []; for (const p of pontos) { const g = grupos.find(g => Math.hypot(g[0].x - p.x, g[0].y - p.y) < 0.15); if (g) g.push(p); else grupos.push([p]); }
+    for (const g of grupos) g.forEach((p, i) => {
+      const a = altura(p, uni), cor = p.id === selId ? [230, 110, 0] : a.mudou ? [200, 30, 30] : a.real != null && cor0 ? [40, 160, 90] : cor0 || [20, 20, 20], h = a.real != null ? a.real : a.proj;
+      const d = g[0].dir, t = (i - (g.length - 1) / 2) * 5.4 * kk, x = X(g[0].x) - d[1] * t, y = Y(g[0].y) - d[0] * t;
+      const e = AP.simbNBR(pdf, Object.assign({}, p, { h }), x, y, d, kk, cor);
+      if (h == null) return;
+      pdf.setFont('helvetica', a.mudou ? 'bold' : 'normal'); pdf.setFontSize(PT ? PT(1.6 * kk) : 5); pdf.setTextColor(...cor);
+      pdf.text(String(Math.round(h)) + (a.mudou && a.proj != null ? ' (' + a.proj + ')' : ''), e[0], e[1] + 0.6 * kk, { align: d[0] < -0.5 ? 'right' : d[0] > 0.5 ? 'left' : 'center' });
+    });
+  }
+  // legenda: símbolos que aparecem, numa coluna (x, y, largura); devolve a altura usada
+  function desenharLegenda(pdf, x, y, w, pontos, AP, PT, titulo) {
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(2.2)); pdf.setTextColor(0); pdf.text(titulo || 'LEGENDA', x, y + 3); let yy = y + 9;
+    for (const it of AP.legendaNBR(pontos)) { AP.simbNBR(pdf, it.p, x + 1.5, yy, [1, 0], 0.8, [20, 20, 20]); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT(1.8)); pdf.setTextColor(0);
+      const ls = pdf.splitTextToSize(it.t, w - 9); pdf.text(ls, x + 8.5, yy + 0.8); yy += Math.max(6, ls.length * 3 + 2.5); }
+    pdf.setFontSize(PT(1.7)); pdf.text(pdf.splitTextToSize('Números ao lado dos pontos: altura em cm (centro da caixa ao piso). Em vermelho: medida da obra diferente do projeto (projeto entre parênteses).', w), x, yy + 2);
+    return yy - y;
+  }
+
+  root.AB2Disc = { NOMES, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
+})(typeof window !== 'undefined' ? window : globalThis);

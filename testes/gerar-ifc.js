@@ -57,10 +57,23 @@ function eletrica() {
   });
   return ifc('exemplo-ele', P);
 }
-module.exports = { ifc, arquitetura, eletrica };
+// As-built 2: estrutura (só os pilares) e elétrica da planta do DXF de exemplo (testes/gerar-dxf.js, em metros), nas
+// coordenadas "do projeto": deslocadas de AB2_DESLOC, como o IFC real fica em relação ao DXF
+const AB2_DESLOC = [30, -4];
+function estruturaAb2() {
+  const [dx, dy] = AB2_DESLOC, pil = [[0, 0, 0.3, 0.3], [9.7, 0, 10, 0.3], [0, 5.7, 0.3, 6], [9.7, 5.7, 10, 6], [4.85, 5.7, 5.15, 6]];
+  return ifc('ab2-est', pil.map(([x0, y0, x1, y1], i) => ({ tipo: 'IFCCOLUMN', nome: 'Pilar:P' + (i + 1) + ':1', caixa: [x0 + dx, y0 + dy, 0, x1 + dx, y1 + dy, 2.8] })));
+}
+function eletricaAb2() {
+  const [dx, dy] = AB2_DESLOC, cx = (x, y, z0, z1) => [x - 0.05 + dx, y - 0.02 + dy, z0, x + 0.05 + dx, y + 0.02 + dy, z1];
+  // apto 01: tomadas na parede norte (face em y 5,85) e na divisa (face em x 4,92); apto 02: na divisa do lado dele (face em x 5,07)
+  const P = [[1.5, 5.83, 0.25, 0.35], [2.5, 5.83, 0.25, 0.35], [3.5, 5.83, 1.05, 1.15], [4.9, 4.0, 0.25, 0.35], [5.09, 4.0, 0.25, 0.35], [8, 5.83, 0.25, 0.35]];
+  return ifc('ab2-ele', P.map(([x, y, z0, z1]) => ({ tipo: 'IFCFLOWTERMINAL', nome: 'Tomada:Tomada 2P+T 10A:1', caixa: cx(x, y, z0, z1) })));
+}
+module.exports = { ifc, arquitetura, eletrica, estruturaAb2, eletricaAb2, AB2_DESLOC };
 
 if (require.main === module) {
   const fs = require('fs'), path = require('path'); const dir = path.join(__dirname, 'arquivos'); fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'exemplo-arq.ifc'), arquitetura()); fs.writeFileSync(path.join(dir, 'exemplo-ele.ifc'), eletrica());
+  fs.writeFileSync(path.join(dir, 'exemplo-arq.ifc'), arquitetura()); fs.writeFileSync(path.join(dir, 'exemplo-ele.ifc'), eletrica()); fs.writeFileSync(path.join(dir, 'ab2-est.ifc'), estruturaAb2()); fs.writeFileSync(path.join(dir, 'ab2-ele.ifc'), eletricaAb2());
   console.log('Gravados em ' + dir);
 }

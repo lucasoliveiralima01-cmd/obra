@@ -73,11 +73,13 @@
   function prancha(pdf, p) {
     const F = folha(p.formato, p.orient), rec = p.recorte, bw = rec.bb[2] - rec.bb[0], bh = rec.bb[3] - rec.bb[1];
     margens(pdf, F);
-    const esc = p.escala || escalaQueCabe(bw, bh, F.area), k = 1000 / esc, A = F.area;
+    // com legenda (disciplinas): uma coluna de 62 mm à direita do desenho
+    const A = p.legenda ? [F.area[0], F.area[1], F.area[2] - 62, F.area[3]] : F.area, esc = p.escala || escalaQueCabe(bw, bh, A), k = 1000 / esc;
     const ox = A[0] + (A[2] - bw * k) / 2 - rec.bb[0] * k, oy = A[1] + (A[3] - 12 - bh * k) / 2 + rec.bb[3] * k;
     const X = x => ox + x * k, Y = y => oy - y * k;
-    desenharBase(pdf, rec, p.vis, X, Y, k);
-    if (p.desenhar) p.desenhar(pdf, X, Y, k);   // camada da disciplina (próximas etapas)
+    desenharBase(pdf, rec, p.vis, X, Y, k, { opacidade: p.opacidadeBase });
+    if (p.desenhar) p.desenhar(pdf, X, Y, k);   // cotas ou pontos da disciplina
+    if (p.legenda) { const lx = A[0] + A[2] + 4; pdf.setDrawColor(0); pdf.setLineWidth(0.18); pdf.line(lx - 2, A[1], lx - 2, A[1] + A[3]); p.legenda(pdf, lx + 1, A[1], 56); }
     // título do desenho, embaixo (NBR: título e escala junto da vista)
     const ty = Math.min(A[1] + A[3] - 6, Y(rec.bb[1]) + 9); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(3)); pdf.setTextColor(0);
     pdf.text(p.titulo || '', X((rec.bb[0] + rec.bb[2]) / 2), ty, { align: 'center' });
