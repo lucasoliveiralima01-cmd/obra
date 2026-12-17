@@ -60,30 +60,60 @@
   /* desenho dos pontos (API do jsPDF, mm): símbolo NBR 5444 e a altura ao lado; em vermelho o que mudou.
      AP = AsBuiltPrancha (simbNBR). kk: tamanho do símbolo (1 = o da norma em 1:50); cor0: cor da camada na tela
      (lá, medido e igual = verde); selId: o ponto escolhido (laranja). */
+  /* símbolo de um ponto de parede, como no projeto elétrico: um risquinho saindo da parede e o símbolo depois dele.
+     Tomada: triângulo com a base para a parede e a ponta para dentro do cômodo; vazio = baixa (até 45 cm),
+     metade cheia = média (até 160 cm), cheio = alta. Várias tomadas na mesma caixa: risquinho, seta, risquinho, seta…
+     "a" entra no cômodo e "b" corre ao longo da parede (mm no papel, vezes k). Devolve onde o símbolo termina (em a). */
+  const CENTRO = new Set(['luz', 'exaustor', 'caixa-piso', 'tomada-piso']);
+  const classeAlt = h => h == null || h <= 45 ? 0 : h <= 160 ? 1 : 2;
+  function qtdTomadas(t) { t = String(t || ''); const m = t.match(/^\s*(\d+)\s*tom/i); if (m) return Math.min(4, +m[1]); return Math.max(1, Math.min(4, (t.match(/\btom(ada|\.)/gi) || []).length)); }
+  function simbolo(pdf, p, x, y, d, k, cor, AP) {
+    if (CENTRO.has(p.k)) { AP.simbNBR(pdf, p, x, y, d, k, cor); return 0; }
+    const ux = d[0], uy = -d[1], vx = -uy, vy = ux, Pt = (a, b) => [x + ux * a * k + vx * b * k, y + uy * a * k + vy * b * k];   // no papel o y desce
+    const poli = (pts, st) => { const q = pts.map(t => Pt(t[0], t[1])); pdf.lines(q.slice(1).map((t, i) => [t[0] - q[i][0], t[1] - q[i][1]]), q[0][0], q[0][1], [1, 1], st, true); };
+    const linha = (a1, b1, a2, b2) => { const A = Pt(a1, b1), B = Pt(a2, b2); pdf.line(A[0], A[1], B[0], B[1]); };
+    pdf.setDrawColor(...cor); pdf.setFillColor(...cor); pdf.setLineWidth(0.22 * k);
+    const haste = a => { linha(a, 0, a + 0.9, 0); return a + 0.9; };
+    const seta = (a0, c) => { const a = haste(a0); poli([[a, -1.2], [a + 2.3, 0], [a, 1.2]], c === 2 ? 'FD' : 'S'); if (c === 1) poli([[a, 0], [a + 2.3, 0], [a, 1.2]], 'FD'); return a + 2.3; };
+    const c = classeAlt(p.h); let a = 0;
+    if (p.k === 'tomada' || p.k === 'forca' || p.k === 'misto') {
+      for (let i = 0; i < (p.k === 'forca' ? 1 : qtdTomadas(p.conteudo)); i++) a = seta(a, c);
+      if (p.k === 'forca') { linha(a + 0.5, -1.2, a + 0.5, 1.2); a += 0.5; }   // TUE: traço depois da ponta
+      if (p.k !== 'misto') return a;
+    }
+    // interruptor, quadro, dados…: o símbolo da norma depois do risquinho (no misto, depois das tomadas)
+    a = haste(a); const o = Pt(a, 0); AP.simbNBR(pdf, p.k === 'misto' ? Object.assign({}, p, { k: 'interruptor', conteudo: String(p.conteudo).replace(/.*\+/, '') }) : p, o[0], o[1], d, k, cor);
+    return a + 3;
+  }
+
+  /* desenho dos pontos (API do jsPDF, mm): símbolo e a altura ao lado; em vermelho o que mudou.
+     AP = AsBuiltPrancha (simbNBR). kk: tamanho do símbolo (1 = o da norma em 1:50); cor0: cor da camada na tela
+     (lá, medido e igual = verde); selId: o ponto escolhido (laranja). */
   function desenharPontos(pdf, X, Y, pontos, uni, AP, kk, PT, cor0, selId) {
-    // pontos do mesmo conjunto (até 15 cm) se empilham saindo da parede, como no projeto, cada um com a sua altura ao lado
-    const grupos = []; for (const p of pontos) { const g = grupos.find(g => Math.hypot(g[0].x - p.x, g[0].y - p.y) < 0.15); if (g) g.push(p); else grupos.push([p]); }
+    // pontos do mesmo conjunto (até 15 cm, na parede) se encadeiam saindo da parede, como no projeto; cada um com a sua altura ao lado
+    const grupos = []; for (const p of pontos) { const g = !CENTRO.has(p.k) && grupos.find(g => !CENTRO.has(g[0].k) && Math.hypot(g[0].x - p.x, g[0].y - p.y) < 0.15); if (g) g.push(p); else grupos.push([p]); }
     // lado do número: o da parede com menos conjuntos vizinhos (até 40 cm)
     const ladoDe = g => { const d = g[0].dir, w = [d[1], -d[0]], n = s => grupos.filter(o => o !== g && Math.hypot(o[0].x - g[0].x, o[0].y - g[0].y) < 0.4 && ((o[0].x - g[0].x) * w[0] + (o[0].y - g[0].y) * w[1]) * s > 0).length; return n(-1) < n(1) ? -1 : 1; };
-    for (const g of grupos) { const sg = ladoDe(g); g.forEach((p, i) => {
-      const a = altura(p, uni), cor = p.id === selId ? [230, 110, 0] : a.mudou ? [200, 30, 30] : a.real != null && cor0 ? [40, 160, 90] : cor0 || [20, 20, 20], h = a.real != null ? a.real : a.proj;
-      const d = g[0].dir, t = i * 3.6 * kk, x = X(g[0].x) + d[0] * t, y = Y(g[0].y) - d[1] * t;
-      AP.simbNBR(pdf, Object.assign({}, p, { h }), x, y, d, kk, cor);
-      // número ao lado do símbolo (no papel: u entra no cômodo, v corre ao longo da parede); o misto já ocupa esse lado com o S
-      const lado = p.k === 'misto' ? 4.9 : 3.3, vx = d[1] * sg, vy = d[0] * sg, e = [x + d[0] * 1.3 * kk + vx * lado * kk, y - d[1] * 1.3 * kk + vy * lado * kk];
-      if (h == null) return;
-      pdf.setFont('helvetica', a.mudou ? 'bold' : 'normal'); pdf.setFontSize(PT ? PT(1.6 * kk) : 5); pdf.setTextColor(...cor);
-      pdf.text(String(Math.round(h)) + (a.mudou && a.proj != null ? ' (' + a.proj + ')' : ''), e[0], e[1] + (Math.abs(vy) > 0.5 ? (vy > 0 ? 1.6 : 0) : 0.6) * kk, { align: vx > 0.5 ? 'left' : vx < -0.5 ? 'right' : 'center' });
-    }); }
+    for (const g of grupos) { const sg = ladoDe(g), d = g[0].dir, x0 = X(g[0].x), y0 = Y(g[0].y); let a0 = 0;
+      for (const p of g) {
+        const a = altura(p, uni), cor = p.id === selId ? [230, 110, 0] : a.mudou ? [200, 30, 30] : a.real != null && cor0 ? [40, 160, 90] : cor0 || [20, 20, 20], h = a.real != null ? a.real : a.proj;
+        const x = x0 + d[0] * a0 * kk, y = y0 - d[1] * a0 * kk, fim = simbolo(pdf, Object.assign({}, p, { h }), x, y, d, kk, cor, AP);
+        // número ao lado do símbolo, no meio dele (no papel: u = (d0, -d1) entra no cômodo, v corre ao longo da parede)
+        const am = a0 + Math.max(fim, 2.4) / 2 + 0.4, vx = d[1] * sg, vy = d[0] * sg, e = [x0 + d[0] * am * kk + vx * 2.3 * kk, y0 - d[1] * am * kk + vy * 2.3 * kk];
+        a0 += fim;
+        if (h == null) continue;
+        pdf.setFont('helvetica', a.mudou ? 'bold' : 'normal'); pdf.setFontSize(PT ? PT(1.6 * kk) : 5); pdf.setTextColor(...cor);
+        pdf.text(String(Math.round(h)) + (a.mudou && a.proj != null ? ' (' + a.proj + ')' : ''), e[0], e[1] + (Math.abs(vy) > 0.5 ? (vy > 0 ? 1.6 : 0) : 0.6) * kk, { align: vx > 0.5 ? 'left' : vx < -0.5 ? 'right' : 'center' });
+      } }
   }
   // legenda: símbolos que aparecem, numa coluna (x, y, largura); devolve a altura usada
   function desenharLegenda(pdf, x, y, w, pontos, AP, PT, titulo) {
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(2.2)); pdf.setTextColor(0); pdf.text(titulo || 'LEGENDA', x, y + 3); let yy = y + 9;
-    for (const it of AP.legendaNBR(pontos)) { AP.simbNBR(pdf, it.p, x + 1.5, yy, [1, 0], 0.8, [20, 20, 20]); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT(1.8)); pdf.setTextColor(0);
-      const ls = pdf.splitTextToSize(it.t, w - 9); pdf.text(ls, x + 8.5, yy + 0.8); yy += Math.max(6, ls.length * 3 + 2.5); }
+    for (const it of AP.legendaNBR(pontos)) { simbolo(pdf, it.p, x + (CENTRO.has(it.p.k) ? 2.5 : 0), yy, [1, 0], 0.75, [20, 20, 20], AP); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT(1.8)); pdf.setTextColor(0);
+      const ls = pdf.splitTextToSize(it.t, w - 11); pdf.text(ls, x + 10.5, yy + 0.8); yy += Math.max(6, ls.length * 3 + 2.5); }
     pdf.setFontSize(PT(1.7)); pdf.text(pdf.splitTextToSize('Números ao lado dos pontos: altura em cm (centro da caixa ao piso). Em vermelho: medida da obra diferente do projeto (projeto entre parênteses).', w), x, yy + 2);
     return yy - y;
   }
 
-  root.AB2Disc = { NOMES, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
+  root.AB2Disc = { NOMES, simbolo, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
 })(typeof window !== 'undefined' ? window : globalThis);
