@@ -43,7 +43,7 @@
     const r2 = (h - h1) / 4; let yy = y + h1;
     campo('Conteúdo', d.conteudo, x, yy, w, r2, true); yy += r2; linhaH(yy);
     const c4 = [0, 0.3, 0.62, 0.8, 1].map(f => x + w * f);
-    [['Unidade', d.unidade], ['Pavimentos', d.pavimentos], ['Disciplina', d.disciplina], ['Escala', d.escala]].forEach((v, i) => { campo(v[0], v[1], c4[i], yy, c4[i + 1] - c4[i], r2); if (i) col(c4[i], yy, yy + r2); }); yy += r2; linhaH(yy);
+    [['Unidade', d.unidade], ['Pavimento', d.pavimentos], ['Disciplina', d.disciplina], ['Escala', d.escala]].forEach((v, i) => { campo(v[0], v[1], c4[i], yy, c4[i + 1] - c4[i], r2); if (i) col(c4[i], yy, yy + r2); }); yy += r2; linhaH(yy);
     const c3 = [0, 0.62, 0.8, 1].map(f => x + w * f);
     [['Responsável técnico', [d.responsavel, d.registro].filter(Boolean).join(' · ')], ['Data', d.data], ['Revisão', d.revisao]].forEach((v, i) => { campo(v[0], v[1], c3[i], yy, c3[i + 1] - c3[i], r2); if (i) col(c3[i], yy, yy + r2); }); yy += r2; linhaH(yy);
     [['Proprietário', d.proprietario], ['Folha', d.folha]].forEach((v, i) => { const a = i ? c3[2] : c3[0], b = i ? c3[3] : c3[2]; campo(v[0], v[1], a, yy, b - a, r2); if (i) col(a, yy, yy + r2); });
