@@ -53,3 +53,19 @@ test('naParede: o ponto novo encosta na face mais perto e abre para o cômodo', 
   assert.deepStrictEqual([q.x, q.y, q.dir.map(v => v + 0)], [2, 5.85, [0, -1]]);
   assert.strictEqual(D.naParede(D.segsParede(b), R, 2.0, 4.6), null, 'longe das paredes (mais de 60 cm): não acrescenta');
 });
+
+test('climatização: peças do pavimento pelo nome; caixa polar não vira evaporadora; tubos ficam de fora', () => {
+  const el = (name, bb) => ({ gid: name.slice(0, 6) + bb[0], name, bb });
+  const dis = { origin: [0, 0, 0], elements: [
+    el('B2P-EVAPORADORA HI-WALL INVERTER:18.000Btu/h:1', [0.34, 0.78, 21.35, 0.65, 1.83, 21.64]),
+    el('B2P-CAIXA POLAR EVAPORADORAS:CPP 005:2', [0.34, 0.78, 21.33, 0.40, 1.17, 21.5]),
+    el('B2P-ESPERA PARA DRENO:B2P-ESPERA PARA DRENO:3', [0.4, 0.9, 21.4, 0.45, 0.95, 21.45]),
+    el('B2P-UNIDADE CONDENSADORA INVERTER QUENTE E FRIO:18.000Btu/h:4', [0.2, -0.7, 19.15, 1.1, -0.3, 19.8]),
+    el('Tubo de cobre:1/4:5', [0, 0, 19.5, 1, 0.01, 19.51]),
+    el('B2P-EVAPORADORA HI-WALL INVERTER:9.000Btu/h:6', [5, 5, 24.2, 5.3, 5.8, 24.5]) ] };   // 5º pavimento
+  const L = [{ num: '4', nome: '4º Pavimento', elev: 19.15 }, { num: '5', nome: '5º Pavimento', elev: 22 }];
+  const r = D.climaDoNivel(dis, L, '4');
+  assert.deepStrictEqual(r.pontos.map(p => p.k), ['evaporadora', 'caixa-polar', 'dreno', 'condensadora']);
+  const ev = r.pontos[0]; assert.strictEqual(ev.L, 1.05); assert.strictEqual(ev.P, 0.31); assert.strictEqual(r.nivel.elev, 19.15);
+  assert.strictEqual(D.climaDoNivel(dis, L, '9'), null);
+});

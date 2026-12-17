@@ -207,9 +207,13 @@ function telaBase() {
       t.ref = { M: enc.M, ok: enc.ok, total: enc.total, arquivo: arq.name }; await salvarTipo(); toast('Posição encaixada: ' + enc.ok + ' de ' + enc.total + ' pilares.'); telaBase();
     } catch (er) { console.error(er); mD('Não foi possível: ' + (er.message || er), true); } };
   C.querySelectorAll('[data-dfile]').forEach(inp => inp.onchange = async () => { const k = inp.dataset.dfile, arq = inp.files[0]; if (!arq) return; mD('Lendo ' + arq.name + '… (arquivos grandes levam alguns segundos)');
-    try { const dis = await IFCReader.readIFC(await arq.text(), { mesh: () => false }), r = await X_.lerDisciplina(dis, X_.niveis(dis), k, { nome: arq.name }), num = String(pavRef());
-      const x = r.por.get(num) || (r.por.size === 1 ? [...r.por.values()][0] : null);
-      if (!x) throw new Error(r.avisos[0] || 'nenhum ponto no ' + num + 'º pavimento (o arquivo tem pontos em: ' + [...r.por.keys()].join(', ') + ').');
+    try { const num = String(pavRef()); let x;
+      if (k === 'clima') {   // climatização: só as peças (o modelo traz tubulação e conexões aos milhares)
+        const dis = await IFCReader.readIFC(await arq.text(), { keep: t => /^IFCFLOWTERMINAL|^IFCBUILDINGELEMENTPROXY$|^IFCFLOWCONTROLLER/.test(t), mesh: () => false });
+        x = DI_.climaDoNivel(dis, X_.niveis(dis), num); if (!x || !x.pontos.length) throw new Error('nenhuma peça de climatização no ' + num + 'º pavimento.');
+      } else { const dis = await IFCReader.readIFC(await arq.text(), { mesh: () => false }), r = await X_.lerDisciplina(dis, X_.niveis(dis), k, { nome: arq.name });
+        x = r.por.get(num) || (r.por.size === 1 ? [...r.por.values()][0] : null);
+        if (!x) throw new Error(r.avisos[0] || 'nenhum ponto no ' + num + 'º pavimento (o arquivo tem pontos em: ' + [...r.por.keys()].join(', ') + ').'); }
       (t.disc || (t.disc = {}))[k] = { arquivo: arq.name, nivel: x.nivel, pontos: DI_.importar(x, t.ref.M, base, raster(), t.finais, B.dentro) };
       t.vis.disc = Object.assign(t.vis.disc || {}, { [k]: true }); await salvarTipo();
       const fora = t.disc[k].pontos.filter(p => !p.final).length; toast(t.disc[k].pontos.length + ' pontos de ' + DI_.NOMES[k] + (fora ? ' (' + fora + ' fora dos finais)' : '') + '.'); telaBase();
@@ -256,7 +260,7 @@ function desenhar() {
     if (SNAP) { c.strokeStyle = tok('--accent'); c.beginPath(); c.arc(SX(SNAP[0]), SY(SNAP[1]), 9, 0, 7); c.stroke(); } }
 }
 // pontos das disciplinas na tela, com os símbolos da prancha (telaPdf em px). so: só esta disciplina (Medições)
-const COR_DISC = { eletrica: [214, 150, 0], gas: [196, 70, 190], hidraulica: [30, 160, 205] };
+const COR_DISC = { eletrica: [214, 150, 0], gas: [196, 70, 190], hidraulica: [30, 160, 205], clima: [20, 160, 130] };
 function desenharDiscTela(c, f, todo, uni, selId, so) {
   const t = S.tipo; if (!t || !t.disc) return; const tp = PR.telaPdf(c, 1, () => {}), kk = Math.max(0.7, Math.min(6, S.view.s * 0.05)), PTt = mm => mm * 2.4 / 0.3528;
   for (const k of Object.keys(t.disc)) { if (so ? so !== k : !(t.vis.disc || {})[k]) continue;
@@ -573,7 +577,7 @@ function telaCampo() {
   $('cApt').onchange = () => { S.apto = $('cApt').value; S.cotaSel = null; telaCampo(); };
   if ($('cEdit')) { $('cEdit').onclick = () => { S.editPts = !S.editPts; S.addPt = null; telaCampo(); }; $('cComp').onclick = () => { S.comparar = !S.comparar; telaCampo(); }; }
   if ($('cAdd')) $('cAdd').onclick = () => { if (S.addPt) { S.addPt = null; return telaCampo(); } const k = $('cTipo').value, t2 = String($('cAlt').value).trim().replace(',', '.'), h = t2 === '' ? null : +t2;
-    const centro = ['luz', 'exaustor', 'caixa-piso', 'tomada-piso', 'ralo', 'caixa-sifonada'].includes(k); if (!centro && !(h > 0 && h < 1000)) return toast('Digite a altura do ponto em cm.');
+    const centro = ['luz', 'exaustor', 'caixa-piso', 'tomada-piso', 'ralo', 'caixa-sifonada', 'condensadora', 'ventilador', 'alcapao'].includes(k); if (!centro && !(h > 0 && h < 1000)) return toast('Digite a altura do ponto em cm.');
     S.addPt = { k, h: centro ? null : Math.round(h) }; telaCampo(); };
   $('bFit').onclick = () => { S.view = null; desenhar(); };
   ligarPlano(); desenhar(); painelCota();
@@ -635,7 +639,7 @@ function ligarLista() { $('cCota').querySelectorAll('[data-ct]').forEach(b => b.
 const hoje = () => { const d = new Date(); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear(); };
 // apartamento da prancha: o escolhido; sem escolha, o primeiro do final; '' = o tipo
 const aptoPr = f => S.pr.apto === null ? aptosDe(f)[0] || '' : aptosDe(f).includes(S.pr.apto) ? S.pr.apto : '';
-const ADJ_DISC = { eletrica: ['elétrica', 'ELÉTRICA', 'ELE'], gas: ['de gás', 'DE GÁS', 'GAS'], hidraulica: ['hidráulica', 'HIDRÁULICA', 'HID'] };
+const ADJ_DISC = { eletrica: ['elétrica', 'ELÉTRICA', 'ELE'], gas: ['de gás', 'DE GÁS', 'GAS'], hidraulica: ['hidráulica', 'HIDRÁULICA', 'HID'], clima: ['de climatização', 'DE CLIMATIZAÇÃO', 'CLI'] };
 const discPr = () => S.pr.disc && S.tipo.disc && S.tipo.disc[S.pr.disc] ? S.pr.disc : '';   // '' = arquitetura
 const tituloPadrao = f => { const ap = aptoPr(f), dk = discPr(); return (ap ? 'PLANTA AS-BUILT' : 'PLANTA BAIXA') + (dk ? ' ' + ADJ_DISC[dk][1] : '') + (ap ? ' · APTO ' + ap : ' · APTOS ' + faixa(f).toUpperCase()); };
 function paramsPrancha() {
