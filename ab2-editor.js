@@ -34,6 +34,26 @@
     return paraRecorte({ linhas, cheios: (d.cheios || []).filter(c => c.pts.some(v => dentro(v[0], v[1], P))), pecas: d.pecas.filter(q => dentro(q.c[0], q.c[1], P)), textos: d.textos.filter(t => dentro(t.x, t.y, P)) });
   }
 
+  // contorno aumentado num desenho editado: o que o DXF tem na área nova (dentro do contorno e fora das áreas já trazidas)
+  // entra no desenho, editável. d.areas guarda as áreas já trazidas, para nada entrar repetido nem voltar o que foi apagado.
+  function trechosFora(a, b, Q, dentro) {   // pedaços do segmento ab fora do polígono Q
+    const ts = [0, 1]; for (let i = 0; i < Q.length; i++) { const c = cruza(a, b, Q[i], Q[(i + 1) % Q.length]); if (c && c.t > 0 && c.t < 1 && c.u >= 0 && c.u <= 1) ts.push(c.t); }
+    ts.sort((x, y) => x - y); const o = [];
+    for (let i = 0; i + 1 < ts.length; i++) { const t0 = ts[i], t1 = ts[i + 1]; if (t1 - t0 < 1e-9) continue; const tm = (t0 + t1) / 2; if (dentro(a[0] + (b[0] - a[0]) * tm, a[1] + (b[1] - a[1]) * tm, Q)) continue;
+      o.push([a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0, a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1]); }
+    return o;
+  }
+  function incorporar(d, base, P, cortarSeg, dentro) {
+    const areas = d.areas || (d.areas = []), fora = (x, y) => !areas.some(Q => dentro(x, y, Q)); let n = 0;
+    for (const l of base.linhas) for (let i = 0; i + 1 < l.pts.length; i++) for (const sg of cortarSeg(l.pts[i], l.pts[i + 1], P)) {
+      let pedacos = [[sg[0], sg[1], sg[2], sg[3]]]; for (const Q of areas) pedacos = pedacos.flatMap(q => trechosFora([q[0], q[1]], [q[2], q[3]], Q, dentro));
+      for (const q of pedacos) if (Math.hypot(q[2] - q[0], q[3] - q[1]) > 0.02) { linha(d, [q[0], q[1]], [q[2], q[3]], l.cat); n++; } }
+    for (const p of base.pecas) if (dentro(p.c[0], p.c[1], P) && fora(p.c[0], p.c[1])) { d.pecas.push({ id: novoId('p'), fam: p.fam, c: p.c.slice(), linhas: p.linhas.map(q => q.map(v => v.slice())) }); n++; }
+    for (const t of base.textos) if (dentro(t.x, t.y, P) && fora(t.x, t.y)) { d.textos.push(Object.assign({ id: novoId('t') }, t)); n++; }
+    areas.push(P.map(v => v.slice()));
+    return n;
+  }
+
   // contorno sem cantos inúteis: tira os repetidos (até 5 cm do anterior) e os que estão na reta dos vizinhos (até 5 cm dela,
   // o degrau da grade da proposta automática)
   function limparContorno(P, tol) {
@@ -130,5 +150,5 @@
       ...d.textos.filter(t => den(t.x, t.y)).map(t => t.id), ...(d.cheios || []).filter(c => c.pts.some(v => den(...v))).map(c => c.id)];
   }
 
-  root.AB2Editor = { congelar, paraRecorte, recortarDesenho, limparContorno, encaixe, pontoDigitado, orto, linha, aparar, estender, comprimento, mover, apagar, achar, naJanela, cruza, dist, distSeg };
+  root.AB2Editor = { congelar, paraRecorte, recortarDesenho, limparContorno, incorporar, encaixe, pontoDigitado, orto, linha, aparar, estender, comprimento, mover, apagar, achar, naJanela, cruza, dist, distSeg };
 })(typeof window !== 'undefined' ? window : globalThis);

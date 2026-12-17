@@ -58,3 +58,18 @@ test('limpar contorno: tira cantos repetidos e alinhados, mantém os de verdade'
   const P = [[0, 0], [1, 0.005], [2, 0], [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [0, 1.01]];
   assert.deepStrictEqual(E.limparContorno(P), [[0, 0], [2, 0], [2, 2], [0, 2]]);
 });
+
+test('contorno aumentado num desenho editado: entra só o que o DXF tem na área nova', () => {
+  require('../ab2-base.js'); const B = globalThis.AB2Base;
+  const base = { linhas: [{ cat: 'parede', pts: [[0, 0], [4, 0]] }, { cat: 'esquadria', pts: [[0, 2.5], [4, 2.5]] }],
+    pecas: [{ fam: 'Vaso sanitário', c: [1, 1], linhas: [[[0.9, 1], [1.1, 1]]] }], textos: [{ x: 2, y: 2.4, h: 0.1, rot: 0, t: 'ABA INCÊNDIO', k: 'nota' }] };
+  const P0 = [[-0.5, -0.5], [4.5, -0.5], [4.5, 1.5], [-0.5, 1.5]], d = E.congelar(B.recorteFinal(Object.assign({ bb: [0, 0, 4, 2.5] }, base), P0));
+  d.areas = [P0]; const paredesAntes = d.linhas.filter(l => l.cat === 'parede').length;
+  E.apagar(d, d.pecas.map(p => p.id));   // o usuário apagou o vaso
+  const n = E.incorporar(d, base, [[-0.5, -0.5], [4.5, -0.5], [4.5, 3], [-0.5, 3]], B.cortarSeg, B.dentro);
+  assert.ok(n >= 2, 'guarda-corpo (linha) e texto da área nova entram');
+  assert.ok(d.linhas.some(l => l.cat === 'esquadria' && Math.abs(l.a[1] - 2.5) < 1e-6), 'a linha da sacada entrou');
+  assert.strictEqual(d.linhas.filter(l => l.cat === 'parede').length, paredesAntes, 'a parede de antes não entra de novo');
+  assert.strictEqual(d.pecas.length, 0, 'o vaso apagado não volta'); assert.strictEqual(d.areas.length, 2);
+  assert.strictEqual(E.incorporar(d, base, [[-0.5, -0.5], [4.5, -0.5], [4.5, 3], [-0.5, 3]], B.cortarSeg, B.dentro), 0, 'de novo: nada repetido');
+});

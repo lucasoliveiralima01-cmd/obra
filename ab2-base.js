@@ -23,7 +23,7 @@
     ['Armário', /arm[aá]rio|guarda.?roupa/i]];
   const familia = (bloco, camada) => { const f = FAMS.find(x => x[1].test(bloco || '')); return f ? f[0] : /m[oó]ve|mobil|layout|furn/i.test(camada) ? 'Móveis (outros)' : 'Equipamentos (outros)'; };
   // textos: nome de cômodo, etiqueta de esquadria, título do apartamento ou nota
-  const NAO_NOME = /FORRO|SANCA|H\s*=|Ø|AL[CÇ]AP|EXAUST|GRELHA|PROJE[CÇ]|VIGA|OSSO|LUZ|APTO|CONDENS|GUARDA|ABA |INC[EÊ]NDIO|MEDIDOR|LEADER|\d{2,}/i;
+  const NAO_NOME = /FORRO|SANCA|BANDEIRA|VENEZIAN|BRISE|H\s*=|Ø|AL[CÇ]AP|EXAUST|GRELHA|PROJE[CÇ]|VIGA|OSSO|LUZ|APTO|CONDENS|GUARDA|ABA |INC[EÊ]NDIO|MEDIDOR|LEADER|\d{2,}/i;
   const RE_APTO = /APTOS?\.?\s*(\d{3,4})(?:\s*(?:a|à|ao|-)\s*(\d{3,4}))?/i;
   const tipoTexto = (t, cat) => cat === 'etiqueta' || /\b(OSSO|LUZ)\b/.test(t) ? 'etiqueta' : RE_APTO.test(t) ? 'apto' : !NAO_NOME.test(t) && /[A-ZÀ-Ú]{3}/.test(t) && t.length < 40 ? 'nome' : 'nota';
 

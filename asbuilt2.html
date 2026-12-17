@@ -152,7 +152,7 @@ function telaBase() {
   C.querySelectorAll('[data-fin]').forEach(b => b.onclick = () => { S.sel = b.dataset.fin; S.verTodo = false; S.view = null; telaBase(); });
   $('bTodo').onclick = () => { S.verTodo = !S.verTodo; S.editar = false; S.view = null; telaBase(); };
   $('bEdit').onclick = () => { S.editar = !S.editar; S.verTodo = false; S.view = null; telaBase(); };
-  $('bDes').onclick = async () => { const f = finalSel(); if (!f.desenho) { f.desenho = ED_.congelar(recorte(f)); await salvarTipo(); } S.modo = 'desenho'; S.editar = false; S.verTodo = false; S.view = null; telaBase(); };
+  $('bDes').onclick = async () => { const f = finalSel(); if (!f.desenho) { f.desenho = ED_.congelar(recorte(f)); f.desenho.areas = [f.poly.map(v => v.slice())]; await salvarTipo(); } S.modo = 'desenho'; S.editar = false; S.verTodo = false; S.view = null; telaBase(); };
   if ($('bDescong')) $('bDescong').onclick = async () => { if (!confirm('Descartar o desenho editado deste final e refazer pelo contorno?')) return; delete finalSel().desenho; await salvarTipo(); telaBase(); };
   $('bProp').onclick = async () => { const f = finalSel(), p = B.proporFinais(base).find(x => x.final === f.final); if (!p || !p.poly.length) return toast('Sem proposta para o final ' + f.final + '.'); f.poly = p.poly; await salvarTipo(); telaBase(); toast('Contorno do final ' + f.final + ' refeito.'); };
   $('bNovo').onclick = async () => { const n = prompt('Número do final (ex.: 13)'); if (!n) return; const fin = String(+n || n).padStart(2, '0'); if (t.finais.some(f => f.final === fin)) return toast('O final ' + fin + ' já existe.');
@@ -204,7 +204,7 @@ const polyBB = (P, m) => { const xs = P.map(p => p[0]), ys = P.map(p => p[1]); r
 let PONTOS = null, SNAP = null;
 const pontosSnap = () => PONTOS || (PONTOS = S.tipo.base.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar' || l.cat === 'esquadria').flatMap(l => l.pts));
 function ligarPlano() {
-  const cv = $('cv'), P = new Map(); let arr = null, pan = null, pin = null;
+  const cv = $('cv'), P = new Map(); let arr = null, pan = null, pin = null, polyAntes = null;
   const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const alvo = (x, y) => { const f = finalSel(); if (!S.editar || !f) return null;
     for (let i = 0; i < f.poly.length; i++) if (Math.hypot(SX(f.poly[i][0]) - x, SY(f.poly[i][1]) - y) < 14) return i;
@@ -215,7 +215,7 @@ function ligarPlano() {
     if (e.button === 2 && S.editar && finalSel()) { const f = finalSel(), i = f.poly.findIndex(p => Math.hypot(SX(p[0]) - x, SY(p[1]) - y) < 14); P.delete(e.pointerId);
       if (i >= 0 && f.poly.length > 3) { f.poly.splice(i, 1); RECS.delete(S.sel); salvarTipo(); desenhar(); } return; }
     if (P.size === 2) { arr = null; const [a, b] = [...P.values()]; pin = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: S.view.s }; return; }
-    const i = alvo(x, y); if (i != null) { arr = i; return; } pan = { x, y, cx: S.view.cx, cy: S.view.cy }; };
+    const antes = finalSel() ? finalSel().poly.map(v => v.slice()) : null, i = alvo(x, y); if (i != null) { arr = i; polyAntes = antes; return; } pan = { x, y, cx: S.view.cx, cy: S.view.cy }; };
   cv.onpointermove = e => { if (!P.has(e.pointerId)) return; const [x, y] = pos(e); P.set(e.pointerId, [x, y]);
     if (pin && P.size === 2) { const [a, b] = [...P.values()]; S.view.s = Math.max(2, Math.min(2000, pin.s * Math.hypot(a[0] - b[0], a[1] - b[1]) / pin.d)); desenhar(); return; }
     if (arr != null) { let wx = WX(x), wy = WY(y); SNAP = null; let bd = 12;
@@ -225,7 +225,7 @@ function ligarPlano() {
   const fim = async e => { P.delete(e.pointerId); if (P.size < 2) pin = null;
     if (arr != null && !P.size) { const f = finalSel(), i = arr; arr = null; SNAP = null;
       if (f.poly.length > 3 && [f.poly[(i - 1 + f.poly.length) % f.poly.length], f.poly[(i + 1) % f.poly.length]].some(q => Math.hypot(SX(q[0]) - SX(f.poly[i][0]), SY(q[1]) - SY(f.poly[i][1])) < 10)) f.poly.splice(i, 1);   // solto no vizinho: junta
-      RECS.delete(S.sel); await salvarTipo(); desenhar(); }
+      trazerAreaNova(f, polyAntes); RECS.delete(S.sel); await salvarTipo(); desenhar(); }
     if (!P.size) pan = null; };
   cv.onpointerup = fim; cv.onpointercancel = fim;
   cv.ondblclick = async e => { const f = finalSel(); if (!S.editar || !f || f.poly.length <= 3) return; const [x, y] = pos(e);
@@ -289,6 +289,9 @@ function telaEditor() {
   $('bFit').onclick = () => { S.view = null; desenharEd(); };
   ligarEditor(); S.view = null; desenharEd(); infoEd();
 }
+// contorno mudou num desenho editado: o que o DXF tem na área nova entra no desenho (antes, a área que já estava conta como trazida)
+function trazerAreaNova(f, polyAntes) { const d = f.desenho; if (!d) return; if (!d.areas) d.areas = [polyAntes || f.poly].map(P => P.map(v => v.slice()));
+  const n = ED_.incorporar(d, S.tipo.base, f.poly, B.cortarSeg, B.dentro); if (n) toast(n + ' item(ns) do DXF entraram na área nova do contorno (editáveis).'); }
 function apagarCanto(i) { const P0 = finalSel().poly; if (i == null || i < 0 || i >= P0.length) return toast('Clique num canto do contorno para selecionar (ou use o botão direito nele).'); if (P0.length <= 3) return toast('O contorno precisa de pelo menos 3 cantos.');
   if (ED.ferr !== 'contorno') ferramenta('contorno'); guardar(); P0.splice(i, 1); ED.vSel = null; RECS.delete(S.sel); salvarLogo(); desenharEd(); }
 function apagarSel() { if (!ED.sel.size) return toast('Nada selecionado.'); guardar(); ED_.apagar(desenhoSel(), [...ED.sel]); ED.sel.clear(); salvarLogo(); desenharEd(); infoEd(); }
@@ -330,9 +333,9 @@ function ligarEditor() {
     if (ED.ferr === 'aparar' || ED.ferr === 'estender') { const h = ED_.achar({ linhas: d.linhas, pecas: [], textos: [] }, w, tol); if (!h) return toast('Clique numa linha.');
       guardar(); const ok = ED.ferr === 'aparar' ? ED_.aparar(d, h.id, w) : ED_.estender(d, h.id, w); if (!ok) { ED.hist.pop(); toast(ED.ferr === 'estender' ? 'Nenhuma linha à frente para estender até ela.' : 'Nada a aparar.'); } else salvarLogo(); desenharEd(); return; }
     if (ED.ferr === 'contorno') { const P0 = finalSel().poly;
-      for (let i = 0; i < P0.length; i++) if (Math.hypot(SX(P0[i][0]) - x, SY(P0[i][1]) - y) < 14) { guardar(); ED.arrP = i; ED.arrP0 = [x, y]; ED.vSel = i; desenharEd(); return; }
+      for (let i = 0; i < P0.length; i++) if (Math.hypot(SX(P0[i][0]) - x, SY(P0[i][1]) - y) < 14) { guardar(); ED.polyAntes = P0.map(v => v.slice()); ED.arrP = i; ED.arrP0 = [x, y]; ED.vSel = i; desenharEd(); return; }
       ED.vSel = null;
-      for (let i = 0; i < P0.length; i++) { const a = P0[i], b2 = P0[(i + 1) % P0.length]; if (Math.hypot(SX((a[0] + b2[0]) / 2) - x, SY((a[1] + b2[1]) / 2) - y) < 12) { guardar(); P0.splice(i + 1, 0, [(a[0] + b2[0]) / 2, (a[1] + b2[1]) / 2]); ED.arrP = i + 1; ED.arrP0 = null; ED.vSel = i + 1; return; } }
+      for (let i = 0; i < P0.length; i++) { const a = P0[i], b2 = P0[(i + 1) % P0.length]; if (Math.hypot(SX((a[0] + b2[0]) / 2) - x, SY((a[1] + b2[1]) / 2) - y) < 12) { guardar(); ED.polyAntes = P0.map(v => v.slice()); P0.splice(i + 1, 0, [(a[0] + b2[0]) / 2, (a[1] + b2[1]) / 2]); ED.arrP = i + 1; ED.arrP0 = null; ED.vSel = i + 1; return; } }
       pan = { x, y, cx: S.view.cx, cy: S.view.cy }; return; }
     if (ED.ferr === 'trazer') { let best = null, bd = tol; for (const sg of fundo()) { const dd = ED_.distSeg(w, sg.a, sg.b); if (dd < bd) { bd = dd; best = sg; } }
       if (!best) return toast('Clique numa linha do fundo (clara).'); guardar(); ED_.linha(d, best.a, best.b, best.cat); salvarLogo(); desenharEd(); return; }
@@ -348,7 +351,7 @@ function ligarEditor() {
       if (ED.arrP0 && Math.hypot(x - ED.arrP0[0], y - ED.arrP0[1]) < 4) { ED.hist.pop(); desenharEd(); infoEd(); return; }   // só um clique: canto selecionado
       // solto em cima do canto vizinho: junta os dois
       const viz = [P0[(i - 1 + P0.length) % P0.length], P0[(i + 1) % P0.length]]; if (P0.length > 3 && viz.some(q => Math.hypot(SX(q[0]) - SX(P0[i][0]), SY(q[1]) - SY(P0[i][1])) < 10)) { P0.splice(i, 1); ED.vSel = null; toast('Cantos juntados.'); }
-      RECS.delete(S.sel); salvarLogo(); desenharEd(); }
+      trazerAreaNova(finalSel(), ED.polyAntes); RECS.delete(S.sel); salvarLogo(); desenharEd(); }
     if (ED.jan) { const j = ED.jan; ED.jan = null; if (Math.hypot(j.b[0] - j.a[0], j.b[1] - j.a[1]) * S.view.s > 6) ED_.naJanela(desenhoSel(), [Math.min(j.a[0], j.b[0]), Math.min(j.a[1], j.b[1]), Math.max(j.a[0], j.b[0]), Math.max(j.a[1], j.b[1])]).forEach(id => ED.sel.add(id)); desenharEd(); infoEd(); } };
   cv.onpointerup = fim; cv.onpointercancel = fim;
   cv.ondblclick = e => { if (ED.ferr !== 'contorno') return; const P0 = finalSel().poly; if (P0.length <= 3) return; const [x, y] = pontoTela(e);
