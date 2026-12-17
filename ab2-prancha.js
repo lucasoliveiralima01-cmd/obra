@@ -91,10 +91,11 @@
   }
 
   /* imitação da API do jsPDF num canvas (mm → px), só o que a prancha usa */
+  const IMGS = new Map();
   function telaPdf(ctx, s, aoCarregar) {
     let fs = 10, fonte = 'normal', lw = 0.2; const fonteMm = () => (fonte === 'bold' ? '700 ' : '400 ') + (fs * 0.3528) + 'px Helvetica, Arial, sans-serif'; const cor = v => Array.isArray(v) ? `rgb(${v.join(',')})` : `rgb(${v},${v},${v})`;
     const arg = a => a.length >= 3 ? [a[0], a[1], a[2]] : a[0];
-    const imgs = new Map();
+    const imgs = IMGS;   // as mesmas imagens em todas as pré-visualizações: criar de novo a cada desenho recarregava e redesenhava sem parar
     return {
       setLineWidth: v => { lw = v; }, setDrawColor: (...a) => { ctx.strokeStyle = cor(arg(a)); }, setFillColor: (...a) => { ctx.fillStyle = cor(arg(a)); }, setTextColor: (...a) => { ctx.__txt = cor(arg(a)); },
       setFont: (f, st) => { fonte = st || 'normal'; }, setFontSize: v => { fs = v; }, setLineDashPattern: (d) => ctx.setLineDash((d || []).map(v => v * s)),

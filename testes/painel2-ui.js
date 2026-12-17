@@ -123,6 +123,12 @@ srv.listen(0, async () => {
     if (!/^AsBuilt_ELE_apto101_A3\.pdf$/.test(dl3.suggestedFilename())) falha('nome do PDF da elétrica: ' + dl3.suggestedFilename()); await dl3.saveAs(path.join(SAIDA, 'ab2-ele101.pdf'));
     // modelo de exportação: preencher e conferir que ficou salvo depois de recarregar
     await p.getByRole('button', { name: 'Modelo', exact: true }).click(); await p.fill('#m_empreendimento', 'Edifício Teste'); await p.waitForTimeout(600);
+    // logotipo no modelo: a pré-visualização da prancha desenha uma vez e para (antes recarregava a imagem sem fim e travava a aba)
+    await p.evaluate(() => new Promise(ok => { const c = document.createElement('canvas'); c.width = 40; c.height = 20; c.getContext('2d').fillRect(0, 0, 40, 20); c.toBlob(b => { const f = new File([b], 'logo.png', { type: 'image/png' }), i = document.querySelector('[data-logo]'), dt = new DataTransfer(); dt.items.add(f); i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); setTimeout(ok, 800); }); }));
+    await p.getByRole('button', { name: 'Prancha' }).click(); await p.waitForSelector('#pCv');
+    const redes = await p.evaluate(() => new Promise(ok => { let n = 0; const c = document.getElementById('pCv'), mo = new MutationObserver(() => n++); mo.observe(c, { attributes: true }); setTimeout(() => ok(n), 1500); }));
+    console.log('redesenhos da prancha parada:', redes); if (redes > 2) falha('a pré-visualização não para de redesenhar (' + redes + ' em 1,5 s)');
+    await p.getByRole('button', { name: 'Modelo', exact: true }).click();
     await p.reload(); await p.getByRole('button', { name: 'Modelo', exact: true }).click();
     if (await p.inputValue('#m_empreendimento') !== 'Edifício Teste') falha('modelo de exportação não ficou salvo');
     await p.getByRole('button', { name: 'Base', exact: true }).click(); await p.waitForSelector('[data-fin]');
