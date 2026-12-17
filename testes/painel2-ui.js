@@ -149,6 +149,14 @@ srv.listen(0, async () => {
     await tela('4-recarregado');
     // engrenagem: as ações pouco usadas da base
     await p.click('#bMais'); const menu = await p.textContent('.mo-painel'); if (!/Trocar a planta \(DXF\)/.test(menu) || !/Novo final/.test(menu)) falha('menu da engrenagem: ' + menu); await p.keyboard.press('Escape');
+    // levar os dados para outro aparelho: exportar, apagar tudo deste navegador, importar o arquivo
+    await p.click('#bMais'); const [dlx] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Exportar dados (arquivo)' }).click()]); const arqx = path.join(SAIDA, 'ab2-dados.json'); await dlx.saveAs(arqx);
+    const dx = JSON.parse(fs.readFileSync(arqx, 'utf8')); console.log('exportado:', dx.tipoA.finais.length, 'finais,', Object.keys(dx.unidadesA).length, 'apto(s)'); if (dx.app !== 'asbuilt2' || !Object.keys(dx.unidadesA).length) falha('arquivo exportado sem planta ou medições');
+    await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const t = q.result.transaction('kv', 'readwrite'); t.objectStore('kv').clear(); t.oncomplete = ok; }; }));
+    await p.reload(); await p.waitForSelector('#fDxf');
+    await p.click('#bMais'); const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Importar dados (arquivo)' }).click()]); await fc.setFiles(arqx);
+    await p.waitForSelector('[data-fin]'); const u2 = await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('unidadesA'); g.onsuccess = () => ok(g.result); }; }));
+    if (JSON.stringify(u2) !== JSON.stringify(dx.unidadesA)) falha('as medições não voltaram iguais na importação'); else console.log('importado: medições iguais às exportadas');
   } catch (e) { falha(e.message); await tela('erro').catch(() => {}); }
   if (erros.length) falha('erros na página: ' + erros.join(' | '));
   await nav.close(); srv.close(); console.log(process.exitCode ? 'Teste da tela (As-built 2): FALHOU' : 'Teste da tela (As-built 2): ok');

@@ -82,7 +82,7 @@ details>summary{font:700 .95rem var(--f-disp);cursor:pointer;min-height:32px}
 </style>
 </head>
 <body>
-<header class="brand"><div class="brand-in"><img src="icones/asbuilt.svg" alt=""><div class="ttl"><h1>As-built</h1><span id="sub">Apartamento-tipo</span></div><div class="hctl"></div></div></header>
+<header class="brand"><div class="brand-in"><a href="index.html" title="Início: ferramentas e obras" aria-label="Início"><img src="icones/asbuilt.svg" alt=""></a><div class="ttl"><h1>As-built</h1><span id="sub">Apartamento-tipo</span></div><div class="hctl"></div></div></header>
 <main>
   <nav class="tabs" aria-label="Etapas"><button class="tab" data-aba="base">Base</button><button class="tab" data-aba="campo">Medições</button><button class="tab" data-aba="prancha">Prancha</button><button class="tab" data-aba="modelo">Modelo</button></nav>
   <section id="corpo"><p class="muted">Carregando…</p></section>
@@ -161,6 +161,19 @@ const MENU = {
     S.sel = fin; S.aba = 'base'; S.view = null; await salvarTipo(); abas(); tela(); ferramenta('contorno'); toast('Final ' + fin + ' criado: ajuste o contorno arrastando os cantos.'); },
   'Refazer o contorno do final': async () => { if (!naBase()) return; const f = finalSel(); if (!f) return; const p = B.proporFinais(S.tipo.base).find(x => x.final === f.final); if (!p || !p.poly.length) return toast('Sem proposta para o final ' + f.final + '.');
     if (!confirm('Refazer o contorno do final ' + f.final + ' pela proposta automática?')) return; f.poly = p.poly; RECS.delete(f.final); await salvarTipo(); tela(); toast('Contorno do final ' + f.final + ' refeito.'); },
+  // levar os dados de um aparelho para outro (o painel ainda guarda tudo só neste navegador)
+  'Exportar dados (arquivo)': async () => { if (!naBase()) return; const d = { app: 'asbuilt2', versao: 1, em: new Date().toISOString(), tipoA: S.tipo, modelo: S.modelo, unidadesA: S.unis };
+    const n = Object.keys(S.unis).filter(k => { const u = S.unis[k]; return Object.keys(u.medidas || {}).length || Object.keys(u.alturas || {}).length || u.ed; }).length;
+    await baixar('asbuilt-' + hoje().split('/').reverse().join('-') + '.json', new Blob([JSON.stringify(d)], { type: 'application/json' })); toast('Arquivo baixado: planta, disciplinas, modelo e ' + n + ' apartamento(s) com medição.'); },
+  'Importar dados (arquivo)': () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { const f = i.files[0]; if (!f) return;
+    let d; try { d = JSON.parse(await f.text()); } catch (e) { return toast('Arquivo inválido: não é um arquivo exportado do As-built.'); }
+    if (!d || d.app !== 'asbuilt2' || !d.tipoA || !Array.isArray(d.tipoA.finais)) return toast('Arquivo inválido: não é um arquivo exportado do As-built.');
+    if (S.tipo && !confirm('Importar ' + f.name + '? A planta, as disciplinas e o modelo deste aparelho serão trocados pelos do arquivo. As medições se juntam (para cada apartamento, vale a mais recente).')) return;
+    // medições: para cada apartamento fica a versão mais recente (a do arquivo ou a deste aparelho)
+    let n = 0; for (const [k, u] of Object.entries(d.unidadesA || {})) { const a = S.unis[k]; if (!a || !a.em || (u.em && u.em > a.em)) { S.unis[k] = u; n++; } }
+    S.tipo = d.tipoA; S.modelo = d.modelo || S.modelo; S.sel = S.tipo.finais[0] && S.tipo.finais[0].final; S.view = null; RECS.clear(); RASTER = null;
+    await salvarTipo(); await salvarModelo(); await salvarUnis(); tela(); toast('Dados importados: ' + S.tipo.finais.length + ' finais; ' + n + ' apartamento(s) com medição atualizados.'); };
+    i.click(); },
   'Refazer o desenho do final pelo DXF': async () => { if (!naBase()) return; const f = finalSel(); if (!f) return;
     if (!confirm('Refazer o desenho do final ' + f.final + ' pelo DXF? As linhas editadas à mão neste final se perdem (o contorno fica).')) return; delete f.desenho; RECS.delete(f.final); await salvarTipo(); S.aba = 'base'; abas(); tela(); }
 };
