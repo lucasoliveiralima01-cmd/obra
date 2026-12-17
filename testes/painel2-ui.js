@@ -79,21 +79,21 @@ srv.listen(0, async () => {
     if (!/^2 de/.test(await p.textContent('#cProg'))) falha('progresso não contou as medidas');
     await tela('2c-medicoes');
     // disciplinas: posição pelos pilares (estrutura deslocada 30 m / -4 m) e a elétrica; 4 tomadas no 01, 2 no 02
-    await p.getByRole('button', { name: 'Base do tipo' }).click(); await p.waitForSelector('#fRef', { state: 'attached' });
-    await p.setInputFiles('#fRef', path.join(SITE, 'exemplos', 'ab2-est.ifc')); await p.waitForFunction(() => /Encaixada pelos pilares \(5 de 5\)/.test(document.body.textContent), null, { timeout: 20000 });
-    await p.setInputFiles('[data-dfile="eletrica"]', path.join(SITE, 'exemplos', 'ab2-ele.ifc')); await p.waitForFunction(() => /6 pontos · ab2-ele/.test(document.body.textContent), null, { timeout: 20000 });
+    await p.getByRole('button', { name: 'Base', exact: true }).click(); await p.waitForSelector('#fRef', { state: 'attached' });
+    await p.setInputFiles('#fRef', path.join(SITE, 'exemplos', 'ab2-est.ifc')); await p.waitForSelector('.dlin .ok[title*="5 de 5"]', { timeout: 20000 });
+    await p.setInputFiles('[data-dfile="eletrica"]', path.join(SITE, 'exemplos', 'ab2-ele.ifc')); await p.waitForSelector('[data-dvis="eletrica"]:not([disabled])', { timeout: 20000 }); if (!/Elétrica 6/.test(await p.textContent('.base'))) falha('contagem da elétrica');
     const pE = await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.disc.eletrica.pontos); }; }));
     console.log('elétrica:', pE.map(q => q.final + '@' + q.x + ',' + q.y + ' h' + q.h).join(' '));
     if (pE.filter(q => q.final === '01').length !== 4 || !pE.some(q => q.x === 1.5 && q.y === 5.83 && q.h === 30)) falha('pontos da elétrica fora do lugar');
     await tela('2d-disciplinas');
     // altura medida no campo (camada Elétrica)
-    await p.getByRole('button', { name: 'Medições' }).click(); await p.click('[data-cam="eletrica"]'); await p.waitForSelector('#cVal');
+    await p.getByRole('button', { name: 'Medições' }).click(); await p.selectOption('#cCam', 'eletrica'); await p.waitForSelector('#cVal');
     if (!/0 de 4 alturas/.test(await p.textContent('#cProg'))) falha('alturas do 01: ' + await p.textContent('#cProg'));
     await p.fill('#cVal', '33'); await p.press('#cVal', 'Enter'); await p.waitForTimeout(300); if (!/1 de 4 alturas/.test(await p.textContent('#cProg'))) falha('altura não contou');
     // modo restrito: deslocar 20 cm pelo número, arrastar outro ponto, apagar um e acrescentar uma tomada
     const lerUni = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('unidadesA'); g.onsuccess = () => ok(g.result['101']); }; }));
     const tela2 = async (x, y) => { await p.$eval('#cv', c => c.scrollIntoView({ block: 'center' })); const v = (await p.$eval('#cv', c => c.dataset.vista)).split(',').map(Number), b = await (await p.$('#cv')).boundingBox(); return [b.x + b.width / 2 + (x - v[0]) * v[2], b.y + b.height / 2 - (y - v[1]) * v[2]]; };
-    await p.click('#cEdit'); await p.waitForSelector('[data-ct]');
+    await p.click('#cEdit'); await p.click('.clst > summary'); await p.waitForSelector('[data-ct]');
     const ids = await p.$$eval('[data-ct]', b => b.map(x => x.dataset.ct)), pid = id => pE.find(q => q.id === id);
     const i15 = ids.find(id => pid(id) && pid(id).x === 1.5), i25 = ids.find(id => pid(id) && pid(id).x === 2.5), i35 = ids.find(id => pid(id) && pid(id).x === 3.5);
     await p.click(`[data-ct="${i15}"]`); await p.fill('#cDesl', '20'); await p.click('#cDeslOk'); await p.waitForTimeout(300);
@@ -104,7 +104,7 @@ srv.listen(0, async () => {
     await p.selectOption('#cTipo', 'tomada'); await p.fill('#cAlt', '30'); await p.click('#cAdd'); const [nx, ny] = await tela2(2.0, 5.55); await p.mouse.click(nx, ny); await p.waitForTimeout(400);
     U = await lerUni(); const nv = U.ed.eletrica.novos[0]; console.log('novo:', JSON.stringify(nv)); if (!nv || Math.abs(nv.y - 5.85) > 0.01 || nv.dir[1] !== -1 || nv.h !== 30) falha('o ponto novo devia encostar na parede norte e abrir para o cômodo');
     await p.click('#cComp'); await tela('2e-editar-pontos'); await p.click('#cComp'); await p.click('#cEdit');
-    await p.click('[data-cam="cotas"]');
+    await p.selectOption('#cCam', 'cotas');
     // prancha
     await p.getByRole('button', { name: 'Prancha' }).click(); await p.waitForSelector('#pCv');
     const esc = await p.textContent('#pMsg'); if (!/1:25/.test(esc)) falha('escala na A3: ' + esc);
@@ -122,12 +122,14 @@ srv.listen(0, async () => {
     const [dl3] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#pPdf')]); console.log('prancha elétrica:', dl3.suggestedFilename());
     if (!/^AsBuilt_ELE_apto101_A3\.pdf$/.test(dl3.suggestedFilename())) falha('nome do PDF da elétrica: ' + dl3.suggestedFilename()); await dl3.saveAs(path.join(SAIDA, 'ab2-ele101.pdf'));
     // modelo de exportação: preencher e conferir que ficou salvo depois de recarregar
-    await p.getByRole('button', { name: 'Modelo de exportação' }).click(); await p.fill('#m_empreendimento', 'Edifício Teste'); await p.waitForTimeout(600);
-    await p.reload(); await p.getByRole('button', { name: 'Modelo de exportação' }).click();
+    await p.getByRole('button', { name: 'Modelo', exact: true }).click(); await p.fill('#m_empreendimento', 'Edifício Teste'); await p.waitForTimeout(600);
+    await p.reload(); await p.getByRole('button', { name: 'Modelo', exact: true }).click();
     if (await p.inputValue('#m_empreendimento') !== 'Edifício Teste') falha('modelo de exportação não ficou salvo');
-    await p.getByRole('button', { name: 'Base do tipo' }).click(); await p.waitForSelector('[data-fin]');
+    await p.getByRole('button', { name: 'Base', exact: true }).click(); await p.waitForSelector('[data-fin]');
     if (await p.isChecked('[data-vis="fam:Vaso sanitário"]')) falha('visibilidade do vaso não ficou salva');
     await tela('4-recarregado');
+    // engrenagem: as ações pouco usadas da base
+    await p.click('#bMais'); const menu = await p.textContent('.mo-painel'); if (!/Trocar a planta \(DXF\)/.test(menu) || !/Novo final/.test(menu)) falha('menu da engrenagem: ' + menu); await p.keyboard.press('Escape');
   } catch (e) { falha(e.message); await tela('erro').catch(() => {}); }
   if (erros.length) falha('erros na página: ' + erros.join(' | '));
   await nav.close(); srv.close(); console.log(process.exitCode ? 'Teste da tela (As-built 2): FALHOU' : 'Teste da tela (As-built 2): ok');
