@@ -1,0 +1,67 @@
+/* Testes do As-built 2 (base do tipo pelo DXF e folha NBR). Rodar: node --test testes/*.test.js */
+'use strict';
+const test = require('node:test'), assert = require('node:assert');
+require('../dxf-leitor.js'); require('../ab2-base.js'); require('../ab2-prancha.js');
+const B = globalThis.AB2Base, F = globalThis.AB2Prancha, G = require('./gerar-dxf.js');
+const base = () => B.montarBase(DXFLeitor.lerDXF(G.dxf()));
+
+test('base: unidade pelo tamanho do prédio (cabeçalho errado), peças por família, textos classificados', () => {
+  const b = base();
+  assert.strictEqual(b.unidade, 0.01, 'cm, apesar do $INSUNITS = 1 (polegada)');
+  assert.deepStrictEqual(b.bb, [0, 0, 10, 6]);
+  assert.deepStrictEqual(b.pecas.map(p => p.fam).sort(), ['Móveis (outros)', 'Sofá', 'Vaso sanitário'], 'a mesa (polilinha solta na camada de móveis) também é peça');
+  const k = Object.fromEntries(b.textos.map(t => [t.t.split('\n')[0], t.k]));
+  assert.deepStrictEqual(k, { APTOS: 'apto', 'DORMITÓRIO': 'nome', ESTAR: 'nome', 'CIRCULAÇÃO': 'nome', PM01: 'etiqueta' });
+});
+
+test('finais: pelos títulos; cômodos ligados por porta; closet sem porta entra; circulação fica de fora', () => {
+  const b = base(), fs = B.proporFinais(b);
+  assert.deepStrictEqual(fs.map(f => [f.final, f.pavs]), [['01', [1, 2, 3]], ['02', [1, 2, 3]]]);
+  const [a, c] = fs, d = (x, y, f) => B.dentro(x, y, f.poly);
+  assert.ok(d(1.5, 4.5, a) && d(3.8, 5.0, a), '01: sala e dormitório (pela porta)');
+  assert.ok(d(4.65, 4.2, a), '01: closet sem porta, cercado só pelo 01');
+  assert.ok(!d(1.5, 2.0, a) && !d(1.5, 2.0, c), 'circulação: de ninguém');
+  assert.ok(d(7.5, 4.5, c) && !d(7.5, 4.5, a) && !d(3.8, 5, c));
+  assert.ok(d(4.99, 4.5, a) && d(4.99, 4.5, c), 'a parede de divisa entra inteira nos dois');
+});
+
+test('recorte de um final: linhas cortadas no contorno, peças e textos de dentro', () => {
+  const b = base(), [a] = B.proporFinais(b), r = B.recorteFinal(b, a.poly);
+  assert.deepStrictEqual(r.pecas.map(p => p.fam), ['Vaso sanitário']);
+  assert.ok(r.textos.some(t => t.t === 'DORMITÓRIO') && !r.textos.some(t => t.t === 'CIRCULAÇÃO'));
+  assert.ok(r.linhas.every(l => l.segs.every(s => s[0] < 5.65 && s[2] < 5.65)), 'do 02, no máximo a fachada até 50 cm além da divisa');
+  assert.ok(r.linhas.some(l => l.cat === 'parede' && l.segs.some(s => Math.abs(s[0] - 5.07) < 0.01 && Math.abs(s[2] - 5.07) < 0.01)), 'a face do lado do 02 da parede de divisa sai');
+  assert.ok(!r.linhas.some(l => l.segs.some(s => Math.max(s[0], s[2]) > 5.12 && Math.min(s[1], s[3]) > 4.45 && Math.max(s[1], s[3]) < 4.65)), 'a parede do 02 que nasce na divisa não aparece no 01');
+  const Q = [[0, 0], [1, 0], [1, 1], [0, 1]], arred = l => l.map(s => s.map(v => +v.toFixed(3)));
+  assert.deepStrictEqual(arred(B.cortarSeg([-1, 0.5], [2, 0.5], Q)), [[-0.08, 0.5, 1.08, 0.5]], 'corta com 8 cm de folga');
+  assert.deepStrictEqual(arred(B.cortarSeg([-3, 1.03], [9, 1.03], Q)), [[-0.074, 1.03, 1.074, 1.03]], 'face de fora (3 cm fora do contorno): fica o trecho ao lado, inteiro');
+});
+
+test('folha NBR: margens, selo de 178 mm, dobras do A3, escala que cabe', () => {
+  const a3 = F.folha('a3', 'paisagem'), a4 = F.folha('a4', 'retrato');
+  assert.deepStrictEqual(a3.quadro, [25, 10, 385, 277], 'A3: 25 à esquerda, 10 nas outras');
+  assert.deepStrictEqual(a4.quadro, [25, 7, 178, 283], 'A4: 25 à esquerda, 7 nas outras');
+  assert.strictEqual(a3.selo[2], 178); assert.strictEqual(a3.selo[0] + a3.selo[2], 410, 'selo encostado no canto inferior direito');
+  assert.deepStrictEqual(a3.dobras, [235, 117.5], 'A3 dobra a 185 mm da direita e o resto ao meio');
+  assert.strictEqual(F.escalaQueCabe(10, 6, a3.area), 30); assert.strictEqual(F.escalaQueCabe(10, 6, a4.area), 60);
+  // cabe em 1:35 e não em 1:30: sai 1:35 (antes a lista pulava de 1:25 para 1:50)
+  const w35 = a3.area[2] * 35 / 1000 - 0.01; assert.strictEqual(F.escalaQueCabe(w35, 2, a3.area), 35);
+});
+
+test('laje técnica: linha solta para fora da fachada entra quando o contorno a cobre; cortada pelo contorno, não', () => {
+  const b = base(), [f] = B.proporFinais(b), laje = r => r.linhas.flatMap(l => l.segs).filter(s => s[1] > 6.05 || s[3] > 6.05);
+  assert.strictEqual(laje(B.recorteFinal(b, f.poly)).length, 0, 'o contorno proposto não chega na laje');
+  const P = f.poly.map(p => [p[0], p[1] > 5.5 ? 6.8 : p[1]]), r = B.recorteFinal(b, P);
+  assert.strictEqual(laje(r).length, 3, 'as 3 linhas do U (2 laterais e a frente)');
+  assert.ok(r.extFora.length >= 3, 'e marcadas como "para fora" (para o reparo dos desenhos já preparados)');
+  const meio = P.map(p => [p[0], p[1] > 5.5 ? 6.3 : p[1]]);
+  assert.strictEqual(laje(B.recorteFinal(b, meio)).filter(s => Math.abs(s[1] - s[3]) < 1e-9 && s[1] > 6.05).length, 0, 'contorno no meio da laje: a frente fica fora e as laterais cortadas não entram');
+});
+
+test('arco de porta solto (camada de esquadria) inteiro dentro do contorno fica inteiro, mesmo sem cômodo do apto a 60 cm', () => {
+  // arco na circulação (que não é do 01), com o contorno puxado até ele: o filtro do vizinho cortava trechos assim
+  const b = base(), [f] = B.proporFinais(b), arco = []; for (let i = 0; i <= 12; i++) { const a = i / 12 * Math.PI / 2; arco.push([1.0 + 0.5 * Math.cos(a), 1.9 + 0.5 * Math.sin(a)]); }
+  b.linhas.push({ cat: 'esquadria', pts: arco, fechado: false, peca: 0 });
+  const P = f.poly.map(p => [p[0], p[1] < 3.7 ? 1.7 : p[1]]), r = B.recorteFinal(b, P), l = r.linhas.find(x => x.pts === arco);
+  assert.ok(l && l.segs.length === 12, 'os 12 trechos do arco: ' + (l ? l.segs.length : 0));
+});

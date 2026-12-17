@@ -13,9 +13,9 @@
 <link rel="stylesheet" href="estilo.css">
 <style data-pv>
 /* cores e fontes comuns: estilo.css; aqui só as desta página */
-:root{--plan-bg:#fbfcfc;--wall:#1d2b36;--wall-fin:#8d9aa5;--moved:#c23b2f;--pt:#0b4f7d;--pt-bg:#ffffff;--est:#8d99a3;--est-auto:#c9d1d7;--apto:rgba(7,70,105,.06);--cota:#2b78b4;--novo:#23804a}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--plan-bg:#0f1b24;--wall:#d8e2ea;--wall-fin:#5d6f7d;--moved:#f07a6c;--pt:#8cc8ea;--pt-bg:#14212c;--est:#5f6f7c;--est-auto:#33434f;--apto:rgba(98,174,211,.07);--cota:#62aed3;--novo:#53c07f}}
-:root[data-theme="dark"]{--plan-bg:#0f1b24;--wall:#d8e2ea;--wall-fin:#5d6f7d;--moved:#f07a6c;--pt:#8cc8ea;--pt-bg:#14212c;--est:#5f6f7c;--est-auto:#33434f;--apto:rgba(98,174,211,.07);--cota:#62aed3;--novo:#53c07f}
+:root{--plan-bg:#fbfcfc;--wall:#1d2b36;--wall-fill:#dde3e8;--wall-fin:#8d9aa5;--moved:#c23b2f;--pt:#0b4f7d;--pt-bg:#ffffff;--est:#8d99a3;--est-auto:#c9d1d7;--cota:#2b78b4;--novo:#23804a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--plan-bg:#0f1b24;--wall:#d8e2ea;--wall-fill:#2b3b48;--wall-fin:#5d6f7d;--moved:#f07a6c;--pt:#8cc8ea;--pt-bg:#14212c;--est:#5f6f7c;--est-auto:#33434f;--cota:#62aed3;--novo:#53c07f}}
+:root[data-theme="dark"]{--plan-bg:#0f1b24;--wall:#d8e2ea;--wall-fill:#2b3b48;--wall-fin:#5d6f7d;--moved:#f07a6c;--pt:#8cc8ea;--pt-bg:#14212c;--est:#5f6f7c;--est-auto:#33434f;--cota:#62aed3;--novo:#53c07f}
 html,body{min-height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px var(--f-body);-webkit-tap-highlight-color:transparent}
 .brand{background:var(--navy);color:var(--brand-ink);position:relative;overflow:hidden}
@@ -363,15 +363,29 @@ function desenhar() {
   CV.width = Math.round(r.width * dpr); CV.height = Math.round(r.height * dpr); CTX.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (!S.view) encaixar(); const c = CTX, s = S.view.s;
   c.fillStyle = tok('--plan-bg'); c.fillRect(0, 0, r.width, r.height);
-  if (GEO.poly.length) { c.beginPath(); GEO.poly.forEach((q, i) => i ? c.lineTo(SX(q[0]), SY(q[1])) : c.moveTo(SX(q[0]), SY(q[1]))); c.closePath(); c.fillStyle = tok('--apto'); c.fill(); }
   const seg = (q) => { c.moveTo(SX(q[0]), SY(q[1])); c.lineTo(SX(q[2]), SY(q[3])); };
+  const comSimb = new Set((GEO.vaos || []).map(v => v.id));
+  c.lineWidth = 1; c.strokeStyle = tok('--wall-fin'); c.beginPath(); GEO.aberturas.filter(a => !a.mov && !comSimb.has(a.id)).forEach(a => a.segs.forEach(seg)); GEO.outros.forEach(o => o.forEach(seg)); (GEO.loucas || []).forEach(o => o.forEach(seg)); c.stroke();
+  c.strokeStyle = tok('--moved'); c.beginPath(); GEO.aberturas.filter(a => a.mov && !comSimb.has(a.id)).forEach(a => a.segs.forEach(seg)); c.stroke();
+  // paredes cheias com contorno único: traço largo e o preenchimento por cima (as divisas internas somem)
+  const poli = q => { c.beginPath(); q.forEach((t, i) => i ? c.lineTo(SX(t[0]), SY(t[1])) : c.moveTo(SX(t[0]), SY(t[1]))); c.closePath(); };
+  const corW = w => S.sel && S.sel.k === 'w' && S.sel.id === w.pano ? tok('--accent') : w.mov ? tok('--moved') : tok('--wall');
+  for (const w of GEO.paredes) { c.strokeStyle = corW(w); c.lineWidth = S.sel && S.sel.k === 'w' && S.sel.id === w.pano ? 4 : 2.4; w.polys.forEach(q => { poli(q); c.stroke(); }); }
+  c.fillStyle = tok('--wall-fill'); for (const w of GEO.paredes) w.polys.forEach(q => { poli(q); c.fill(); });
+  for (const w of GEO.paredes) { if (w.polys.length) continue; c.strokeStyle = corW(w); c.lineWidth = w.nucleo ? 1.6 : 1; c.beginPath(); w.segs.forEach(seg); c.stroke(); }
+  // vãos: janela, porta de correr, porta de giro (folha e arco)
+  for (const v of GEO.vaos || []) { const P = v.Pt, ret = [P(v.s0, v.n0), P(v.s1, v.n0), P(v.s1, v.n1), P(v.s0, v.n1)]; c.fillStyle = tok('--plan-bg'); poli(ret); c.fill();
+    c.strokeStyle = v.mov ? tok('--moved') : tok('--wall-fin'); c.lineWidth = 1; const ln = (a, b) => { c.beginPath(); c.moveTo(SX(a[0]), SY(a[1])); c.lineTo(SX(b[0]), SY(b[1])); c.stroke(); };
+    if (v.tipo === 'janela') { poli(ret); c.stroke(); for (const f of [0.4, 0.6]) ln(P(v.s0, v.n0 + (v.n1 - v.n0) * f), P(v.s1, v.n0 + (v.n1 - v.n0) * f)); continue; }
+    ln(P(v.s0, v.n0), P(v.s0, v.n1)); ln(P(v.s1, v.n0), P(v.s1, v.n1));
+    if (v.tipo === 'correr') { const w = v.s1 - v.s0, m = (v.n0 + v.n1) / 2; ln(P(v.s0, m - 0.012), P(v.s0 + 0.55 * w, m - 0.012)); ln(P(v.s1 - 0.55 * w, m + 0.012), P(v.s1, m + 0.012)); continue; }
+    const sH = v.dob ? v.s1 : v.s0, sO = v.dob ? v.s0 : v.s1, w = v.s1 - v.s0, H = P(sH, v.face), du = sO > sH ? 1 : -1;
+    const pt = t => [H[0] + (v.d[0] * du * Math.cos(t) + v.n[0] * v.sg * Math.sin(t)) * w, H[1] + (v.d[1] * du * Math.cos(t) + v.n[1] * v.sg * Math.sin(t)) * w];
+    ln(H, pt(Math.PI / 2)); c.beginPath(); for (let i = 0; i <= 16; i++) { const q = pt(Math.PI / 2 * i / 16); i ? c.lineTo(SX(q[0]), SY(q[1])) : c.moveTo(SX(q[0]), SY(q[1])); } c.lineWidth = 0.8; c.stroke(); }
   // estrutura (pilares): cheia; os prováveis (sem o IFC da estrutura) mais claros
   for (const e of GEO.estrutura) { c.fillStyle = e.auto ? tok('--est-auto') : tok('--est'); c.strokeStyle = tok('--wall'); c.lineWidth = 1;
     e.polys.forEach(q => { c.beginPath(); q.forEach((t, i) => i ? c.lineTo(SX(t[0]), SY(t[1])) : c.moveTo(SX(t[0]), SY(t[1]))); c.closePath(); c.fill(); c.stroke(); });
     if (!e.polys.length) { c.beginPath(); e.segs.forEach(seg); c.stroke(); } }
-  c.lineWidth = 1; c.strokeStyle = tok('--wall-fin'); c.beginPath(); GEO.aberturas.filter(a => !a.mov).forEach(a => a.segs.forEach(seg)); GEO.outros.forEach(o => o.forEach(seg)); c.stroke();
-  c.strokeStyle = tok('--moved'); c.beginPath(); GEO.aberturas.filter(a => a.mov).forEach(a => a.segs.forEach(seg)); c.stroke();
-  for (const w of GEO.paredes) { const sel = S.sel && S.sel.k === 'w' && S.sel.id === w.pano; c.strokeStyle = sel ? tok('--accent') : w.mov ? tok('--moved') : w.nucleo ? tok('--wall') : tok('--wall-fin'); c.lineWidth = sel ? 3 : w.nucleo ? 1.6 : 1; c.beginPath(); w.segs.forEach(seg); c.stroke(); }
   // cota do ponto selecionado
   const pSel = S.sel && S.sel.k === 'p' && GEO.pontos.find(p => p.id === S.sel.id);
   if (pSel) { const ct = AP.cotas(GEO, pSel, UNI); if (ct) { const x2 = ct.x + ct.dx * ct.dist / 100, y2 = ct.y + ct.dy * ct.dist / 100; c.strokeStyle = tok('--cota'); c.lineWidth = 1.5; c.beginPath(); c.moveTo(SX(ct.x), SY(ct.y)); c.lineTo(SX(x2), SY(y2)); c.stroke();
@@ -521,8 +535,8 @@ function telaPranchas() {
       <div class="fld"><label for="pApt">Apartamento</label><select id="pApt">${aps.map(a => `<option value="${esc(a.pos)}" ${a.pos === sel.pos ? 'selected' : ''}>${esc(unidade(pvSel, a.pos))}</option>`).join('')}</select></div>
       <div class="fld" ${S.disc === 'eletrica' ? '' : 'hidden'}><label for="pSim">Simbologia dos pontos</label><select id="pSim">${[['nbr', 'Normativa (NBR 5444)'], ['circulos', 'Círculos com letras (como na tela)']].map(f => `<option value="${f[0]}" ${(S.cfg.simbologia || 'nbr') === f[0] ? 'selected' : ''}>${f[1]}</option>`).join('')}</select></div>
       <div class="fld"><label for="pFmt">Formato</label><select id="pFmt">${[['a3', 'A3 paisagem'], ['a2', 'A2 paisagem'], ['a1', 'A1 paisagem'], ['a4', 'A4 paisagem']].map(f => `<option value="${f[0]}" ${(S.cfg.formato || 'a3') === f[0] ? 'selected' : ''}>${f[1]}</option>`).join('')}</select></div></div>
-    <div class="row"><button class="btn" id="pGer">Gerar PDF do apartamento</button><span class="msg" id="pMsg"></span></div>
-    <p class="muted" style="margin:0">Planta do apartamento com as paredes, vãos e caixas na posição medida, altura de cada caixa (em vermelho o que mudou), cota da caixa ao canto, tabela de pontos, legenda e selo. Lote do pavimento e da obra (ZIP) vem na próxima fase.</p></div>
+    <div class="row"><button class="btn" id="pGer">Gerar PDF do apartamento</button><button class="btn ghost" id="pArq">PDF arquitetônico (cotas dos cômodos)</button><span class="msg" id="pMsg"></span></div>
+    <p class="muted" style="margin:0">Planta do apartamento com as paredes, vãos e caixas na posição medida, altura de cada caixa (em vermelho o que mudou), cota da caixa ao canto, tabela de pontos, legenda e selo. O PDF arquitetônico traz a medida interna de cada cômodo, já com as paredes medidas em campo.</p></div>
     <div class="card"><h2>Situação <small>${DISC_NOME[S.disc]}</small></h2><div class="tbw"><table class="tb"><thead><tr><th>Pavimento</th><th>Aptos</th><th>Conferidos</th><th>Com desvio</th></tr></thead><tbody>
       ${pvs.map(pv => { const us = aptosDe(pv).map(a => S.unis.get(unId(unidade(pv, a.pos)))); return `<tr><td>${esc(pv.nome)}</td><td>${us.length}</td><td>${us.filter(u => u && u.status === 'conferido').length}</td><td>${us.filter(u => nDesvios(u)).length}</td></tr>`; }).join('')}</tbody></table></div></div>
     <div class="card"><h2>Dados</h2><div class="row"><button class="btn ghost" id="dJson">Exportar desvios (JSON)</button>${S.ro ? '' : '<button class="btn ghost" id="dImp">Importar desvios (JSON)</button><input type="file" id="dImpF" accept=".json,application/json" hidden>'}<button class="btn ghost" id="dCsv">Planilha de desvios (CSV)</button><button class="btn ghost" id="dHtml">Baixar HTML com os dados</button></div>
@@ -533,23 +547,27 @@ function telaPranchas() {
   $('pFmt').onchange = () => { S.cfg.formato = $('pFmt').value; if (S.prep) Store.salvarCfg(); };
   $('pSim').onchange = () => { S.cfg.simbologia = $('pSim').value; if (S.prep) Store.salvarCfg(); };
   $('pGer').onclick = () => gerarPdf([{ pav: pvs.find(p => p.num === sel.pav) || pvs[0], pos: $('pApt').value }]);
+  $('pArq').onclick = () => gerarPdf([{ pav: pvs.find(p => p.num === sel.pav) || pvs[0], pos: $('pApt').value }], true);
   $('dJson').onclick = exportarJson; $('dCsv').onclick = exportarCsv; $('dHtml').onclick = exportarHtml;
   if ($('dImp')) { $('dImp').onclick = () => $('dImpF').click(); $('dImpF').onchange = importarJson; }
 }
 async function baixar(nome, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }
 const arqNome = t => ((S.cfg.selo.obra || S.obra || 'obra').replace(/[^\wÀ-ſ]+/g, '_').slice(0, 40) + '_' + t).replace(/_+/g, '_');
-async function gerarPdf(lista) {
+// arq: prancha arquitetônica (sem pontos), com as paredes medidas em qualquer disciplina do apartamento
+async function gerarPdf(lista, arq) {
   const msg = $('pMsg'); if (msg) { msg.className = 'msg'; msg.textContent = 'Gerando…'; }
   try {
     if (!window.jspdf) { if (window.AppObra) await AppObra.lib('jspdf'); else await new Promise((ok, er) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'; s.onload = ok; s.onerror = er; document.head.appendChild(s); }); }
     const [W, H] = AP.FORMATOS[S.cfg.formato || 'a3'];
     for (const it of lista) {
       const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: [W, H], compress: true });
-      const un = unidade(it.pav, it.pos), u = S.unis.get(unId(un)) || null; const g = gabDe(it.pav, S.disc); if (!g) throw new Error('o ' + it.pav.nome + ' não tem modelo de ' + DISC_NOME[S.disc]);
-      pdf.setProperties({ title: 'As-built ' + DISC_NOME[S.disc] + ' · Apto ' + un, creator: 'As-built' });
-      const r = AP.prancha(pdf, g, it.pos, u, S.cfg, { unidade: un, pavimento: it.pav.nome, disciplina: DISC_NOME[S.disc], obra: S.cfg.selo.obra || S.obra, empresa: S.cfg.selo.empresa, responsavel: S.cfg.selo.responsavel || (u && u.conferido_por) || '', data: hoje(), revisao: S.cfg.selo.revisao || 'R00', prancha: DISC_COD[S.disc] + '-' + un, logo: S.cfg.selo.logo || '', logo2: S.cfg.selo.logo2 || '' });
-      await baixar(arqNome('AsBuilt_' + DISC_COD[S.disc] + '_' + un + '.pdf'), pdf.output('blob'));
-      if (msg) { msg.className = 'msg ok'; msg.textContent = 'Prancha do apto ' + un + ' baixada (escala 1:' + r.escala + ', ' + r.desvios + ' ponto(s) com desvio).'; } else toast('Prancha do apto ' + un + ' baixada.');
+      const un = unidade(it.pav, it.pos), g0 = gabDe(it.pav, S.disc); if (!g0) throw new Error('o ' + it.pav.nome + ' não tem modelo de ' + DISC_NOME[S.disc]);
+      const u = arq ? { paredes: Object.assign({}, ...DISCS.filter(d => d !== S.disc).concat(S.disc).map(d => (S.unis.get(unId(un, d)) || {}).paredes || {})) } : S.unis.get(unId(un)) || null;
+      const g = arq ? Object.assign({}, g0, { disciplina: 'arquitetura', pontos: [] }) : g0, nomeD = arq ? 'arquitetura' : DISC_NOME[S.disc], cod = arq ? 'ARQ' : DISC_COD[S.disc];
+      pdf.setProperties({ title: 'As-built ' + nomeD + ' · Apto ' + un, creator: 'As-built' });
+      const r = AP.prancha(pdf, g, it.pos, u, S.cfg, { unidade: un, pavimento: it.pav.nome, disciplina: nomeD, obra: S.cfg.selo.obra || S.obra, empresa: S.cfg.selo.empresa, responsavel: S.cfg.selo.responsavel || (u && u.conferido_por) || '', data: hoje(), revisao: S.cfg.selo.revisao || 'R00', prancha: cod + '-' + un, logo: S.cfg.selo.logo || '', logo2: S.cfg.selo.logo2 || '' });
+      await baixar(arqNome('AsBuilt_' + cod + '_' + un + '.pdf'), pdf.output('blob'));
+      if (msg) { msg.className = 'msg ok'; msg.textContent = 'Prancha do apto ' + un + ' baixada (escala 1:' + r.escala + ', ' + r.desvios + (arq ? ' medida(s) diferente(s) do projeto).' : ' ponto(s) com desvio).'); } else toast('Prancha do apto ' + un + ' baixada.');
     }
   } catch (e) { console.error(e); if (msg) { msg.className = 'msg err'; msg.textContent = 'Não foi possível gerar: ' + (e.message || e); } else toast('Não foi possível gerar a prancha.'); }
 }
@@ -586,9 +604,10 @@ async function exportarHtml() {
 // arquivos por grupo de pavimentos (ex.: 4º ao 7º, 8º, 9º ao 11º). A categoria e os pavimentos de cada arquivo são
 // deduzidos do nome e podem ser corrigidos. O que já foi processado fica guardado: dá para mandar só um arquivo novo
 // (ex.: só a estrutura) e o resto é refeito com os dados salvos.
-const CATS = [['arq', 'Arquitetura'], ['est', 'Estrutura'], ['eletrica', 'Elétrica'], ['hidraulica', 'Hidráulica'], ['gas', 'Gás']];
+const CATS = [['arq', 'Arquitetura'], ['est', 'Estrutura'], ['dxf', 'Arquitetura DXF (nomes, esquadrias, mobiliário)'], ['eletrica', 'Elétrica'], ['hidraulica', 'Hidráulica'], ['gas', 'Gás']];
 const CAT_NOME = Object.fromEntries(CATS);
 function detectar(nome) {
+  if (/\.DXF$/i.test(nome)) return { cat: 'dxf', pavs: '' };   // planta do CAD: os pavimentos saem do encaixe pelos pilares
   const n = nome.toUpperCase().replace(/\.IFC$/, '');
   const cat = /(^|[-_ .])G[AÁ]S\b/.test(n) ? 'gas' : /(^|[-_ .])HID|HIDR/.test(n) ? 'hidraulica' : /(^|[-_ .])EL[EÉ]|EL[EÉ]TR/.test(n) ? 'eletrica' : /(^|[-_ .])EST|ESTRUT/.test(n) ? 'est' : /(^|[-_ .])ARQ|ARQUIT/.test(n) ? 'arq' : '';
   let pavs = ''; const r = n.match(/(?<![\d])(\d{1,2})\s*[°ºO]?\s*(?:PAV\w*)?\s+(?:AO|A|AT[EÉ])\s+(\d{1,2})(?!\d)/) || n.match(/(?<![\d])(\d{1,2})\s*[°º]\s*(?:PAV\w*)?\s*[-–]\s*(\d{1,2})\s*[°º]/);
@@ -603,7 +622,7 @@ function telaPreparar() {
   const C = $('corpo'); const cfg = S.cfg; const E = S.ext && S.ext.mod ? S.ext : null; const mod = E ? E.mod : S.mod; const blobs = E ? E.blobs : S.blobs;
   const disp = mod && mod.pavs.length ? mod : null;
   C.innerHTML = `<div class="card"><h2>1. Modelos IFC <small>no computador; o campo usa só o modelo leve</small></h2>
-    <div class="fld"><label for="iArqs">Adicionar arquivos IFC</label><input type="file" id="iArqs" accept=".ifc" multiple><small>Arquitetura e estrutura do prédio todo; elétrica, hidráulica e gás podem vir em vários arquivos (por pavimento ou grupo). Arquivos grandes (100 MB ou mais) levam alguns minutos.</small></div>
+    <div class="fld"><label for="iArqs">Adicionar arquivos IFC (e DXF da arquitetura)</label><input type="file" id="iArqs" accept=".ifc,.dxf" multiple><small>Arquitetura e estrutura do prédio todo; elétrica, hidráulica e gás podem vir em vários arquivos (por pavimento ou grupo). Arquivos grandes (100 MB ou mais) levam alguns minutos. O DXF da planta de arquitetura é opcional: traz nomes dos cômodos, forro, esquadrias, portas, mobiliário e notas; ele se encaixa no IFC pelos pilares (precisa do IFC da estrutura).</small></div>
     ${S.fila.length ? `<div class="tbw"><table class="tb"><thead><tr><th>Arquivo</th><th>Disciplina</th><th>Pavimentos</th><th></th></tr></thead><tbody>${S.fila.map((f, i) => `<tr><td>${esc(f.nome)}<br><small class="muted">${tamanho(f.f.size)}</small></td>
       <td><select data-cat="${i}"><option value="">—</option>${CATS.map(c => `<option value="${c[0]}" ${f.cat === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select></td>
       <td>${f.cat === 'arq' || f.cat === 'est' ? '<span class="muted">todos</span>' : `<input data-pv="${i}" value="${esc(f.pavs)}" placeholder="automático" style="width:120px">`}</td><td><button class="lnk" data-tira="${i}" type="button">tirar</button></td></tr>`).join('')}</tbody></table></div>
@@ -718,10 +737,10 @@ async function processar() {
     // 1. o que já está salvo
     if (S.mod && !S.mod.legado) { L = (S.mod.niveis || []).slice();
       for (const pv of S.mod.pavs) { const b = S.blobs.get(pv.base); if (!b) continue;
-        const w = { nivel: { num: pv.num, nome: pv.nome, elev: pv.elev }, planta: { bbox: b.bbox, corte: b.corte, paredes: b.paredes, panos: b.panos, aberturas: b.aberturas, outros: b.outros || [], arq: (b.fontes || {}).arq }, est: b.estrutura || [], estFonte: (b.fontes || {}).est || null, disc: {} };
+        const w = { nivel: { num: pv.num, nome: pv.nome, elev: pv.elev }, planta: { bbox: b.bbox, corte: b.corte, paredes: b.paredes, panos: b.panos, aberturas: b.aberturas, outros: b.outros || [], loucas: b.loucas || [], anot: b.anot || null, arq: (b.fontes || {}).arq }, est: b.estrutura || [], estFonte: (b.fontes || {}).est || null, disc: {} };
         for (const [d, h] of Object.entries(pv.disc)) { const x = S.blobs.get(h); if (!x) continue; w.disc[d] = { pontos: x.pontos, nivel: x.nivel, arquivo: (x.fontes && x.fontes.dis || {}).arquivo || '', origem: (pv.origem || {})[d] || pv.num, aptos: d === 'eletrica' ? b.aptos : undefined, arqElev: x.arqElev, arqPav: x.arqPav }; }
         W.set(pv.num, w); } }
-    const ordem = ['arq', 'est', 'eletrica', 'hidraulica', 'gas']; fila.sort((a, b) => ordem.indexOf(a.cat) - ordem.indexOf(b.cat));
+    const ordem = ['arq', 'est', 'dxf', 'eletrica', 'hidraulica', 'gas']; fila.sort((a, b) => ordem.indexOf(a.cat) - ordem.indexOf(b.cat));
     const nF = fila.length; let iF = 0; const faixa = (a, b) => (t, x) => prog(t, (iF + a + (b - a) * x) / nF);
     const ler = async (f, opt, rot) => { const txt = await f.f.text(); return await IFCReader.readIFC(txt, Object.assign({ onProgress: (t, x) => faixa(0, 0.8)(rot + ' · ' + f.nome + ': ' + t.toLowerCase(), x) }, opt)); };
     for (const f of fila) {
@@ -731,7 +750,16 @@ async function processar() {
         for (const l of Ln) { if (l.paredes < 30) continue; const pl = X.planta(arq, l, { nome: f.nome }); if (!pl) continue;
           const w = W.get(l.num) || { est: [], estFonte: null, disc: {} }; w.nivel = { num: l.num, nome: l.nome, elev: l.elev }; w.planta = pl; W.set(l.num, w); await faixa(0.8, 1)('Paredes do ' + l.nome, Ln.indexOf(l) / Ln.length); }
       } else if (!L) throw new Error('Falta a arquitetura: ela define os pavimentos e as paredes. Adicione o IFC da arquitetura.');
-      else if (f.cat === 'est') {
+      else if (f.cat === 'dxf') {
+        if (!window.DXFLeitor) await carregarScript('dxf-leitor.js'); await faixa(0, 0.5)('Lendo o DXF · ' + f.nome, 0);
+        const D = window.DXFLeitor, dxf = D.lerDXF(await f.f.arrayBuffer()), pd = D.pilaresDXF(dxf), alvo = listaPavs(f.pavs), usados = [];
+        if (pd.length < 3) avisos.push(f.nome + ': não achei pilares (camada com "pilar" no nome); sem eles o DXF não se encaixa no IFC.');
+        for (const [num, w] of W) { if (!w.planta || (alvo.length && !alvo.includes(num))) continue;
+          const pi = (w.est || []).map(e => { const xs = e.sec.flatMap(q => [q[0], q[2]]), ys = e.sec.flatMap(q => [q[1], q[3]]); return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }; });
+          const a = pd.length >= 3 && D.alinhar(pd, pi); if (!a || a.ok < Math.max(4, 0.95 * a.total)) continue;
+          w.planta.anot = X.anotacoesDXF(D.transformar(dxf, a.M), w.planta.bbox); usados.push(numPav(num)); await faixa(0.5, 1)('Encaixando o DXF', usados.length / W.size); }
+        if (pd.length >= 3) avisos.push(f.nome + ': ' + (usados.length ? 'encaixado pelos pilares em ' + usados.join(', ') + '.' : 'não encaixou em nenhum pavimento (os pilares não batem com os do IFC da estrutura' + ([...W.values()].some(w => (w.est || []).length) ? '' : ', que não foi carregado') + ').'));
+      } else if (f.cat === 'est') {
         const est = await ler(f, { keep: t => /^IFCCOLUMN|^IFCWALL|IFCBUILDINGELEMENTPROXY|IFCMEMBER/.test(t) }, 'Estrutura');
         await faixa(0.8, 1)('Cortando os pilares', 0.5);
         const r = X.estruturaPorNivel(est, [...W.values()].map(w => w.nivel), { nome: f.nome }); r.avisos.forEach(a => avisos.push('Estrutura: ' + a));
@@ -769,7 +797,7 @@ async function processar() {
       const outros = {}; for (const d of ['hidraulica', 'gas']) if (w.disc[d]) outros[d] = w.disc[d];
       const r = X.montarPavimento(w.planta, w.est, ele, outros);
       if (!r.base.aptos.length) continue;
-      const base = { bbox: r.base.bbox, corte: r.base.corte, paredes: r.base.paredes, panos: r.base.panos, aberturas: r.base.aberturas, outros: r.base.outros, estrutura: r.base.estrutura, ambientes: r.base.ambientes, aptos: r.base.aptos,
+      const base = { bbox: r.base.bbox, corte: r.base.corte, paredes: r.base.paredes, panos: r.base.panos, aberturas: r.base.aberturas, outros: r.base.outros, loucas: r.base.loucas || [], anot: r.base.anot || null, notas: r.base.notas || [], estrutura: r.base.estrutura, ambientes: r.base.ambientes, aptos: r.base.aptos,
         fontes: { arq: w.planta.arq, est: w.estFonte } };
       const pv = { num: w.nivel.num, nome: w.nivel.nome, elev: w.nivel.elev, aptos: base.aptos.map(a => a.pos), disc: {}, origem: {}, avisos: r.avisos };
       const hb = hashDe(JSON.stringify(base)); blobs.set(hb, base); pv.base = hb;
@@ -817,7 +845,7 @@ function previa(mod, blobs) {
   const dpr = window.devicePixelRatio || 1; const r = cv.getBoundingClientRect(); cv.width = r.width * dpr; cv.height = r.height * dpr;
   const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, r.width, r.height); const bb = g.bbox; const s = Math.min((r.width - 20) / (bb[2] - bb[0]), (r.height - 20) / (bb[3] - bb[1]));
   const X = x => 10 + (x - bb[0]) * s + ((r.width - 20) - (bb[2] - bb[0]) * s) / 2, Y = y => r.height - 10 - (y - bb[1]) * s - ((r.height - 20) - (bb[3] - bb[1]) * s) / 2;
-  g.aptos.forEach((a, i) => { if (!a.poly.length) return; c.beginPath(); a.poly.forEach((q, k) => k ? c.lineTo(X(q[0]), Y(q[1])) : c.moveTo(X(q[0]), Y(q[1]))); c.closePath(); c.fillStyle = CORES[i % CORES.length] + '22'; c.fill(); c.strokeStyle = CORES[i % CORES.length]; c.lineWidth = 1.5; c.stroke(); });
+  g.aptos.forEach((a, i) => { const P = a.divisa && a.divisa.length ? a.divisa : a.poly; if (!P.length) return; c.beginPath(); P.forEach((q, k) => k ? c.lineTo(X(q[0]), Y(q[1])) : c.moveTo(X(q[0]), Y(q[1]))); c.closePath(); c.fillStyle = CORES[i % CORES.length] + '22'; c.fill(); c.strokeStyle = CORES[i % CORES.length]; c.lineWidth = 1.5; c.stroke(); });
   c.fillStyle = tok('--est'); (g.estrutura || []).forEach(e => { c.beginPath(); e.sec.forEach(q => { c.moveTo(X(q[0]), Y(q[1])); c.lineTo(X(q[2]), Y(q[3])); }); c.strokeStyle = tok('--muted'); c.lineWidth = 1.2; c.stroke(); });
   c.strokeStyle = tok('--wall'); c.lineWidth = 0.7; c.beginPath(); g.paredes.forEach(w => w.sec.forEach(q => { c.moveTo(X(q[0]), Y(q[1])); c.lineTo(X(q[2]), Y(q[3])); })); c.stroke();
   const idx = new Map(g.aptos.map((a, i) => [a.pos, i]));

@@ -21,7 +21,7 @@
     { id: 'almox', nome: 'Almoxarifado', pag: 'almoxarifado.html', ic: 'almoxarifado' },
     { id: 'planejamento', nome: 'Planejamento', pag: 'planejamento.html', ic: 'planejamento' },
     { id: 'conferencia', nome: 'Conferências', pag: 'conferencia.html', ic: 'conferencia' },
-    { id: 'asbuilt', nome: 'As-built', pag: 'asbuilt.html', ic: 'asbuilt' }
+    { id: 'asbuilt', nome: 'As-built', pag: 'asbuilt2.html', ic: 'asbuilt' }
   ];
 
   /* ---------------- tema ---------------- */

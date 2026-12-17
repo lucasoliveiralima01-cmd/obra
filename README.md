@@ -43,6 +43,12 @@ Como funciona:
 
 Se o `config.js` ficar vazio, o site abre sem login, no **modo local**. Nesse caso tudo fica só no navegador de quem abriu e não há cadastro de obras.
 
+## Pendências técnicas (para depois)
+
+- [ ] **GitHub:** Settings > Branches > regra para `main` > "Require status checks to pass" > marcar **testes**. Sem isso os testes (`.github/workflows/testes.yml`) avisam, mas não travam um envio direto ao `main`.
+- [ ] **Supabase:** publicar de novo a função `usuarios` (`supabase/functions/usuarios`): a correção da exclusão de usuário (e-mail com `_` ou `%`) só vale depois disso.
+- [ ] **Pull request** do branch do As-built 2 para o `main`, quando o painel novo estiver pronto.
+
 ## Arquivos
 
 | Arquivo | Para que serve |

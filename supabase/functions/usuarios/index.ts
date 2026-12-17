@@ -189,10 +189,12 @@ Deno.serve(async (req) => {
       if (alvoAdmin && (ms || []).filter(m => m.admin).length <= 1) return resp({ erro: 'Esta é a única conta de administrador.' }, 400);
       const u = await acharUsuario(email);
       if (u) { const { error } = await sb.auth.admin.deleteUser(u.id); if (error) return resp({ erro: error.message }, 400); }
-      // tira o acesso, o nome e os aparelhos inscritos (os registros feitos pela pessoa continuam)
-      await sb.from('membros').delete().ilike('email', email);
-      await sb.from('perfis').delete().ilike('email', email);
-      await sb.from('push_inscricoes').delete().ilike('email', email);
+      // tira o acesso, o nome e os aparelhos inscritos (os registros feitos pela pessoa continuam).
+      // ilike compara sem maiúsculas, mas "_" e "%" são curingas: escapados, para "ana_paula@" não pegar "ana.paula@"
+      const exato = email.replace(/[\\%_]/g, '\\$&');
+      await sb.from('membros').delete().ilike('email', exato);
+      await sb.from('perfis').delete().ilike('email', exato);
+      await sb.from('push_inscricoes').delete().ilike('email', exato);
       await registrar(eu, email, 'exclusao', u ? 'conta excluída' : 'acesso removido (não havia conta)');
       return resp({ ok: true });
     }

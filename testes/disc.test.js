@@ -1,0 +1,81 @@
+/* Testes das disciplinas do As-built 2 (encaixe pelos pilares, importação dos pontos). Rodar: node --test testes/*.test.js */
+'use strict';
+const test = require('node:test'), assert = require('node:assert');
+require('../dxf-leitor.js'); require('../ab2-base.js'); require('../ab2-disc.js');
+const B = globalThis.AB2Base, D = globalThis.AB2Disc, G = require('./gerar-dxf.js');
+const base = () => B.montarBase(DXFLeitor.lerDXF(G.dxf()));
+
+test('inversa: ida e volta', () => {
+  const M = [Math.cos(0.3), Math.sin(0.3), -Math.sin(0.3), Math.cos(0.3), 12, -7], I = D.inversa(M), p = D.aplicar(I, ...D.aplicar(M, 3.2, -1.5));
+  assert.ok(Math.abs(p[0] - 3.2) < 1e-9 && Math.abs(p[1] + 1.5) < 1e-9);
+});
+
+test('encaixar: pilares do IFC deslocados; o M leva o IFC para a base; pilares de outro pavimento não contam', () => {
+  const b = base(), pb = D.pilaresBase(b); assert.ok(pb.length >= 3, 'a planta de exemplo tem pilares');
+  const col = (x, y, z0, z1) => ({ type: 'IFCCOLUMN', bb: [x - 0.1, y - 0.1, z0, x + 0.1, y + 0.1, z1] });
+  const ifc = { origin: [100, 50, 0], elements: pb.map(p => col(p.x - 100 + 30, p.y - 50 - 4, 10, 12.8)).concat([col(5, 5, 13, 15.8), col(-3, 2, 13, 15.8)]) };
+  const e = D.encaixar(b, ifc, { elev: 10 }, DXFLeitor); assert.ok(e.M, JSON.stringify(e));
+  assert.strictEqual(e.ok, pb.length); const q = D.aplicar(e.M, pb[0].x + 30, pb[0].y - 4); assert.ok(Math.hypot(q[0] - pb[0].x, q[1] - pb[0].y) < 1e-6);
+  assert.ok(D.encaixar(b, ifc, { elev: 20 }, DXFLeitor).erro, 'sem pilares nessa altura: erro, não um encaixe errado');
+});
+
+test('importar: posição na base, altura de projeto, lado da parede e final (do quadro ou do lado onde abre)', () => {
+  const b = base(), fs = B.proporFinais(b), R = B.raster(b, 0.05), [f1, f2] = fs;
+  // parede de divisa em x 4,92 a 5,07 (entra nos dois contornos): o ponto encostado do lado do 02 abre para +x e é do 02
+  const r = { nivel: { elev: 0 }, pontos: [
+    { id: 'a', k: 'tomada', x: 5.08, y: 5.2, z0: 0.24, z1: 0.36, circ: ['3', '<não nomeado>'] },
+    { id: 'b', k: 'luz', x: 2, y: 4.5, z0: 2.6, z1: 2.7 },
+    { id: 'c', k: 'tomada', x: 5.08, y: 5.2, z0: 1, z1: 1.1, apto: '01' } ] };
+  const [a, l, c] = D.importar(r, [1, 0, 0, 1, 0, 0], b, R, fs, B.dentro);
+  assert.ok(B.dentro(5.08, 5.2, f1.poly) && B.dentro(5.08, 5.2, f2.poly), 'o ponto está nos dois contornos');
+  assert.strictEqual(a.h, 30); assert.deepStrictEqual(a.dir.map(v => v + 0), [1, 0]); assert.strictEqual(a.final, f2.final); assert.strictEqual(a.circ, '3');
+  assert.strictEqual(l.h, null, 'ponto de luz: sem altura'); assert.strictEqual(l.final, f1.final);
+  assert.strictEqual(c.final, '01', 'o quadro (rede) manda');
+});
+
+test('altura: medida diferente do projeto', () => {
+  const p = { id: 'x', h: 30 };
+  assert.deepStrictEqual(D.altura(p, { alturas: { x: 33 } }), { proj: 30, real: 33, mudou: true });
+  assert.strictEqual(D.altura(p, null).mudou, false);
+});
+
+test('edições do apartamento: mover, apagar e acrescentar sem mexer no projeto', () => {
+  const proj = [{ id: 'a', x: 1, y: 2, dir: [0, -1] }, { id: 'b', x: 3, y: 2, dir: [0, -1] }], copia = JSON.stringify(proj);
+  const r = D.aplicarEdicoes(proj, { mov: { a: [1.2, 2] }, apag: { b: 1 }, novos: [{ id: 'n', x: 5, y: 2, dir: [0, -1] }] });
+  assert.deepStrictEqual(r.map(p => p.id), ['a', 'n']); assert.strictEqual(JSON.stringify(proj), copia, 'o projeto não muda');
+  assert.ok(r[0].movido && r[0].x0 === 1 && r[1].novo);
+  assert.strictEqual(D.deslocamento(r[0]), 0.2, 'parede norte, abrindo para baixo: +x é a direita de quem olha a parede');
+  assert.strictEqual(D.aplicarEdicoes(proj, null), proj);
+});
+
+test('naParede: o ponto novo encosta na face mais perto e abre para o cômodo', () => {
+  const b = base(), R = B.raster(b, 0.05), q = D.naParede(D.segsParede(b), R, 2.0, 5.55);
+  assert.deepStrictEqual([q.x, q.y, q.dir.map(v => v + 0)], [2, 5.85, [0, -1]]);
+  assert.strictEqual(D.naParede(D.segsParede(b), R, 2.0, 4.6), null, 'longe das paredes (mais de 60 cm): não acrescenta');
+});
+
+test('climatização: peças do pavimento pelo nome; caixa polar não vira evaporadora; tubos ficam de fora', () => {
+  const el = (name, bb) => ({ gid: name.slice(0, 6) + bb[0], name, bb });
+  const dis = { origin: [0, 0, 0], elements: [
+    el('B2P-EVAPORADORA HI-WALL INVERTER:18.000Btu/h:1', [0.34, 0.78, 21.35, 0.65, 1.83, 21.64]),
+    el('B2P-CAIXA POLAR EVAPORADORAS:CPP 005:2', [0.34, 0.78, 21.33, 0.40, 1.17, 21.5]),
+    el('B2P-ESPERA PARA DRENO:B2P-ESPERA PARA DRENO:3', [0.4, 0.9, 21.4, 0.45, 0.95, 21.45]),
+    el('B2P-UNIDADE CONDENSADORA INVERTER QUENTE E FRIO:18.000Btu/h:4', [0.2, -0.7, 19.15, 1.1, -0.3, 19.8]),
+    el('Tubo de cobre:1/4:5', [0, 0, 19.5, 1, 0.01, 19.51]),
+    el('B2P-EVAPORADORA HI-WALL INVERTER:9.000Btu/h:6', [5, 5, 24.2, 5.3, 5.8, 24.5]) ] };   // 5º pavimento
+  const L = [{ num: '4', nome: '4º Pavimento', elev: 19.15 }, { num: '5', nome: '5º Pavimento', elev: 22 }];
+  const r = D.climaDoNivel(dis, L, '4');
+  assert.deepStrictEqual(r.pontos.map(p => p.k), ['evaporadora', 'caixa-polar', 'dreno', 'condensadora']);
+  const ev = r.pontos[0]; assert.strictEqual(ev.L, 1.05); assert.strictEqual(ev.P, 0.31); assert.strictEqual(r.nivel.elev, 19.15);
+  assert.strictEqual(D.climaDoNivel(dis, L, '9'), null);
+});
+
+test('desenho das máquinas: blocos do DXF casam com os pontos do IFC pelo deslocamento que mais se repete', () => {
+  // três condensadoras no IFC (base = IFC deslocado de -10, 0); no DXF (cm) as mesmas deslocadas de +50 m e um bloco a mais longe
+  const M = [1, 0, 0, 1, -10, 0], pts = [[12, 3], [14, 3], [16, 5]].map(([x, y], i) => ({ id: 'c' + i, k: 'condensadora', x: x - 10, y, dir: [0, 1] }));
+  const caixa = (cx, cy, peca) => ({ tipo: 'linha', bloco: 'B2P-UNIDADE CONDENSADORA - 18', peca, pts: [[cx - 50, cy - 30], [cx + 50, cy - 30], [cx + 50, cy + 30], [cx - 50, cy + 30], [cx - 50, cy - 30]] });
+  const dxf = { entidades: [caixa(6200, 300, 1), caixa(6400, 300, 2), caixa(6600, 500, 3), caixa(9000, 900, 4), { tipo: 'linha', bloco: 'VENTILADOR', peca: 1, pts: [[6190, 300], [6210, 300]] }] };
+  const maq = D.maquinasDXF(dxf, 0.01); assert.strictEqual(maq.length, 4); assert.strictEqual(maq[0].linhas.length, 2, 'o sub-bloco do ventilador vem junto');
+  assert.strictEqual(D.anexarDesenhos(pts, maq, M), 3);
+  assert.deepStrictEqual(pts[0].desenho[0][0], [-0.5, -0.3], 'o desenho fica relativo ao ponto, em metros');
+});
