@@ -47,6 +47,14 @@ Se o `config.js` ficar vazio, o site abre sem login, no **modo local**. Nesse ca
 
 - [ ] **GitHub:** Settings > Branches > Add branch protection rule > `main` > "Require status checks to pass before merging" > marcar **testes**. Sem isso os testes (`.github/workflows/testes.yml`) avisam, mas não travam um envio direto ao `main`.
 - [ ] **Supabase:** criar um token em supabase.com > Account > Access Tokens e salvar no GitHub como segredo `SUPABASE_ACCESS_TOKEN` (Settings > Secrets and variables > Actions). Depois, em Actions > **funcoes** > Run workflow: publica `notificar` e `usuarios` (a correção da exclusão de usuário com `_` ou `%` no e-mail só vale depois disso). Daí em diante, cada mudança em `supabase/functions` no `main` é publicada sozinha.
+- [ ] **Página inicial lenta** (celular e computador). Primeira olhada (`index.html`, `carregarResumo`):
+  - o resumo faz umas 10 consultas **uma depois da outra** (rompimentos, fachadas, pendências, funcionários, modificações, cerâmicas, almoxarifado, planejamento, registros); dá para fazer todas juntas;
+  - nada aparece antes de tudo chegar: os cartões das obras esperam o resumo inteiro; dá para mostrar as obras primeiro e completar o "Meu dia" depois;
+  - `pendencias` vem com **todas as colunas** de todas as obras (`select('*')`), e `cer_movs` e `registros` vêm inteiros; pedir só as colunas usadas ou somar no banco (como já faz `alm_resumo`);
+  - acima de 1000 linhas o Supabase corta a resposta, então essas contagens podem sair erradas sem aviso;
+  - ao voltar para a aba, tudo é recarregado de novo (`obras.aoMudar`);
+  - as fotos das obras são baixadas inteiras do Storage (`blobUrl`); conferir o tamanho;
+  - medir antes de mexer: aba Rede do navegador ao abrir a página.
 
 ## Arquivos
 
