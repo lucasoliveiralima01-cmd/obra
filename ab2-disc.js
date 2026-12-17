@@ -143,6 +143,11 @@
      AP = AsBuiltPrancha (simbNBR). kk: tamanho do símbolo (1 = o da norma em 1:50); cor0: cor da camada na tela
      (lá, medido e igual = verde); selId: o ponto escolhido (laranja). */
   function desenharPontos(pdf, X, Y, pontos, uni, AP, kk, PT, cor0, selId) {
+    // caixa polar e dreno atrás de uma evaporadora (e o dreno junto da condensadora): desenhados na ponta do aparelho, ao longo da parede
+    const evs = pontos.filter(q => q.k === 'evaporadora' || q.k === 'condensadora'), evDe = q => evs.find(e => (e.k === 'evaporadora' || q.k === 'dreno') && (() => { const w = aoLongo(e.dir), dx = q.x - e.x, dy = q.y - e.y; return Math.abs(dx * w[0] + dy * w[1]) < (e.L || 0.9) / 2 + 0.1 && Math.abs(dx * e.dir[0] + dy * e.dir[1]) < 0.4; })());
+    pontos = pontos.map(q => { if (q.k !== 'caixa-polar' && q.k !== 'dreno') return q; const e = evDe(q); if (!e) return q;
+      const w = aoLongo(e.dir), t = (q.x - e.x) * w[0] + (q.y - e.y) * w[1], s = t < 0 ? -1 : 1, b = s * ((e.L || 0.9) / 2 + 0.12);
+      return Object.assign({}, q, { x: e.x + w[0] * b, y: e.y + w[1] * b, dir: e.dir }); });
     // pontos do mesmo conjunto (até 15 cm, na parede) se encadeiam saindo da parede, como no projeto; cada um com a sua altura ao lado
     const grupos = []; for (const p of pontos) { const g = !CENTRO.has(p.k) && grupos.find(g => !CENTRO.has(g[0].k) && Math.hypot(g[0].x - p.x, g[0].y - p.y) < (SIMB_CLIMA[p.k] && SIMB_CLIMA[g[0].k] && p.k !== 'evaporadora' && g[0].k !== 'evaporadora' ? 0.3 : 0.15)); if (g) g.push(p); else grupos.push([p]); }
     // lado do número: o da parede com menos conjuntos vizinhos (até 40 cm)
@@ -150,14 +155,43 @@
     for (const g of grupos) { const sg = ladoDe(g), d = g[0].dir, x0 = X(g[0].x), y0 = Y(g[0].y); let a0 = 0;
       g.forEach((p, i) => { const sg2 = g.length > 1 && Math.abs(d[0]) > 0.5 && i % 2 ? -sg : sg;   // corrente na horizontal: números alternam em cima e embaixo
         const a = altura(p, uni), cor = p.id === selId ? [230, 110, 0] : a.mudou || p.movido || p.novo ? [200, 30, 30] : a.real != null && cor0 ? [40, 160, 90] : cor0 || [20, 20, 20], h = a.real != null ? a.real : a.proj;
-        const x = x0 + d[0] * a0 * kk, y = y0 - d[1] * a0 * kk, fim = simbolo(pdf, Object.assign({}, p, { h }), x, y, d, kk, cor, AP);
-        // número ao lado do símbolo, no meio dele (no papel: u = (d0, -d1) entra no cômodo, v corre ao longo da parede)
-        const am = a0 + Math.max(fim, 2.4) / 2 + 0.4, vx = d[1] * sg2, vy = d[0] * sg2, e = [x0 + d[0] * am * kk + vx * 2.3 * kk, y0 - d[1] * am * kk + vy * 2.3 * kk];
+        const x = x0 + d[0] * a0 * kk, y = y0 - d[1] * a0 * kk;
+        let fim;
+        if (p.desenho) {   // máquina com o desenho do CAD (climatização): as linhas do bloco, na posição do ponto
+          pdf.setDrawColor(...cor); pdf.setLineWidth(0.13); for (const q of p.desenho) for (let j = 0; j + 1 < q.length; j++) pdf.line(X(p.x + q[j][0]), Y(p.y + q[j][1]), X(p.x + q[j + 1][0]), Y(p.y + q[j + 1][1]));
+          fim = p.k === 'evaporadora' ? 1.8 : 0;
+        } else fim = simbolo(pdf, Object.assign({}, p, { h }), x, y, d, kk, cor, AP);
+        // número ao lado do símbolo, no meio dele (no papel: u = (d0, -d1) entra no cômodo, v corre ao longo da parede); na evaporadora, na frente dela
+        const ev = p.k === 'evaporadora', am = ev ? a0 + fim + 1.6 : a0 + Math.max(fim, 2.4) / 2 + 0.4, lado = ev ? 0 : 2.3, vx = d[1] * sg2, vy = d[0] * sg2;
+        let e = [x0 + d[0] * am * kk + vx * lado * kk, y0 - d[1] * am * kk + vy * lado * kk];
+        if (ev && p.desenho) { const fundo = Math.max(...p.desenho.flat().map(q => q[0] * d[0] + q[1] * d[1])) + 0.12; e = [X(p.x + d[0] * fundo), Y(p.y + d[1] * fundo)]; }   // depois das setas do desenho
         a0 += fim;
         if (h == null) return;
         pdf.setFont('helvetica', a.mudou ? 'bold' : 'normal'); pdf.setFontSize(PT ? PT(1.6 * kk) : 5); pdf.setTextColor(...cor);
-        pdf.text(String(Math.round(h)) + (a.mudou && a.proj != null ? ' (' + a.proj + ')' : ''), e[0], e[1] + (Math.abs(vy) > 0.5 ? (vy > 0 ? 1.6 : 0) : 0.6) * kk, { align: vx > 0.5 ? 'left' : vx < -0.5 ? 'right' : 'center' });
+        pdf.text(String(Math.round(h)) + (a.mudou && a.proj != null ? ' (' + a.proj + ')' : ''), e[0], e[1] + (ev ? 0.6 : Math.abs(vy) > 0.5 ? (vy > 0 ? 1.6 : 0) : 0.6) * kk, { align: ev ? 'center' : vx > 0.5 ? 'left' : vx < -0.5 ? 'right' : 'center' });
       }); }
+  }
+  /* desenho das máquinas pelo DXF de climatização do projeto: cada bloco de condensadora ou evaporadora (todas as linhas
+     de um mesmo bloco inserido) vira o desenho do ponto do IFC mais perto, do mesmo tipo. O DXF fica nas coordenadas do
+     IFC com um deslocamento (e em outra unidade): o deslocamento sai do par máquina do DXF / ponto do IFC que mais se repete. */
+  function maquinasDXF(dxf, unidade) {
+    const g = new Map();   // um bloco inserido = uma máquina (as linhas dos sub-blocos dele vêm com o mesmo e.peca)
+    for (const e of dxf.entidades) { const b = e.bloco || ''; if (e.peca && /CONDENSADORA|EVAPORADORA/i.test(b) && !/CAIXA POLAR/i.test(b) && !g.has(e.peca)) g.set(e.peca, { k: /CONDENSADORA/i.test(b) ? 'condensadora' : 'evaporadora', linhas: [] }); }
+    for (const e of dxf.entidades) { const m = e.tipo === 'linha' && g.get(e.peca); if (m) m.linhas.push(e.pts.map(p => [p[0] * unidade, p[1] * unidade])); }
+    return [...g.values()].map(m => { const xs = m.linhas.flat().map(p => p[0]), ys = m.linhas.flat().map(p => p[1]); m.c = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; return m; });
+  }
+  // pontos: os da climatização (na base); M: IFC → base. Grava p.desenho (linhas relativas ao ponto, em metros) e devolve quantos
+  function anexarDesenhos(pontos, maq, M) {
+    const Mi = inversa(M), alvo = pontos.filter(p => p.k === 'condensadora' || p.k === 'evaporadora').map(p => ({ p, i: aplicar(Mi, p.x, p.y) }));
+    let best = null, bv = 0;
+    for (const a of alvo) for (const m of maq) { if (m.k !== a.p.k) continue; const t = [a.i[0] - m.c[0], a.i[1] - m.c[1]];
+      let v = 0; for (const b of alvo) if (maq.some(n => n.k === b.p.k && Math.hypot(n.c[0] + t[0] - b.i[0], n.c[1] + t[1] - b.i[1]) < 0.5)) v++; if (v > bv) { bv = v; best = t; } }
+    if (!best || bv < Math.min(3, alvo.length)) return 0;
+    let n = 0; const usadas = new Set();
+    for (const a of alvo) { let m0 = null, bd = 0.8; for (const m of maq) { if (m.k !== a.p.k || usadas.has(m)) continue; const d = Math.hypot(m.c[0] + best[0] - a.i[0], m.c[1] + best[1] - a.i[1]); if (d < bd) { bd = d; m0 = m; } }
+      if (!m0) continue; usadas.add(m0); n++;
+      a.p.desenho = m0.linhas.map(l => l.map(q => { const b = aplicar(M, q[0] + best[0], q[1] + best[1]); return [r3(b[0] - a.p.x), r3(b[1] - a.p.y)]; })); }
+    return n;
   }
   // legenda: símbolos que aparecem, numa coluna (x, y, largura); devolve a altura usada
   function desenharLegenda(pdf, x, y, w, pontos, AP, PT, titulo) {
@@ -168,5 +202,5 @@
     return yy - y;
   }
 
-  root.AB2Disc = { NOMES, SIMB_CLIMA, climaDoNivel, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
+  root.AB2Disc = { NOMES, SIMB_CLIMA, climaDoNivel, maquinasDXF, anexarDesenhos, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
 })(typeof window !== 'undefined' ? window : globalThis);

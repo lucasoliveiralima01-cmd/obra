@@ -69,3 +69,13 @@ test('climatização: peças do pavimento pelo nome; caixa polar não vira evapo
   const ev = r.pontos[0]; assert.strictEqual(ev.L, 1.05); assert.strictEqual(ev.P, 0.31); assert.strictEqual(r.nivel.elev, 19.15);
   assert.strictEqual(D.climaDoNivel(dis, L, '9'), null);
 });
+
+test('desenho das máquinas: blocos do DXF casam com os pontos do IFC pelo deslocamento que mais se repete', () => {
+  // três condensadoras no IFC (base = IFC deslocado de -10, 0); no DXF (cm) as mesmas deslocadas de +50 m e um bloco a mais longe
+  const M = [1, 0, 0, 1, -10, 0], pts = [[12, 3], [14, 3], [16, 5]].map(([x, y], i) => ({ id: 'c' + i, k: 'condensadora', x: x - 10, y, dir: [0, 1] }));
+  const caixa = (cx, cy, peca) => ({ tipo: 'linha', bloco: 'B2P-UNIDADE CONDENSADORA - 18', peca, pts: [[cx - 50, cy - 30], [cx + 50, cy - 30], [cx + 50, cy + 30], [cx - 50, cy + 30], [cx - 50, cy - 30]] });
+  const dxf = { entidades: [caixa(6200, 300, 1), caixa(6400, 300, 2), caixa(6600, 500, 3), caixa(9000, 900, 4), { tipo: 'linha', bloco: 'VENTILADOR', peca: 1, pts: [[6190, 300], [6210, 300]] }] };
+  const maq = D.maquinasDXF(dxf, 0.01); assert.strictEqual(maq.length, 4); assert.strictEqual(maq[0].linhas.length, 2, 'o sub-bloco do ventilador vem junto');
+  assert.strictEqual(D.anexarDesenhos(pts, maq, M), 3);
+  assert.deepStrictEqual(pts[0].desenho[0][0], [-0.5, -0.3], 'o desenho fica relativo ao ponto, em metros');
+});

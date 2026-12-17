@@ -184,7 +184,7 @@ function telaBase() {
           <div class="chks">${itens.map(([k, rot]) => ck(k, rot, visLigado(t.vis, k))).join('')}</div></details></div>`).join('')}</details>
       <details ${aberto}><summary>Disciplinas</summary>
         <div class="dlin"><span>Estrutura ${t.ref ? '<small class="ok" title="Encaixada pelos pilares: ' + t.ref.ok + ' de ' + t.ref.total + '">✓</small>' : ''}</span>${imp('id="fRef"', false)}</div>
-        ${Object.keys(DI_.NOMES).map(k => { const d = (t.disc || {})[k]; return `<div class="dlin"><label class="chk"><input type="checkbox" data-dvis="${k}" ${d && (t.vis.disc || {})[k] ? 'checked' : ''} ${d ? '' : 'disabled'}>${DI_.NOMES[k]}${d ? ` <small class="muted">${d.pontos.length}</small>` : ''}</label>${imp(`data-dfile="${k}"`, !t.ref)}</div>`; }).join('')}
+        ${Object.keys(DI_.NOMES).map(k => { const d = (t.disc || {})[k]; return `<div class="dlin"><label class="chk"><input type="checkbox" data-dvis="${k}" ${d && (t.vis.disc || {})[k] ? 'checked' : ''} ${d ? '' : 'disabled'}>${DI_.NOMES[k]}${d ? ` <small class="muted">${d.pontos.length}</small>` : ''}</label><span class="row">${k === 'clima' && d ? `<label class="ibtn imp" title="Desenho das máquinas pelo DXF de climatização do projeto">${d.pontos.some(p => p.desenho) ? 'DXF ✓' : 'Importar DXF'}<input type="file" id="fCliDxf" accept=".dxf" hidden></label>` : ''}${imp(`data-dfile="${k}"`, !t.ref)}</span></div>`; }).join('')}
         <span class="msg" id="mDisc"></span></details>
     </aside>
     <div class="plano" id="plano"><canvas id="cv" aria-label="Planta do pavimento tipo"></canvas><div class="pov"><button class="ibtn" id="bFit">Enquadrar</button></div><div class="dica" id="dica" ${S.editar ? '' : 'hidden'}>Arraste os cantos · toque no meio de um lado para criar um</div></div></div>`;
@@ -218,6 +218,10 @@ function telaBase() {
       t.vis.disc = Object.assign(t.vis.disc || {}, { [k]: true }); await salvarTipo();
       const fora = t.disc[k].pontos.filter(p => !p.final).length; toast(t.disc[k].pontos.length + ' pontos de ' + DI_.NOMES[k] + (fora ? ' (' + fora + ' fora dos finais)' : '') + '.'); telaBase();
     } catch (er) { console.error(er); mD('Não foi possível ler: ' + (er.message || er), true); } });
+  if ($('fCliDxf')) $('fCliDxf').onchange = async e => { const arq = e.target.files[0]; if (!arq) return; mD('Lendo ' + arq.name + '…');
+    try { const dxf = DXFLeitor.lerDXF(await arq.arrayBuffer()), maq = DI_.maquinasDXF(dxf, B.unidadeDe(dxf)); if (!maq.length) throw new Error('não achei blocos de condensadora ou evaporadora no DXF.');
+      const n = DI_.anexarDesenhos(t.disc.clima.pontos, maq, t.ref.M); if (!n) throw new Error('as máquinas do DXF não casaram com as do IFC.');
+      await salvarTipo(); toast(n + ' máquinas com o desenho do CAD.'); telaBase(); } catch (er) { console.error(er); mD('Não foi possível: ' + (er.message || er), true); } };
   C.querySelectorAll('[data-dvis]').forEach(c => c.onchange = async () => { t.vis.disc = Object.assign(t.vis.disc || {}, { [c.dataset.dvis]: c.checked }); await salvarTipo(); desenhar(); });
   $('bFit').onclick = () => { S.view = null; desenhar(); };
   ligarPlano(); desenhar();
@@ -262,7 +266,7 @@ function desenhar() {
 // pontos das disciplinas na tela, com os símbolos da prancha (telaPdf em px). so: só esta disciplina (Medições)
 const COR_DISC = { eletrica: [214, 150, 0], gas: [196, 70, 190], hidraulica: [30, 160, 205], clima: [20, 160, 130] };
 function desenharDiscTela(c, f, todo, uni, selId, so) {
-  const t = S.tipo; if (!t || !t.disc) return; const tp = PR.telaPdf(c, 1, () => {}), kk = Math.max(0.7, Math.min(6, S.view.s * 0.05)), PTt = mm => mm * 2.4 / 0.3528;
+  const t = S.tipo; if (!t || !t.disc) return; const tp = PR.telaPdf(c, 1, () => {}), kk = Math.max(0.7, Math.min(6, S.view.s * 0.05)), PTt = mm => mm * 1.3 / 0.3528;
   for (const k of Object.keys(t.disc)) { if (so ? so !== k : !(t.vis.disc || {})[k]) continue;
     const orig = t.disc[k].pontos.filter(p => todo || !f || p.final === f.final), ed = uni && uni.ed && uni.ed[k];
     // comparar (só na tela): o projeto transparente por baixo e um tracejado até onde o ponto foi
