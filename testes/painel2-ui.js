@@ -40,6 +40,15 @@ srv.listen(0, async () => {
     if (!nova) falha('a linha não foi criada'); else { const L = Math.hypot(nova.b[0] - nova.a[0], nova.b[1] - nova.a[1]); console.log('linha nova:', (L * 100).toFixed(1), 'cm'); if (Math.abs(L - 1.5) > 1e-6 || Math.abs(nova.a[1] - nova.b[1]) > 1e-9) falha('linha com orto de 150 cm esperada'); }
     await p.keyboard.press('Control+z'); await p.waitForTimeout(500); if ((await lerDes()).linhas.length !== d0.linhas.length) falha('desfazer não tirou a linha');
     await p.keyboard.press('Control+y'); await p.waitForTimeout(500); if ((await lerDes()).linhas.length !== d0.linhas.length + 1) falha('refazer não voltou a linha');
+    // contorno com o desenho congelado (era o botão "sem efeito"): ferramenta Contorno, arrastar o 1º canto 40 px
+    await p.click('[data-ferr="contorno"]');
+    const lerTudo = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais[0]); }; }));
+    const F0 = await lerTudo(), pts = F0.desenho.linhas.flatMap(l => [l.a, l.b]).concat(F0.desenho.pecas.flatMap(q => q.linhas.flat()));
+    const bx = [Math.min(...pts.map(q => q[0])) - 0.8, Math.min(...pts.map(q => q[1])) - 0.8, Math.max(...pts.map(q => q[0])) + 0.8, Math.max(...pts.map(q => q[1])) + 0.8];
+    const sE = Math.min((cv2.width - 40) / (bx[2] - bx[0]), (cv2.height - 40) / (bx[3] - bx[1])), vx = cv2.x + cv2.width / 2 + (F0.poly[0][0] - (bx[0] + bx[2]) / 2) * sE, vy = cv2.y + cv2.height / 2 - (F0.poly[0][1] - (bx[1] + bx[3]) / 2) * sE;
+    await p.mouse.move(vx, vy); await p.mouse.down(); await p.mouse.move(vx, vy + 20, { steps: 4 }); await p.mouse.move(vx, vy + 40, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(500);
+    const F1 = await lerTudo(); console.log('contorno (congelado):', JSON.stringify(F0.poly[0]), '→', JSON.stringify(F1.poly[0]));
+    if (!(F1.poly[0][1] < F0.poly[0][1] - 0.2)) falha('o canto do contorno não andou com o desenho congelado');
     await tela('2b-editor');
     await p.click('#edSair');
     // prancha

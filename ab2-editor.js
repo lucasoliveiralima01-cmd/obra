@@ -26,6 +26,14 @@
     return { linhas, pecas: d.pecas, textos: d.textos, bb };
   }
 
+  // desenho recortado pelo contorno do final (a área que aparece): linhas cortadas (com a folga da borda), peças e textos de
+  // dentro, pilares com algum canto dentro. cortarSeg vem do AB2Base (mesma regra do recorte automático)
+  function recortarDesenho(d, P, cortarSeg, dentro) {
+    if (!P || P.length < 3) return paraRecorte(d);
+    const linhas = d.linhas.flatMap(l => cortarSeg(l.a, l.b, P).map(s => ({ cat: l.cat, a: [s[0], s[1]], b: [s[2], s[3]] })));
+    return paraRecorte({ linhas, cheios: (d.cheios || []).filter(c => c.pts.some(v => dentro(v[0], v[1], P))), pecas: d.pecas.filter(q => dentro(q.c[0], q.c[1], P)), textos: d.textos.filter(t => dentro(t.x, t.y, P)) });
+  }
+
   /* ---------------- geometria ---------------- */
   function cruza(a, b, c, d) {   // segmentos ab e cd: t ao longo de ab, u ao longo de cd
     const dx = b[0] - a[0], dy = b[1] - a[1], ex = d[0] - c[0], ey = d[1] - c[1], den = dx * ey - dy * ex; if (Math.abs(den) < 1e-12) return null;
@@ -112,5 +120,5 @@
       ...d.textos.filter(t => den(t.x, t.y)).map(t => t.id), ...(d.cheios || []).filter(c => c.pts.some(v => den(...v))).map(c => c.id)];
   }
 
-  root.AB2Editor = { congelar, paraRecorte, encaixe, pontoDigitado, orto, linha, aparar, estender, comprimento, mover, apagar, achar, naJanela, cruza, dist, distSeg };
+  root.AB2Editor = { congelar, paraRecorte, recortarDesenho, encaixe, pontoDigitado, orto, linha, aparar, estender, comprimento, mover, apagar, achar, naJanela, cruza, dist, distSeg };
 })(typeof window !== 'undefined' ? window : globalThis);

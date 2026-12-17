@@ -44,3 +44,12 @@ test('congelar e voltar para o formato da prancha (pilar cheio continua cheio)',
   assert.ok(r.linhas.some(l => l.cat === 'pilar' && l.fechado && l.pts.length === 5)); assert.deepStrictEqual(r.bb, [0, 0, 1, 0.6]);
   assert.deepStrictEqual(E.naJanela(d, [0.35, 0.35, 0.65, 0.9]).length, 2, 'a janela pega o vaso e o texto');
 });
+
+test('contorno recorta o desenho editado: o que fica fora não sai na prancha', () => {
+  require('../ab2-base.js'); const B = globalThis.AB2Base, d = des();
+  d.pecas.push({ id: 'p1', fam: 'Vaso sanitário', c: [9, 9], linhas: [[[8.9, 9], [9.1, 9]]] });
+  const r = E.recortarDesenho(d, [[0, -0.5], [3, -0.5], [3, 1.5], [0, 1.5]], B.cortarSeg, B.dentro);
+  const segs = r.linhas.flatMap(l => l.segs);
+  assert.ok(segs.some(s => Math.abs(s[0]) < 1e-9 && Math.abs(s[2] - 3.08) < 1e-3), 'horizontal cortada na borda (com a folga de 8 cm)');
+  assert.ok(!segs.some(s => s[0] >= 5), 'a linha solta de fora sai'); assert.strictEqual(r.pecas.length, 0, 'peça de fora sai');
+});
