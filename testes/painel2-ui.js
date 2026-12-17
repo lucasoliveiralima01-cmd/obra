@@ -49,6 +49,15 @@ srv.listen(0, async () => {
     await p.mouse.move(vx, vy); await p.mouse.down(); await p.mouse.move(vx, vy + 20, { steps: 4 }); await p.mouse.move(vx, vy + 40, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(500);
     const F1 = await lerTudo(); console.log('contorno (congelado):', JSON.stringify(F0.poly[0]), '→', JSON.stringify(F1.poly[0]));
     if (!(F1.poly[0][1] < F0.poly[0][1] - 0.2)) falha('o canto do contorno não andou com o desenho congelado');
+    // apagar cantos: clicar e Delete; botão direito; Limpar contorno
+    const posV = (P, i) => [cv2.x + cv2.width / 2 + (P[i][0] - (bx[0] + bx[2]) / 2) * sE, cv2.y + cv2.height / 2 - (P[i][1] - (bx[1] + bx[3]) / 2) * sE];
+    let F2 = await lerTudo(), n0 = F2.poly.length, [ax, ay] = posV(F2.poly, 1);
+    await p.mouse.click(ax, ay); await p.keyboard.press('Delete'); await p.waitForTimeout(500); F2 = await lerTudo();
+    if (F2.poly.length !== n0 - 1) falha('clicar no canto e Delete não apagou (' + n0 + ' → ' + F2.poly.length + ')');
+    [ax, ay] = posV(F2.poly, 1); await p.mouse.click(ax, ay, { button: 'right' }); await p.waitForTimeout(500); const F3 = await lerTudo();
+    if (F3.poly.length !== n0 - 2) falha('botão direito no canto não apagou');
+    await p.click('#edLimpar'); await p.waitForTimeout(500); const F4 = await lerTudo(); console.log('cantos do contorno:', n0, '→', F3.poly.length, '→ limpo', F4.poly.length);
+    if (F4.poly.length > F3.poly.length) falha('limpar contorno aumentou os cantos');
     await tela('2b-editor');
     await p.click('#edSair');
     // prancha

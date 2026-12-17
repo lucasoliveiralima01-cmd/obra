@@ -53,3 +53,8 @@ test('contorno recorta o desenho editado: o que fica fora não sai na prancha', 
   assert.ok(segs.some(s => Math.abs(s[0]) < 1e-9 && Math.abs(s[2] - 3.08) < 1e-3), 'horizontal cortada na borda (com a folga de 8 cm)');
   assert.ok(!segs.some(s => s[0] >= 5), 'a linha solta de fora sai'); assert.strictEqual(r.pecas.length, 0, 'peça de fora sai');
 });
+
+test('limpar contorno: tira cantos repetidos e alinhados, mantém os de verdade', () => {
+  const P = [[0, 0], [1, 0.005], [2, 0], [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [0, 1.01]];
+  assert.deepStrictEqual(E.limparContorno(P), [[0, 0], [2, 0], [2, 2], [0, 2]]);
+});

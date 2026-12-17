@@ -34,6 +34,16 @@
     return paraRecorte({ linhas, cheios: (d.cheios || []).filter(c => c.pts.some(v => dentro(v[0], v[1], P))), pecas: d.pecas.filter(q => dentro(q.c[0], q.c[1], P)), textos: d.textos.filter(t => dentro(t.x, t.y, P)) });
   }
 
+  // contorno sem cantos inúteis: tira os repetidos (até 5 cm do anterior) e os que estão na reta dos vizinhos (até 5 cm dela,
+  // o degrau da grade da proposta automática)
+  function limparContorno(P, tol) {
+    tol = tol || 0.05; let p = P.map(v => v.slice()), mudou = true;
+    while (mudou && p.length > 3) { mudou = false;
+      for (let i = 0; i < p.length && p.length > 3; i++) { const a = p[(i - 1 + p.length) % p.length], b = p[i], c = p[(i + 1) % p.length];
+        if (dist(a, b) < tol || distSeg(b, a, c) < tol) { p.splice(i, 1); mudou = true; i--; } } }
+    return p;
+  }
+
   /* ---------------- geometria ---------------- */
   function cruza(a, b, c, d) {   // segmentos ab e cd: t ao longo de ab, u ao longo de cd
     const dx = b[0] - a[0], dy = b[1] - a[1], ex = d[0] - c[0], ey = d[1] - c[1], den = dx * ey - dy * ex; if (Math.abs(den) < 1e-12) return null;
@@ -120,5 +130,5 @@
       ...d.textos.filter(t => den(t.x, t.y)).map(t => t.id), ...(d.cheios || []).filter(c => c.pts.some(v => den(...v))).map(c => c.id)];
   }
 
-  root.AB2Editor = { congelar, paraRecorte, recortarDesenho, encaixe, pontoDigitado, orto, linha, aparar, estender, comprimento, mover, apagar, achar, naJanela, cruza, dist, distSeg };
+  root.AB2Editor = { congelar, paraRecorte, recortarDesenho, limparContorno, encaixe, pontoDigitado, orto, linha, aparar, estender, comprimento, mover, apagar, achar, naJanela, cruza, dist, distSeg };
 })(typeof window !== 'undefined' ? window : globalThis);

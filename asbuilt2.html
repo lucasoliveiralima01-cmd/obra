@@ -148,7 +148,7 @@ function telaBase() {
         <span class="muted">Textos</span><div class="chks">${txts.map(c => ck('txt:' + c[0], c[1], t.vis.txt[c[0]])).join('')}</div>
         <small class="muted">Vale para a tela e para as pranchas de todos os finais.</small></details>
     </aside>
-    <div class="plano" id="plano"><canvas id="cv" aria-label="Planta do pavimento tipo"></canvas><div class="pov"><button class="ibtn" id="bFit">Enquadrar</button></div><div class="dica" id="dica" ${S.editar ? '' : 'hidden'}>Arraste os cantos · toque no meio de um lado para criar um canto · duplo toque apaga</div></div></div>`;
+    <div class="plano" id="plano"><canvas id="cv" aria-label="Planta do pavimento tipo"></canvas><div class="pov"><button class="ibtn" id="bFit">Enquadrar</button></div><div class="dica" id="dica" ${S.editar ? '' : 'hidden'}>Arraste os cantos · meio de um lado cria um canto · botão direito (ou duplo toque) apaga · soltar em cima do vizinho junta</div></div></div>`;
   C.querySelectorAll('[data-fin]').forEach(b => b.onclick = () => { S.sel = b.dataset.fin; S.verTodo = false; S.view = null; telaBase(); });
   $('bTodo').onclick = () => { S.verTodo = !S.verTodo; S.editar = false; S.view = null; telaBase(); };
   $('bEdit').onclick = () => { S.editar = !S.editar; S.verTodo = false; S.view = null; telaBase(); };
@@ -210,7 +210,10 @@ function ligarPlano() {
     for (let i = 0; i < f.poly.length; i++) if (Math.hypot(SX(f.poly[i][0]) - x, SY(f.poly[i][1]) - y) < 14) return i;
     for (let i = 0; i < f.poly.length; i++) { const p = f.poly[i], q = f.poly[(i + 1) % f.poly.length]; if (Math.hypot(SX((p[0] + q[0]) / 2) - x, SY((p[1] + q[1]) / 2) - y) < 12) { f.poly.splice(i + 1, 0, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]); return i + 1; } }
     return null; };
+  cv.oncontextmenu = e => e.preventDefault();
   cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); const [x, y] = pos(e); P.set(e.pointerId, [x, y]);
+    if (e.button === 2 && S.editar && finalSel()) { const f = finalSel(), i = f.poly.findIndex(p => Math.hypot(SX(p[0]) - x, SY(p[1]) - y) < 14); P.delete(e.pointerId);
+      if (i >= 0 && f.poly.length > 3) { f.poly.splice(i, 1); RECS.delete(S.sel); salvarTipo(); desenhar(); } return; }
     if (P.size === 2) { arr = null; const [a, b] = [...P.values()]; pin = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: S.view.s }; return; }
     const i = alvo(x, y); if (i != null) { arr = i; return; } pan = { x, y, cx: S.view.cx, cy: S.view.cy }; };
   cv.onpointermove = e => { if (!P.has(e.pointerId)) return; const [x, y] = pos(e); P.set(e.pointerId, [x, y]);
@@ -219,7 +222,11 @@ function ligarPlano() {
       for (const p of pontosSnap()) { const d = Math.hypot(SX(p[0]) - x, SY(p[1]) - y); if (d < bd) { bd = d; SNAP = p; } }
       if (SNAP) { wx = SNAP[0]; wy = SNAP[1]; } finalSel().poly[arr] = [Math.round(wx * 1000) / 1000, Math.round(wy * 1000) / 1000]; desenhar(); return; }
     if (pan) { S.view.cx = pan.cx - (x - pan.x) / S.view.s; S.view.cy = pan.cy + (y - pan.y) / S.view.s; desenhar(); } };
-  const fim = async e => { P.delete(e.pointerId); if (P.size < 2) pin = null; if (arr != null && !P.size) { arr = null; SNAP = null; RECS.delete(S.sel); await salvarTipo(); desenhar(); } if (!P.size) pan = null; };
+  const fim = async e => { P.delete(e.pointerId); if (P.size < 2) pin = null;
+    if (arr != null && !P.size) { const f = finalSel(), i = arr; arr = null; SNAP = null;
+      if (f.poly.length > 3 && [f.poly[(i - 1 + f.poly.length) % f.poly.length], f.poly[(i + 1) % f.poly.length]].some(q => Math.hypot(SX(q[0]) - SX(f.poly[i][0]), SY(q[1]) - SY(f.poly[i][1])) < 10)) f.poly.splice(i, 1);   // solto no vizinho: junta
+      RECS.delete(S.sel); await salvarTipo(); desenhar(); }
+    if (!P.size) pan = null; };
   cv.onpointerup = fim; cv.onpointercancel = fim;
   cv.ondblclick = async e => { const f = finalSel(); if (!S.editar || !f || f.poly.length <= 3) return; const [x, y] = pos(e);
     const i = f.poly.findIndex(p => Math.hypot(SX(p[0]) - x, SY(p[1]) - y) < 14); if (i < 0) return; f.poly.splice(i, 1); RECS.delete(S.sel); await salvarTipo(); desenhar(); };
@@ -236,6 +243,7 @@ const ICO = {   // ícones 24 x 24, traço com a cor do texto
   copiar: '<rect x="8" y="8" width="12" height="12" rx="1"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/>', aparar: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 7.5L20 19M8.5 16.5L20 5"/>',
   estender: '<path d="M3 12h13m-3-3l3 3-3 3"/><path d="M20 4v16"/>', apagar: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', contorno: '<path d="M4 6l7-3 9 5-2 11-12 2z" stroke-dasharray="3 2"/><rect x="2.5" y="4.5" width="3" height="3"/><rect x="18.5" y="6.5" width="3" height="3"/>',
   desfazer: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>', refazer: '<path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>', orto: '<path d="M5 4v15h15"/><path d="M5 19l5-5" opacity=".35"/>',
+  pontoX: '<rect x="8" y="8" width="8" height="8"/><path d="M4 4l16 16M20 4L4 20"/>', limpar: '<path d="M4 18l6-12 4 8 3-4 3 8"/><path d="M14 20h7" /><path d="M3 21l4-4" opacity=".5"/>',
   voltar: '<path d="M15 5l-7 7 7 7"/>', enquadrar: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>' };
 const ico = k => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[k]}</svg>`;
 const FERRS = [['sel', 'Selecionar', 'Esc'], ['linha', 'Linha', 'L'], ['aparar', 'Aparar', 'TR'], ['estender', 'Estender', 'EX'], ['mover', 'Mover', 'M'], ['copiar', 'Copiar', 'CO'], ['trazer', 'Trazer do DXF', 'T'], ['contorno', 'Contorno', 'CT']];
@@ -251,8 +259,8 @@ function desfazer(volta) { const f = finalSel(), de = volta ? ED.futuro : ED.his
 const PEDE = { sel: 'Clique numa linha (Shift soma) ou arraste uma janela. Arraste a ponta de uma linha selecionada para mover.', linha: () => ED.pts.length ? 'Próximo ponto: clique, ou digite o comprimento em cm (250, 250<45, @30;-12) e Enter. Esc termina.' : 'Primeiro ponto da linha.',
   aparar: 'Clique no trecho da linha a tirar (entre dois cruzamentos).', estender: 'Clique perto da ponta da linha a estender até a próxima.', mover: () => !ED.sel.size ? 'Selecione primeiro o que vai mover.' : ED.pts.length ? 'Ponto de destino (ou digite a distância).' : 'Ponto base.',
   copiar: () => !ED.sel.size ? 'Selecione primeiro o que vai copiar.' : ED.pts.length ? 'Ponto de destino (ou digite a distância).' : 'Ponto base.',
-  contorno: 'Contorno (área que aparece): arraste os cantos, clique no meio de um lado para criar um canto, duplo clique apaga. Fora dele as linhas ficam claras e não saem na prancha.', trazer: 'Clique numa linha clara (do DXF) para trazer para o desenho.' };
-function ferramenta(f) { ED.ferr = f; ED.pts = []; ED.buf = ''; ED.jan = null; document.querySelectorAll('[data-ferr]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ferr === f)); infoEd(); desenharEd(); }
+  contorno: () => ED.vSel != null ? 'Canto selecionado: Delete (ou Apagar ponto) apaga. Arraste para mover; solto em cima do vizinho, junta.' : 'Contorno (área que aparece): arraste os cantos; clique no meio de um lado cria um canto; clique num canto e Delete, ou botão direito nele, apaga. Limpar contorno tira os cantos desnecessários.', trazer: 'Clique numa linha clara (do DXF) para trazer para o desenho.' };
+function ferramenta(f) { ED.ferr = f; ED.vSel = null; ED.pts = []; ED.buf = ''; ED.jan = null; document.querySelectorAll('[data-ferr]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ferr === f)); infoEd(); desenharEd(); }
 function infoEd() { const p = PEDE[ED.ferr], t = typeof p === 'function' ? p() : p, el = $('edCmd'); if (el) el.textContent = (ED.buf ? '› ' + ED.buf + '   ' : '') + t;
   const um = ED.sel.size === 1 && desenhoSel().linhas.find(l => ED.sel.has(l.id)), cp = $('edComp'); if (cp) { cp.hidden = !um; if (um) $('edCompV').value = Math.round(ED_.dist(um.a, um.b) * 1000) / 10; }
   const n = $('edSelN'); if (n) n.textContent = ED.sel.size ? ED.sel.size + ' selecionado(s)' : ''; }
@@ -261,7 +269,7 @@ function telaEditor() {
   const bt = (id, k, rot, at, extra) => `<button class="tb" ${id} title="${esc(rot + (at ? ' (' + at + ')' : ''))}" ${extra || ''}>${ico(k)}<span>${rot}</span></button>`;
   C.innerHTML = `<div class="ed"><div class="edtop"><button class="ibtn" id="edSair">${ico('voltar')} Voltar</button><b>Final ${esc(f.final)} · ${esc(faixa(f))}</b><span class="muted" id="edSelN"></span></div>
     <div class="faixa" role="toolbar" aria-label="Ferramentas do desenho">
-      ${GRUPOS.map(([g, ks]) => `<div class="grp"><div class="bts">${ks.map(k => { const x = FERRS.find(y => y[0] === k); return bt(`data-ferr="${k}" aria-pressed="${ED.ferr === k}"`, k, x[1], x[2]); }).join('')}${g === 'Modificar' ? bt('id="edDel"', 'apagar', 'Apagar', 'Del') : ''}</div><small>${g}</small></div>`).join('')}
+      ${GRUPOS.map(([g, ks]) => `<div class="grp"><div class="bts">${ks.map(k => { const x = FERRS.find(y => y[0] === k); return bt(`data-ferr="${k}" aria-pressed="${ED.ferr === k}"`, k, x[1], x[2]); }).join('')}${g === 'Modificar' ? bt('id="edDel"', 'apagar', 'Apagar', 'Del') : ''}${g === 'Área' ? bt('id="edVDel"', 'pontoX', 'Apagar ponto', 'Del ou botão direito') + bt('id="edLimpar"', 'limpar', 'Limpar contorno', '') : ''}</div><small>${g}</small></div>`).join('')}
       <div class="grp"><div class="bts">${bt('id="edUndo"', 'desfazer', 'Desfazer', 'Ctrl+Z')}${bt('id="edRedo"', 'refazer', 'Refazer', 'Ctrl+Y')}</div><small>Histórico</small></div>
       <div class="grp"><div class="bts">${bt('id="edOrto"', 'orto', 'Orto', 'F8', `aria-pressed="${ED.orto}"`)}<label class="tsel"><span>Tipo da linha nova</span><select id="edCat">${CATS_LINHA.map(c => `<option value="${c[0]}" ${ED.cat === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select></label></div><small>Ajustes</small></div>
     </div>
@@ -272,7 +280,8 @@ function telaEditor() {
       <label class="fld in">Valor <input id="edVal" placeholder="250 · 250<45 · @30;-12" style="width:150px"></label></div></div>`;
   document.querySelectorAll('[data-ferr]').forEach(b => b.onclick = () => ferramenta(b.dataset.ferr));
   $('edSair').onclick = () => { S.modo = null; ED.sel.clear(); ferramenta('sel'); S.view = null; telaBase(); };
-  $('edDel').onclick = apagarSel; $('edUndo').onclick = () => desfazer(false); $('edRedo').onclick = () => desfazer(true);
+  $('edDel').onclick = apagarSel; $('edVDel').onclick = () => apagarCanto(ED.vSel);
+  $('edLimpar').onclick = () => { const f = finalSel(), n = f.poly.length, novo = ED_.limparContorno(f.poly); if (novo.length === n) return toast('O contorno já está limpo.'); guardar(); f.poly = novo; ED.vSel = null; RECS.delete(S.sel); salvarLogo(); desenharEd(); toast((n - novo.length) + ' canto(s) desnecessário(s) tirado(s).'); }; $('edUndo').onclick = () => desfazer(false); $('edRedo').onclick = () => desfazer(true);
   $('edOrto').onclick = () => { ED.orto = !ED.orto; $('edOrto').setAttribute('aria-pressed', ED.orto); }; $('edCat').onchange = () => { ED.cat = $('edCat').value; };
   $('edCompOk').onclick = () => { const id = [...ED.sel][0]; guardar(); if (ED_.comprimento(desenhoSel(), id, +String($('edCompV').value).replace(',', '.'))) { salvarLogo(); desenharEd(); infoEd(); } };
   $('edSelCat').onchange = () => { guardar(); desenhoSel().linhas.forEach(l => { if (ED.sel.has(l.id)) l.cat = $('edSelCat').value; }); salvarLogo(); desenharEd(); };
@@ -280,6 +289,8 @@ function telaEditor() {
   $('bFit').onclick = () => { S.view = null; desenharEd(); };
   ligarEditor(); S.view = null; desenharEd(); infoEd();
 }
+function apagarCanto(i) { const P0 = finalSel().poly; if (i == null || i < 0 || i >= P0.length) return toast('Clique num canto do contorno para selecionar (ou use o botão direito nele).'); if (P0.length <= 3) return toast('O contorno precisa de pelo menos 3 cantos.');
+  if (ED.ferr !== 'contorno') ferramenta('contorno'); guardar(); P0.splice(i, 1); ED.vSel = null; RECS.delete(S.sel); salvarLogo(); desenharEd(); }
 function apagarSel() { if (!ED.sel.size) return toast('Nada selecionado.'); guardar(); ED_.apagar(desenhoSel(), [...ED.sel]); ED.sel.clear(); salvarLogo(); desenharEd(); infoEd(); }
 // valor digitado (teclado ou campo): comando (L, TR…) ou ponto/distância
 function digitado(v) {
@@ -308,6 +319,7 @@ function ligarEditor() {
   cv.oncontextmenu = e => e.preventDefault();
   cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); const [x, y] = pontoTela(e); P.set(e.pointerId, [x, y]);
     if (P.size === 2) { const [a, b] = [...P.values()]; pin = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: S.view.s }; ED.jan = null; ED.arr = null; return; }
+    if (ED.ferr === 'contorno' && e.button === 2) { const i = finalSel().poly.findIndex(q => Math.hypot(SX(q[0]) - x, SY(q[1]) - y) < 14); if (i >= 0) return apagarCanto(i); }
     if (e.button === 1 || e.button === 2) { pan = { x, y, cx: S.view.cx, cy: S.view.cy }; return; }
     const d = desenhoSel(), w = [WX(x), WY(y)], tol = 10 / S.view.s;
     if (ED.ferr === 'sel') {
@@ -318,8 +330,9 @@ function ligarEditor() {
     if (ED.ferr === 'aparar' || ED.ferr === 'estender') { const h = ED_.achar({ linhas: d.linhas, pecas: [], textos: [] }, w, tol); if (!h) return toast('Clique numa linha.');
       guardar(); const ok = ED.ferr === 'aparar' ? ED_.aparar(d, h.id, w) : ED_.estender(d, h.id, w); if (!ok) { ED.hist.pop(); toast(ED.ferr === 'estender' ? 'Nenhuma linha à frente para estender até ela.' : 'Nada a aparar.'); } else salvarLogo(); desenharEd(); return; }
     if (ED.ferr === 'contorno') { const P0 = finalSel().poly;
-      for (let i = 0; i < P0.length; i++) if (Math.hypot(SX(P0[i][0]) - x, SY(P0[i][1]) - y) < 14) { guardar(); ED.arrP = i; return; }
-      for (let i = 0; i < P0.length; i++) { const a = P0[i], b2 = P0[(i + 1) % P0.length]; if (Math.hypot(SX((a[0] + b2[0]) / 2) - x, SY((a[1] + b2[1]) / 2) - y) < 12) { guardar(); P0.splice(i + 1, 0, [(a[0] + b2[0]) / 2, (a[1] + b2[1]) / 2]); ED.arrP = i + 1; return; } }
+      for (let i = 0; i < P0.length; i++) if (Math.hypot(SX(P0[i][0]) - x, SY(P0[i][1]) - y) < 14) { guardar(); ED.arrP = i; ED.arrP0 = [x, y]; ED.vSel = i; desenharEd(); return; }
+      ED.vSel = null;
+      for (let i = 0; i < P0.length; i++) { const a = P0[i], b2 = P0[(i + 1) % P0.length]; if (Math.hypot(SX((a[0] + b2[0]) / 2) - x, SY((a[1] + b2[1]) / 2) - y) < 12) { guardar(); P0.splice(i + 1, 0, [(a[0] + b2[0]) / 2, (a[1] + b2[1]) / 2]); ED.arrP = i + 1; ED.arrP0 = null; ED.vSel = i + 1; return; } }
       pan = { x, y, cx: S.view.cx, cy: S.view.cy }; return; }
     if (ED.ferr === 'trazer') { let best = null, bd = tol; for (const sg of fundo()) { const dd = ED_.distSeg(w, sg.a, sg.b); if (dd < bd) { bd = dd; best = sg; } }
       if (!best) return toast('Clique numa linha do fundo (clara).'); guardar(); ED_.linha(d, best.a, best.b, best.cat); salvarLogo(); desenharEd(); return; }
@@ -331,7 +344,11 @@ function ligarEditor() {
     ED.cursor = pontoMundo(x, y); if (ED.arrP != null) { finalSel().poly[ED.arrP] = ED.cursor.map(v => Math.round(v * 1e4) / 1e4); desenharEd(); return; } if (ED.arr) { ED.arr.l[ED.arr.k] = ED.cursor.map(v => Math.round(v * 1e4) / 1e4); } desenharEd(); };
   const fim = e => { P.delete(e.pointerId); if (P.size < 2) pin = null; if (!P.size) pan = null;
     if (ED.arr) { ED.arr = null; ED.pts = []; salvarLogo(); infoEd(); }
-    if (ED.arrP != null) { ED.arrP = null; RECS.delete(S.sel); salvarLogo(); desenharEd(); }
+    if (ED.arrP != null) { const P0 = finalSel().poly, i = ED.arrP, [x, y] = pontoTela(e); ED.arrP = null;
+      if (ED.arrP0 && Math.hypot(x - ED.arrP0[0], y - ED.arrP0[1]) < 4) { ED.hist.pop(); desenharEd(); infoEd(); return; }   // só um clique: canto selecionado
+      // solto em cima do canto vizinho: junta os dois
+      const viz = [P0[(i - 1 + P0.length) % P0.length], P0[(i + 1) % P0.length]]; if (P0.length > 3 && viz.some(q => Math.hypot(SX(q[0]) - SX(P0[i][0]), SY(q[1]) - SY(P0[i][1])) < 10)) { P0.splice(i, 1); ED.vSel = null; toast('Cantos juntados.'); }
+      RECS.delete(S.sel); salvarLogo(); desenharEd(); }
     if (ED.jan) { const j = ED.jan; ED.jan = null; if (Math.hypot(j.b[0] - j.a[0], j.b[1] - j.a[1]) * S.view.s > 6) ED_.naJanela(desenhoSel(), [Math.min(j.a[0], j.b[0]), Math.min(j.a[1], j.b[1]), Math.max(j.a[0], j.b[0]), Math.max(j.a[1], j.b[1])]).forEach(id => ED.sel.add(id)); desenharEd(); infoEd(); } };
   cv.onpointerup = fim; cv.onpointercancel = fim;
   cv.ondblclick = e => { if (ED.ferr !== 'contorno') return; const P0 = finalSel().poly; if (P0.length <= 3) return; const [x, y] = pontoTela(e);
@@ -344,7 +361,7 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) { e.preventDefault(); return desfazer(e.key.toLowerCase() === 'y'); }
   if (e.key === 'F8') { e.preventDefault(); ED.orto = !ED.orto; $('edOrto').setAttribute('aria-pressed', ED.orto); return; }
   if (e.key === 'Escape') { ED.buf = ''; if (ED.pts.length || ED.ferr !== 'sel') ferramenta('sel'); else { ED.sel.clear(); desenharEd(); infoEd(); } return; }
-  if (e.key === 'Delete' || (e.key === 'Backspace' && !ED.buf)) { e.preventDefault(); return apagarSel(); }
+  if (e.key === 'Delete' || (e.key === 'Backspace' && !ED.buf)) { e.preventDefault(); return ED.ferr === 'contorno' && ED.vSel != null ? apagarCanto(ED.vSel) : apagarSel(); }
   if (e.key === 'Backspace') { ED.buf = ED.buf.slice(0, -1); return infoEd(); }
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const v = ED.buf; ED.buf = ''; return digitado(v); }
   if (e.key.length === 1 && /[\w@<;,.\-]/.test(e.key)) { ED.buf += e.key; infoEd(); }
@@ -377,6 +394,7 @@ function desenharEd() {
   // contorno (área que aparece): tracejado; com a ferramenta Contorno, os cantos e os meios dos lados
   if (P0 && P0.length > 2) { c.beginPath(); P0.forEach((q, i) => i ? c.lineTo(SX(q[0]), SY(q[1])) : c.moveTo(SX(q[0]), SY(q[1]))); c.closePath(); c.setLineDash([7, 5]); c.strokeStyle = tok('--sel'); c.lineWidth = ED.ferr === 'contorno' ? 2 : 1; c.stroke(); c.setLineDash([]);
     if (ED.ferr === 'contorno') { c.fillStyle = tok('--panel'); c.lineWidth = 2; P0.forEach(q => { c.beginPath(); c.rect(SX(q[0]) - 6, SY(q[1]) - 6, 12, 12); c.fill(); c.stroke(); });
+      if (ED.vSel != null && P0[ED.vSel]) { c.fillStyle = tok('--sel'); c.beginPath(); c.rect(SX(P0[ED.vSel][0]) - 7, SY(P0[ED.vSel][1]) - 7, 14, 14); c.fill(); }
       c.fillStyle = tok('--sel'); P0.forEach((q, i) => { const r2 = P0[(i + 1) % P0.length]; c.beginPath(); c.arc(SX((q[0] + r2[0]) / 2), SY((q[1] + r2[1]) / 2), 4.5, 0, 7); c.fill(); }); } }
   // pontas das linhas selecionadas (arrastáveis)
   c.fillStyle = tok('--panel'); c.strokeStyle = tok('--sel'); c.lineWidth = 1.5;
