@@ -55,3 +55,11 @@ test('laje técnica: linha solta para fora da fachada entra quando o contorno a 
   const meio = P.map(p => [p[0], p[1] > 5.5 ? 6.3 : p[1]]);
   assert.strictEqual(laje(B.recorteFinal(b, meio)).filter(s => Math.abs(s[1] - s[3]) < 1e-9 && s[1] > 6.05).length, 0, 'contorno no meio da laje: a frente fica fora e as laterais cortadas não entram');
 });
+
+test('arco de porta solto (camada de esquadria) inteiro dentro do contorno fica inteiro, mesmo sem cômodo do apto a 60 cm', () => {
+  // arco na circulação (que não é do 01), com o contorno puxado até ele: o filtro do vizinho cortava trechos assim
+  const b = base(), [f] = B.proporFinais(b), arco = []; for (let i = 0; i <= 12; i++) { const a = i / 12 * Math.PI / 2; arco.push([1.0 + 0.5 * Math.cos(a), 1.9 + 0.5 * Math.sin(a)]); }
+  b.linhas.push({ cat: 'esquadria', pts: arco, fechado: false, peca: 0 });
+  const P = f.poly.map(p => [p[0], p[1] < 3.7 ? 1.7 : p[1]]), r = B.recorteFinal(b, P), l = r.linhas.find(x => x.pts === arco);
+  assert.ok(l && l.segs.length === 12, 'os 12 trechos do arco: ' + (l ? l.segs.length : 0));
+});

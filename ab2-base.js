@@ -230,12 +230,14 @@
     // porta ou janela (um bloco): entra inteira ou sai inteira, pela maioria dos pontos dentro do contorno (com folga)
     const esq = new Map(); for (const l of base.linhas) if (l.cat === 'esquadria' && l.peca && perto(l)) (esq.get(l.peca) || esq.set(l.peca, []).get(l.peca)).push(l);
     const esqDentro = new Set(); for (const [k, ls] of esq) { const pts = ls.flatMap(l => l.pts); if (pts.filter(p => dentro(p[0], p[1], P) || distPoli(p[0], p[1], P) < BORDA).length >= 0.5 * pts.length) esqDentro.add(k); }
-    const fora = [], extFora = [];   // fora: trechos que não enxergaram o apartamento (candidatos a arremate); extFora: os que entraram por dar para fora do prédio
+    const fora = [], extFora = [];   // fora: trechos que não enxergaram o apartamento (candidatos a arremate); extFora: os que o filtro antigo tirava (inteiros: arco de porta, laje técnica, sacada)
     for (const l of base.linhas) {
       if (!perto(l)) continue; const segs = [];
       if (l.cat === 'esquadria' && l.peca) { if (esqDentro.has(l.peca)) { for (let i = 0; i + 1 < l.pts.length; i++) segs.push([...l.pts[i], ...l.pts[i + 1]]); linhas.push({ cat: l.cat, segs, fechado: l.fechado, pts: l.pts }); segs.forEach(s => { inc(s[0], s[1]); inc(s[2], s[3]); }); } continue; }
       for (let i = 0; i + 1 < l.pts.length; i++) { const orig = paredes.find(w => w[0] === l.pts[i][0] && w[1] === l.pts[i][1] && w[2] === l.pts[i + 1][0] && w[3] === l.pts[i + 1][1]);
-        for (const sg of cortarSeg(l.pts[i], l.pts[i + 1], P, bbP)) { const r = sg.cortado[0] || sg.cortado[1] ? recuarPontas(sg, paredes, orig) : sg.slice(); if (!r) continue; if (l.cat === 'pilar' || enxerga(r, ve)) segs.push(r); else if (!sg.cortado[0] && !sg.cortado[1] && paraFora(r, ve)) { segs.push(r); extFora.push({ cat: l.cat, seg: r }); } else if (l.cat === 'parede') fora.push({ l, r }); } }
+        for (const sg of cortarSeg(l.pts[i], l.pts[i + 1], P, bbP)) { const r = sg.cortado[0] || sg.cortado[1] ? recuarPontas(sg, paredes, orig) : sg.slice(); if (!r) continue; const inteira = !sg.cortado[0] && !sg.cortado[1];
+          if (l.cat === 'pilar' || enxerga(r, ve)) segs.push(r); else if (inteira && l.cat !== 'parede') { segs.push(r); extFora.push({ cat: l.cat, seg: r }); }   // arco de porta, bancada…: inteiro dentro do contorno, fica (o filtro do vizinho é para paredes e pedaços cortados)
+          else if (inteira && paraFora(r, ve)) { segs.push(r); extFora.push({ cat: l.cat, seg: r }); } else if (l.cat === 'parede') fora.push({ l, r }); } }
       if (segs.length) { linhas.push({ cat: l.cat, segs, fechado: l.fechado && segs.length === l.pts.length - 1, pts: l.pts }); segs.forEach(s => { inc(s[0], s[1]); inc(s[2], s[3]); }); }
     }
     // arremate: trecho curto (até 45 cm) que liga, pelas duas pontas, faces de parede que ficaram (a ponta da parede na quina)

@@ -34,27 +34,40 @@ srv.listen(0, async () => {
     if (!nova) falha('a linha não foi criada'); else { const L = Math.hypot(nova.b[0] - nova.a[0], nova.b[1] - nova.a[1]); console.log('linha nova:', (L * 100).toFixed(1), 'cm'); if (Math.abs(L - 1.5) > 1e-6 || Math.abs(nova.a[1] - nova.b[1]) > 1e-9) falha('linha com orto de 150 cm esperada'); }
     await p.keyboard.press('Control+z'); await p.waitForTimeout(500); if ((await lerDes()).linhas.length !== d0.linhas.length) falha('desfazer não tirou a linha');
     await p.keyboard.press('Control+y'); await p.waitForTimeout(500); if ((await lerDes()).linhas.length !== d0.linhas.length + 1) falha('refazer não voltou a linha');
+    // Alinhar: linha inclinada (@100;50), Orto alinhado a ela, nova linha de 150 cm sai paralela
+    const ler01 = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais[0].desenho.linhas); }; }));
+    const telaEd = async (x, y) => { const v = (await p.$eval('#cv', c => c.dataset.vista)).split(',').map(Number), bx = await (await p.$('#cv')).boundingBox(); return [bx.x + bx.width / 2 + (x - v[0]) * v[2], bx.y + bx.height / 2 - (y - v[1]) * v[2]]; };
+    const antesA = (await ler01()).length; await p.click('[data-ferr="linha"]'); const [ix, iy] = await telaEd(1.2, 4.2); await p.mouse.click(ix, iy); await p.fill('#edVal', '@100;50'); await p.press('#edVal', 'Enter'); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    const inc = (await ler01()).slice(antesA)[0]; if (!inc) falha('linha inclinada não criada');
+    else { const [mx, my] = await telaEd((inc.a[0] + inc.b[0]) / 2, (inc.a[1] + inc.b[1]) / 2); await p.click('#edAlin'); await p.mouse.click(mx, my); await p.waitForTimeout(200);
+      console.log('alinhado a:', await p.textContent('#edAng'));
+      const [sx2, sy2] = await telaEd(1.5, 5.0); await p.mouse.click(sx2, sy2); const [cx2, cy2] = await telaEd(1.5 + 0.8, 5.0 + 0.45); await p.mouse.move(cx2, cy2); await p.fill('#edVal', '150'); await p.press('#edVal', 'Enter'); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+      const par = (await ler01()).slice(antesA + 1)[0], ang = l => Math.atan2(l.b[1] - l.a[1], l.b[0] - l.a[0]);
+      if (!par) falha('linha paralela não criada'); else { const L = Math.hypot(par.b[0] - par.a[0], par.b[1] - par.a[1]); console.log('paralela:', (L * 100).toFixed(1), 'cm, ângulos', (ang(inc) * 180 / Math.PI).toFixed(2), (ang(par) * 180 / Math.PI).toFixed(2));
+        if (Math.abs(L - 1.5) > 1e-3 || Math.abs(Math.sin(ang(par) - ang(inc))) > 1e-6) falha('a linha nova devia sair paralela à inclinada, com 150 cm'); }
+      await p.click('#edAlin'); const [vx0, vy0] = await telaEd(0.5, 0.5); await p.mouse.click(vx0, vy0); }
+    await p.click('#edUndo'); await p.click('#edUndo'); await p.waitForTimeout(300); await p.click('[data-ferr="sel"]'); if ((await ler01()).length !== antesA) falha('desfazer não tirou as duas linhas do teste do Alinhar');
     // título do final para a localização: ferramenta Título, clique na planta, A+ duas vezes
     await p.click('[data-ferr="titulo"]'); const cvT = await (await p.$('#cv')).boundingBox(); await p.mouse.click(cvT.x + cvT.width / 2 - 30, cvT.y + cvT.height / 2 + 10);
     await p.click('#edTmais'); await p.click('#edTmais'); await p.waitForTimeout(400);
     const rot = await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais[0].rotulo); }; }));
     console.log('título do 01:', JSON.stringify(rot)); if (!rot || !(rot.s > 1.4)) falha('o título do final não ficou salvo');
-    await p.keyboard.press('Control+z'); await p.waitForTimeout(300); await p.click('[data-ferr="sel"]');
+    await p.click('#edUndo'); await p.waitForTimeout(300); await p.click('[data-ferr="sel"]');
     // contorno com o desenho congelado (era o botão "sem efeito"): ferramenta Contorno, arrastar o 1º canto 40 px
     await p.click('[data-ferr="contorno"]');
     const lerTudo = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais[0]); }; }));
     const F0 = await lerTudo(), pts = F0.desenho.linhas.flatMap(l => [l.a, l.b]).concat(F0.desenho.pecas.flatMap(q => q.linhas.flat()));
     const bx = [Math.min(...pts.map(q => q[0])) - 0.8, Math.min(...pts.map(q => q[1])) - 0.8, Math.max(...pts.map(q => q[0])) + 0.8, Math.max(...pts.map(q => q[1])) + 0.8];
-    const sE = Math.min((cv2.width - 40) / (bx[2] - bx[0]), (cv2.height - 40) / (bx[3] - bx[1])), vx = cv2.x + cv2.width / 2 + (F0.poly[0][0] - (bx[0] + bx[2]) / 2) * sE, vy = cv2.y + cv2.height / 2 - (F0.poly[0][1] - (bx[1] + bx[3]) / 2) * sE;
+    const [vx, vy] = await telaEd(F0.poly[0][0], F0.poly[0][1]);
     await p.mouse.move(vx, vy); await p.mouse.down(); await p.mouse.move(vx, vy + 20, { steps: 4 }); await p.mouse.move(vx, vy + 40, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(500);
     const F1 = await lerTudo(); console.log('contorno (congelado):', JSON.stringify(F0.poly[0]), '→', JSON.stringify(F1.poly[0]));
     if (!(F1.poly[0][1] < F0.poly[0][1] - 0.2)) falha('o canto do contorno não andou com o desenho congelado');
     // apagar cantos: clicar e Delete; botão direito; Limpar contorno
-    const posV = (P, i) => [cv2.x + cv2.width / 2 + (P[i][0] - (bx[0] + bx[2]) / 2) * sE, cv2.y + cv2.height / 2 - (P[i][1] - (bx[1] + bx[3]) / 2) * sE];
-    let F2 = await lerTudo(), n0 = F2.poly.length, [ax, ay] = posV(F2.poly, 1);
+    const posV = async (P, i) => telaEd(P[i][0], P[i][1]);
+    let F2 = await lerTudo(), n0 = F2.poly.length, [ax, ay] = await posV(F2.poly, 1);
     await p.mouse.click(ax, ay); await p.keyboard.press('Delete'); await p.waitForTimeout(500); F2 = await lerTudo();
     if (F2.poly.length !== n0 - 1) falha('clicar no canto e Delete não apagou (' + n0 + ' → ' + F2.poly.length + ')');
-    [ax, ay] = posV(F2.poly, 1); await p.mouse.click(ax, ay, { button: 'right' }); await p.waitForTimeout(500); const F3 = await lerTudo();
+    [ax, ay] = await posV(F2.poly, 1); await p.mouse.click(ax, ay, { button: 'right' }); await p.waitForTimeout(500); const F3 = await lerTudo();
     if (F3.poly.length !== n0 - 2) falha('botão direito no canto não apagou');
     await p.click('#edLimpar'); await p.waitForTimeout(500); const F4 = await lerTudo(); console.log('cantos do contorno:', n0, '→', F3.poly.length, '→ limpo', F4.poly.length);
     if (F4.poly.length > F3.poly.length) falha('limpar contorno aumentou os cantos');
