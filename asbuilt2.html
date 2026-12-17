@@ -52,8 +52,10 @@ details>summary{font:700 .95rem var(--f-disp);cursor:pointer;min-height:32px}
 .fins-ed{display:flex;flex-wrap:wrap;gap:4px;grid-template-columns:none}.fins-ed .fin{min-width:42px;padding:0 8px}.edtop{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.edtop .edaj{margin-left:auto;display:flex;gap:4px;align-items:center}.edaj .tb{min-height:40px;padding:2px 6px}.edaj .tb span{display:none}
 .tb .tt{font:700 1rem var(--f-mono);line-height:22px;height:22px}canvas.kp{width:100%;border-radius:6px}
 .dlin{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.lnk.off{opacity:.45;pointer-events:none}label.lnk{cursor:pointer;display:inline-flex;align-items:center}
-.campo .plano{height:calc(100dvh - 190px)}.topo{display:grid;grid-template-columns:1fr 1fr;gap:8px}.acoes2{display:grid;grid-template-columns:1fr 1fr;gap:6px}.acoes2>*{min-height:40px}.clst>summary{font:600 .9rem var(--f-body);min-height:36px;display:flex;align-items:center}
+.campo .plano{height:calc(100dvh - 190px)}.topo{display:grid;grid-template-columns:1fr 1fr;gap:8px}.acoes2{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:6px}.acoes2>*{min-height:40px}.clst>summary{font:600 .9rem var(--f-body);min-height:36px;display:flex;align-items:center}
 @media (max-width:860px){.campo>.plano{order:-1;height:52dvh;min-height:300px}.campo>aside{padding:10px;gap:8px}}
+.topo3{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:6px}.topo3 select{padding-left:6px!important;padding-right:4px!important}.prog{display:grid;gap:4px}.prog .barra{margin:0}
+.mpos{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:8px;margin-top:4px}.desl{display:grid;grid-template-columns:1fr auto;gap:6px}.desl input{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:9px;color:var(--ink);font-size:1rem;min-width:0}.lnk.perigo{color:var(--bad)}
 .gv{display:grid;grid-template-columns:28px 1fr;align-items:start;margin:2px 0}.gv>input{width:20px;height:20px;margin-top:8px}.gv summary{font:600 .92rem var(--f-body);min-height:36px;display:flex;align-items:center;gap:6px}
 .medir{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}.mtit{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.mproj{font-size:.95rem}
 .minp{display:grid;grid-template-columns:48px 1fr auto 48px;gap:6px;align-items:center}.minp input{font:700 1.6rem var(--f-mono);background:var(--panel);color:var(--ink);border:1.5px solid var(--accent);border-radius:10px;text-align:center;min-height:52px;width:100%;min-width:0}.minp .ibtn{min-height:52px;justify-content:center}
@@ -560,7 +562,7 @@ function itensCampo(f, u, cam) {
   cam = cam || camadaOk(); u = u || { medidas: {} };
   if (cam === 'cotas') { const m = u.medidas || (u.medidas = {}); return cotasDe(f).map(c => ({ id: c.id, nome: c.amb || 'Cota', proj: CT_.valor(c).proj, real: m[c.id], set: v => { if (v == null) delete m[c.id]; else m[c.id] = v; } })); }
   const a = () => u.alturas || (u.alturas = {});
-  return pontosDe(cam, f, u).filter(p => p.h != null || S.editPts).map(p => ({ id: p.id, nome: (p.novo ? 'Novo · ' : '') + (AP_.SIMB[p.k] || AP_.SIMB.terminal)[1] + (p.circ ? ' · circ. ' + p.circ : ''), sub: p.conteudo, proj: p.h, real: (u.alturas || {})[p.id] != null ? u.alturas[p.id] : p.novo ? p.h : undefined, ponto: p,
+  return pontosDe(cam, f, u).filter(p => p.h != null || S.editPts).map(p => ({ id: p.id, nome: (p.novo ? 'Novo · ' : '') + (AP_.SIMB[p.k] || AP_.SIMB.terminal)[1] + (p.circ ? ' · circ. ' + (p.circ.length > 14 ? p.circ.slice(0, 12).replace(/,\s*[^,]*$/, '') + '…' : p.circ) : ''), sub: p.conteudo, proj: p.h, real: (u.alturas || {})[p.id] != null ? u.alturas[p.id] : p.novo ? p.h : undefined, ponto: p,
     set: v => { if (v == null) delete a()[p.id]; else a()[p.id] = v; } }));
 }
 // edições de posição do apartamento (modo restrito): u.ed[disciplina] = {mov, apag, novos}; o projeto não muda
@@ -579,59 +581,64 @@ async function acrescentarPonto(x, y) { const a = S.addPt, q = DI_.naParede(segs
 const progresso = (id, f, cam) => { const it = itensCampo(f, S.unis[id], cam).filter(x => x.proj != null); return it.filter(x => x.real != null).length + '/' + it.length; };
 function telaCampo() {
   const C = $('corpo'), F = S.tipo ? S.tipo.finais.filter(f => f.pavs.length && f.poly.length) : [];
-  if (!F.length) { C.innerHTML = `<div class="card"><p class="muted">Carregue a base do tipo e confira os finais e os pavimentos primeiro.</p></div>`; return; }
-  const f = F.find(g => aptosDe(g).includes(S.apto)) || F[0]; if (!aptosDe(f).includes(S.apto)) { S.apto = aptosDe(f)[0]; S.cotaSel = null; }
+  if (!F.length) { C.innerHTML = `<div class="card"><p class="muted">Carregue a planta na aba Base primeiro.</p></div>`; return; }
+  // pavimento → apto → o que medir (o mesmo caminho da prancha)
+  const pavs = [...new Set(F.flatMap(f => f.pavs))].sort((a, b) => a - b), f0 = F.find(g => aptosDe(g).includes(S.apto)) || F[0];
+  if (!aptosDe(f0).includes(S.apto)) { S.apto = aptosDe(f0)[0]; S.cotaSel = null; }
+  const pav = +S.apto.slice(0, -f0.final.length), f = f0, doPav = F.filter(g => g.pavs.includes(pav)).map(g => pav + g.final);
   if (S.sel !== f.final) { S.sel = f.final; S.view = null; }
-  const cam = camadaOk(), its = itensCampo(f, uniSel());
-  if (!its.some(x => x.id === S.cotaSel)) { const c = its.find(x => x.real == null); S.cotaSel = c ? c.id : null; }   // já abre no primeiro item a medir
-  // apartamento (pavimento + final) e o que medir: dois seletores; o resto só aparece quando serve
-  const todos = F.flatMap(g => aptosDe(g)).sort((a, b) => +a - +b), cams = [['cotas', 'Cotas']].concat(Object.keys(S.tipo.disc || {}).map(k => [k, DI_.NOMES[k]]));
+  const cam = camadaOk(), its = itensCampo(f, uniSel()).filter(x => x.proj != null);
+  if (!itensCampo(f, uniSel()).some(x => x.id === S.cotaSel)) { const c = its.find(x => x.real == null); S.cotaSel = c ? c.id : null; }   // já abre no primeiro item a medir
+  const cams = [['cotas', 'Cotas']].concat(Object.keys(S.tipo.disc || {}).map(k => [k, DI_.NOMES[k]])), op = (v, r, sel) => `<option value="${v}" ${String(v) === String(sel) ? 'selected' : ''}>${r}</option>`;
+  const cent = ['luz', 'exaustor', 'caixa-piso', 'tomada-piso', 'ralo', 'caixa-sifonada', 'condensadora', 'ventilador', 'alcapao'];
   C.innerHTML = `<div class="lay campo"><aside class="card">
-      <div class="topo"><div class="fld"><label for="cApt">Apto</label><select id="cApt">${todos.map(id => `<option value="${id}" ${id === S.apto ? 'selected' : ''}>${id}</option>`).join('')}</select></div>
-        <div class="fld"><label for="cCam">Medir</label><select id="cCam">${cams.map(([k, r]) => `<option value="${k}" ${k === cam ? 'selected' : ''}>${r}</option>`).join('')}</select></div></div>
-      ${cam !== 'cotas' ? `<div class="acoes2"><button class="opt" id="cEdit" aria-pressed="${!!S.editPts}">Editar posições</button><button class="opt" id="cComp" aria-pressed="${!!S.comparar}">Comparar</button></div>
-        ${S.editPts ? `<div class="medir"><div class="topo"><div class="fld"><label for="cTipo">Novo ponto</label><select id="cTipo">${(AP_.TIPOS[cam] || []).map(k => `<option value="${k}" ${S.addPt && S.addPt.k === k ? 'selected' : ''}>${esc((AP_.SIMB[k] || AP_.SIMB.terminal)[1])}</option>`).join('')}</select></div>
+      <div class="topo3"><div class="fld"><label for="cPav">Pavimento</label><select id="cPav">${pavs.map(v => op(v, v + 'º', pav)).join('')}</select></div>
+        <div class="fld"><label for="cApt">Apto</label><select id="cApt">${doPav.map(id => op(id, id, S.apto)).join('')}</select></div>
+        <div class="fld"><label for="cCam">Medir</label><select id="cCam">${cams.map(([k, r]) => op(k, r, cam)).join('')}</select></div></div>
+      ${cam !== 'cotas' ? `<div class="acoes2"><button class="opt" id="cEdit" aria-pressed="${!!S.editPts}">Editar posições</button>${S.editPts ? `<button class="opt" id="cComp" aria-pressed="${!!S.comparar}">Comparar</button><button class="opt" id="cMais" aria-pressed="${!!(S.addForm || S.addPt)}">+ Ponto</button>` : ''}</div>
+        ${S.editPts && (S.addForm || S.addPt) ? `<div class="medir"><div class="topo"><div class="fld"><label for="cTipo">Tipo</label><select id="cTipo">${(AP_.TIPOS[cam] || []).map(k => op(k, esc((AP_.SIMB[k] || AP_.SIMB.terminal)[1]), S.addPt ? S.addPt.k : '')).join('')}</select></div>
           <div class="fld"><label for="cAlt">Altura (cm)</label><input id="cAlt" inputmode="decimal" value="${S.addPt && S.addPt.h != null ? S.addPt.h : ''}" placeholder="30"></div></div>
-          <button class="btn" id="cAdd" aria-pressed="${!!S.addPt}">${S.addPt ? 'Toque perto da parede · cancelar' : '+ Ponto'}</button></div>` : ''}` : ''}
-      <p class="msg" id="cProg"></p><div id="cCota"></div></aside>
+          <button class="btn" id="cAdd">${S.addPt ? 'Toque na planta, perto da parede · cancelar' : 'Colocar na planta'}</button></div>` : ''}` : ''}
+      <div id="cCota"></div></aside>
     <div class="plano" id="plano"><canvas id="cv" aria-label="Planta do apartamento ${esc(S.apto)}"></canvas><div class="pov"><button class="ibtn" id="bFit">Enquadrar</button></div></div></div>`;
-  $('cCam').onchange = () => { S.camada = $('cCam').value; S.cotaSel = null; S.addPt = null; telaCampo(); };
+  $('cPav').onchange = () => { S.apto = $('cPav').value + f.final; if (!F.some(g => aptosDe(g).includes(S.apto))) S.apto = $('cPav').value + F[0].final; S.cotaSel = null; telaCampo(); };   // outro andar, o mesmo final
   $('cApt').onchange = () => { S.apto = $('cApt').value; S.cotaSel = null; telaCampo(); };
-  if ($('cEdit')) { $('cEdit').onclick = () => { S.editPts = !S.editPts; S.addPt = null; telaCampo(); }; $('cComp').onclick = () => { S.comparar = !S.comparar; telaCampo(); }; }
+  $('cCam').onchange = () => { S.camada = $('cCam').value; S.cotaSel = null; S.addPt = null; S.addForm = false; telaCampo(); };
+  if ($('cEdit')) $('cEdit').onclick = () => { S.editPts = !S.editPts; S.addPt = null; S.addForm = false; if (!S.editPts) S.comparar = false; telaCampo(); };
+  if ($('cComp')) $('cComp').onclick = () => { S.comparar = !S.comparar; telaCampo(); };
+  if ($('cMais')) $('cMais').onclick = () => { S.addForm = !(S.addForm || S.addPt); S.addPt = null; telaCampo(); };
   if ($('cAdd')) $('cAdd').onclick = () => { if (S.addPt) { S.addPt = null; return telaCampo(); } const k = $('cTipo').value, t2 = String($('cAlt').value).trim().replace(',', '.'), h = t2 === '' ? null : +t2;
-    const centro = ['luz', 'exaustor', 'caixa-piso', 'tomada-piso', 'ralo', 'caixa-sifonada', 'condensadora', 'ventilador', 'alcapao'].includes(k); if (!centro && !(h > 0 && h < 1000)) return toast('Digite a altura do ponto em cm.');
-    S.addPt = { k, h: centro ? null : Math.round(h) }; telaCampo(); };
+    if (!cent.includes(k) && !(h > 0 && h < 1000)) return toast('Digite a altura do ponto em cm.');
+    S.addPt = { k, h: cent.includes(k) ? null : Math.round(h) }; telaCampo(); };
   $('bFit').onclick = () => { S.view = null; desenhar(); };
   ligarPlano(); desenhar(); painelCota();
 }
 // item mais perto do toque: a linha da cota ou o ponto
 function acharItem(f, w, tol) { if (camadaOk() === 'cotas') return acharCota(f, w, tol); let best = null, bd = tol * 1.5;
   for (const it of itensCampo(f, uniSel())) { const d = Math.hypot(it.ponto.x - w[0], it.ponto.y - w[1]); if (d < bd) { bd = d; best = it; } } return best; }
+/* um quadro só: o item escolhido (medida e, com Editar posições, a posição), o progresso e a lista */
 function painelCota() {
   const el = $('cCota'), f = finalSel(), u = uniSel(); if (!el || !f || !u) return; const cs = itensCampo(f, u), ct = cs.find(c => c.id === S.cotaSel), med = cs.filter(c => c.proj != null), feitas = med.filter(c => c.real != null).length, cot = camadaOk() === 'cotas';
-  $('cProg').innerHTML = cs.length ? `<span class="barra"><i style="width:${Math.round(100 * feitas / (med.length || 1))}%"></i></span>${feitas} de ${med.length} ${cot ? 'medidas' : 'alturas'} · apto ${esc(S.apto)}` : cot ? 'Este final ainda não tem cotas: crie no editor do final (aba Base).' : 'Nenhum ponto com altura neste final.';
-  // lista de todos os itens do apartamento: tocar escolhe
-  const st = c => c.real == null ? '' : Math.abs(c.real - c.proj) >= 0.5 ? 'dif' : 'ok';
-  const lista = cs.map((c, i) => `<button class="clin ${st(c)}" data-ct="${c.id}" aria-pressed="${c.id === S.cotaSel}"><span>${i + 1}. ${esc(c.nome)}</span><b>${c.real == null ? '—' : CT_.fmt(c.real)}</b><small>${c.proj == null ? 'teto/piso' : 'proj. ' + c.proj}</small></button>`).join('');
-  if (!ct) { el.innerHTML = (cs.length ? `<p class="muted">Toque num item da planta ou da lista.</p><div class="clista">${lista}</div>` : '') + (S.editPts && !cot ? listaApagados(f, u) : ''); ligarPosicao(f, u, {}); ligarLista(); return; }
-  const i = cs.indexOf(ct);
-  if (ct.proj == null) { el.innerHTML = `<div class="medir"><div class="mtit"><b>${esc(ct.nome)}</b></div><small class="muted">${esc(ct.sub || '')} · sem altura (teto ou piso)</small></div>${painelPosicao(ct.ponto)}<div class="clista">${lista}</div>${listaApagados(f, u)}`; ligarPosicao(f, u, ct); ligarLista(); return; }
-  el.innerHTML = `<div class="medir"><div class="mtit"><b>${esc(ct.nome)}</b><span class="muted">${i + 1} de ${cs.length}</span></div>${ct.sub ? `<small class="muted">${esc(ct.sub)}</small>` : ''}
-      <div class="mproj">${cot ? 'Projeto' : 'Altura de projeto'} <b>${ct.proj} cm</b></div>
+  const prog = med.length ? `<span class="barra"><i style="width:${Math.round(100 * feitas / med.length)}%"></i></span><span class="muted">${feitas} de ${med.length} ${cot ? 'medidas' : 'alturas'}</span>` : `<span class="muted">${cot ? 'Este final ainda não tem cotas: crie na aba Base (Cota ou Propor cotas).' : 'Nenhum ponto com altura neste final.'}</span>`;
+  const st = c => c.real == null || c.proj == null ? '' : Math.abs(c.real - c.proj) >= 0.5 ? 'dif' : 'ok';
+  const lista = `<details class="clst" ${S.lista ? 'open' : ''}><summary>Lista (${cs.length})</summary><div class="clista">${cs.map((c, i) => `<button class="clin ${st(c)}" data-ct="${c.id}" aria-pressed="${c.id === S.cotaSel}"><span>${i + 1}. ${esc(c.nome)}</span><b>${c.real == null ? '—' : CT_.fmt(c.real)}</b><small>${c.proj == null ? 'teto/piso' : 'proj. ' + c.proj}</small></button>`).join('')}</div></details>${S.editPts && !cot ? listaApagados(f, u) : ''}`;
+  if (!ct) { el.innerHTML = `<div class="prog">${prog}</div>${cs.length ? '<p class="muted">Toque num item na planta ou na lista.</p>' : ''}${lista}`; ligarPosicao(f, u, {}); ligarLista(); return; }
+  const im = med.indexOf(ct), cab = `<div class="mtit"><b>${esc(ct.nome)}</b></div>${ct.sub && ct.sub !== ct.nome ? `<small class="muted">${esc(ct.sub)}</small>` : ''}`;
+  const pos = S.editPts && ct.ponto ? painelPosicao(ct.ponto) : '';
+  if (ct.proj == null) { el.innerHTML = `<div class="prog">${prog}</div><div class="medir">${cab}<small class="muted">Sem altura (teto ou piso).</small>${pos}</div>${lista}`; ligarPosicao(f, u, ct); ligarLista(); return; }
+  el.innerHTML = `<div class="prog">${prog}</div><div class="medir">${cab}
+      <div class="mproj">${cot ? 'Projeto' : 'Altura de projeto'} <b>${ct.proj} cm</b>${ct.real != null ? ' <button class="lnk" id="cLimpa">Limpar medida</button>' : ''}</div>
       <div class="minp"><button class="ibtn" data-pass="-1" aria-label="Menos 1 cm">−1</button><input id="cVal" type="text" inputmode="decimal" autocomplete="off" value="${ct.real == null ? '' : CT_.fmt(ct.real)}" placeholder="${ct.proj}" aria-label="Medida da obra em centímetros"><span>cm</span><button class="ibtn" data-pass="1" aria-label="Mais 1 cm">+1</button></div>
       <div class="mdif" id="cDif" aria-live="polite"></div>
-      <div class="mbts"><button class="ibtn" id="cAnt" ${i ? '' : 'disabled'} aria-label="Anterior">◀</button><button class="btn" id="cOk">Salvar ▶</button><button class="ibtn" id="cIgual">= projeto</button></div>
-      <button class="lnk" id="cLimpa" ${ct.real == null ? 'hidden' : ''}>Apagar esta medida</button></div>
-    ${S.editPts && ct.ponto ? painelPosicao(ct.ponto) : ''}
-    <details class="clst" ${S.lista ? 'open' : ''}><summary>Lista (${cs.length})</summary><div class="clista">${lista}</div></details>${S.editPts && !cot ? listaApagados(f, u) : ''}`;
+      <div class="mbts"><button class="ibtn" id="cAnt" ${im > 0 ? '' : 'disabled'} aria-label="Anterior">◀</button><button class="btn" id="cOk">Salvar ▶</button><button class="ibtn" id="cIgual">= projeto</button></div>${pos}</div>${lista}`;
   const ler = () => { const t = String($('cVal').value).trim().replace(',', '.'); return t === '' ? null : +t; };
   const dif = () => { const n = ler(), d = $('cDif'); if (n == null) { d.textContent = ''; d.className = 'mdif'; return; } if (!(n > 0 && n < 10000)) { d.textContent = 'Medida inválida'; d.className = 'mdif dif'; return; }
     const x = Math.round((n - ct.proj) * 10) / 10; d.textContent = Math.abs(x) < 0.5 ? 'Igual ao projeto' : (x > 0 ? '+' : '−') + CT_.fmt(Math.abs(x)) + ' cm do projeto'; d.className = 'mdif ' + (Math.abs(x) < 0.5 ? 'ok' : 'dif'); };
   const gravar = val => { ct.set(val); u.em = new Date().toISOString(); salvarUnis();
-    if (val != null) { const novos = itensCampo(f, u), prox = novos.slice(i + 1).concat(novos.slice(0, i)).find(c => c.real == null); S.cotaSel = prox ? prox.id : null; if (!prox) toast('Tudo medido no apto ' + S.apto + '.'); } painelCota(); desenhar(); };
+    if (val != null) { const novos = itensCampo(f, u).filter(c => c.proj != null), j = novos.findIndex(c => c.id === ct.id), prox = novos.slice(j + 1).concat(novos.slice(0, j)).find(c => c.real == null); S.cotaSel = prox ? prox.id : null; if (!prox) toast('Tudo medido no apto ' + S.apto + '.'); } painelCota(); desenhar(); };
   $('cOk').onclick = () => { const n = ler(); if (n == null) return toast('Digite a medida ou toque em “= projeto”.'); if (!(n > 0 && n < 10000)) return toast('Digite a medida em centímetros.'); gravar(Math.round(n * 10) / 10); };
-  $('cIgual').onclick = () => gravar(ct.proj); $('cLimpa').onclick = () => gravar(null);
-  $('cAnt').onclick = () => { S.cotaSel = cs[i - 1].id; painelCota(); desenhar(); };
+  $('cIgual').onclick = () => gravar(ct.proj); if ($('cLimpa')) $('cLimpa').onclick = () => gravar(null);
+  $('cAnt').onclick = () => { S.cotaSel = med[im - 1].id; painelCota(); desenhar(); };
   el.querySelectorAll('[data-pass]').forEach(b => b.onclick = () => { const n = ler(); $('cVal').value = CT_.fmt((n == null ? ct.proj : n) + +b.dataset.pass); dif(); });
   $('cVal').oninput = dif; $('cVal').onkeydown = e => { if (e.key === 'Enter') $('cOk').click(); }; dif(); ligarLista();
   ligarPosicao(f, u, ct);
@@ -647,14 +654,14 @@ function ligarPosicao(f, u, ct) { const el = $('cCota');
   el.querySelectorAll('.clst').forEach(d => d.ontoggle = () => { S.lista = d.open; });
   if ($('cVal') && !matchMedia('(pointer: coarse)').matches) $('cVal').focus({ preventScroll: true });   // no celular o teclado só abre quando tocar no campo
 }
-// posição do ponto escolhido (Editar posições): deslocamento ao longo da parede, voltar, apagar
+// posição do ponto escolhido (Editar posições): deslocamento ao longo da parede, voltar, remover — dentro do quadro da medida
 function painelPosicao(p) { const d = Math.round(DI_.deslocamento(p) * 100);
-  return `<div class="medir"><b>Posição</b><small class="muted">${p.novo ? 'Ponto acrescentado neste apartamento.' : p.movido ? 'Movido ' + Math.abs(d) + ' cm para a ' + (d > 0 ? 'direita' : 'esquerda') + ' (de quem olha a parede).' : 'Na posição do projeto.'}</small>
-    <div class="grid2"><div class="fld"><label for="cDesl">${p.novo ? 'Deslocar (cm)' : 'Deslocamento do projeto (cm)'}</label><input id="cDesl" inputmode="decimal" value="${p.novo ? '' : d || ''}" placeholder="+ direita · − esquerda"></div><button class="ibtn" id="cDeslOk">Aplicar</button></div>
-    <div class="row">${p.movido ? '<button class="lnk" id="cVolta">Voltar à posição do projeto</button>' : ''}<button class="lnk" id="cApag">${p.novo ? 'Excluir o ponto novo' : 'Apagar o ponto (não existe na obra)'}</button></div></div>`; }
+  return `<div class="mpos"><div class="mtit"><b>Posição</b><small class="muted">${p.novo ? 'acrescentado aqui' : p.movido ? Math.abs(d) + ' cm para a ' + (d > 0 ? 'direita' : 'esquerda') : 'como no projeto'}</small></div>
+    <div class="desl"><input id="cDesl" inputmode="decimal" value="${p.novo ? '' : d || ''}" placeholder="cm: + direita · − esquerda" aria-label="Deslocamento ao longo da parede, em cm (de quem olha a parede)"><button class="ibtn" id="cDeslOk">Mover</button></div>
+    <div class="row">${p.movido ? '<button class="lnk" id="cVolta">Voltar ao projeto</button>' : ''}<button class="lnk perigo" id="cApag">Remover ponto</button></div></div>`; }
 function listaApagados(f, u) { const ap = Object.keys(((u.ed || {})[S.camada] || {}).apag || {}); if (!ap.length) return '';
   const pts = S.tipo.disc[S.camada].pontos.filter(p => p.final === f.final && ap.includes(p.id));
-  return `<div class="medir"><b>Apagados neste apartamento</b>${pts.map(p => `<div class="row"><span>${esc((AP_.SIMB[p.k] || AP_.SIMB.terminal)[1])}${p.h != null ? ' · ' + p.h + ' cm' : ''}</span><button class="lnk" data-rest="${p.id}">Restaurar</button></div>`).join('')}</div>`; }
+  return `<details class="clst"><summary>Removidos (${pts.length})</summary>${pts.map(p => `<div class="row"><span>${esc((AP_.SIMB[p.k] || AP_.SIMB.terminal)[1])}${p.h != null ? ' · ' + p.h + ' cm' : ''}</span><button class="lnk" data-rest="${p.id}">Restaurar</button></div>`).join('')}</details>`; }
 function ligarLista() { $('cCota').querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { S.cotaSel = b.dataset.ct; painelCota(); desenhar(); }); }
 
 /* ======================= prancha ======================= */

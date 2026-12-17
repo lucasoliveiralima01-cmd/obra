@@ -67,12 +67,12 @@ srv.listen(0, async () => {
     await p.click('[data-fin="01"]');
     // medições: o apto 401 abre na primeira cota; medir uma (247) e marcar outra como igual ao projeto
     await p.getByRole('button', { name: 'Medições' }).click(); await p.waitForSelector('#cVal');
-    const prog = await p.textContent('#cProg'), nC = +(prog.match(/de (\d+) medidas/) || [])[1]; console.log('medições:', prog); if (!(nC >= 2)) falha('poucas cotas propostas: ' + prog);
+    const prog = await p.textContent('.prog'), nC = +(prog.match(/de (\d+) medidas/) || [])[1]; console.log('medições:', prog); if (!(nC >= 2)) falha('poucas cotas propostas: ' + prog);
     await p.fill('#cVal', '247'); await p.press('#cVal', 'Enter'); await p.click('#cIgual'); await p.waitForTimeout(400);
     const uni = await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('unidadesA'); g.onsuccess = () => ok(g.result); }; }));
     const med = Object.values((uni && uni[await p.inputValue('#cApt')] || {}).medidas || {}); console.log('medidas salvas:', JSON.stringify(med));
     if (med.length !== 2 || !med.includes(247)) falha('medidas não ficaram salvas');
-    if (!/^2 de/.test(await p.textContent('#cProg'))) falha('progresso não contou as medidas');
+    if (!/2 de/.test(await p.textContent('.prog'))) falha('progresso não contou as medidas');
     await tela('2c-medicoes');
     // disciplinas: posição pelos pilares (estrutura deslocada 30 m / -4 m) e a elétrica; 4 tomadas no 01, 2 no 02
     await p.getByRole('button', { name: 'Base', exact: true }).click(); await p.waitForSelector('#fRef', { state: 'attached' });
@@ -84,8 +84,8 @@ srv.listen(0, async () => {
     await tela('2d-disciplinas');
     // altura medida no campo (camada Elétrica)
     await p.getByRole('button', { name: 'Medições' }).click(); await p.selectOption('#cCam', 'eletrica'); await p.waitForSelector('#cVal');
-    if (!/0 de 4 alturas/.test(await p.textContent('#cProg'))) falha('alturas do 01: ' + await p.textContent('#cProg'));
-    await p.fill('#cVal', '33'); await p.press('#cVal', 'Enter'); await p.waitForTimeout(300); if (!/1 de 4 alturas/.test(await p.textContent('#cProg'))) falha('altura não contou');
+    if (!/0 de 4 alturas/.test(await p.textContent('.prog'))) falha('alturas do 01: ' + await p.textContent('.prog'));
+    await p.fill('#cVal', '33'); await p.press('#cVal', 'Enter'); await p.waitForTimeout(300); if (!/1 de 4 alturas/.test(await p.textContent('.prog'))) falha('altura não contou');
     // modo restrito: deslocar 20 cm pelo número, arrastar outro ponto, apagar um e acrescentar uma tomada
     const lerUni = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('unidadesA'); g.onsuccess = () => ok(g.result['101']); }; }));
     const tela2 = async (x, y) => { await p.$eval('#cv', c => c.scrollIntoView({ block: 'center' })); const v = (await p.$eval('#cv', c => c.dataset.vista)).split(',').map(Number), b = await (await p.$('#cv')).boundingBox(); return [b.x + b.width / 2 + (x - v[0]) * v[2], b.y + b.height / 2 - (y - v[1]) * v[2]]; };
@@ -97,7 +97,7 @@ srv.listen(0, async () => {
     const [qx, qy] = await tela2(2.5, 5.83); await p.mouse.move(qx, qy); await p.mouse.down(); await p.mouse.move(qx + 20, qy + 15, { steps: 4 }); await p.mouse.move(qx + 40, qy + 30, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(300);
     U = await lerUni(); const m25 = U.ed.eletrica.mov[i25]; console.log('arrastado:', JSON.stringify(m25)); if (!m25 || !(m25[0] > 2.6) || m25[1] !== 5.83) falha('arrastar: o ponto devia correr só ao longo da parede');
     await p.click(`[data-ct="${i35}"]`); await p.click('#cApag'); await p.waitForTimeout(300); U = await lerUni(); if (!U.ed.eletrica.apag[i35] || !(await p.$('[data-rest]'))) falha('apagar ponto');
-    await p.selectOption('#cTipo', 'tomada'); await p.fill('#cAlt', '30'); await p.click('#cAdd'); const [nx, ny] = await tela2(2.0, 5.55); await p.mouse.click(nx, ny); await p.waitForTimeout(400);
+    await p.click('#cMais'); await p.selectOption('#cTipo', 'tomada'); await p.fill('#cAlt', '30'); await p.click('#cAdd'); const [nx, ny] = await tela2(2.0, 5.55); await p.mouse.click(nx, ny); await p.waitForTimeout(400);
     U = await lerUni(); const nv = U.ed.eletrica.novos[0]; console.log('novo:', JSON.stringify(nv)); if (!nv || Math.abs(nv.y - 5.85) > 0.01 || nv.dir[1] !== -1 || nv.h !== 30) falha('o ponto novo devia encostar na parede norte e abrir para o cômodo');
     await p.click('#cComp'); await tela('2e-editar-pontos'); await p.click('#cComp'); await p.click('#cEdit');
     await p.selectOption('#cCam', 'cotas');
