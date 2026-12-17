@@ -266,6 +266,8 @@ function infoEd() { const p = PEDE[ED.ferr], t = typeof p === 'function' ? p() :
   const n = $('edSelN'); if (n) n.textContent = ED.sel.size ? ED.sel.size + ' selecionado(s)' : ''; }
 function telaEditor() {
   const C = $('corpo'), f = finalSel();
+  // o desfazer é de um final só: outro final (ou outro DXF) começa com o histórico e a seleção vazios
+  if (ED.final !== f || ED.tipo !== S.tipo) { ED.hist = []; ED.futuro = []; ED.sel.clear(); ED.vSel = null; ED.final = f; ED.tipo = S.tipo; }
   const bt = (id, k, rot, at, extra) => `<button class="tb" ${id} title="${esc(rot + (at ? ' (' + at + ')' : ''))}" ${extra || ''}>${ico(k)}<span>${rot}</span></button>`;
   C.innerHTML = `<div class="ed"><div class="edtop"><button class="ibtn" id="edSair">${ico('voltar')} Voltar</button><b>Final ${esc(f.final)} · ${esc(faixa(f))}</b><span class="muted" id="edSelN"></span></div>
     <div class="faixa" role="toolbar" aria-label="Ferramentas do desenho">

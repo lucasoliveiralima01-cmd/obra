@@ -60,6 +60,12 @@ srv.listen(0, async () => {
     if (F4.poly.length > F3.poly.length) falha('limpar contorno aumentou os cantos');
     await tela('2b-editor');
     await p.click('#edSair');
+    // desfazer não passa de um final para outro: abrir o 02 e dar Ctrl+Z não pode mudar o 02
+    await p.click('[data-fin="02"]'); await p.click('#bDes'); await p.waitForSelector('#edCmd'); await p.waitForTimeout(400);
+    const ler02 = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(JSON.stringify(g.result.finais[1].desenho)); }; }));
+    const d02 = await ler02(); await p.keyboard.press('Control+z'); await p.waitForTimeout(500);
+    if (await ler02() !== d02) falha('Ctrl+Z no final 02 trocou o desenho dele (histórico do 01)');
+    await p.click('#edSair'); await p.click('[data-fin="01"]');
     // prancha
     await p.getByRole('button', { name: 'Prancha' }).click(); await p.waitForSelector('#pCv');
     const esc = await p.textContent('#pMsg'); if (!/1:25/.test(esc)) falha('escala na A3: ' + esc);
