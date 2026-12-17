@@ -38,3 +38,18 @@ test('altura: medida diferente do projeto', () => {
   assert.deepStrictEqual(D.altura(p, { alturas: { x: 33 } }), { proj: 30, real: 33, mudou: true });
   assert.strictEqual(D.altura(p, null).mudou, false);
 });
+
+test('edições do apartamento: mover, apagar e acrescentar sem mexer no projeto', () => {
+  const proj = [{ id: 'a', x: 1, y: 2, dir: [0, -1] }, { id: 'b', x: 3, y: 2, dir: [0, -1] }], copia = JSON.stringify(proj);
+  const r = D.aplicarEdicoes(proj, { mov: { a: [1.2, 2] }, apag: { b: 1 }, novos: [{ id: 'n', x: 5, y: 2, dir: [0, -1] }] });
+  assert.deepStrictEqual(r.map(p => p.id), ['a', 'n']); assert.strictEqual(JSON.stringify(proj), copia, 'o projeto não muda');
+  assert.ok(r[0].movido && r[0].x0 === 1 && r[1].novo);
+  assert.strictEqual(D.deslocamento(r[0]), 0.2, 'parede norte, abrindo para baixo: +x é a direita de quem olha a parede');
+  assert.strictEqual(D.aplicarEdicoes(proj, null), proj);
+});
+
+test('naParede: o ponto novo encosta na face mais perto e abre para o cômodo', () => {
+  const b = base(), R = B.raster(b, 0.05), q = D.naParede(D.segsParede(b), R, 2.0, 5.55);
+  assert.deepStrictEqual([q.x, q.y, q.dir.map(v => v + 0)], [2, 5.85, [0, -1]]);
+  assert.strictEqual(D.naParede(D.segsParede(b), R, 2.0, 4.6), null, 'longe das paredes (mais de 60 cm): não acrescenta');
+});

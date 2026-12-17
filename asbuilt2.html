@@ -224,7 +224,7 @@ function desenhar() {
   const t = S.tipo, f = finalSel(), todo = S.verTodo || S.editar || !f;
   const rec = todo ? { linhas: t.base.linhas.map(l => ({ cat: l.cat, pts: l.pts, fechado: l.fechado, segs: null })), pecas: t.base.pecas, textos: t.base.textos, bb: t.base.bb } : recorte(f);
   if (!S.view) enquadrar(S.editar && f ? polyBB(f.poly, 1.5) : rec.bb);
-  c.fillStyle = tok('--plan-bg'); c.fillRect(0, 0, r.width, r.height);
+  c.fillStyle = tok('--plan-bg'); c.fillRect(0, 0, r.width, r.height); CV.dataset.vista = [S.view.cx, S.view.cy, S.view.s].join(',');   // para os testes de tela acharem os pontos
   const vis = t.vis, ve = k => vis.cat[k] !== undefined ? vis.cat[k] : PR.VIS_PADRAO.cat[k];
   const cor = { parede: tok('--wall'), pilar: tok('--wall'), esquadria: tok('--fin'), forro: tok('--peca'), hachura: tok('--peca'), cota: tok('--peca'), outro: tok('--peca'), texto: tok('--peca'), etiqueta: tok('--peca') };
   c.fillStyle = tok('--pil');
@@ -254,14 +254,19 @@ const COR_DISC = { eletrica: [214, 150, 0], gas: [196, 70, 190], hidraulica: [30
 function desenharDiscTela(c, f, todo, uni, selId, so) {
   const t = S.tipo; if (!t || !t.disc) return; const tp = PR.telaPdf(c, 1, () => {}), kk = Math.max(0.7, Math.min(6, S.view.s * 0.05)), PTt = mm => mm * 2.4 / 0.3528;
   for (const k of Object.keys(t.disc)) { if (so ? so !== k : !(t.vis.disc || {})[k]) continue;
-    DI_.desenharPontos(tp, SX, SY, t.disc[k].pontos.filter(p => todo || !f || p.final === f.final), uni, AP_, kk, PTt, COR_DISC[k], selId); }
+    const orig = t.disc[k].pontos.filter(p => todo || !f || p.final === f.final), ed = uni && uni.ed && uni.ed[k];
+    // comparar (só na tela): o projeto transparente por baixo e um tracejado até onde o ponto foi
+    if (so && S.comparar && ed) { c.globalAlpha = 0.3; DI_.desenharPontos(tp, SX, SY, orig, null, AP_, kk, PTt, [120, 120, 120]); c.globalAlpha = 1; }
+    const pts = DI_.aplicarEdicoes(orig, ed);
+    if (so && S.comparar) { c.setLineDash([4, 3]); c.strokeStyle = 'rgb(200,30,30)'; c.lineWidth = 1.2; c.beginPath(); for (const p of pts) if (p.movido) { c.moveTo(SX(p.x0), SY(p.y0)); c.lineTo(SX(p.x), SY(p.y)); } c.stroke(); c.setLineDash([]); }
+    DI_.desenharPontos(tp, SX, SY, pts, uni, AP_, kk, PTt, COR_DISC[k], selId); }
 }
 const polyBB = (P, m) => { const xs = P.map(p => p[0]), ys = P.map(p => p[1]); return [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m]; };
 // cantos das paredes, pilares e esquadrias: o contorno encaixa neles ao arrastar
 let PONTOS = null, SNAP = null;
 const pontosSnap = () => PONTOS || (PONTOS = S.tipo.base.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar' || l.cat === 'esquadria').flatMap(l => l.pts));
 function ligarPlano() {
-  const cv = $('cv'), P = new Map(); let arr = null, pan = null, pin = null, polyAntes = null;
+  const cv = $('cv'), P = new Map(); let arr = null, pan = null, pin = null, polyAntes = null, arrP = null;
   const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const alvo = (x, y) => { const f = finalSel(); if (!S.editar || !f) return null;
     for (let i = 0; i < f.poly.length; i++) if (Math.hypot(SX(f.poly[i][0]) - x, SY(f.poly[i][1]) - y) < 14) return i;
@@ -272,14 +277,21 @@ function ligarPlano() {
     if (e.button === 2 && S.editar && finalSel()) { const f = finalSel(), i = f.poly.findIndex(p => Math.hypot(SX(p[0]) - x, SY(p[1]) - y) < 14); P.delete(e.pointerId);
       if (i >= 0 && f.poly.length > 3) { f.poly.splice(i, 1); RECS.delete(S.sel); salvarTipo(); desenhar(); } return; }
     if (P.size === 2) { arr = null; const [a, b] = [...P.values()]; pin = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: S.view.s }; return; }
+    // Medições, Editar posições: arrastar um ponto ao longo da parede
+    if (S.aba === 'campo' && S.editPts && !S.addPt && camadaOk() !== 'cotas') { const it = acharItem(finalSel(), [WX(x), WY(y)], 16 / S.view.s);
+      if (it) { S.cotaSel = it.id; arrP = { it, w: DI_.aoLongo(it.ponto.dir), ini: [WX(x), WY(y)], p0: [it.ponto.x, it.ponto.y] }; painelCota(); desenhar(); return; } }
     const antes = finalSel() ? finalSel().poly.map(v => v.slice()) : null, i = alvo(x, y); if (i != null) { arr = i; polyAntes = antes; return; } pan = { x, y, cx: S.view.cx, cy: S.view.cy }; };
   cv.onpointermove = e => { if (!P.has(e.pointerId)) return; const [x, y] = pos(e); P.set(e.pointerId, [x, y]);
     if (pin && P.size === 2) { const [a, b] = [...P.values()]; S.view.s = Math.max(2, Math.min(2000, pin.s * Math.hypot(a[0] - b[0], a[1] - b[1]) / pin.d)); desenhar(); return; }
+    if (arrP) { const t = (WX(x) - arrP.ini[0]) * arrP.w[0] + (WY(y) - arrP.ini[1]) * arrP.w[1]; moverPonto(arrP.it.ponto, arrP.p0[0] + arrP.w[0] * t, arrP.p0[1] + arrP.w[1] * t); desenhar(); return; }
     if (arr != null) { let wx = WX(x), wy = WY(y); SNAP = null; let bd = 12;
       for (const p of pontosSnap()) { const d = Math.hypot(SX(p[0]) - x, SY(p[1]) - y); if (d < bd) { bd = d; SNAP = p; } }
       if (SNAP) { wx = SNAP[0]; wy = SNAP[1]; } finalSel().poly[arr] = [Math.round(wx * 1000) / 1000, Math.round(wy * 1000) / 1000]; desenhar(); return; }
     if (pan) { S.view.cx = pan.cx - (x - pan.x) / S.view.s; S.view.cy = pan.cy + (y - pan.y) / S.view.s; desenhar(); } };
   const fim = async e => { P.delete(e.pointerId); if (P.size < 2) pin = null;
+    if (arrP && !P.size) { arrP = null; salvarUnis(); painelCota(); desenhar(); return; }
+    // + Ponto: o toque diz onde (encosta na parede mais perto)
+    if (S.aba === 'campo' && S.addPt && pan && !P.size) { const [x, y] = pos(e); if (Math.hypot(x - pan.x, y - pan.y) < 6) { pan = null; return acrescentarPonto(WX(x), WY(y)); } }
     if (S.aba === 'campo' && pan && !P.size) { const [x, y] = pos(e); if (Math.hypot(x - pan.x, y - pan.y) < 6) { const ct = acharItem(finalSel(), [WX(x), WY(y)], 16 / S.view.s); if (ct) { S.cotaSel = ct.id; painelCota(); desenhar(); } } }
     if (arr != null && !P.size) { const f = finalSel(), i = arr; arr = null; SNAP = null;
       if (f.poly.length > 3 && [f.poly[(i - 1 + f.poly.length) % f.poly.length], f.poly[(i + 1) % f.poly.length]].some(q => Math.hypot(SX(q[0]) - SX(f.poly[i][0]), SY(q[1]) - SY(f.poly[i][1])) < 10)) f.poly.splice(i, 1);   // solto no vizinho: junta
@@ -516,10 +528,23 @@ function itensCampo(f, u, cam) {
   cam = cam || camadaOk(); u = u || { medidas: {} };
   if (cam === 'cotas') { const m = u.medidas || (u.medidas = {}); return cotasDe(f).map(c => ({ id: c.id, nome: c.amb || 'Cota', proj: CT_.valor(c).proj, real: m[c.id], set: v => { if (v == null) delete m[c.id]; else m[c.id] = v; } })); }
   const a = () => u.alturas || (u.alturas = {});
-  return S.tipo.disc[cam].pontos.filter(p => p.final === f.final && p.h != null).map(p => ({ id: p.id, nome: (AP_.SIMB[p.k] || AP_.SIMB.terminal)[1] + (p.circ ? ' · circ. ' + p.circ : ''), sub: p.conteudo, proj: p.h, real: (u.alturas || {})[p.id], ponto: p,
+  return pontosDe(cam, f, u).filter(p => p.h != null || S.editPts).map(p => ({ id: p.id, nome: (p.novo ? 'Novo · ' : '') + (AP_.SIMB[p.k] || AP_.SIMB.terminal)[1] + (p.circ ? ' · circ. ' + p.circ : ''), sub: p.conteudo, proj: p.h, real: (u.alturas || {})[p.id] != null ? u.alturas[p.id] : p.novo ? p.h : undefined, ponto: p,
     set: v => { if (v == null) delete a()[p.id]; else a()[p.id] = v; } }));
 }
-const progresso = (id, f, cam) => { const it = itensCampo(f, S.unis[id], cam); return it.filter(x => x.real != null).length + '/' + it.length; };
+// edições de posição do apartamento (modo restrito): u.ed[disciplina] = {mov, apag, novos}; o projeto não muda
+const edDe = (u, k) => { const e = (u.ed || (u.ed = {}))[k] || (u.ed[k] = {}); e.mov = e.mov || {}; e.apag = e.apag || {}; e.novos = e.novos || []; return e; };
+const pontosDe = (k, f, u) => DI_.aplicarEdicoes(S.tipo.disc[k].pontos.filter(p => p.final === f.final), u && u.ed && u.ed[k]);
+const r3_ = v => Math.round(v * 1000) / 1000;
+function moverPonto(p, x, y) { const ed = edDe(uniSel(), S.camada); u_em();
+  if (p.novo) { const n = ed.novos.find(q => q.id === p.id); if (n) { n.x = r3_(x); n.y = r3_(y); } return; }
+  const o = S.tipo.disc[S.camada].pontos.find(q => q.id === p.id); if (Math.hypot(o.x - x, o.y - y) < 0.005) delete ed.mov[p.id]; else ed.mov[p.id] = [r3_(x), r3_(y)]; }
+const u_em = () => { uniSel().em = new Date().toISOString(); };
+let SEGS = null; const segsBase = () => SEGS && SEGS.base === S.tipo.base ? SEGS.s : (SEGS = { base: S.tipo.base, s: DI_.segsParede(S.tipo.base) }).s;
+async function acrescentarPonto(x, y) { const a = S.addPt, q = DI_.naParede(segsBase(), raster(), x, y); if (!q) return toast('Toque mais perto de uma parede (até 60 cm).');
+  const id = 'n' + Date.now().toString(36), f = finalSel(), nome = (AP_.SIMB[a.k] || AP_.SIMB.terminal)[1];
+  edDe(uniSel(), S.camada).novos.push({ id, k: a.k, x: q.x, y: q.y, dir: q.dir, h: a.h, nome, conteudo: a.conteudo || nome, circ: '', final: f.final }); u_em();
+  S.addPt = null; S.cotaSel = id; await salvarUnis(); toast(nome + ' acrescentado no apto ' + S.apto + '.'); telaCampo(); }
+const progresso = (id, f, cam) => { const it = itensCampo(f, S.unis[id], cam).filter(x => x.proj != null); return it.filter(x => x.real != null).length + '/' + it.length; };
 function telaCampo() {
   const C = $('corpo'), F = S.tipo ? S.tipo.finais.filter(f => f.pavs.length && f.poly.length) : [];
   if (!F.length) { C.innerHTML = `<div class="card"><p class="muted">Carregue a base do tipo e confira os finais e os pavimentos primeiro.</p></div>`; return; }
@@ -531,11 +556,20 @@ function telaCampo() {
   C.innerHTML = `<div class="lay"><aside class="card"><h2>Medições de campo</h2>
       <div class="fld"><label for="cApt">Apartamento</label><select id="cApt">${F.map(g => `<optgroup label="Final ${esc(g.final)}">${aptosDe(g).map(id => `<option value="${id}" ${id === S.apto ? 'selected' : ''}>${id} · ${progresso(id, g)}</option>`).join('')}</optgroup>`).join('')}</select></div>
       ${cams.length > 1 ? `<div class="fld"><span class="l">Medir</span><div class="row">${cams.map(([k, r]) => `<button class="opt" data-cam="${k}" aria-pressed="${k === cam}">${esc(r)}</button>`).join('')}</div></div>` : ''}
+      ${cam !== 'cotas' ? `<div class="row"><button class="opt" id="cEdit" aria-pressed="${!!S.editPts}">Editar posições</button><button class="opt" id="cComp" aria-pressed="${!!S.comparar}">Comparar com o projeto</button></div>
+        ${S.editPts ? `<div class="medir"><b>Acrescentar ponto</b><div class="grid2"><div class="fld"><label for="cTipo">Tipo</label><select id="cTipo">${(AP_.TIPOS[cam] || []).map(k => `<option value="${k}" ${S.addPt && S.addPt.k === k ? 'selected' : ''}>${esc((AP_.SIMB[k] || AP_.SIMB.terminal)[1])}</option>`).join('')}</select></div>
+          <div class="fld"><label for="cAlt">Altura (cm)</label><input id="cAlt" inputmode="decimal" value="${S.addPt && S.addPt.h != null ? S.addPt.h : ''}" placeholder="30"></div></div>
+          <button class="btn" id="cAdd" aria-pressed="${!!S.addPt}">${S.addPt ? 'Toque na planta, perto da parede… (cancelar)' : '+ Ponto'}</button>
+          <small class="muted">Com Editar posições, arraste um ponto na planta: ele corre ao longo da parede.</small></div>` : ''}` : ''}
       <p class="msg" id="cProg"></p><div id="cCota"></div>
       <small class="muted">${cam === 'cotas' ? 'Toque numa cota da planta e digite a medida feita na obra, em centímetros.' : 'Toque num ponto e digite a altura medida na obra (centro da caixa ao piso), em centímetros.'} Laranja: escolhido · verde: conferido · vermelho: diferente do projeto.</small></aside>
     <div class="card"><div class="plano" id="plano"><canvas id="cv" aria-label="Planta do apartamento ${esc(S.apto)}"></canvas><div class="pov"><button class="ibtn" id="bFit">Enquadrar</button></div></div></div></div>`;
   $('cApt').onchange = () => { S.apto = $('cApt').value; S.cotaSel = null; telaCampo(); };
   C.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => { S.camada = b.dataset.cam; S.cotaSel = null; telaCampo(); });
+  if ($('cEdit')) { $('cEdit').onclick = () => { S.editPts = !S.editPts; S.addPt = null; telaCampo(); }; $('cComp').onclick = () => { S.comparar = !S.comparar; telaCampo(); }; }
+  if ($('cAdd')) $('cAdd').onclick = () => { if (S.addPt) { S.addPt = null; return telaCampo(); } const k = $('cTipo').value, t2 = String($('cAlt').value).trim().replace(',', '.'), h = t2 === '' ? null : +t2;
+    const centro = ['luz', 'exaustor', 'caixa-piso', 'tomada-piso', 'ralo', 'caixa-sifonada'].includes(k); if (!centro && !(h > 0 && h < 1000)) return toast('Digite a altura do ponto em cm.');
+    S.addPt = { k, h: centro ? null : Math.round(h) }; telaCampo(); };
   $('bFit').onclick = () => { S.view = null; desenhar(); };
   ligarPlano(); desenhar(); painelCota();
 }
@@ -543,21 +577,23 @@ function telaCampo() {
 function acharItem(f, w, tol) { if (camadaOk() === 'cotas') return acharCota(f, w, tol); let best = null, bd = tol * 1.5;
   for (const it of itensCampo(f, uniSel())) { const d = Math.hypot(it.ponto.x - w[0], it.ponto.y - w[1]); if (d < bd) { bd = d; best = it; } } return best; }
 function painelCota() {
-  const el = $('cCota'), f = finalSel(), u = uniSel(); if (!el || !f || !u) return; const cs = itensCampo(f, u), ct = cs.find(c => c.id === S.cotaSel), feitas = cs.filter(c => c.real != null).length, cot = camadaOk() === 'cotas';
-  $('cProg').innerHTML = cs.length ? `<span class="barra"><i style="width:${Math.round(100 * feitas / cs.length)}%"></i></span>${feitas} de ${cs.length} ${cot ? 'medidas' : 'alturas'} · apto ${esc(S.apto)}` : cot ? 'Este final ainda não tem cotas: crie no editor do final (aba Base do tipo).' : 'Nenhum ponto com altura neste final.';
+  const el = $('cCota'), f = finalSel(), u = uniSel(); if (!el || !f || !u) return; const cs = itensCampo(f, u), ct = cs.find(c => c.id === S.cotaSel), med = cs.filter(c => c.proj != null), feitas = med.filter(c => c.real != null).length, cot = camadaOk() === 'cotas';
+  $('cProg').innerHTML = cs.length ? `<span class="barra"><i style="width:${Math.round(100 * feitas / (med.length || 1))}%"></i></span>${feitas} de ${med.length} ${cot ? 'medidas' : 'alturas'} · apto ${esc(S.apto)}` : cot ? 'Este final ainda não tem cotas: crie no editor do final (aba Base do tipo).' : 'Nenhum ponto com altura neste final.';
   const o = $('cApt') && $('cApt').selectedOptions[0]; if (o) o.textContent = S.apto + ' · ' + progresso(S.apto, f);
   // lista de todos os itens do apartamento: tocar escolhe
   const st = c => c.real == null ? '' : Math.abs(c.real - c.proj) >= 0.5 ? 'dif' : 'ok';
-  const lista = cs.map((c, i) => `<button class="clin ${st(c)}" data-ct="${c.id}" aria-pressed="${c.id === S.cotaSel}"><span>${i + 1}. ${esc(c.nome)}</span><b>${c.real == null ? '—' : CT_.fmt(c.real)}</b><small>proj. ${c.proj}</small></button>`).join('');
-  if (!ct) { el.innerHTML = cs.length ? `<p class="muted">Toque num item da planta ou da lista.</p><div class="clista">${lista}</div>` : ''; ligarLista(); return; }
+  const lista = cs.map((c, i) => `<button class="clin ${st(c)}" data-ct="${c.id}" aria-pressed="${c.id === S.cotaSel}"><span>${i + 1}. ${esc(c.nome)}</span><b>${c.real == null ? '—' : CT_.fmt(c.real)}</b><small>${c.proj == null ? 'teto/piso' : 'proj. ' + c.proj}</small></button>`).join('');
+  if (!ct) { el.innerHTML = (cs.length ? `<p class="muted">Toque num item da planta ou da lista.</p><div class="clista">${lista}</div>` : '') + (S.editPts && !cot ? listaApagados(f, u) : ''); ligarPosicao(f, u, {}); ligarLista(); return; }
   const i = cs.indexOf(ct);
+  if (ct.proj == null) { el.innerHTML = `<div class="medir"><div class="mtit"><b>${esc(ct.nome)}</b></div><small class="muted">${esc(ct.sub || '')} · sem altura (teto ou piso)</small></div>${painelPosicao(ct.ponto)}<div class="clista">${lista}</div>${listaApagados(f, u)}`; ligarPosicao(f, u, ct); ligarLista(); return; }
   el.innerHTML = `<div class="medir"><div class="mtit"><b>${esc(ct.nome)}</b><span class="muted">${i + 1} de ${cs.length}</span></div>${ct.sub ? `<small class="muted">${esc(ct.sub)}</small>` : ''}
       <div class="mproj">${cot ? 'Projeto' : 'Altura de projeto'} <b>${ct.proj} cm</b></div>
       <div class="minp"><button class="ibtn" data-pass="-1" aria-label="Menos 1 cm">−1</button><input id="cVal" type="text" inputmode="decimal" autocomplete="off" value="${ct.real == null ? '' : CT_.fmt(ct.real)}" placeholder="${ct.proj}" aria-label="Medida da obra em centímetros"><span>cm</span><button class="ibtn" data-pass="1" aria-label="Mais 1 cm">+1</button></div>
       <div class="mdif" id="cDif" aria-live="polite"></div>
       <div class="mbts"><button class="ibtn" id="cAnt" ${i ? '' : 'disabled'} aria-label="Anterior">◀</button><button class="btn" id="cOk">Salvar ▶</button><button class="ibtn" id="cIgual">= projeto</button></div>
       <button class="lnk" id="cLimpa" ${ct.real == null ? 'hidden' : ''}>Apagar esta medida</button></div>
-    <div class="clista">${lista}</div>`;
+    ${S.editPts && ct.ponto ? painelPosicao(ct.ponto) : ''}
+    <div class="clista">${lista}</div>${S.editPts && !cot ? listaApagados(f, u) : ''}`;
   const ler = () => { const t = String($('cVal').value).trim().replace(',', '.'); return t === '' ? null : +t; };
   const dif = () => { const n = ler(), d = $('cDif'); if (n == null) { d.textContent = ''; d.className = 'mdif'; return; } if (!(n > 0 && n < 10000)) { d.textContent = 'Medida inválida'; d.className = 'mdif dif'; return; }
     const x = Math.round((n - ct.proj) * 10) / 10; d.textContent = Math.abs(x) < 0.5 ? 'Igual ao projeto' : (x > 0 ? '+' : '−') + CT_.fmt(Math.abs(x)) + ' cm do projeto'; d.className = 'mdif ' + (Math.abs(x) < 0.5 ? 'ok' : 'dif'); };
@@ -568,8 +604,26 @@ function painelCota() {
   $('cAnt').onclick = () => { S.cotaSel = cs[i - 1].id; painelCota(); desenhar(); };
   el.querySelectorAll('[data-pass]').forEach(b => b.onclick = () => { const n = ler(); $('cVal').value = CT_.fmt((n == null ? ct.proj : n) + +b.dataset.pass); dif(); });
   $('cVal').oninput = dif; $('cVal').onkeydown = e => { if (e.key === 'Enter') $('cOk').click(); }; dif(); ligarLista();
-  if (!matchMedia('(pointer: coarse)').matches) $('cVal').focus();   // no celular o teclado só abre quando tocar no campo
+  ligarPosicao(f, u, ct);
 }
+function ligarPosicao(f, u, ct) { const el = $('cCota');
+  if ($('cDesl')) { const p = ct.ponto, ed = edDe(u, S.camada);
+    $('cDeslOk').onclick = async () => { const n = +String($('cDesl').value).replace(',', '.'); if (!isFinite(n) || Math.abs(n) > 1000) return toast('Digite o deslocamento em cm (negativo = para a esquerda).');
+      const o = p.novo ? p : S.tipo.disc[S.camada].pontos.find(q => q.id === p.id), w = DI_.aoLongo(p.dir), base = p.novo ? [p.x, p.y] : [o.x, o.y];
+      moverPonto(p, base[0] + w[0] * n / 100, base[1] + w[1] * n / 100); await salvarUnis(); painelCota(); desenhar(); };
+    if ($('cVolta')) $('cVolta').onclick = async () => { delete ed.mov[p.id]; u_em(); await salvarUnis(); painelCota(); desenhar(); };
+    $('cApag').onclick = async () => { if (p.novo) ed.novos = ed.novos.filter(q => q.id !== p.id); else ed.apag[p.id] = 1; delete (u.alturas || {})[p.id]; u_em(); S.cotaSel = null; await salvarUnis(); painelCota(); desenhar(); }; }
+  el.querySelectorAll('[data-rest]').forEach(b => b.onclick = async () => { delete edDe(u, S.camada).apag[b.dataset.rest]; u_em(); S.cotaSel = b.dataset.rest; await salvarUnis(); painelCota(); desenhar(); });
+  if ($('cVal') && !matchMedia('(pointer: coarse)').matches) $('cVal').focus({ preventScroll: true });   // no celular o teclado só abre quando tocar no campo
+}
+// posição do ponto escolhido (Editar posições): deslocamento ao longo da parede, voltar, apagar
+function painelPosicao(p) { const d = Math.round(DI_.deslocamento(p) * 100);
+  return `<div class="medir"><b>Posição</b><small class="muted">${p.novo ? 'Ponto acrescentado neste apartamento.' : p.movido ? 'Movido ' + Math.abs(d) + ' cm para a ' + (d > 0 ? 'direita' : 'esquerda') + ' (de quem olha a parede).' : 'Na posição do projeto.'}</small>
+    <div class="grid2"><div class="fld"><label for="cDesl">${p.novo ? 'Deslocar (cm)' : 'Deslocamento do projeto (cm)'}</label><input id="cDesl" inputmode="decimal" value="${p.novo ? '' : d || ''}" placeholder="+ direita · − esquerda"></div><button class="ibtn" id="cDeslOk">Aplicar</button></div>
+    <div class="row">${p.movido ? '<button class="lnk" id="cVolta">Voltar à posição do projeto</button>' : ''}<button class="lnk" id="cApag">${p.novo ? 'Excluir o ponto novo' : 'Apagar o ponto (não existe na obra)'}</button></div></div>`; }
+function listaApagados(f, u) { const ap = Object.keys(((u.ed || {})[S.camada] || {}).apag || {}); if (!ap.length) return '';
+  const pts = S.tipo.disc[S.camada].pontos.filter(p => p.final === f.final && ap.includes(p.id));
+  return `<div class="medir"><b>Apagados neste apartamento</b>${pts.map(p => `<div class="row"><span>${esc((AP_.SIMB[p.k] || AP_.SIMB.terminal)[1])}${p.h != null ? ' · ' + p.h + ' cm' : ''}</span><button class="lnk" data-rest="${p.id}">Restaurar</button></div>`).join('')}</div>`; }
 function ligarLista() { $('cCota').querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { S.cotaSel = b.dataset.ct; painelCota(); desenhar(); }); }
 
 /* ======================= prancha ======================= */
@@ -583,7 +637,7 @@ function paramsPrancha() {
   const f = finalSel(), p = S.pr, m = S.modelo, ap = aptoPr(f), uni = ap ? S.unis[ap] || { medidas: {} } : null, cs = cotasDe(f), dk = discPr();
   const notas = p.notas.split('\n').map(s => s.trim()).filter(Boolean);
   let camada = { desenhar: (pdf, X, Y) => cs.forEach(c => CT_.desenharPdf(pdf, X, Y, c, uni, PR.PT)) };
-  if (dk) { const pts = S.tipo.disc[dk].pontos.filter(q => q.final === f.final);
+  if (dk) { const pts = ap ? pontosDe(dk, f, uni) : S.tipo.disc[dk].pontos.filter(q => q.final === f.final);
     camada = { opacidadeBase: 0.4, desenhar: (pdf, X, Y, k) => DI_.desenharPontos(pdf, X, Y, pts, uni, AP_, Math.max(0.55, Math.min(1.1, k / 22)), PR.PT), legenda: (pdf, x, y, w) => DI_.desenharLegenda(pdf, x, y, w, pts, AP_, PR.PT) }; }
   else if (ap && cs.some(c => CT_.valor(c, uni).mudou)) notas.push('Cotas em vermelho: medida da obra diferente do projeto (valor de projeto entre parênteses).');
   return Object.assign({ formato: p.formato, orient: p.orient, escala: +p.escala || 0, recorte: recorte(f), vis: S.tipo.vis,

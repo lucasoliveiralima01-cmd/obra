@@ -42,8 +42,9 @@
   }
 
   /* pontos de um pavimento (resultado de lerDisciplina .por.get(num)) na base: x, y (m), h (cm), dir, final */
+  const segsParede = base => base.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.pts.slice(1).map((q, i) => [l.pts[i][0], l.pts[i][1], q[0], q[1]]));
   function importar(r, M, base, R, finais, dentro) {
-    const segs = base.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.pts.slice(1).map((q, i) => [l.pts[i][0], l.pts[i][1], q[0], q[1]]));
+    const segs = segsParede(base);
     const elev = r.nivel.elev, sem = k => ['luz', 'exaustor', 'caixa-piso', 'tomada-piso', 'ralo', 'caixa-sifonada'].includes(k);
     // de que final é o ponto: o do quadro (rede da elétrica), senão o contorno onde fica o lado para onde ele abre
     // (na parede de divisa, que entra nos dois contornos, vale o cômodo)
@@ -53,6 +54,25 @@
         circ: (p.circ || []).filter(c => c && !/não nomeado/.test(c)).join(', '), final: f ? f.final : null, dir }; });
   }
 
+  /* edições de um apartamento sobre os pontos do projeto (modo restrito): ed = {mov: {id: [x, y]}, apag: {id: 1}, novos: [ponto]}.
+     O ponto do projeto não muda: o movido leva a posição nova (e a original em x0, y0), o apagado sai, o novo entra. */
+  function aplicarEdicoes(pontos, ed) {
+    if (!ed) return pontos; const mov = ed.mov || {}, apag = ed.apag || {};
+    return pontos.filter(p => !apag[p.id]).map(p => mov[p.id] ? Object.assign({}, p, { x: mov[p.id][0], y: mov[p.id][1], x0: p.x, y0: p.y, movido: true }) : p)
+      .concat((ed.novos || []).map(p => Object.assign({}, p, { novo: true })));
+  }
+  // sentido ao longo da parede: à direita de quem olha para ela (o ponto abre para dir)
+  const aoLongo = dir => [-dir[1], dir[0]];
+  // deslocamento (m, com sinal, ao longo da parede) do ponto movido em relação ao projeto
+  const deslocamento = p => p.movido ? r3((p.x - p.x0) * aoLongo(p.dir)[0] + (p.y - p.y0) * aoLongo(p.dir)[1]) : 0;
+  // ponto novo encostado na face da parede mais perto do toque (até 60 cm): posição na face e o lado para onde abre
+  function naParede(segs, R, x, y, tol) {
+    let best = null, bd = tol || 0.6;
+    for (const s of segs) { const dx = s[2] - s[0], dy = s[3] - s[1], L2 = dx * dx + dy * dy; if (L2 < 1e-6) continue; const t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (y - s[1]) * dy) / L2));
+      const q = [s[0] + dx * t, s[1] + dy * t], d = Math.hypot(x - q[0], y - q[1]); if (d < bd) { bd = d; best = q; } }
+    if (!best) return null; const dir = sentido(R, segs, best[0], best[1]) || [0, 1];
+    return { x: r3(best[0]), y: r3(best[1]), dir };
+  }
   // altura do ponto no apartamento: a medida (uni.alturas[id]) ou a de projeto
   function altura(p, uni) { const m = uni && uni.alturas ? uni.alturas[p.id] : undefined, real = m == null || m === '' ? null : +m;
     return { proj: p.h, real, mudou: real != null && p.h != null && Math.abs(real - p.h) >= 0.5 }; }
@@ -96,7 +116,7 @@
     const ladoDe = g => { const d = g[0].dir, w = [d[1], -d[0]], n = s => grupos.filter(o => o !== g && Math.hypot(o[0].x - g[0].x, o[0].y - g[0].y) < 0.4 && ((o[0].x - g[0].x) * w[0] + (o[0].y - g[0].y) * w[1]) * s > 0).length; return n(-1) < n(1) ? -1 : 1; };
     for (const g of grupos) { const sg = ladoDe(g), d = g[0].dir, x0 = X(g[0].x), y0 = Y(g[0].y); let a0 = 0;
       for (const p of g) {
-        const a = altura(p, uni), cor = p.id === selId ? [230, 110, 0] : a.mudou ? [200, 30, 30] : a.real != null && cor0 ? [40, 160, 90] : cor0 || [20, 20, 20], h = a.real != null ? a.real : a.proj;
+        const a = altura(p, uni), cor = p.id === selId ? [230, 110, 0] : a.mudou || p.movido || p.novo ? [200, 30, 30] : a.real != null && cor0 ? [40, 160, 90] : cor0 || [20, 20, 20], h = a.real != null ? a.real : a.proj;
         const x = x0 + d[0] * a0 * kk, y = y0 - d[1] * a0 * kk, fim = simbolo(pdf, Object.assign({}, p, { h }), x, y, d, kk, cor, AP);
         // número ao lado do símbolo, no meio dele (no papel: u = (d0, -d1) entra no cômodo, v corre ao longo da parede)
         const am = a0 + Math.max(fim, 2.4) / 2 + 0.4, vx = d[1] * sg, vy = d[0] * sg, e = [x0 + d[0] * am * kk + vx * 2.3 * kk, y0 - d[1] * am * kk + vy * 2.3 * kk];
@@ -111,9 +131,9 @@
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(2.2)); pdf.setTextColor(0); pdf.text(titulo || 'LEGENDA', x, y + 3); let yy = y + 9;
     for (const it of AP.legendaNBR(pontos)) { simbolo(pdf, it.p, x + (CENTRO.has(it.p.k) ? 2.5 : 0), yy, [1, 0], 0.75, [20, 20, 20], AP); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT(1.8)); pdf.setTextColor(0);
       const ls = pdf.splitTextToSize(it.t, w - 11); pdf.text(ls, x + 10.5, yy + 0.8); yy += Math.max(6, ls.length * 3 + 2.5); }
-    pdf.setFontSize(PT(1.7)); pdf.text(pdf.splitTextToSize('Números ao lado dos pontos: altura em cm (centro da caixa ao piso). Em vermelho: medida da obra diferente do projeto (projeto entre parênteses).', w), x, yy + 2);
+    pdf.setFontSize(PT(1.7)); pdf.text(pdf.splitTextToSize('Números ao lado dos pontos: altura em cm (centro da caixa ao piso). Em vermelho: o que difere do projeto (altura medida diferente, com a de projeto entre parênteses, ponto movido ou acrescentado).', w), x, yy + 2);
     return yy - y;
   }
 
-  root.AB2Disc = { NOMES, simbolo, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
+  root.AB2Disc = { NOMES, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
 })(typeof window !== 'undefined' ? window : globalThis);
