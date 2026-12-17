@@ -43,7 +43,9 @@ test('folha NBR: margens, selo de 178 mm, dobras do A3, escala que cabe', () => 
   assert.deepStrictEqual(a4.quadro, [25, 7, 178, 283], 'A4: 25 à esquerda, 7 nas outras');
   assert.strictEqual(a3.selo[2], 178); assert.strictEqual(a3.selo[0] + a3.selo[2], 410, 'selo encostado no canto inferior direito');
   assert.deepStrictEqual(a3.dobras, [235, 117.5], 'A3 dobra a 185 mm da direita e o resto ao meio');
-  assert.strictEqual(F.escalaQueCabe(10, 6, a3.area), 50); assert.strictEqual(F.escalaQueCabe(10, 6, a4.area), 75);
+  assert.strictEqual(F.escalaQueCabe(10, 6, a3.area), 30); assert.strictEqual(F.escalaQueCabe(10, 6, a4.area), 60);
+  // cabe em 1:35 e não em 1:30: sai 1:35 (antes a lista pulava de 1:25 para 1:50)
+  const w35 = a3.area[2] * 35 / 1000 - 0.01; assert.strictEqual(F.escalaQueCabe(w35, 2, a3.area), 35);
 });
 
 test('laje técnica: linha solta para fora da fachada entra quando o contorno a cobre; cortada pelo contorno, não', () => {

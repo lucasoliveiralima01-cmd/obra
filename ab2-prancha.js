@@ -5,7 +5,7 @@
    O desenho usa só a API do jsPDF; telaPdf() imita essa API num canvas, para a pré-visualização sair igual ao PDF. */
 (function (root) {
   'use strict';
-  const FOLHAS = { a4: [297, 210], a3: [420, 297] }, ESCALAS = [20, 25, 50, 75, 100, 125, 150, 200];
+  const FOLHAS = { a4: [297, 210], a3: [420, 297] }, ESCALAS = [20, 25, 30, 35, 40, 45, 50, 60, 75, 100, 125, 150, 200];   // as mesmas do seletor da prancha
   const PT = mm => mm / (0.7 * 0.3528);   // altura da letra (mm) → tamanho da fonte (pt)
 
   function folha(formato, orient) {
@@ -20,8 +20,8 @@
     const dobras = formato === 'a3' && W > H ? [W - 185, (W - 185) / 2] : [];
     return { W, H, m, quadro: q, selo, area, notas, kp, dobras, formato, orient: W > H ? 'paisagem' : 'retrato' };
   }
-  // automática: de 1:25 a 1:125 (1:20 amplia demais uma planta de apartamento; dá para fixar outra na tela)
-  const escalaQueCabe = (w, h, area) => ESCALAS.filter(e => e >= 25).find(e => w * 1000 / e <= area[2] && h * 1000 / e <= area[3] - 12) || 250;
+  // automática: a maior escala da lista em que o desenho cabe inteiro na área (de 1:20 em diante)
+  const escalaQueCabe = (w, h, area) => ESCALAS.find(e => w * 1000 / e <= area[2] && h * 1000 / e <= area[3]) || 250;   // a maior (menor denominador) em que o desenho cabe inteiro
 
   function margens(pdf, F) {
     pdf.setDrawColor(0); pdf.setLineWidth(F.formato === 'a3' ? 0.7 : 0.5); pdf.rect(...F.quadro);
@@ -97,7 +97,7 @@
     margens(pdf, F);
     // com legenda (disciplinas): uma coluna de 62 mm à direita do desenho
     const col = p.legenda || (p.chave && !F.kp), A = col ? [F.area[0], F.area[1], F.area[2] - 62, F.area[3]] : F.area, esc = p.escala || escalaQueCabe(bw, bh, A), k = 1000 / esc;
-    const ox = A[0] + (A[2] - bw * k) / 2 - rec.bb[0] * k, oy = A[1] + (A[3] - 12 - bh * k) / 2 + rec.bb[3] * k;
+    const ox = A[0] + (A[2] - bw * k) / 2 - rec.bb[0] * k, oy = A[1] + (A[3] - bh * k) / 2 + rec.bb[3] * k;
     const X = x => ox + x * k, Y = y => oy - y * k;
     desenharBase(pdf, rec, p.vis, X, Y, k, { opacidade: p.opacidadeBase });
     if (p.desenhar) p.desenhar(pdf, X, Y, k);   // cotas ou pontos da disciplina
@@ -106,9 +106,7 @@
     if (p.chave) { if (F.kp) localizacao(pdf, F.kp, p.chave, true); else { localizacao(pdf, [lx, A[1], 58, 46], p.chave, false); colY += 50; } }
     if (p.legenda) p.legenda(pdf, lx + 1, colY, 56, A[1] + A[3] - colY);
     // título do desenho, embaixo (NBR: título e escala junto da vista)
-    const ty = Math.min(A[1] + A[3] - 6, Y(rec.bb[1]) + 9); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(3)); pdf.setTextColor(0);
-    pdf.text(p.titulo || '', X((rec.bb[0] + rec.bb[2]) / 2), ty, { align: 'center' });
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT(2.2)); pdf.text('ESCALA 1:' + esc, X((rec.bb[0] + rec.bb[2]) / 2), ty + 4.5, { align: 'center' });
+    // sem título nem escala embaixo do desenho: os dois já estão no selo (conteúdo, unidade e escala)
     if (F.notas && p.notas && p.notas.length) { const [nx, ny, nw] = F.notas; pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(2.2)); pdf.text('NOTAS', nx, ny + 3);
       pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT(2)); let yy = ny + 7.5; for (const n of p.notas) { const ls = pdf.splitTextToSize(n, nw); pdf.text(ls, nx, yy); yy += ls.length * 3.4; } }
     selo(pdf, F.selo, Object.assign({}, p.d, { escala: '1:' + esc }));

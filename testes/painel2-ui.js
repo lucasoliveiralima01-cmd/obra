@@ -116,8 +116,8 @@ srv.listen(0, async () => {
     await p.selectOption('#cCam', 'cotas');
     // prancha
     await p.getByRole('button', { name: 'Prancha' }).click(); await p.waitForSelector('#pCv');
-    const esc = await p.textContent('#pMsg'); if (!/1:25/.test(esc)) falha('escala na A3: ' + esc);
-    await p.selectOption('#pFmt', 'a4'); await p.selectOption('#pOri', 'retrato'); const esc4 = await p.textContent('#pMsg'); if (!/1:50/.test(esc4)) falha('escala na A4 retrato: ' + esc4);
+    const esc = await p.textContent('#pMsg'); if (!/1:20$/.test(esc)) falha('escala na A3: ' + esc);
+    await p.selectOption('#pFmt', 'a4'); await p.selectOption('#pOri', 'retrato'); const esc4 = await p.textContent('#pMsg'); console.log('escalas automáticas: A3', esc, '· A4 retrato', esc4); if (!/1:50$/.test(esc4)) falha('escala na A4 retrato: ' + esc4);
     await p.selectOption('#pFmt', 'a3'); await p.selectOption('#pOri', 'paisagem'); await tela('3-prancha');
     const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#pPdf')]);
     if (dl.suggestedFilename() !== 'AsBuilt_ARQ_apto101_A3.pdf') falha('a prancha abre no primeiro apto do final: ' + dl.suggestedFilename());

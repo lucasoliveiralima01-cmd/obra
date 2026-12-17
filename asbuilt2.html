@@ -698,7 +698,7 @@ function paramsPrancha() {
     camada = { opacidadeBase: 0.4, desenhar: (pdf, X, Y, k) => DI_.desenharPontos(pdf, X, Y, pts, uni, AP_, Math.max(0.55, Math.min(1.1, k / 22)), PR.PT), legenda: (pdf, x, y, w, h) => DI_.desenharLegenda(pdf, x, y, w, pts, AP_, PR.PT, '', h) }; }
   else if (ap && cs.some(c => CT_.valor(c, uni).mudou)) notas.push('Cotas em vermelho: medida da obra diferente do projeto (valor de projeto entre parênteses).');
   return Object.assign({ formato: p.formato, orient: p.orient, escala: +p.escala || 0, recorte: recorte(f), vis: S.tipo.vis, chave: { linhas: segsBase(), finais: S.tipo.finais, sel: f.final },
-    titulo: (conteudoPr() + ' · apto ' + ap).toUpperCase(), notas,
+    notas,
     d: { empresa: m.empresa, empreendimento: m.empreendimento, endereco: m.endereco, proprietario: m.proprietario, responsavel: m.responsavel, registro: m.registro, logoEmpresa: m.logoEmpresa, logoEmpreendimento: m.logoEmpreendimento,
       conteudo: conteudoPr(), unidade: ap || faixa(f), pavimentos: (ap ? ap.slice(0, -f.final.length) + 'º' : pavsTexto(f)) + ' pavimento', disciplina: dk ? DI_.NOMES[dk] : 'Arquitetura', data: hoje(), revisao: m.revisao || 'R00', folha: '01/01' } }, camada);
 }
