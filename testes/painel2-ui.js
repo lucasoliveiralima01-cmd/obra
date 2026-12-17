@@ -114,11 +114,15 @@ srv.listen(0, async () => {
     if (dl.suggestedFilename() !== 'AsBuilt_ARQ_apto101_A3.pdf') falha('a prancha abre no primeiro apto do final: ' + dl.suggestedFilename());
     const pdf = path.join(SAIDA, 'ab2-final01.pdf'); await dl.saveAs(pdf); const tam = fs.statSync(pdf).size; console.log('prancha:', tam, 'bytes'); if (tam < 3000) falha('PDF pequeno demais');
     // prancha do tipo (cotas de projeto) e escala livre
-    await p.selectOption('#pApt', ''); await p.selectOption('#pEsc', '35'); if (!/1:35/.test(await p.textContent('#pMsg'))) falha('escala 1:35 não aplicada'); await tela('3b-prancha-tipo');
-    const [dl2] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#pPdf')]); console.log('prancha do tipo:', dl2.suggestedFilename());
-    if (dl2.suggestedFilename() !== 'AsBuilt_ARQ_final01_A3.pdf') falha('nome do PDF do tipo: ' + dl2.suggestedFilename()); await p.selectOption('#pEsc', '0');
+    // outro pavimento: o mesmo final (101 → 201); escala livre; o título é o conteúdo do selo
+    await p.selectOption('#pPav', '2'); if (await p.inputValue('#pApt') !== '201') falha('trocar o pavimento devia manter o final: ' + await p.inputValue('#pApt'));
+    const opts = await p.$$eval('#pApt option', o => o.map(x => x.value)); if (opts.join() !== '201,202') falha('apartamentos do 2º: ' + opts.join());
+    await p.selectOption('#pEsc', '35'); if (!/1:35/.test(await p.textContent('#pMsg'))) falha('escala 1:35 não aplicada'); await tela('3b-prancha-201');
+    if (await p.$('#pTit')) falha('o campo de título devia ter saído');
+    const [dl2] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#pPdf')]); console.log('prancha do 201:', dl2.suggestedFilename());
+    if (dl2.suggestedFilename() !== 'AsBuilt_ARQ_apto201_A3.pdf') falha('nome do PDF do 201: ' + dl2.suggestedFilename()); await p.selectOption('#pEsc', '0'); await p.selectOption('#pPav', '1');
     // prancha da elétrica do apto medido
-    await p.selectOption('#pApt', await p.$eval('#pApt option:nth-child(2)', o => o.value)); await p.selectOption('#pDis', 'eletrica'); await tela('3c-prancha-ele');
+    await p.selectOption('#pApt', '101'); await p.selectOption('#pDis', 'eletrica'); await tela('3c-prancha-ele');
     const [dl3] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#pPdf')]); console.log('prancha elétrica:', dl3.suggestedFilename());
     if (!/^AsBuilt_ELE_apto101_A3\.pdf$/.test(dl3.suggestedFilename())) falha('nome do PDF da elétrica: ' + dl3.suggestedFilename()); await dl3.saveAs(path.join(SAIDA, 'ab2-ele101.pdf'));
     // modelo de exportação: preencher e conferir que ficou salvo depois de recarregar

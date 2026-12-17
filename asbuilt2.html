@@ -109,7 +109,7 @@ const DB = (() => { let p = null; const mem = new Map();
     async gravar(k, v) { mem.set(k, v); try { const d = await abrir(); await new Promise((ok, er) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; t.onerror = () => er(t.error); }); } catch (e) { toast('Não foi possível salvar neste navegador; os dados ficam só nesta aba.'); } }
   }; })();
 
-const S = { aba: 'base', tipo: null, modelo: {}, sel: null, verTodo: false, editar: false, view: null, unis: {}, apto: null, cotaSel: null, camada: 'cotas', pr: { apto: null, disc: '', formato: 'a3', orient: 'paisagem', escala: 0, titulo: '', notas: 'Medidas em centímetros.' } };
+const S = { aba: 'base', tipo: null, modelo: {}, sel: null, verTodo: false, editar: false, view: null, unis: {}, apto: null, cotaSel: null, camada: 'cotas', pr: { pav: null, apto: '', disc: '', formato: 'a3', orient: 'paisagem', escala: 0, titulo: '', notas: 'Medidas em centímetros.' } };
 const salvarTipo = () => DB.gravar('tipoA', S.tipo), salvarModelo = () => DB.gravar('modelo', S.modelo);
 const finalSel = () => S.tipo && S.tipo.finais.find(f => f.final === S.sel);
 const faixa = f => f.pavs.length ? f.pavs[0] + f.final + (f.pavs.length > 1 ? ' a ' + f.pavs[f.pavs.length - 1] + f.final : '') : f.final;
@@ -642,10 +642,12 @@ function ligarLista() { $('cCota').querySelectorAll('[data-ct]').forEach(b => b.
 /* ======================= prancha ======================= */
 const hoje = () => { const d = new Date(); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear(); };
 // apartamento da prancha: o escolhido; sem escolha, o primeiro do final; '' = o tipo
-const aptoPr = f => S.pr.apto === null ? aptosDe(f)[0] || '' : aptosDe(f).includes(S.pr.apto) ? S.pr.apto : '';
+// prancha: sempre de um apartamento (pavimento + final); o final escolhido acompanha o apartamento
+const pavsTipo = () => [...new Set(S.tipo.finais.flatMap(f => f.pavs))].sort((a, b) => a - b);
+const aptoPr = f => aptosDe(f).includes(S.pr.apto) ? S.pr.apto : aptosDe(f)[0] || '';
+const conteudoPr = () => { const dk = discPr(); return 'Planta baixa ' + (dk ? ADJ_DISC[dk][0] : 'arquitetônica'); };
 const ADJ_DISC = { eletrica: ['elétrica', 'ELÉTRICA', 'ELE'], gas: ['de gás', 'DE GÁS', 'GAS'], hidraulica: ['hidráulica', 'HIDRÁULICA', 'HID'], clima: ['de climatização', 'DE CLIMATIZAÇÃO', 'CLI'] };
 const discPr = () => S.pr.disc && S.tipo.disc && S.tipo.disc[S.pr.disc] ? S.pr.disc : '';   // '' = arquitetura
-const tituloPadrao = f => { const ap = aptoPr(f), dk = discPr(); return (ap ? 'PLANTA AS-BUILT' : 'PLANTA BAIXA') + (dk ? ' ' + ADJ_DISC[dk][1] : '') + (ap ? ' · APTO ' + ap : ' · APTOS ' + faixa(f).toUpperCase()); };
 function paramsPrancha() {
   const f = finalSel(), p = S.pr, m = S.modelo, ap = aptoPr(f), uni = ap ? S.unis[ap] || { medidas: {} } : null, cs = cotasDe(f), dk = discPr();
   const notas = p.notas.split('\n').map(s => s.trim()).filter(Boolean);
@@ -654,30 +656,34 @@ function paramsPrancha() {
     camada = { opacidadeBase: 0.4, desenhar: (pdf, X, Y, k) => DI_.desenharPontos(pdf, X, Y, pts, uni, AP_, Math.max(0.55, Math.min(1.1, k / 22)), PR.PT), legenda: (pdf, x, y, w, h) => DI_.desenharLegenda(pdf, x, y, w, pts, AP_, PR.PT, '', h) }; }
   else if (ap && cs.some(c => CT_.valor(c, uni).mudou)) notas.push('Cotas em vermelho: medida da obra diferente do projeto (valor de projeto entre parênteses).');
   return Object.assign({ formato: p.formato, orient: p.orient, escala: +p.escala || 0, recorte: recorte(f), vis: S.tipo.vis, chave: { linhas: segsBase(), finais: S.tipo.finais, sel: f.final },
-    titulo: p.titulo || tituloPadrao(f), notas,
+    titulo: (conteudoPr() + ' · apto ' + ap).toUpperCase(), notas,
     d: { empresa: m.empresa, empreendimento: m.empreendimento, endereco: m.endereco, proprietario: m.proprietario, responsavel: m.responsavel, registro: m.registro, logoEmpresa: m.logoEmpresa, logoEmpreendimento: m.logoEmpreendimento,
-      conteudo: 'Planta baixa ' + (dk ? ADJ_DISC[dk][0] : 'arquitetônica'), unidade: ap || faixa(f), pavimentos: (ap ? ap.slice(0, -f.final.length) + 'º' : pavsTexto(f)) + ' pavimento', disciplina: dk ? DI_.NOMES[dk] : 'Arquitetura', data: hoje(), revisao: m.revisao || 'R00', folha: '01/01' } }, camada);
+      conteudo: conteudoPr(), unidade: ap || faixa(f), pavimentos: (ap ? ap.slice(0, -f.final.length) + 'º' : pavsTexto(f)) + ' pavimento', disciplina: dk ? DI_.NOMES[dk] : 'Arquitetura', data: hoje(), revisao: m.revisao || 'R00', folha: '01/01' } }, camada);
 }
 function telaPrancha() {
   const C = $('corpo'); if (!S.tipo || !S.tipo.finais.length) { C.innerHTML = `<div class="card"><p class="muted">Carregue a base do tipo e confira os finais primeiro.</p></div>`; return; }
   if (!finalSel()) S.sel = S.tipo.finais[0].final; const p = S.pr;
   const sel = (id, v, ops) => `<select id="${id}">${ops.map(o => `<option value="${o[0]}" ${String(v) === String(o[0]) ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
-  C.innerHTML = `<div class="lay"><aside class="card"><h2>Prancha do final</h2>
-      <div class="fld"><label for="pFin">Final</label>${sel('pFin', S.sel, S.tipo.finais.map(f => [f.final, f.final + ' · ' + faixa(f)]))}</div>
-      ${Object.keys(S.tipo.disc || {}).length ? `<div class="fld"><label for="pDis">Disciplina</label>${sel('pDis', discPr(), [['', 'Arquitetura (cotas)']].concat(Object.keys(S.tipo.disc).map(k => [k, DI_.NOMES[k]])))}</div>` : ''}
-      <div class="fld"><label for="pApt">Apartamento</label>${sel('pApt', aptoPr(finalSel()), [['', 'Tipo ' + faixa(finalSel()) + ' · cotas de projeto']].concat(aptosDe(finalSel()).map(id => [id, id + ' · medidas ' + progresso(id, finalSel())])))}</div>
-      <div class="grid2"><div class="fld"><label for="pFmt">Folha</label>${sel('pFmt', p.formato, [['a4', 'A4'], ['a3', 'A3']])}</div>
+  const pavs = pavsTipo(); if (!pavs.includes(+p.pav)) p.pav = pavs[0];
+  const doPav = S.tipo.finais.filter(f => f.pavs.includes(+p.pav)).map(f => [p.pav + f.final, p.pav + f.final]);
+  if (!doPav.some(o => o[0] === p.apto)) p.apto = (doPav[0] || [''])[0];
+  const fa = S.tipo.finais.find(f => p.pav + f.final === p.apto); if (fa) S.sel = fa.final;
+  C.innerHTML = `<div class="lay"><aside class="card"><h2>Prancha</h2>
+      <div class="topo"><div class="fld"><label for="pPav">Pavimento</label>${sel('pPav', p.pav, pavs.map(v => [v, v + 'º']))}</div>
+        <div class="fld"><label for="pApt">Apartamento</label>${sel('pApt', p.apto, doPav)}</div></div>
+      ${Object.keys(S.tipo.disc || {}).length ? `<div class="fld"><label for="pDis">Disciplina</label>${sel('pDis', discPr(), [['', 'Arquitetura']].concat(Object.keys(S.tipo.disc).map(k => [k, DI_.NOMES[k]])))}</div>` : ''}
+      <div class="topo"><div class="fld"><label for="pFmt">Folha</label>${sel('pFmt', p.formato, [['a4', 'A4'], ['a3', 'A3']])}</div>
         <div class="fld"><label for="pOri">Orientação</label>${sel('pOri', p.orient, [['paisagem', 'Paisagem'], ['retrato', 'Retrato']])}</div></div>
       <div class="fld"><label for="pEsc">Escala</label>${sel('pEsc', p.escala, [[0, 'A maior que cabe']].concat([20, 25, 30, 35, 40, 45, 50, 60, 75, 100, 125].map(e => [e, '1:' + e])))}</div>
-      <div class="fld"><label for="pTit">Título do desenho</label><input id="pTit" value="${esc(p.titulo)}" placeholder="${esc(tituloPadrao(finalSel()))}"></div>
       <div class="fld"><label for="pNot">Notas (uma por linha)</label><textarea id="pNot" rows="3">${esc(p.notas)}</textarea></div>
       <div class="row"><button class="btn" id="pPdf">Baixar PDF</button><span class="msg" id="pMsg"></span></div>
 </aside>
     <div class="card"><canvas class="folha" id="pCv" aria-label="Pré-visualização da prancha"></canvas></div></div>`;
   const re = () => previa();
-  $('pFin').onchange = () => { S.sel = $('pFin').value; p.apto = null; telaPrancha(); }; $('pApt').onchange = () => { p.apto = $('pApt').value; telaPrancha(); }; if ($('pDis')) $('pDis').onchange = () => { p.disc = $('pDis').value; telaPrancha(); };
+  $('pPav').onchange = () => { const fin = p.apto.slice(String(p.pav).length); p.pav = +$('pPav').value; p.apto = p.pav + fin; telaPrancha(); };   // troca o andar, fica o mesmo final
+  $('pApt').onchange = () => { p.apto = $('pApt').value; telaPrancha(); }; if ($('pDis')) $('pDis').onchange = () => { p.disc = $('pDis').value; telaPrancha(); };
   $('pFmt').onchange = () => { p.formato = $('pFmt').value; re(); }; $('pOri').onchange = () => { p.orient = $('pOri').value; re(); };
-  $('pEsc').onchange = () => { p.escala = +$('pEsc').value; re(); }; $('pTit').oninput = () => { p.titulo = $('pTit').value; re(); }; $('pNot').oninput = () => { p.notas = $('pNot').value; re(); };
+  $('pEsc').onchange = () => { p.escala = +$('pEsc').value; re(); }; $('pNot').oninput = () => { p.notas = $('pNot').value; re(); };
   $('pPdf').onclick = baixarPdf; previa();
 }
 function previa() {
@@ -708,11 +714,13 @@ function telaModelo() {
       ${campo('empreendimento', 'Empreendimento', 'Edifício Residencial …')}${campo('endereco', 'Endereço', 'Av. …, nº …')}${campo('empresa', 'Empresa', 'Construtora …')}
       ${campo('proprietario', 'Proprietário', '')}${campo('responsavel', 'Responsável técnico', 'Nome')}${campo('registro', 'Registro profissional', 'CREA / CAU nº')}${campo('revisao', 'Revisão', 'R00')}
       ${logo('logoEmpresa', 'Logotipo da empresa (selo, à esquerda)')}${logo('logoEmpreendimento', 'Logotipo do empreendimento (selo, à direita)')}
-      <small class="muted">Fica salvo neste navegador para esta obra, para quem gerar as pranchas aqui.</small></aside>
-    <div class="card"><h2>Selo <small>como sai na prancha</small></h2><canvas class="folha" id="mCv" aria-label="Pré-visualização do selo"></canvas></div></div>`;
+</aside>
+    <div class="card"><h2>Selo</h2><canvas class="folha" id="mCv" aria-label="Pré-visualização do selo"></canvas></div></div>`;
   const prev = () => { const cv = $('mCv'), w = cv.clientWidth, s = w / 180, dpr = window.devicePixelRatio || 1; cv.style.height = (56 * s) + 'px'; cv.width = Math.round(w * dpr); cv.height = Math.round(56 * s * dpr);
     const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#fff'; c.fillRect(0, 0, w, 56 * s);
-    PR.selo(PR.telaPdf(c, s, prev), [1, 2, 178, 52], Object.assign({}, m, { conteudo: 'Planta baixa · base do apartamento-tipo · final 02', unidade: 'Final 02 (402 a 702)', pavimentos: '4º ao 7º (Tipo A)', disciplina: 'Arquitetura', escala: '1:50', data: hoje(), revisao: m.revisao || 'R00', folha: '01/01' })); };
+    let d = null; try { if (S.tipo && S.tipo.finais.length) { if (!pavsTipo().includes(+S.pr.pav)) S.pr.pav = pavsTipo()[0]; if (!finalSel()) S.sel = S.tipo.finais[0].final; const f = finalSel(); if (!aptosDe(f).includes(S.pr.apto)) S.pr.apto = aptosDe(f)[0]; d = paramsPrancha().d; } } catch (e) { console.error(e); }
+    // o mesmo selo da prancha (apartamento escolhido na aba Prancha); sem planta carregada, um exemplo
+    PR.selo(PR.telaPdf(c, s, prev), [1, 2, 178, 52], Object.assign({}, d || { conteudo: 'Planta baixa arquitetônica', unidade: '401', pavimentos: '4º pavimento', disciplina: 'Arquitetura', data: hoje(), revisao: m.revisao || 'R00', folha: '01/01' }, { empresa: m.empresa, empreendimento: m.empreendimento, endereco: m.endereco, proprietario: m.proprietario, responsavel: m.responsavel, registro: m.registro, logoEmpresa: m.logoEmpresa, logoEmpreendimento: m.logoEmpreendimento, revisao: m.revisao || 'R00', escala: '1:50' })); };
   let tm = null; C.querySelectorAll('[data-m]').forEach(i => i.oninput = () => { m[i.dataset.m] = i.value; prev(); clearTimeout(tm); tm = setTimeout(salvarModelo, 400); });
   C.querySelectorAll('[data-logo]').forEach(i => i.onchange = async () => { if (!i.files[0]) return; try { m[i.dataset.logo] = await reduzirImg(i.files[0], 600); await salvarModelo(); telaModelo(); } catch (e) { toast('Não foi possível ler a imagem.'); } });
   C.querySelectorAll('[data-tira]').forEach(b => b.onclick = async () => { delete m[b.dataset.tira]; await salvarModelo(); telaModelo(); });

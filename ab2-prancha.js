@@ -16,7 +16,7 @@
     // área do desenho: o quadro sem a faixa do selo; ao lado do selo (se sobrar) ficam as notas e a legenda
     const area = [q[0] + 4, q[1] + 4, q[2] - 8, q[3] - seloH - 8]; let notas = selo[0] - q[0] > 40 ? [q[0] + 4, selo[1] + 2, selo[0] - q[0] - 8, seloH - 4] : null, kp = null;
     // planta de localização: ao lado do selo quando sobra espaço (A3 paisagem); senão vai para a coluna da direita do desenho
-    if (notas && notas[2] > 150) { const w = Math.min(115, notas[2] - 70); kp = [notas[0] + notas[2] - w, selo[1], w, seloH]; notas = [notas[0], notas[1], notas[2] - w - 4, notas[3]]; }
+    if (notas && notas[2] > 150) { const w = notas[2] + 4 - 62; kp = [selo[0] - w, selo[1], w, seloH]; notas = [notas[0], notas[1], notas[2] - w, notas[3]]; }   // colada no selo; ~60 mm ficam para as notas
     const dobras = formato === 'a3' && W > H ? [W - 185, (W - 185) / 2] : [];
     return { W, H, m, quadro: q, selo, area, notas, kp, dobras, formato, orient: W > H ? 'paisagem' : 'retrato' };
   }
@@ -78,7 +78,7 @@
     const [bx, by, bw, bh] = box, pts = chave.finais.flatMap(f => f.poly).concat(chave.linhas.flatMap(l => [[l[0], l[1]], [l[2], l[3]]]));
     if (!pts.length) return;
     const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), bb = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-    const tt = 5, f = Math.min((bw - 4) / (bb[2] - bb[0] || 1), (bh - tt - 3) / (bb[3] - bb[1] || 1)), ox = bx + (bw - (bb[2] - bb[0]) * f) / 2, oy = by + tt + (bh - tt - (bb[3] - bb[1]) * f) / 2;
+    const tt = 4.5, f = Math.min((bw - 3) / (bb[2] - bb[0] || 1), (bh - tt - 1.5) / (bb[3] - bb[1] || 1)), ox = bx + (bw - (bb[2] - bb[0]) * f) / 2, oy = by + tt + (bh - tt - (bb[3] - bb[1]) * f) / 2;
     const X = x => ox + (x - bb[0]) * f, Y = y => oy + (bb[3] - y) * f;
     pdf.setDrawColor(0); pdf.setLineWidth(0.25); if (moldura) pdf.rect(bx, by, bw, bh);
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(1.8)); pdf.setTextColor(0); pdf.text('LOCALIZAÇÃO NO PAVIMENTO', bx + 2, by + 3.6);
