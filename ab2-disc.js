@@ -61,16 +61,20 @@
      AP = AsBuiltPrancha (simbNBR). kk: tamanho do símbolo (1 = o da norma em 1:50); cor0: cor da camada na tela
      (lá, medido e igual = verde); selId: o ponto escolhido (laranja). */
   function desenharPontos(pdf, X, Y, pontos, uni, AP, kk, PT, cor0, selId) {
-    // pontos do mesmo conjunto (até 15 cm) ficam lado a lado ao longo da parede, no papel
+    // pontos do mesmo conjunto (até 15 cm) se empilham saindo da parede, como no projeto, cada um com a sua altura ao lado
     const grupos = []; for (const p of pontos) { const g = grupos.find(g => Math.hypot(g[0].x - p.x, g[0].y - p.y) < 0.15); if (g) g.push(p); else grupos.push([p]); }
-    for (const g of grupos) g.forEach((p, i) => {
+    // lado do número: o da parede com menos conjuntos vizinhos (até 40 cm)
+    const ladoDe = g => { const d = g[0].dir, w = [d[1], -d[0]], n = s => grupos.filter(o => o !== g && Math.hypot(o[0].x - g[0].x, o[0].y - g[0].y) < 0.4 && ((o[0].x - g[0].x) * w[0] + (o[0].y - g[0].y) * w[1]) * s > 0).length; return n(-1) < n(1) ? -1 : 1; };
+    for (const g of grupos) { const sg = ladoDe(g); g.forEach((p, i) => {
       const a = altura(p, uni), cor = p.id === selId ? [230, 110, 0] : a.mudou ? [200, 30, 30] : a.real != null && cor0 ? [40, 160, 90] : cor0 || [20, 20, 20], h = a.real != null ? a.real : a.proj;
-      const d = g[0].dir, t = (i - (g.length - 1) / 2) * 5.4 * kk, x = X(g[0].x) - d[1] * t, y = Y(g[0].y) - d[0] * t;
-      const e = AP.simbNBR(pdf, Object.assign({}, p, { h }), x, y, d, kk, cor);
+      const d = g[0].dir, t = i * 3.6 * kk, x = X(g[0].x) + d[0] * t, y = Y(g[0].y) - d[1] * t;
+      AP.simbNBR(pdf, Object.assign({}, p, { h }), x, y, d, kk, cor);
+      // número ao lado do símbolo (no papel: u entra no cômodo, v corre ao longo da parede); o misto já ocupa esse lado com o S
+      const lado = p.k === 'misto' ? 4.9 : 3.3, vx = d[1] * sg, vy = d[0] * sg, e = [x + d[0] * 1.3 * kk + vx * lado * kk, y - d[1] * 1.3 * kk + vy * lado * kk];
       if (h == null) return;
       pdf.setFont('helvetica', a.mudou ? 'bold' : 'normal'); pdf.setFontSize(PT ? PT(1.6 * kk) : 5); pdf.setTextColor(...cor);
-      pdf.text(String(Math.round(h)) + (a.mudou && a.proj != null ? ' (' + a.proj + ')' : ''), e[0], e[1] + 0.6 * kk, { align: d[0] < -0.5 ? 'right' : d[0] > 0.5 ? 'left' : 'center' });
-    });
+      pdf.text(String(Math.round(h)) + (a.mudou && a.proj != null ? ' (' + a.proj + ')' : ''), e[0], e[1] + (Math.abs(vy) > 0.5 ? (vy > 0 ? 1.6 : 0) : 0.6) * kk, { align: vx > 0.5 ? 'left' : vx < -0.5 ? 'right' : 'center' });
+    }); }
   }
   // legenda: símbolos que aparecem, numa coluna (x, y, largura); devolve a altura usada
   function desenharLegenda(pdf, x, y, w, pontos, AP, PT, titulo) {
