@@ -17,6 +17,8 @@ function dxf() {
     ...ret('ARQ-Paredes', 300, 365, 315, 450), ...ret('ARQ-Paredes', 300, 540, 315, 585),
     ...ret('ARQ-ParedeGesso', 430, 520, 492, 525), ...ret('ARQ-ParedeGesso', 430, 365, 435, 520),   // closet (sem porta)
     ...ret('ARQ-Pilares', 0, 0, 30, 30), ...ret('ARQ-Pilares', 970, 0, 1000, 30), ...ret('ARQ-Pilares', 0, 570, 30, 600), ...ret('ARQ-Pilares', 970, 570, 1000, 600), ...ret('ARQ-Pilares', 485, 570, 515, 600),
+    // laje técnica do 01 (como no projeto real): U solto na camada de esquadrias, para fora da fachada norte (y 600 a 660)
+    [0, 'LWPOLYLINE'], [8, 'ARQ-Esquadria'], [90, 4], [70, 0], [10, 100], [20, 600], [10, 100], [20, 660], [10, 300], [20, 660], [10, 300], [20, 600],
     ...ins('ARQ-Esquadria', 'PORTA 90', 100, 365, 0), ...ins('ARQ-Esquadria', 'PORTA 90', 700, 365, 0), ...ins('ARQ-Esquadria', 'PORTA 90', 315, 540, 270),
     ...ins('ARQ-Equipamento', 'VASO SANITÁRIO PLENO', 350, 400, 0), ...ins('ARQ-Móveis', 'SOFÁ 210X90 PLENO', 800, 500, 0), ...ret('ARQ-Móveis', 600, 400, 680, 460),   // mesa: polilinha solta, fora de bloco
     ...mtext('ARQ-Textos', 150, 470, 10, 'APTOS\\P101 a 301'), ...mtext('ARQ-Textos', 750, 450, 10, 'APTOS\\P102 a 302'),

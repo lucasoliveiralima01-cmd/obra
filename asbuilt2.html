@@ -174,9 +174,14 @@ function telaBase() {
   const t = S.tipo; if (!finalSel() && t.finais.length) S.sel = t.finais[0].final; const f = finalSel();
   if (!f) { C.innerHTML = `<div class="card"><p class="muted">Nenhum final na planta. Crie um pela engrenagem (Novo final).</p></div>`; return; }
   // o desenho do final se prepara sozinho na primeira vez (recorte do DXF pelo contorno); daí em diante tudo é editável
-  if (!f.desenho) { f.desenho = ED_.congelar(recorte(f)); f.desenho.areas = [f.poly.map(v => v.slice())]; salvarTipo(); }
+  if (!f.desenho) { f.desenho = ED_.congelar(recorte(f)); f.desenho.areas = [f.poly.map(v => v.slice())]; f.foraOk = 1; salvarTipo(); }
+  else if (!f.foraOk) { const n = completarFora(f); f.foraOk = 1; salvarTipo(); if (n) toast(n + ' linha(s) da laje técnica / sacada entraram no desenho do final ' + f.final + '.'); }
   telaEditor();
 }
+/* reparo (uma vez por final): desenhos preparados antes da correção do recorte não tinham as linhas que dão para fora do
+   prédio (laje técnica, sacada). Entram as que faltam, dentro do contorno; o resto do desenho editado fica como está. */
+function completarFora(f) { const d = f.desenho, r = B.recorteFinal(S.tipo.base, f.poly), tem = (a, b) => d.linhas.some(l => (Math.hypot(l.a[0] - a[0], l.a[1] - a[1]) < 0.002 && Math.hypot(l.b[0] - b[0], l.b[1] - b[1]) < 0.002) || (Math.hypot(l.a[0] - b[0], l.a[1] - b[1]) < 0.002 && Math.hypot(l.b[0] - a[0], l.b[1] - a[1]) < 0.002));
+  let n = 0; for (const { cat, seg } of r.extFora || []) { const a = [seg[0], seg[1]], b = [seg[2], seg[3]]; if (!tem(a, b)) { ED_.linha(d, a, b, cat); n++; } } return n; }
 // painel ao lado do desenho: o que aparece, disciplinas e a planta de localização
 const CATS_VIS = [['parede', 'Paredes'], ['pilar', 'Pilares'], ['esquadria', 'Portas e janelas'], ['forro', 'Forro e sanca'], ['hachura', 'Hachuras'], ['cota', 'Cotas do projeto'], ['outro', 'Outras linhas']];
 const TXTS_VIS = [['nome', 'Nomes dos cômodos'], ['etiqueta', 'Etiquetas das esquadrias'], ['nota', 'Notas do projeto'], ['apto', 'Títulos dos apartamentos']];

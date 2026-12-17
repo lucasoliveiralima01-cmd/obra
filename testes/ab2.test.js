@@ -45,3 +45,13 @@ test('folha NBR: margens, selo de 178 mm, dobras do A3, escala que cabe', () => 
   assert.deepStrictEqual(a3.dobras, [235, 117.5], 'A3 dobra a 185 mm da direita e o resto ao meio');
   assert.strictEqual(F.escalaQueCabe(10, 6, a3.area), 50); assert.strictEqual(F.escalaQueCabe(10, 6, a4.area), 75);
 });
+
+test('laje técnica: linha solta para fora da fachada entra quando o contorno a cobre; cortada pelo contorno, não', () => {
+  const b = base(), [f] = B.proporFinais(b), laje = r => r.linhas.flatMap(l => l.segs).filter(s => s[1] > 6.05 || s[3] > 6.05);
+  assert.strictEqual(laje(B.recorteFinal(b, f.poly)).length, 0, 'o contorno proposto não chega na laje');
+  const P = f.poly.map(p => [p[0], p[1] > 5.5 ? 6.8 : p[1]]), r = B.recorteFinal(b, P);
+  assert.strictEqual(laje(r).length, 3, 'as 3 linhas do U (2 laterais e a frente)');
+  assert.ok(r.extFora.length >= 3, 'e marcadas como "para fora" (para o reparo dos desenhos já preparados)');
+  const meio = P.map(p => [p[0], p[1] > 5.5 ? 6.3 : p[1]]);
+  assert.strictEqual(laje(B.recorteFinal(b, meio)).filter(s => Math.abs(s[1] - s[3]) < 1e-9 && s[1] > 6.05).length, 0, 'contorno no meio da laje: a frente fica fora e as laterais cortadas não entram');
+});

@@ -208,14 +208,19 @@
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const l = R.lab[j * R.W + i]; if (l < 0) continue; const c = conta.get(l) || conta.set(l, [0, 0]).get(l); c[1]++; if (dentro(R.x0 + (i + 0.5) * R.g, R.y0 + (j + 0.5) * R.g, P)) c[0]++; }
     const comodo = l => l >= 0 && !R.regs[l].fora && R.regs[l].area > 0.3 && !R.regs[l].fino;
     for (const [l, [d]] of conta) if (comodo(l) && d > 0.6 * R.regs[l].n) proprio[l] = 1;   // cômodo do apartamento: a maior parte dentro do contorno
-    return (x, y, nx, ny) => { for (const sg of [1, -1]) for (let t = 0.01; t <= 0.6; t += R.g / 2) { const c = R.cel(x + nx * sg * t, y + ny * sg * t); if (c < 0) break; const l = R.lab[c];
+    const ve = (x, y, nx, ny) => { for (const sg of [1, -1]) for (let t = 0.01; t <= 0.6; t += R.g / 2) { const c = R.cel(x + nx * sg * t, y + ny * sg * t); if (c < 0) break; const l = R.lab[c];
       if (l < 0 || !comodo(l)) continue; if (proprio[l]) return true; break; } return false; };
+    // dá para fora do prédio (laje técnica, sacada, floreira): de um dos lados, até 60 cm, só há área externa
+    ve.fora = (x, y, nx, ny) => [1, -1].some(sg => { let viu = false; for (let t = 0.03; t <= 0.6; t += R.g) { const c = R.cel(x + nx * sg * t, y + ny * sg * t); if (c < 0) return viu; const l = R.lab[c]; if (l < 0) continue; if (!R.regs[l].fora) return false; viu = true; } return viu; });
+    return ve;
   }
   // o trecho enxerga o apartamento em algum de 3 pontos (1/4, meio, 3/4)? Ponta de parede do vizinho e shaft dele não enxergam
   function enxerga(sg, ve) {
     const [x0, y0, x1, y1] = sg, dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 1e-9) return false;
     return [0.25, 0.5, 0.75].some(t => ve(x0 + dx * t, y0 + dy * t, -dy / L, dx / L));
   }
+  // linha inteira dentro do contorno que dá para fora do prédio: é do apartamento (laje técnica, sacada); as pontas cortadas do vizinho não entram aqui
+  function paraFora(sg, ve) { const [x0, y0, x1, y1] = sg, dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 1e-9) return false; return [0.25, 0.5, 0.75].some(t => ve.fora(x0 + dx * t, y0 + dy * t, -dy / L, dx / L)); }
   function recorteFinal(base, P) {
     const ve = visao(base, P);
     const linhas = []; let bb = [Infinity, Infinity, -Infinity, -Infinity]; const inc = (x, y) => { bb[0] = Math.min(bb[0], x); bb[1] = Math.min(bb[1], y); bb[2] = Math.max(bb[2], x); bb[3] = Math.max(bb[3], y); };
@@ -225,12 +230,12 @@
     // porta ou janela (um bloco): entra inteira ou sai inteira, pela maioria dos pontos dentro do contorno (com folga)
     const esq = new Map(); for (const l of base.linhas) if (l.cat === 'esquadria' && l.peca && perto(l)) (esq.get(l.peca) || esq.set(l.peca, []).get(l.peca)).push(l);
     const esqDentro = new Set(); for (const [k, ls] of esq) { const pts = ls.flatMap(l => l.pts); if (pts.filter(p => dentro(p[0], p[1], P) || distPoli(p[0], p[1], P) < BORDA).length >= 0.5 * pts.length) esqDentro.add(k); }
-    const fora = [];   // trechos que não enxergaram o apartamento: candidatos a arremate
+    const fora = [], extFora = [];   // fora: trechos que não enxergaram o apartamento (candidatos a arremate); extFora: os que entraram por dar para fora do prédio
     for (const l of base.linhas) {
       if (!perto(l)) continue; const segs = [];
       if (l.cat === 'esquadria' && l.peca) { if (esqDentro.has(l.peca)) { for (let i = 0; i + 1 < l.pts.length; i++) segs.push([...l.pts[i], ...l.pts[i + 1]]); linhas.push({ cat: l.cat, segs, fechado: l.fechado, pts: l.pts }); segs.forEach(s => { inc(s[0], s[1]); inc(s[2], s[3]); }); } continue; }
       for (let i = 0; i + 1 < l.pts.length; i++) { const orig = paredes.find(w => w[0] === l.pts[i][0] && w[1] === l.pts[i][1] && w[2] === l.pts[i + 1][0] && w[3] === l.pts[i + 1][1]);
-        for (const sg of cortarSeg(l.pts[i], l.pts[i + 1], P, bbP)) { const r = sg.cortado[0] || sg.cortado[1] ? recuarPontas(sg, paredes, orig) : sg.slice(); if (!r) continue; if (l.cat === 'pilar' || enxerga(r, ve)) segs.push(r); else if (l.cat === 'parede') fora.push({ l, r }); } }
+        for (const sg of cortarSeg(l.pts[i], l.pts[i + 1], P, bbP)) { const r = sg.cortado[0] || sg.cortado[1] ? recuarPontas(sg, paredes, orig) : sg.slice(); if (!r) continue; if (l.cat === 'pilar' || enxerga(r, ve)) segs.push(r); else if (!sg.cortado[0] && !sg.cortado[1] && paraFora(r, ve)) { segs.push(r); extFora.push({ cat: l.cat, seg: r }); } else if (l.cat === 'parede') fora.push({ l, r }); } }
       if (segs.length) { linhas.push({ cat: l.cat, segs, fechado: l.fechado && segs.length === l.pts.length - 1, pts: l.pts }); segs.forEach(s => { inc(s[0], s[1]); inc(s[2], s[3]); }); }
     }
     // arremate: trecho curto (até 45 cm) que liga, pelas duas pontas, faces de parede que ficaram (a ponta da parede na quina)
@@ -240,7 +245,7 @@
       let alvo = linhas.find(x => x.pts === l.pts); if (!alvo) linhas.push(alvo = { cat: l.cat, segs: [], fechado: false, pts: l.pts }); alvo.segs.push(r); fora.splice(i, 1); } }
     const pecas = base.pecas.filter(p => dentro(p.c[0], p.c[1], P)), textos = base.textos.filter(t => dentro(t.x, t.y, P));
     P.forEach(q => inc(q[0], q[1]));
-    return { linhas, pecas, textos, bb };
+    return { linhas, pecas, textos, bb, extFora };
   }
 
   root.AB2Base = { raster, recuarPontas, montarBase, proporFinais, recorteFinal, cortarSeg, dentro, categoria, familia, tipoTexto, unidadeDe, titulos, area, FAMS: FAMS.map(f => f[0]) };
