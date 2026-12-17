@@ -534,13 +534,14 @@ function ligarEditor() {
     if (P.size === 2) { const [a, b] = [...P.values()]; pin = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: S.view.s }; ED.jan = null; ED.arr = null; return; }
     if (ED.ferr === 'contorno' && e.button === 2) { const i = finalSel().poly.findIndex(q => Math.hypot(SX(q[0]) - x, SY(q[1]) - y) < 14); if (i >= 0) return apagarCanto(i); }
     if (e.button === 1 || e.button === 2) { pan = { x, y, cx: S.view.cx, cy: S.view.cy }; return; }
-    const d = desenhoSel(), w = [WX(x), WY(y)], tol = 10 / S.view.s;
+    const d = desenhoSel(), w = [WX(x), WY(y)], tol = 10 / S.view.s, P1 = finalSel().poly;
+    const fora = l => P1 && P1.length > 2 && !B.cortarSeg(l.a, l.b, P1).some(g => ED_.distSeg(w, [g[0], g[1]], [g[2], g[3]]) < tol);   // trecho claro (fora do contorno) no clique
     if (ED.ferr === 'sel') {
       // ponta de linha selecionada: arrastar
       for (const l of d.linhas) if (ED.sel.has(l.id)) for (const k of ['a', 'b']) if (Math.hypot(SX(l[k][0]) - x, SY(l[k][1]) - y) < 10) { guardar(); ED.arr = { l, k }; ED.pts = [l[k === 'a' ? 'b' : 'a']]; return; }
-      const h = ED_.achar(d, w, tol) || (c => c && { id: c.id })(acharCota(finalSel(), w, tol)); if (h) { if (!e.shiftKey) ED.sel.clear(); ED.sel.has(h.id) && e.shiftKey ? ED.sel.delete(h.id) : ED.sel.add(h.id); desenharEd(); infoEd(); return; }
+      const h = ED_.achar(d, w, tol, fora) || (c => c && { id: c.id })(acharCota(finalSel(), w, tol)); if (h) { if (!e.shiftKey) ED.sel.clear(); ED.sel.has(h.id) && e.shiftKey ? ED.sel.delete(h.id) : ED.sel.add(h.id); desenharEd(); infoEd(); return; }
       if (!e.shiftKey) ED.sel.clear(); ED.jan = { a: w, b: w, x, y }; desenharEd(); infoEd(); return; }
-    if (ED.ferr === 'aparar' || ED.ferr === 'estender') { const h = ED_.achar({ linhas: d.linhas, pecas: [], textos: [] }, w, tol); if (!h) return toast('Clique numa linha.');
+    if (ED.ferr === 'aparar' || ED.ferr === 'estender') { const h = ED_.achar({ linhas: d.linhas, pecas: [], textos: [] }, w, tol, fora); if (!h) return toast('Clique numa linha.');
       guardar(); const ok = ED.ferr === 'aparar' ? ED_.aparar(d, h.id, w) : ED_.estender(d, h.id, w); if (!ok) { ED.hist.pop(); toast(ED.ferr === 'estender' ? 'Nenhuma linha à frente para estender até ela.' : 'Nada a aparar.'); } else salvarLogo(); desenharEd(); return; }
     if (ED.ferr === 'contorno') { const P0 = finalSel().poly;
       for (let i = 0; i < P0.length; i++) if (Math.hypot(SX(P0[i][0]) - x, SY(P0[i][1]) - y) < 14) { guardar(); ED.polyAntes = P0.map(v => v.slice()); ED.arrP = i; ED.arrP0 = [x, y]; ED.vSel = i; desenharEd(); return; }

@@ -135,9 +135,10 @@
     d.linhas = d.linhas.filter(l => !s.has(l.id)); d.pecas = d.pecas.filter(p => !s.has(p.id)); d.textos = d.textos.filter(t => !s.has(t.id)); d.cheios = (d.cheios || []).filter(c => !s.has(c.id));
     return n0 !== d.linhas.length + d.pecas.length + d.textos.length + d.cheios.length; }
   // o que está perto do ponto (para selecionar): linha, peça (pelas suas linhas), texto ou pilar cheio
-  function achar(d, p, tol) {
+  // fora(l): a linha não aparece no ponto (fora do contorno, desenhada clara); perde o empate para a que aparece
+  function achar(d, p, tol, fora) {
     let melhor = null; const ve = (id, dd, k) => { if (dd < tol && (!melhor || dd < melhor.dd)) melhor = { id, dd, k }; };
-    for (const l of d.linhas) ve(l.id, distSeg(p, l.a, l.b), 'linha');
+    for (const l of d.linhas) { const dd = distSeg(p, l.a, l.b); ve(l.id, dd < tol && fora && fora(l) ? dd + tol * 0.5 : dd, 'linha'); }
     for (const q of d.pecas) for (const ln of q.linhas) for (let i = 0; i + 1 < ln.length; i++) ve(q.id, distSeg(p, ln[i], ln[i + 1]) + tol * 0.3, 'peca');
     for (const t of d.textos) ve(t.id, dist(p, [t.x, t.y]) + tol * 0.2, 'texto');
     return melhor;

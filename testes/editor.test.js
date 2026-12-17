@@ -73,3 +73,10 @@ test('contorno aumentado num desenho editado: entra só o que o DXF tem na área
   assert.strictEqual(d.pecas.length, 0, 'o vaso apagado não volta'); assert.strictEqual(d.areas.length, 2);
   assert.strictEqual(E.incorporar(d, base, [[-0.5, -0.5], [4.5, -0.5], [4.5, 3], [-0.5, 3]], B.cortarSeg, B.dentro), 0, 'de novo: nada repetido');
 });
+
+test('selecionar na ponta comum de duas linhas: fica a que aparece (dentro do contorno), não a clara de fora', () => {
+  const d = { linhas: [{ id: 'fora', a: [0, 0], b: [4, 0] }, { id: 'dentro', a: [4, 0], b: [9, 0] }], pecas: [], textos: [] };
+  assert.strictEqual(E.achar(d, [4, 0.01], 0.1).id, 'fora', 'sem contorno: o empate fica com a primeira');
+  assert.strictEqual(E.achar(d, [4, 0.01], 0.1, l => l.id === 'fora').id, 'dentro');
+  assert.strictEqual(E.achar(d, [2, 0.01], 0.1, l => l.id === 'fora').id, 'fora', 'longe da outra, a clara ainda se seleciona');
+});
