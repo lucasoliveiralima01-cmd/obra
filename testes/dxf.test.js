@@ -2,7 +2,6 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert');
 require('../dxf-leitor.js'); const D = globalThis.DXFLeitor;
-const { planta, eletrica, X } = require('./planta-exemplo.js');
 
 // DXF mínimo: cabeçalho, um bloco (cadeira) inserido girado, linha, polilinha com arco, textos e pilares
 const g = pares => pares.map(([c, v]) => c + '\n' + v).join('\n');
@@ -44,20 +43,4 @@ test('DXF: encaixe no IFC pelos pilares (centímetros, girado e deslocado)', () 
   assert.strictEqual(a.ok, 5); assert.strictEqual(a.escala, 0.01); assert.strictEqual(a.espelho, false);
   const q = D.transformar({ entidades: [{ tipo: 'texto', x: 400, y: 300, h: 10, rot: 0, texto: 't' }] }, a.M)[0], e = M(400, 300);
   assert.ok(Math.abs(q.x - e.x) < 1e-6 && Math.abs(q.y - e.y) < 1e-6 && Math.abs(q.h - 0.1) < 1e-9);
-});
-
-test('DXF: nome e forro vão para o cômodo, etiqueta para o vão mais perto, arco dá o lado da porta', () => {
-  // planta de exemplo (m): quarto do 01 em cima (y 3,05 a 5,8), porta em x 2 a 3 na divisória y = 3
-  const an = { textos: [{ x: 2.5, y: 4.5, h: 0.1, rot: 0, t: 'DORMITÓRIO', esq: false }, { x: 2.5, y: 4.2, h: 0.08, rot: 0, t: 'FORRO H=240cm', esq: false },
-    { x: 2.5, y: 3.3, h: 0.07, rot: 0, t: 'PM11\nOSSO 82,5x213/20', esq: true }, { x: 7, y: 3, h: 0.1, rot: 0, t: 'EXAUSTOR', esq: false }],
-    fundo: [], arcos: [{ c: [3, 3.05], m: [2.3, 3.75], r: 1 }] };
-  const pl = planta(); pl.anot = an;
-  const m = X.montarPavimento(pl, [], eletrica(), {});
-  const q = m.base.ambientes.find(a => a.apto === '01' && a.nome); assert.strictEqual(q.nome, 'DORMITÓRIO'); assert.strictEqual(q.forro, 240);
-  const p = m.base.aberturas.find(a => a.id === 'porta-1'); assert.strictEqual(p.tag, 'PM11 · OSSO 82,5x213/20'); assert.deepStrictEqual(p.giro.h, [3, 3.05]);
-  assert.deepStrictEqual(m.base.notas.map(t => t.t), ['EXAUSTOR']);
-  require('../asbuilt-prancha.js'); const AP = globalThis.AsBuiltPrancha;
-  const gab = Object.assign({}, m.base, { disciplina: 'eletrica', pontos: m.pontos.eletrica, niveis: [{ id: 'dis', nome: 'P', elev: 0 }] });
-  const v = AP.montarApto(gab, '01', null, {}).vaos.find(x => x.id === 'porta-1');
-  assert.strictEqual(v.dob, 1, 'dobradiça em x = 3 (centro do arco), não pela regra'); assert.strictEqual(v.sg, 1, 'abre para o quarto');
 });

@@ -88,7 +88,11 @@ details>summary{font:700 .95rem var(--f-disp);cursor:pointer;min-height:32px}
   <section id="corpo"><p class="muted">Carregando…</p></section>
 </main>
 <div class="toast" id="toast" hidden role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
 <script src="app.js"></script>
+<script src="config.js"></script>
+<script>window.NUVEM_FERRAMENTA = 'asbuilt';</script>
+<script src="nuvem.js"></script>
 <script src="dxf-leitor.js"></script>
 <script src="ab2-base.js"></script>
 <script src="ab2-prancha.js"></script>
@@ -108,15 +112,69 @@ const tok = n => getComputedStyle(document.documentElement).getPropertyValue(n).
 const B = window.AB2Base, PR = window.AB2Prancha, ED_ = window.AB2Editor, CT_ = window.AB2Cotas, DI_ = window.AB2Disc, AP_ = window.AsBuiltPrancha, X_ = window.AsBuiltExtrator;
 
 /* armazenamento neste navegador (IndexedDB); sem ele, só na memória desta aba */
+let DBNOME = 'asbuilt2';   // com o banco online: uma cópia por obra ('asbuilt2:<obra>')
 const DB = (() => { let p = null; const mem = new Map();
-  const abrir = () => p || (p = new Promise((ok, er) => { try { const r = indexedDB.open('asbuilt2', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => er(r.error); } catch (e) { er(e); } }));
+  const abrir = () => p || (p = new Promise((ok, er) => { try { const r = indexedDB.open(DBNOME, 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => er(r.error); } catch (e) { er(e); } }));
   return {
+    fechar() { if (p) p.then(d => d.close(), () => {}); p = null; mem.clear(); },
     async ler(k) { try { const d = await abrir(); return await new Promise((ok, er) => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => er(q.error); }); } catch (e) { return mem.get(k); } },
     async gravar(k, v) { mem.set(k, v); try { const d = await abrir(); await new Promise((ok, er) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; t.onerror = () => er(t.error); }); } catch (e) { toast('Não foi possível salvar neste navegador; os dados ficam só nesta aba.'); } }
   }; })();
 
 const S = { aba: 'base', tipo: null, modelo: {}, sel: null, verTodo: false, editar: false, view: null, unis: {}, apto: null, cotaSel: null, camada: 'cotas', pr: { pav: null, apto: '', disc: '', formato: 'a3', orient: 'paisagem', escala: 0, titulo: '', notas: 'Medidas em centímetros.' } };
-const salvarTipo = () => DB.gravar('tipoA', S.tipo), salvarModelo = () => DB.gravar('modelo', S.modelo);
+const salvarTipo = async () => { await DB.gravar('tipoA', S.tipo); marcar('tipo'); }, salvarModelo = async () => { await DB.gravar('modelo', S.modelo); marcar('modelo'); };
+
+/* banco online (nuvem.js, painel "asbuilt:<obra>"): a planta do tipo vai como arquivo (gzip) no Storage
+   e o endereço em registros ab2/tipoA; o modelo em ab2/modelo; as medições, uma linha por apartamento, em ab2u/<apto>.
+   O IndexedDB fica como cópia para trabalhar sem sinal; o que ainda não subiu fica em "pend" e sobe quando a internet voltar.
+   shortcut: duas pessoas salvando o mesmo apartamento (ou a base) ao mesmo tempo: vale a última gravação; conferir versão se isso acontecer em campo. */
+const NV = { n: null, pend: { tipo: 0, modelo: 0, unis: {} }, ref: null, t: null, subindo: false };
+const gz = s => new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+const gunzip = b => new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+const podeBase = () => !NV.n || NV.n.perfil === 'admin' || NV.n.perfil === 'engenharia';   // Campo mede; a base é da Engenharia
+const podeMedir = () => !NV.n || NV.n.papel === 'editor';
+function marcar(k, aptos) { if (!NV.n) return; if (k) NV.pend[k] = (NV.pend[k] || 0) + 1; for (const a of aptos || []) if (a) NV.pend.unis[a] = (NV.pend.unis[a] || 0) + 1;
+  DB.gravar('pend', NV.pend); clearTimeout(NV.t); NV.t = setTimeout(subir, k === 'tipo' ? 4000 : 1200); }
+async function subir() {
+  const n = NV.n, P = NV.pend; if (!n || NV.subindo) return; NV.subindo = true;
+  try {
+    if (!podeMedir()) { if (P.tipo || P.modelo || Object.keys(P.unis).length) toast('Seu perfil só visualiza: as alterações não vão para o banco.'); P.tipo = P.modelo = 0; P.unis = {}; return; }
+    for (const [a, v] of Object.entries(P.unis)) { await n.db.doc('ab2u/' + a).set(S.unis[a] || {}); if (P.unis[a] === v) delete P.unis[a]; }
+    if (!podeBase()) P.tipo = P.modelo = 0;
+    if (P.modelo) { const v = P.modelo; await n.db.doc('ab2/modelo').set(S.modelo || {}); if (P.modelo === v) P.modelo = 0; }
+    if (P.tipo) { const v = P.tipo, velho = NV.ref && NV.ref.asset;
+      if (S.tipo) { S.tipo.finais.forEach(cotasDe); await DB.gravar('tipoA', S.tipo); }   // as cotas vão junto: o Campo mede nas mesmas (mesmos ids)
+      const up = await n.assets.upload(new File([await gz(JSON.stringify(S.tipo))], 'tipoA.json.gz', { type: 'application/gzip' }));
+      NV.ref = { asset: up.id, em: new Date().toISOString(), por: n.usuario && n.usuario.email };
+      await n.db.doc('ab2/tipoA').set(NV.ref); DB.gravar('ref', NV.ref); if (P.tipo === v) P.tipo = 0;
+      if (velho) n.assets.delete(velho).catch(() => {}); }
+  } catch (e) { console.warn('Falha ao subir', e);
+    toast(e.code === 'permission_denied' ? 'Sem permissão para salvar no banco.' : 'Sem conexão com o banco: fica guardado neste aparelho e sobe quando a internet voltar.');
+  } finally { NV.subindo = false; DB.gravar('pend', P); }
+}
+// medições de outros aparelhos: para cada apartamento vale a mais recente; as que este aparelho ainda não subiu ficam
+function juntarUnis(docs) { const mud = [];
+  for (const d of docs) { const r = d.data(), l = S.unis[d.id]; if (NV.pend.unis[d.id] || !r) continue;
+    if ((!l || (r.em || '') >= (l.em || '')) && JSON.stringify(r) !== JSON.stringify(l)) { S.unis[d.id] = r; mud.push(d.id); } }
+  if (mud.length) DB.gravar('unidadesA', S.unis); return mud; }
+async function puxarTipo(ref) { if (!ref || !ref.asset || NV.pend.tipo || (NV.ref && NV.ref.asset === ref.asset)) return false;
+  const b = await (await fetch(await NV.n.blobUrl(ref.asset))).blob();
+  S.tipo = JSON.parse(await gunzip(b)); NV.ref = ref; RECS.clear(); RASTER = null; S.view = null;
+  if (S.tipo && !(S.tipo.finais || []).some(f => f.final === S.sel)) S.sel = S.tipo.finais[0] && S.tipo.finais[0].final;
+  await DB.gravar('tipoA', S.tipo); await DB.gravar('ref', ref); return true; }
+async function puxar() { const n = NV.n;
+  const [rt, rm, ru] = await Promise.all([n.db.doc('ab2/tipoA').get(), n.db.doc('ab2/modelo').get(), n.db.collection('ab2u').get()]);
+  let mud = await puxarTipo(rt.exists && rt.data());
+  if (rm.exists && !NV.pend.modelo && JSON.stringify(rm.data()) !== JSON.stringify(S.modelo)) { S.modelo = rm.data() || {}; DB.gravar('modelo', S.modelo); mud = true; }
+  if (juntarUnis(ru.docs).length) mud = true;
+  // primeira vez desta obra no banco: oferece a planta que já estava neste aparelho (modo sem banco)
+  if (!rt.exists && !S.tipo && podeBase()) { const d = DBNOME; DBNOME = 'asbuilt2'; DB.fechar(); const velho = await DB.ler('tipoA'), vm = await DB.ler('modelo'), vu = await DB.ler('unidadesA'); DBNOME = d; DB.fechar();
+    if (velho && confirm('Esta obra ainda não tem planta no banco. Usar a planta e as medições que estão guardadas neste aparelho?')) {
+      S.tipo = velho; S.modelo = vm || {}; S.unis = vu || {}; S.sel = S.tipo.finais[0] && S.tipo.finais[0].final; RECS.clear(); RASTER = null;
+      await salvarTipo(); await salvarModelo(); await DB.gravar('unidadesA', S.unis); marcar(null, Object.keys(S.unis)); mud = true; } }
+  return mud; }
+// recarrega a tela, mas não no meio de uma digitação (os dados já estão em S e aparecem no próximo desenho)
+const refazer = () => { const a = document.activeElement; if (a && /INPUT|TEXTAREA/.test(a.tagName) && a.value !== a.defaultValue && $('corpo').contains(a)) return; tela(); };
 const finalSel = () => S.tipo && S.tipo.finais.find(f => f.final === S.sel);
 const faixa = f => f.pavs.length ? f.pavs[0] + f.final + (f.pavs.length > 1 ? ' a ' + f.pavs[f.pavs.length - 1] + f.final : '') : f.final;
 const pavsTexto = f => f.pavs.length ? f.pavs[0] + 'º' + (f.pavs.length > 1 ? ' ao ' + f.pavs[f.pavs.length - 1] + 'º' : '') : '—';
@@ -172,7 +230,7 @@ const MENU = {
     // medições: para cada apartamento fica a versão mais recente (a do arquivo ou a deste aparelho)
     let n = 0; for (const [k, u] of Object.entries(d.unidadesA || {})) { const a = S.unis[k]; if (!a || !a.em || (u.em && u.em > a.em)) { S.unis[k] = u; n++; } }
     S.tipo = d.tipoA; S.modelo = d.modelo || S.modelo; S.sel = S.tipo.finais[0] && S.tipo.finais[0].final; S.view = null; RECS.clear(); RASTER = null;
-    await salvarTipo(); await salvarModelo(); await salvarUnis(); tela(); toast('Dados importados: ' + S.tipo.finais.length + ' finais; ' + n + ' apartamento(s) com medição atualizados.'); };
+    await salvarTipo(); await salvarModelo(); await salvarUnis(Object.keys(S.unis)); tela(); toast('Dados importados: ' + S.tipo.finais.length + ' finais; ' + n + ' apartamento(s) com medição atualizados.'); };
     i.click(); },
   'Refazer o desenho do final pelo DXF': async () => { if (!naBase()) return; const f = finalSel(); if (!f) return;
     if (!confirm('Refazer o desenho do final ' + f.final + ' pelo DXF? As linhas editadas à mão neste final se perdem (o contorno fica).')) return; delete f.desenho; RECS.delete(f.final); await salvarTipo(); S.aba = 'base'; abas(); tela(); }
@@ -586,7 +644,7 @@ function desenharEd() {
 // alturas dos pontos de uma disciplina (S.unis[apto].alturas[pontoId], cm). O desenho não muda: só o número.
 const aptosDe = f => f.pavs.map(p => p + f.final);
 const uniSel = () => S.apto ? (S.unis[S.apto] || (S.unis[S.apto] = { medidas: {} })) : null;
-const salvarUnis = () => DB.gravar('unidadesA', S.unis);
+const salvarUnis = async aptos => { await DB.gravar('unidadesA', S.unis); marcar(null, aptos || [S.apto]); };
 const camadaOk = () => S.camada !== 'cotas' && S.tipo.disc && S.tipo.disc[S.camada] ? S.camada : (S.camada = 'cotas');
 function itensCampo(f, u, cam) {
   cam = cam || camadaOk(); u = u || { medidas: {} };
@@ -783,7 +841,20 @@ function telaModelo() {
 }
 
 if (window.AppObra && AppObra.itemMenu) for (const [r, f] of Object.entries(MENU)) AppObra.itemMenu(r, f);
-(async () => { S.tipo = await DB.ler('tipoA') || null; S.modelo = await DB.ler('modelo') || {}; S.unis = await DB.ler('unidadesA') || {}; if (S.tipo && S.tipo.finais[0]) S.sel = S.tipo.finais[0].final; abas(); tela(); })();
+(async () => {
+  NV.n = window.NUVEM_PRONTA ? await window.NUVEM_PRONTA : null;   // null: sem banco (config.js vazio), tudo neste navegador
+  if (NV.n) { DBNOME = 'asbuilt2:' + NV.n.obraId; NV.pend = Object.assign(NV.pend, await DB.ler('pend')); NV.ref = await DB.ler('ref') || null;
+    if (!podeBase()) { document.querySelectorAll('[data-aba=base],[data-aba=modelo]').forEach(b => b.hidden = true); S.aba = 'campo'; } }
+  S.tipo = await DB.ler('tipoA') || null; S.modelo = await DB.ler('modelo') || {}; S.unis = await DB.ler('unidadesA') || {}; if (S.tipo && S.tipo.finais[0]) S.sel = S.tipo.finais[0].final; abas(); tela();
+  if (!NV.n) return;
+  try { if (await puxar()) refazer(); } catch (e) { console.warn(e); toast('Sem conexão com o banco: mostrando a cópia deste aparelho.'); }
+  subir(); addEventListener('online', subir);
+  NV.n.db.collection('ab2u').onSnapshot(sn => { if (juntarUnis(sn.docs).length) refazer(); });
+  NV.n.db.collection('ab2').onSnapshot(async sn => { const t = sn.docs.find(d => d.id === 'tipoA'), m = sn.docs.find(d => d.id === 'modelo'); let mud = false;
+    try { mud = await puxarTipo(t && t.data()); } catch (e) { console.warn(e); }
+    if (m && !NV.pend.modelo && JSON.stringify(m.data()) !== JSON.stringify(S.modelo)) { S.modelo = m.data() || {}; DB.gravar('modelo', S.modelo); mud = true; }
+    if (mud) refazer(); });
+})();
 }
 </script>
 </body>
