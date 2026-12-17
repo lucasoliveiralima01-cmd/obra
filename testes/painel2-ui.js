@@ -66,13 +66,27 @@ srv.listen(0, async () => {
     const d02 = await ler02(); await p.keyboard.press('Control+z'); await p.waitForTimeout(500);
     if (await ler02() !== d02) falha('Ctrl+Z no final 02 trocou o desenho dele (histórico do 01)');
     await p.click('#edSair'); await p.click('[data-fin="01"]');
+    // medições: o apto 401 abre na primeira cota; medir uma (247) e marcar outra como igual ao projeto
+    await p.getByRole('button', { name: 'Medições' }).click(); await p.waitForSelector('#cVal');
+    const prog = await p.textContent('#cProg'), nC = +(prog.match(/de (\d+) medidas/) || [])[1]; console.log('medições:', prog); if (!(nC >= 2)) falha('poucas cotas propostas: ' + prog);
+    await p.fill('#cVal', '247'); await p.press('#cVal', 'Enter'); await p.click('#cIgual'); await p.waitForTimeout(400);
+    const uni = await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('unidadesA'); g.onsuccess = () => ok(g.result); }; }));
+    const med = Object.values((uni && uni[await p.inputValue('#cApt')] || {}).medidas || {}); console.log('medidas salvas:', JSON.stringify(med));
+    if (med.length !== 2 || !med.includes(247)) falha('medidas não ficaram salvas');
+    if (!/^2 de/.test(await p.textContent('#cProg'))) falha('progresso não contou as medidas');
+    await tela('2c-medicoes');
     // prancha
     await p.getByRole('button', { name: 'Prancha' }).click(); await p.waitForSelector('#pCv');
     const esc = await p.textContent('#pMsg'); if (!/1:25/.test(esc)) falha('escala na A3: ' + esc);
     await p.selectOption('#pFmt', 'a4'); await p.selectOption('#pOri', 'retrato'); const esc4 = await p.textContent('#pMsg'); if (!/1:50/.test(esc4)) falha('escala na A4 retrato: ' + esc4);
     await p.selectOption('#pFmt', 'a3'); await p.selectOption('#pOri', 'paisagem'); await tela('3-prancha');
     const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#pPdf')]);
+    if (!/^AsBuilt_ARQ_final01/.test(dl.suggestedFilename())) falha('nome do PDF: ' + dl.suggestedFilename());
     const pdf = path.join(SAIDA, 'ab2-final01.pdf'); await dl.saveAs(pdf); const tam = fs.statSync(pdf).size; console.log('prancha:', tam, 'bytes'); if (tam < 3000) falha('PDF pequeno demais');
+    // prancha do apartamento medido
+    const apto = (await p.$$eval('#pApt option', o => o.map(x => x.value)))[1]; await p.selectOption('#pApt', apto); await tela('3b-prancha-apto');
+    const [dl2] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#pPdf')]); console.log('prancha do apto:', dl2.suggestedFilename());
+    if (dl2.suggestedFilename() !== 'AsBuilt_ARQ_apto' + apto + '_A3.pdf') falha('nome do PDF do apto: ' + dl2.suggestedFilename()); await dl2.saveAs(path.join(SAIDA, 'ab2-apto' + apto + '.pdf'));
     // modelo de exportação: preencher e conferir que ficou salvo depois de recarregar
     await p.getByRole('button', { name: 'Modelo de exportação' }).click(); await p.fill('#m_empreendimento', 'Edifício Teste'); await p.waitForTimeout(600);
     await p.reload(); await p.getByRole('button', { name: 'Modelo de exportação' }).click();
