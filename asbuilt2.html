@@ -47,7 +47,11 @@ main{max-width:1400px;margin:0 auto;padding:14px 16px 28px;display:grid;gap:14px
 .ibtn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 11px;font:600 .85rem var(--f-body);color:var(--ink);min-height:44px}
 .dica{position:absolute;left:50%;top:8px;transform:translateX(-50%);background:var(--ink);color:var(--panel);font-size:.84rem;padding:6px 11px;border-radius:7px;max-width:calc(100% - 16px)}
 details>summary{font:700 .95rem var(--f-disp);cursor:pointer;min-height:32px}
-.chks{display:grid;gap:2px;margin:6px 0 10px}.dlin{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.lnk.off{opacity:.45;pointer-events:none}label.lnk{cursor:pointer;display:inline-flex;align-items:center}
+.chks{display:grid;gap:2px;margin:6px 0 10px}.edcorpo{display:grid;grid-template-columns:290px minmax(0,1fr);gap:12px;align-items:start}.edcorpo.sem{grid-template-columns:1fr}.edcorpo.sem>.lado{display:none}.edcorpo>.lado{max-height:calc(100dvh - 250px);overflow:auto}
+@media (max-width:860px){.edcorpo{grid-template-columns:1fr}.edcorpo>.lado{order:2;max-height:none}.faixa{flex-wrap:nowrap!important;overflow-x:auto}.faixa .grp{flex:0 0 auto}.edaj .tsel span{display:none}}
+.fins-ed{display:flex;flex-wrap:wrap;gap:4px;grid-template-columns:none}.fins-ed .fin{min-width:42px;padding:0 8px}.edtop{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.edtop .edaj{margin-left:auto;display:flex;gap:4px;align-items:center}.edaj .tb{min-height:40px;padding:2px 6px}.edaj .tb span{display:none}
+.tb .tt{font:700 1rem var(--f-mono);line-height:22px;height:22px}canvas.kp{width:100%;border-radius:6px}
+.dlin{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.lnk.off{opacity:.45;pointer-events:none}label.lnk{cursor:pointer;display:inline-flex;align-items:center}
 .campo .plano{height:calc(100dvh - 190px)}.topo{display:grid;grid-template-columns:1fr 1fr;gap:8px}.acoes2{display:grid;grid-template-columns:1fr 1fr;gap:6px}.acoes2>*{min-height:40px}.clst>summary{font:600 .9rem var(--f-body);min-height:36px;display:flex;align-items:center}
 @media (max-width:860px){.campo>.plano{order:-1;height:52dvh;min-height:300px}.campo>aside{padding:10px;gap:8px}}
 .gv{display:grid;grid-template-columns:28px 1fr;align-items:start;margin:2px 0}.gv>input{width:20px;height:20px;margin-top:8px}.gv summary{font:600 .92rem var(--f-body);min-height:36px;display:flex;align-items:center;gap:6px}
@@ -152,52 +156,53 @@ const MENU = {
   'Novo final': async () => { if (!naBase()) return; const t = S.tipo, base = t.base, n = prompt('Número do final (ex.: 13)'); if (!n) return; const fin = String(+n || n).padStart(2, '0'); if (t.finais.some(f => f.final === fin)) return toast('O final ' + fin + ' já existe.');
     const v = S.view || { cx: (base.bb[0] + base.bb[2]) / 2, cy: (base.bb[1] + base.bb[3]) / 2 };
     t.finais.push({ final: fin, pavs: (t.finais[0] || { pavs: [] }).pavs.slice(), poly: [[v.cx - 2, v.cy - 2], [v.cx + 2, v.cy - 2], [v.cx + 2, v.cy + 2], [v.cx - 2, v.cy + 2]] }); t.finais.sort((a, b) => a.final.localeCompare(b.final));
-    S.sel = fin; S.aba = 'base'; S.modo = null; S.editar = true; S.verTodo = false; S.view = null; await salvarTipo(); abas(); tela(); },
+    S.sel = fin; S.aba = 'base'; S.view = null; await salvarTipo(); abas(); tela(); ferramenta('contorno'); toast('Final ' + fin + ' criado: ajuste o contorno arrastando os cantos.'); },
   'Refazer o contorno do final': async () => { if (!naBase()) return; const f = finalSel(); if (!f) return; const p = B.proporFinais(S.tipo.base).find(x => x.final === f.final); if (!p || !p.poly.length) return toast('Sem proposta para o final ' + f.final + '.');
     if (!confirm('Refazer o contorno do final ' + f.final + ' pela proposta automática?')) return; f.poly = p.poly; RECS.delete(f.final); await salvarTipo(); tela(); toast('Contorno do final ' + f.final + ' refeito.'); },
-  'Descartar a edição do desenho': async () => { if (!naBase()) return; const f = finalSel(); if (!f || !f.desenho) return toast('O desenho do final ' + (f ? f.final : '') + ' não foi editado.');
-    if (!confirm('Descartar o desenho editado do final ' + f.final + ' e refazer pelo contorno?')) return; delete f.desenho; S.modo = null; await salvarTipo(); tela(); }
+  'Refazer o desenho do final pelo DXF': async () => { if (!naBase()) return; const f = finalSel(); if (!f) return;
+    if (!confirm('Refazer o desenho do final ' + f.final + ' pelo DXF? As linhas editadas à mão neste final se perdem (o contorno fica).')) return; delete f.desenho; RECS.delete(f.final); await salvarTipo(); S.aba = 'base'; abas(); tela(); }
 };
 function telaBase() {
   const C = $('corpo');
-  if (S.modo === 'desenho' && finalSel() && finalSel().desenho) return telaEditor();
-  S.modo = null;
-  if (!S.tipo) { C.innerHTML = `<div class="card"><h2>Tipo A <small>4º ao 7º pavimento</small></h2><div class="vazio">
+  if (!S.tipo) { C.innerHTML = `<div class="card"><h2>Tipo A</h2><div class="vazio">
       <b>Planta de arquitetura do pavimento tipo (DXF)</b>
-      <span class="muted">É a base de todas as disciplinas. Os finais (01 a 12) saem dos títulos da planta ("APTOS 402 a 702"); o contorno de cada um é uma proposta para conferir e ajustar. No AutoCAD: Salvar como → DXF.</span>
+      <span class="muted">Os finais (01 a 12) saem dos títulos da planta ("APTOS 402 a 702"). No AutoCAD: Salvar como → DXF.</span>
       <input type="file" id="fDxf" accept=".dxf"><span class="msg" id="mDxf"></span></div></div>`;
     $('fDxf').onchange = () => $('fDxf').files[0] && carregarDxf($('fDxf').files[0]); return; }
-  const t = S.tipo, base = t.base;
-  if (!finalSel() && t.finais.length) S.sel = t.finais[0].final;
-  const fams = [...new Set(base.pecas.map(p => p.fam))].sort((a, b) => a.localeCompare(b, 'pt'));
+  const t = S.tipo; if (!finalSel() && t.finais.length) S.sel = t.finais[0].final; const f = finalSel();
+  if (!f) { C.innerHTML = `<div class="card"><p class="muted">Nenhum final na planta. Crie um pela engrenagem (Novo final).</p></div>`; return; }
+  // o desenho do final se prepara sozinho na primeira vez (recorte do DXF pelo contorno); daí em diante tudo é editável
+  if (!f.desenho) { f.desenho = ED_.congelar(recorte(f)); f.desenho.areas = [f.poly.map(v => v.slice())]; salvarTipo(); }
+  telaEditor();
+}
+// painel ao lado do desenho: o que aparece, disciplinas e a planta de localização
+const CATS_VIS = [['parede', 'Paredes'], ['pilar', 'Pilares'], ['esquadria', 'Portas e janelas'], ['forro', 'Forro e sanca'], ['hachura', 'Hachuras'], ['cota', 'Cotas do projeto'], ['outro', 'Outras linhas']];
+const TXTS_VIS = [['nome', 'Nomes dos cômodos'], ['etiqueta', 'Etiquetas das esquadrias'], ['nota', 'Notas do projeto'], ['apto', 'Títulos dos apartamentos']];
+const famsDe = t => [...new Set(t.base.pecas.map(p => p.fam))].sort((a, b) => a.localeCompare(b, 'pt'));
+function ladoBase(t) {
   const ck = (k, rot, v) => `<label class="chk"><input type="checkbox" data-vis="${k}" ${v ? 'checked' : ''}>${esc(rot)}</label>`;
-  const cats = [['parede', 'Paredes'], ['pilar', 'Pilares'], ['esquadria', 'Portas e janelas'], ['forro', 'Forro e sanca'], ['hachura', 'Hachuras'], ['cota', 'Cotas do projeto'], ['outro', 'Outras linhas']];
-  const txts = [['nome', 'Nomes dos cômodos'], ['etiqueta', 'Etiquetas das esquadrias'], ['nota', 'Notas do projeto'], ['apto', 'Títulos dos apartamentos']];
-  const aberto = matchMedia('(max-width: 860px)').matches ? '' : 'open';   // no celular, fechados: a planta aparece logo
-  const f0 = finalSel(), imp = (attr, off) => `<label class="ibtn imp ${off ? 'off' : ''}">Importar IFC<input type="file" ${attr} accept=".ifc" hidden ${off ? 'disabled' : ''}></label>`;
-  C.innerHTML = `<div class="lay"><aside class="card base">
-      <h2>${esc(t.nome)}</h2>
-      <div class="fins" role="group" aria-label="Finais">${t.finais.map(f => `<button class="fin" data-fin="${esc(f.final)}" aria-pressed="${f.final === S.sel && !S.verTodo}" title="Aptos ${esc(faixa(f))}">${esc(f.final)}</button>`).join('')}</div>
-      <div class="acoes"><button class="opt" id="bTodo" aria-pressed="${S.verTodo}">Pavimento</button><button class="opt" id="bEdit" aria-pressed="${S.editar}" ${f0 ? '' : 'disabled'}>Contorno</button><button class="btn" id="bDes" ${f0 ? '' : 'disabled'}>Desenho</button></div>
-      <details ${aberto}><summary>O que aparece</summary>
-        ${gruposVis(cats, fams, txts).map(([nome, itens], i) => `<div class="gv"><input type="checkbox" data-gvis="${i}" aria-label="Ligar ou desligar: ${esc(nome)}"><details><summary>${esc(nome)} <small class="muted" data-gn="${i}"></small></summary>
-          <div class="chks">${itens.map(([k, rot]) => ck(k, rot, visLigado(t.vis, k))).join('')}</div></details></div>`).join('')}</details>
-      <details ${aberto}><summary>Disciplinas</summary>
-        <div class="dlin"><span>Estrutura ${t.ref ? '<small class="ok" title="Encaixada pelos pilares: ' + t.ref.ok + ' de ' + t.ref.total + '">✓</small>' : ''}</span>${imp('id="fRef"', false)}</div>
-        ${Object.keys(DI_.NOMES).map(k => { const d = (t.disc || {})[k]; return `<div class="dlin"><label class="chk"><input type="checkbox" data-dvis="${k}" ${d && (t.vis.disc || {})[k] ? 'checked' : ''} ${d ? '' : 'disabled'}>${DI_.NOMES[k]}${d ? ` <small class="muted">${d.pontos.length}</small>` : ''}</label><span class="row">${k === 'clima' && d ? `<label class="ibtn imp" title="Desenho das máquinas pelo DXF de climatização do projeto">${d.pontos.some(p => p.desenho) ? 'DXF ✓' : 'Importar DXF'}<input type="file" id="fCliDxf" accept=".dxf" hidden></label>` : ''}${imp(`data-dfile="${k}"`, !t.ref)}</span></div>`; }).join('')}
-        <span class="msg" id="mDisc"></span></details>
-    </aside>
-    <div class="plano" id="plano"><canvas id="cv" aria-label="Planta do pavimento tipo"></canvas><div class="pov"><button class="ibtn" id="bFit">Enquadrar</button></div><div class="dica" id="dica" ${S.editar ? '' : 'hidden'}>Arraste os cantos · toque no meio de um lado para criar um</div></div></div>`;
-  C.querySelectorAll('[data-fin]').forEach(b => b.onclick = () => { S.sel = b.dataset.fin; S.verTodo = false; S.view = null; telaBase(); });
-  $('bTodo').onclick = () => { S.verTodo = !S.verTodo; S.editar = false; S.view = null; telaBase(); };
-  $('bEdit').onclick = () => { S.editar = !S.editar; S.verTodo = false; S.view = null; telaBase(); };
-  $('bDes').onclick = async () => { const f = finalSel(); if (!f.desenho) { f.desenho = ED_.congelar(recorte(f)); f.desenho.areas = [f.poly.map(v => v.slice())]; await salvarTipo(); } S.modo = 'desenho'; S.editar = false; S.verTodo = false; S.view = null; telaBase(); };
+  const imp = (attr, off) => `<label class="ibtn imp ${off ? 'off' : ''}">Importar IFC<input type="file" ${attr} accept=".ifc" hidden ${off ? 'disabled' : ''}></label>`;
+  return `<details open><summary>Localização</summary><canvas class="folha kp" id="kpCv" aria-label="Planta de localização"></canvas></details>
+    <details><summary>O que aparece</summary>
+      ${gruposVis(CATS_VIS, famsDe(t), TXTS_VIS).map(([nome, itens], i) => `<div class="gv"><input type="checkbox" data-gvis="${i}" aria-label="Ligar ou desligar: ${esc(nome)}"><details><summary>${esc(nome)} <small class="muted" data-gn="${i}"></small></summary>
+        <div class="chks">${itens.map(([k, rot]) => ck(k, rot, visLigado(t.vis, k))).join('')}</div></details></div>`).join('')}</details>
+    <details ${t.ref ? '' : 'open'}><summary>Disciplinas</summary>
+      <div class="dlin"><span>Estrutura ${t.ref ? '<small class="ok" title="Encaixada pelos pilares: ' + t.ref.ok + ' de ' + t.ref.total + '">✓</small>' : ''}</span>${imp('id="fRef"', false)}</div>
+      ${Object.keys(DI_.NOMES).map(k => { const d = (t.disc || {})[k]; return `<div class="dlin"><label class="chk"><input type="checkbox" data-dvis="${k}" ${d && (t.vis.disc || {})[k] ? 'checked' : ''} ${d ? '' : 'disabled'}>${DI_.NOMES[k]}${d ? ` <small class="muted">${d.pontos.length}</small>` : ''}</label><span class="row">${k === 'clima' && d ? `<label class="ibtn imp" title="Desenho das máquinas pelo DXF de climatização do projeto">${d.pontos.some(p => p.desenho) ? 'DXF ✓' : 'Importar DXF'}<input type="file" id="fCliDxf" accept=".dxf" hidden></label>` : ''}${imp(`data-dfile="${k}"`, !t.ref)}</span></div>`; }).join('')}
+      <span class="msg" id="mDisc"></span></details>`;
+}
+// planta de localização no painel (a mesma da prancha), com o final escolhido em destaque
+function previaLocal() { const cv = $('kpCv'); if (!cv || !S.tipo) return; const W = 120, H = 46, w = cv.clientWidth || 260, s = w / W, dpr = window.devicePixelRatio || 1;
+  cv.style.height = (H * s) + 'px'; cv.width = Math.round(w * dpr); cv.height = Math.round(H * s * dpr); const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#fff'; c.fillRect(0, 0, w, H * s);
+  PR.localizacao(PR.telaPdf(c, s), [0.5, 0.5, W - 1, H - 1], { linhas: segsBase(), finais: S.tipo.finais, sel: S.sel }, false); }
+function ligarLado(C, t) {
+  const base = t.base, redesenha = () => { desenharEd(); previaLocal(); };
   // grupo: marcado (todos), vazio (nenhum) ou traço (alguns)
-  const grupos = gruposVis(cats, fams, txts), marcarGrupos = () => grupos.forEach(([, itens], i) => { const n = itens.filter(([k]) => visLigado(t.vis, k)).length, g = C.querySelector(`[data-gvis="${i}"]`);
+  const grupos = gruposVis(CATS_VIS, famsDe(t), TXTS_VIS), marcarGrupos = () => grupos.forEach(([, itens], i) => { const n = itens.filter(([k]) => visLigado(t.vis, k)).length, g = C.querySelector(`[data-gvis="${i}"]`);
     g.checked = n === itens.length; g.indeterminate = n > 0 && n < itens.length; C.querySelector(`[data-gn="${i}"]`).textContent = n + '/' + itens.length; });
-  const ligar = async (k, v) => { const [g, x] = k.split(/:(.*)/); t.vis[g][x] = v; const c = C.querySelector(`[data-vis="${CSS.escape(k)}"]`); if (c) c.checked = v; };
-  C.querySelectorAll('[data-vis]').forEach(c => c.onchange = async () => { await ligar(c.dataset.vis, c.checked); marcarGrupos(); await salvarTipo(); desenhar(); });
-  C.querySelectorAll('[data-gvis]').forEach(c => c.onchange = async () => { for (const [k] of grupos[+c.dataset.gvis][1]) await ligar(k, c.checked); marcarGrupos(); await salvarTipo(); desenhar(); });
+  const ligar = (k, v) => { const [g, x] = k.split(/:(.*)/); t.vis[g][x] = v; const c = C.querySelector(`[data-vis="${CSS.escape(k)}"]`); if (c) c.checked = v; };
+  C.querySelectorAll('[data-vis]').forEach(c => c.onchange = async () => { ligar(c.dataset.vis, c.checked); marcarGrupos(); await salvarTipo(); redesenha(); });
+  C.querySelectorAll('[data-gvis]').forEach(c => c.onchange = async () => { for (const [k] of grupos[+c.dataset.gvis][1]) ligar(k, c.checked); marcarGrupos(); await salvarTipo(); redesenha(); });
   marcarGrupos();
   // disciplinas: posição pelos pilares e os IFC
   const mD = (t2, erro) => { const m = $('mDisc'); m.className = 'msg' + (erro ? ' err' : ''); m.textContent = t2; };
@@ -222,11 +227,9 @@ function telaBase() {
     try { const dxf = DXFLeitor.lerDXF(await arq.arrayBuffer()), maq = DI_.maquinasDXF(dxf, B.unidadeDe(dxf)); if (!maq.length) throw new Error('não achei blocos de condensadora ou evaporadora no DXF.');
       const n = DI_.anexarDesenhos(t.disc.clima.pontos, maq, t.ref.M); if (!n) throw new Error('as máquinas do DXF não casaram com as do IFC.');
       await salvarTipo(); toast(n + ' máquinas com o desenho do CAD.'); telaBase(); } catch (er) { console.error(er); mD('Não foi possível: ' + (er.message || er), true); } };
-  C.querySelectorAll('[data-dvis]').forEach(c => c.onchange = async () => { t.vis.disc = Object.assign(t.vis.disc || {}, { [c.dataset.dvis]: c.checked }); await salvarTipo(); desenhar(); });
-  $('bFit').onclick = () => { S.view = null; desenhar(); };
-  ligarPlano(); desenhar();
+  C.querySelectorAll('[data-dvis]').forEach(c => c.onchange = async () => { t.vis.disc = Object.assign(t.vis.disc || {}, { [c.dataset.dvis]: c.checked }); await salvarTipo(); redesenha(); });
+  previaLocal();
 }
-
 /* ---------------- planta (canvas) ---------------- */
 let CV = null;
 const SX = x => CV.clientWidth / 2 + (x - S.view.cx) * S.view.s, SY = y => CV.clientHeight / 2 - (y - S.view.cy) * S.view.s;
@@ -316,7 +319,7 @@ function ligarPlano() {
     const i = f.poly.findIndex(p => Math.hypot(SX(p[0]) - x, SY(p[1]) - y) < 14); if (i < 0) return; f.poly.splice(i, 1); RECS.delete(S.sel); await salvarTipo(); desenhar(); };
   cv.onwheel = e => { e.preventDefault(); const [x, y] = pos(e), wx = WX(x), wy = WY(y); S.view.s = Math.max(2, Math.min(2000, S.view.s * Math.exp(-e.deltaY * 0.0015))); S.view.cx = wx - (x - CV.clientWidth / 2) / S.view.s; S.view.cy = wy + (y - CV.clientHeight / 2) / S.view.s; desenhar(); };
 }
-new ResizeObserver(() => { if (S.aba === 'base') (S.modo === 'desenho' ? desenharEd() : desenhar()); else if (S.aba === 'campo') desenhar(); else if (S.aba === 'prancha') previa(); }).observe(document.body);
+new ResizeObserver(() => { if (S.aba === 'base') { if (S.tipo) { desenharEd(); previaLocal(); } } else if (S.aba === 'campo') desenhar(); else if (S.aba === 'prancha') previa(); }).observe(document.body);
 
 /* ======================= editor de linhas (como num CAD) ======================= */
 // ferramentas: sel (selecionar e arrastar pontas), linha, aparar, estender, mover, copiar, trazer (linha do DXF de fundo)
@@ -329,22 +332,26 @@ const ICO = {   // ícones 24 x 24, traço com a cor do texto
   desfazer: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>', refazer: '<path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>', orto: '<path d="M5 4v15h15"/><path d="M5 19l5-5" opacity=".35"/>',
   pontoX: '<rect x="8" y="8" width="8" height="8"/><path d="M4 4l16 16M20 4L4 20"/>', limpar: '<path d="M4 18l6-12 4 8 3-4 3 8"/><path d="M14 20h7" /><path d="M3 21l4-4" opacity=".5"/>',
   cota: '<path d="M4 16h16M4 12v8M20 12v8"/><path d="M3 17l2-2M19 17l2-2"/><path d="M9 9h6" stroke-width="2.4"/>', propor: '<path d="M4 17h16M4 14v6M20 14v6"/><path d="M12 3l1.6 3.4L17 8l-3.4 1.6L12 13l-1.6-3.4L7 8l3.4-1.6z"/>',
+  titulo: '<path d="M5 6h14M12 6v13"/><rect x="3" y="3" width="18" height="18" rx="2" opacity=".35"/>',
   voltar: '<path d="M15 5l-7 7 7 7"/>', enquadrar: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>' };
 const ico = k => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[k]}</svg>`;
-const FERRS = [['sel', 'Selecionar', 'Esc'], ['linha', 'Linha', 'L'], ['aparar', 'Aparar', 'TR'], ['estender', 'Estender', 'EX'], ['mover', 'Mover', 'M'], ['copiar', 'Copiar', 'CO'], ['trazer', 'Trazer do DXF', 'T'], ['contorno', 'Contorno', 'CT'], ['cota', 'Cota', 'DI']];
-const GRUPOS = [['Desenhar', ['linha', 'trazer']], ['Modificar', ['sel', 'mover', 'copiar', 'aparar', 'estender']], ['Área', ['contorno']], ['Cotas', ['cota']]];
-const ATALHOS = { L: 'linha', TR: 'aparar', EX: 'estender', M: 'mover', CO: 'copiar', T: 'trazer', S: 'sel', CT: 'contorno', DI: 'cota' };
+const FERRS = [['sel', 'Selecionar', 'Esc'], ['linha', 'Linha', 'L'], ['aparar', 'Aparar', 'TR'], ['estender', 'Estender', 'EX'], ['mover', 'Mover', 'M'], ['copiar', 'Copiar', 'CO'], ['trazer', 'Trazer do DXF', 'T'], ['contorno', 'Contorno', 'CT'], ['cota', 'Cota', 'DI'], ['titulo', 'Título', 'TI']];
+const GRUPOS = [['Desenhar', ['linha', 'trazer']], ['Modificar', ['sel', 'mover', 'copiar', 'aparar', 'estender']], ['Área', ['contorno']], ['Cotas', ['cota']], ['Localização', ['titulo']]];
+const ATALHOS = { L: 'linha', TR: 'aparar', EX: 'estender', M: 'mover', CO: 'copiar', T: 'trazer', S: 'sel', CT: 'contorno', DI: 'cota', TI: 'titulo' };
 const CATS_LINHA = [['parede', 'Parede'], ['esquadria', 'Porta/janela'], ['pilar', 'Pilar'], ['outro', 'Linha fina'], ['forro', 'Forro'], ['hachura', 'Hachura']];
 const desenhoSel = () => finalSel().desenho;
+// título do final na planta de localização: onde o usuário pôs, senão no meio do contorno
+const rotuloDe = f => f.rotulo || { x: f.poly.reduce((a, v) => a + v[0], 0) / (f.poly.length || 1), y: f.poly.reduce((a, v) => a + v[1], 0) / (f.poly.length || 1), s: 1 };
 let tSalvar = null; const salvarLogo = () => { clearTimeout(tSalvar); tSalvar = setTimeout(salvarTipo, 300); };
-const foto = () => JSON.stringify({ d: finalSel().desenho, p: finalSel().poly, c: finalSel().cotas || [] });
+const foto = () => JSON.stringify({ d: finalSel().desenho, p: finalSel().poly, c: finalSel().cotas || [], r: finalSel().rotulo || null });
 const guardar = () => { ED.hist.push(foto()); if (ED.hist.length > 60) ED.hist.shift(); ED.futuro = []; };
 function desfazer(volta) { const f = finalSel(), de = volta ? ED.futuro : ED.hist, para = volta ? ED.hist : ED.futuro; if (!de.length) return toast(volta ? 'Nada para refazer.' : 'Nada para desfazer.');
-  para.push(foto()); const o = JSON.parse(de.pop()); f.desenho = o.d; f.poly = o.p; f.cotas = o.c || []; ED.sel.clear(); salvarLogo(); desenharEd(); infoEd(); }
+  para.push(foto()); const o = JSON.parse(de.pop()); f.desenho = o.d; f.poly = o.p; f.cotas = o.c || []; if (o.r) f.rotulo = o.r; else delete f.rotulo; previaLocal(); ED.sel.clear(); salvarLogo(); desenharEd(); infoEd(); }
 const PEDE = { sel: 'Clique numa linha (Shift soma) ou arraste uma janela. Arraste a ponta de uma linha selecionada para mover.', linha: () => ED.pts.length ? 'Próximo ponto: clique, ou digite o comprimento em cm (250, 250<45, @30;-12) e Enter. Esc termina.' : 'Primeiro ponto da linha.',
   aparar: 'Clique no trecho da linha a tirar (entre dois cruzamentos).', estender: 'Clique perto da ponta da linha a estender até a próxima.', mover: () => !ED.sel.size ? 'Selecione primeiro o que vai mover.' : ED.pts.length ? 'Ponto de destino (ou digite a distância).' : 'Ponto base.',
   copiar: () => !ED.sel.size ? 'Selecione primeiro o que vai copiar.' : ED.pts.length ? 'Ponto de destino (ou digite a distância).' : 'Ponto base.',
   cota: () => ['Cota: clique a primeira face (encaixa nas linhas).', 'Clique a segunda face.', 'Clique onde fica a linha da cota (ou Enter: na própria medida).'][ED.pts.length] || '',
+  titulo: 'Título do final na planta de localização: clique onde o número deve ficar. A− e A+ mudam o tamanho.',
   contorno: () => ED.vSel != null ? 'Canto selecionado: Delete (ou Apagar ponto) apaga. Arraste para mover; solto em cima do vizinho, junta.' : 'Contorno (área que aparece): arraste os cantos; clique no meio de um lado cria um canto; clique num canto e Delete, ou botão direito nele, apaga. Limpar contorno tira os cantos desnecessários.', trazer: 'Clique numa linha clara (do DXF) para trazer para o desenho.' };
 function ferramenta(f) { ED.ferr = f; ED.vSel = null; ED.pts = []; ED.buf = ''; ED.jan = null; document.querySelectorAll('[data-ferr]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ferr === f)); infoEd(); desenharEd(); }
 function infoEd() { const p = PEDE[ED.ferr], t = typeof p === 'function' ? p() : p, el = $('edCmd'); if (el) el.textContent = (ED.buf ? '› ' + ED.buf + '   ' : '') + t;
@@ -355,19 +362,24 @@ function telaEditor() {
   // o desfazer é de um final só: outro final (ou outro DXF) começa com o histórico e a seleção vazios
   if (ED.final !== f || ED.tipo !== S.tipo) { ED.hist = []; ED.futuro = []; ED.sel.clear(); ED.vSel = null; ED.final = f; ED.tipo = S.tipo; }
   const bt = (id, k, rot, at, extra) => `<button class="tb" ${id} title="${esc(rot + (at ? ' (' + at + ')' : ''))}" ${extra || ''}>${ico(k)}<span>${rot}</span></button>`;
-  C.innerHTML = `<div class="ed"><div class="edtop"><button class="ibtn" id="edSair">${ico('voltar')} Voltar</button><b>Final ${esc(f.final)} · ${esc(faixa(f))}</b><span class="muted" id="edSelN"></span></div>
+  const t = S.tipo, lado = S.lado != null ? S.lado : !matchMedia('(max-width: 860px)').matches;   // painel ao lado: aberto no computador, fechado no celular
+  C.innerHTML = `<div class="ed"><div class="edtop"><div class="fins fins-ed" role="group" aria-label="Finais">${t.finais.map(g => `<button class="fin" data-fin="${esc(g.final)}" aria-pressed="${g.final === f.final}">${esc(g.final)}</button>`).join('')}</div>
+      <span class="muted" id="edSelN"></span><span class="edaj">${bt('id="edUndo"', 'desfazer', 'Desfazer', 'Ctrl+Z')}${bt('id="edRedo"', 'refazer', 'Refazer', 'Ctrl+Y')}${bt('id="edOrto"', 'orto', 'Orto', 'F8', `aria-pressed="${ED.orto}"`)}<label class="tsel"><span>Linha nova</span><select id="edCat">${CATS_LINHA.map(c => `<option value="${c[0]}" ${ED.cat === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select></label></span><button class="opt" id="edLado" aria-pressed="${lado}">Camadas</button></div>
     <div class="faixa" role="toolbar" aria-label="Ferramentas do desenho">
-      ${GRUPOS.map(([g, ks]) => `<div class="grp"><div class="bts">${ks.map(k => { const x = FERRS.find(y => y[0] === k); return bt(`data-ferr="${k}" aria-pressed="${ED.ferr === k}"`, k, x[1], x[2]); }).join('')}${g === 'Modificar' ? bt('id="edDel"', 'apagar', 'Apagar', 'Del') : ''}${g === 'Área' ? bt('id="edVDel"', 'pontoX', 'Apagar ponto', 'Del ou botão direito') + bt('id="edLimpar"', 'limpar', 'Limpar contorno', '') : ''}${g === 'Cotas' ? bt('id="edPropor"', 'propor', 'Propor cotas', '') : ''}</div><small>${g}</small></div>`).join('')}
-      <div class="grp"><div class="bts">${bt('id="edUndo"', 'desfazer', 'Desfazer', 'Ctrl+Z')}${bt('id="edRedo"', 'refazer', 'Refazer', 'Ctrl+Y')}</div><small>Histórico</small></div>
-      <div class="grp"><div class="bts">${bt('id="edOrto"', 'orto', 'Orto', 'F8', `aria-pressed="${ED.orto}"`)}<label class="tsel"><span>Tipo da linha nova</span><select id="edCat">${CATS_LINHA.map(c => `<option value="${c[0]}" ${ED.cat === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select></label></div><small>Ajustes</small></div>
+      ${GRUPOS.map(([g, ks]) => `<div class="grp"><div class="bts">${ks.map(k => { const x = FERRS.find(y => y[0] === k); return bt(`data-ferr="${k}" aria-pressed="${ED.ferr === k}"`, k, x[1], x[2]); }).join('')}${g === 'Modificar' ? bt('id="edDel"', 'apagar', 'Apagar', 'Del') : ''}${g === 'Área' ? bt('id="edVDel"', 'pontoX', 'Apagar ponto', 'Del ou botão direito') + bt('id="edLimpar"', 'limpar', 'Limpar contorno', '') : ''}${g === 'Cotas' ? bt('id="edPropor"', 'propor', 'Propor cotas', '') : ''}${g === 'Localização' ? '<button class="tb" id="edTmenos" title="Título menor"><b class="tt">A−</b><span>Menor</span></button><button class="tb" id="edTmais" title="Título maior"><b class="tt">A+</b><span>Maior</span></button>' : ''}</div><small>${g}</small></div>`).join('')}
     </div>
-    <div class="plano ed-plano" id="plano"><canvas id="cv" aria-label="Desenho do final ${esc(f.final)}"></canvas><div class="pov"><button class="ibtn" id="bFit" title="Enquadrar">${ico('enquadrar')}</button></div></div>
+    <div class="edcorpo ${lado ? '' : 'sem'}"><aside class="card base lado">${ladoBase(t)}</aside>
+      <div class="plano ed-plano" id="plano"><canvas id="cv" aria-label="Desenho do final ${esc(f.final)}"></canvas><div class="pov"><button class="ibtn" id="bFit" title="Enquadrar">${ico('enquadrar')}</button></div></div></div>
     <div class="row edrod"><span class="cmd" id="edCmd" role="status"></span>
       <span id="edComp" hidden class="row"><label class="fld in">Comprimento (cm)<input id="edCompV" inputmode="decimal" style="width:90px"></label><button class="opt" id="edCompOk">Aplicar</button>
         <label class="fld in">Tipo<select id="edSelCat">${CATS_LINHA.map(c => `<option value="${c[0]}">${c[1]}</option>`).join('')}</select></label></span>
       <label class="fld in">Valor <input id="edVal" placeholder="250 · 250<45 · @30;-12" style="width:150px"></label></div></div>`;
   document.querySelectorAll('[data-ferr]').forEach(b => b.onclick = () => ferramenta(b.dataset.ferr));
-  $('edSair').onclick = () => { S.modo = null; ED.sel.clear(); ferramenta('sel'); S.view = null; telaBase(); };
+  C.querySelectorAll('[data-fin]').forEach(b => b.onclick = () => { S.sel = b.dataset.fin; ED.sel.clear(); S.view = null; telaBase(); });
+  $('edLado').onclick = () => { S.lado = !lado; telaEditor(); };
+  const tam = k => { const f = finalSel(), r = rotuloDe(f); guardar(); f.rotulo = { x: r.x, y: r.y, s: Math.max(0.4, Math.min(3, Math.round(r.s * k * 100) / 100)) }; salvarLogo(); if (ED.ferr !== 'titulo') ferramenta('titulo'); desenharEd(); previaLocal(); };
+  $('edTmenos').onclick = () => tam(1 / 1.2); $('edTmais').onclick = () => tam(1.2);
+  ligarLado(C, t);
   $('edPropor').onclick = () => { const f = finalSel(); if ((f.cotas || []).length && !confirm('Trocar as ' + f.cotas.length + ' cota(s) deste final pelas propostas? (as medidas já feitas nelas ficam sem cota)')) return; guardar(); f.cotas = proporCotas(f); salvarLogo(); desenharEd(); toast(f.cotas.length + ' cota(s) proposta(s). Confira e ajuste.'); };
   $('edDel').onclick = apagarSel; $('edVDel').onclick = () => apagarCanto(ED.vSel);
   $('edLimpar').onclick = () => { const f = finalSel(), n = f.poly.length, novo = ED_.limparContorno(f.poly); if (novo.length === n) return toast('O contorno já está limpo.'); guardar(); f.poly = novo; ED.vSel = null; RECS.delete(S.sel); salvarLogo(); desenharEd(); toast((n - novo.length) + ' canto(s) desnecessário(s) tirado(s).'); }; $('edUndo').onclick = () => desfazer(false); $('edRedo').onclick = () => desfazer(true);
@@ -411,6 +423,7 @@ function digitado(v) {
 }
 // um ponto dado (clique com encaixe, ou digitado) para a ferramenta atual
 function clique(p) {
+  if (ED.ferr === 'titulo') { const f = finalSel(); guardar(); f.rotulo = { x: Math.round(p[0] * 1000) / 1000, y: Math.round(p[1] * 1000) / 1000, s: (f.rotulo || {}).s || 1 }; salvarLogo(); desenharEd(); previaLocal(); return; }
   const d = desenhoSel();
   if (ED.ferr === 'cota') { if (ED.pts.length < 2) { const q = ED.pts.length === 1 && ED.orto ? ED_.orto(ED.pts[0], p) : p; ED.pts.push(q); }
     else { const f = finalSel(), c = CT_.nova(ED.pts[0], ED.pts[1], 0); c.off = CT_.afastamento(c, p); guardar(); (f.cotas || (f.cotas = [])).push(c); salvarLogo(); ED.pts = []; }
@@ -471,7 +484,7 @@ function ligarEditor() {
 }
 // teclado: atalhos como no AutoCAD (letras + Enter/Espaço), números para distância, Esc, Delete, Ctrl+Z/Y, F8
 document.addEventListener('keydown', e => {
-  if (S.modo !== 'desenho' || S.aba !== 'base' || /INPUT|SELECT|TEXTAREA/.test(document.activeElement && document.activeElement.tagName)) return;
+  const ae = document.activeElement; if (S.aba !== 'base' || !S.tipo || (ae && (/SELECT|TEXTAREA/.test(ae.tagName) || (ae.tagName === 'INPUT' && !/checkbox|radio|file/.test(ae.type))))) return;   // atalhos não roubam digitação de campos de texto
   if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) { e.preventDefault(); return desfazer(e.key.toLowerCase() === 'y'); }
   if (e.key === 'F8') { e.preventDefault(); ED.orto = !ED.orto; $('edOrto').setAttribute('aria-pressed', ED.orto); return; }
   if (e.key === 'Escape') { ED.buf = ''; if (ED.pts.length || ED.ferr !== 'sel') ferramenta('sel'); else { ED.sel.clear(); desenharEd(); infoEd(); } return; }
@@ -510,6 +523,11 @@ function desenharEd() {
     if (ED.ferr === 'contorno') { c.fillStyle = tok('--panel'); c.lineWidth = 2; P0.forEach(q => { c.beginPath(); c.rect(SX(q[0]) - 6, SY(q[1]) - 6, 12, 12); c.fill(); c.stroke(); });
       if (ED.vSel != null && P0[ED.vSel]) { c.fillStyle = tok('--sel'); c.beginPath(); c.rect(SX(P0[ED.vSel][0]) - 7, SY(P0[ED.vSel][1]) - 7, 14, 14); c.fill(); }
       c.fillStyle = tok('--sel'); P0.forEach((q, i) => { const r2 = P0[(i + 1) % P0.length]; c.beginPath(); c.arc(SX((q[0] + r2[0]) / 2), SY((q[1] + r2[1]) / 2), 4.5, 0, 7); c.fill(); }); } }
+  // pontos das disciplinas ligadas (para conferir com o desenho)
+  desenharDiscTela(c, finalSel(), false);
+  // título do final para a planta de localização (com a ferramenta Título)
+  if (ED.ferr === 'titulo') { const r = rotuloDe(finalSel()), px = 22 * r.s; c.font = '700 ' + px + 'px ' + tok('--f-mono'); c.textAlign = 'center'; c.textBaseline = 'middle';
+    const w = c.measureText(finalSel().final).width; c.fillStyle = tok('--sel'); c.globalAlpha = 0.18; c.fillRect(SX(r.x) - w / 2 - 8, SY(r.y) - px / 2 - 6, w + 16, px + 12); c.globalAlpha = 1; c.fillText(finalSel().final, SX(r.x), SY(r.y)); }
   // cotas (valor de projeto)
   for (const ct of cotasDe(finalSel())) desenharCotaTela(c, ct, null, ED.sel.has(ct.id));
   if (ED.ferr === 'cota' && ED.pts.length && ED.cursor) { const a = ED.pts[0], b = ED.pts[1] || (ED.orto ? ED_.orto(a, ED.cursor) : ED.cursor), pre = CT_.nova(a, b, 0); if (ED.pts[1]) pre.off = CT_.afastamento(pre, ED.cursor); c.globalAlpha = 0.7; desenharCotaTela(c, pre, null, false); c.globalAlpha = 1; }

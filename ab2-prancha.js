@@ -88,8 +88,9 @@
     pdf.setDrawColor(150); pdf.setLineWidth(0.08); for (const l of chave.linhas) pdf.line(X(l[0]), Y(l[1]), X(l[2]), Y(l[3]));
     pdf.setDrawColor(120); pdf.setLineWidth(0.12); for (const g of chave.finais) if (g !== sel && g.poly.length > 2) poli(g.poly, 'S');
     if (sel && sel.poly.length > 2) { pdf.setDrawColor(0); pdf.setLineWidth(0.45); poli(sel.poly, 'S'); }
-    for (const g of chave.finais) { if (g.poly.length < 3) continue; const cx = g.poly.reduce((a, v) => a + v[0], 0) / g.poly.length, cy = g.poly.reduce((a, v) => a + v[1], 0) / g.poly.length;
-      pdf.setFont('helvetica', g === sel ? 'bold' : 'normal'); pdf.setFontSize(PT(g === sel ? 2 : 1.6)); pdf.setTextColor(g === sel ? 0 : 90); pdf.text(g.final, X(cx), Y(cy) + 0.6, { align: 'center' }); }
+    // número de cada final: onde o usuário pôs (g.rotulo, com o tamanho s), senão no meio do contorno
+    for (const g of chave.finais) { if (g.poly.length < 3) continue; const r = g.rotulo, cx = r ? r.x : g.poly.reduce((a, v) => a + v[0], 0) / g.poly.length, cy = r ? r.y : g.poly.reduce((a, v) => a + v[1], 0) / g.poly.length;
+      pdf.setFont('helvetica', g === sel ? 'bold' : 'normal'); pdf.setFontSize(PT((g === sel ? 2 : 1.6) * (r && r.s || 1))); pdf.setTextColor(g === sel ? 0 : 90); pdf.text(g.final, X(cx), Y(cy) + 0.6, { align: 'center' }); }
   }
   function prancha(pdf, p) {
     const F = folha(p.formato, p.orient), rec = p.recorte, bw = rec.bb[2] - rec.bb[0], bh = rec.bb[3] - rec.bb[1];

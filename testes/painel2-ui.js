@@ -16,23 +16,14 @@ srv.listen(0, async () => {
     await p.setInputFiles('#fDxf', path.join(SITE, 'exemplos', 'exemplo-arq.dxf'));
     await p.waitForSelector('[data-fin]'); const fins = await p.$$eval('[data-fin]', b => b.map(x => x.dataset.fin)); if (fins.join() !== '01,02') falha('finais: ' + fins.join());
     await tela('1-final01');
-    // ajustar o contorno: arrastar o 1º canto 40 px para a direita (a vista enquadra o contorno com 1,5 m de folga)
-    await p.click('#bEdit'); const cv = await p.$('#cv'), r = await cv.boundingBox();
-    const lerPoly = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais[0].poly); }; }));
-    const P0 = await lerPoly(), xs = P0.map(q => q[0]), ys = P0.map(q => q[1]), bb = [Math.min(...xs) - 1.5, Math.min(...ys) - 1.5, Math.max(...xs) + 1.5, Math.max(...ys) + 1.5];
-    const s = Math.min((r.width - 40) / (bb[2] - bb[0]), (r.height - 40) / (bb[3] - bb[1])), sx = r.x + r.width / 2 + (P0[0][0] - (bb[0] + bb[2]) / 2) * s, sy = r.y + r.height / 2 - (P0[0][1] - (bb[1] + bb[3]) / 2) * s;
-    await p.mouse.move(sx, sy); await p.mouse.down(); await p.mouse.move(sx + 20, sy, { steps: 4 }); await p.mouse.move(sx + 40, sy, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(300);
-    const P1 = await lerPoly(); console.log('canto 1:', JSON.stringify(P0[0]), '→', JSON.stringify(P1[0]));
-    if (!(P1[0][0] > P0[0][0] + 0.2)) falha('o canto não andou ou não ficou salvo');
-    await tela('2-ajustar');
-    await p.click('#bEdit');
+    // a Base abre direto no editor do final (sem Pavimento, Contorno, Desenho nem Voltar)
+    await p.waitForSelector('#edCmd'); for (const id of ['#bEdit', '#bDes', '#bTodo', '#edSair']) if (await p.$(id)) falha('sobrou o botão antigo ' + id);
     // desligar o vaso; grupo: desligar e religar as linhas da arquitetura de uma vez
-    await p.click('.gv:has([data-vis="fam:Vaso sanitário"]) summary'); await p.uncheck('[data-vis="fam:Vaso sanitário"]');
+    await p.click('details:has(> summary:text("O que aparece")) > summary'); await p.click('.gv:has([data-vis="fam:Vaso sanitário"]) summary'); await p.uncheck('[data-vis="fam:Vaso sanitário"]');
     const g0 = p.locator('[data-gvis="0"]'); await g0.uncheck();
     if (await p.$eval('.gv details', d => d.open)) falha('marcar o grupo abriu a lista');
     await g0.check(); if (!(await p.$eval('[data-vis="cat:parede"]', c => c.checked))) falha('o grupo não religou as paredes');
     // editor: congelar, desenhar uma linha de 150 cm pelo teclado (L, clique, 150 Enter), desfazer, refazer
-    await p.click('#bDes'); await p.waitForSelector('#edCmd');
     const lerDes = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais[0].desenho); }; }));
     await p.waitForTimeout(400); const d0 = await lerDes(); if (!d0 || !d0.linhas.length) falha('desenho não foi congelado');
     const cv2 = await (await p.$('#cv')).boundingBox();
@@ -43,6 +34,12 @@ srv.listen(0, async () => {
     if (!nova) falha('a linha não foi criada'); else { const L = Math.hypot(nova.b[0] - nova.a[0], nova.b[1] - nova.a[1]); console.log('linha nova:', (L * 100).toFixed(1), 'cm'); if (Math.abs(L - 1.5) > 1e-6 || Math.abs(nova.a[1] - nova.b[1]) > 1e-9) falha('linha com orto de 150 cm esperada'); }
     await p.keyboard.press('Control+z'); await p.waitForTimeout(500); if ((await lerDes()).linhas.length !== d0.linhas.length) falha('desfazer não tirou a linha');
     await p.keyboard.press('Control+y'); await p.waitForTimeout(500); if ((await lerDes()).linhas.length !== d0.linhas.length + 1) falha('refazer não voltou a linha');
+    // título do final para a localização: ferramenta Título, clique na planta, A+ duas vezes
+    await p.click('[data-ferr="titulo"]'); const cvT = await (await p.$('#cv')).boundingBox(); await p.mouse.click(cvT.x + cvT.width / 2 - 30, cvT.y + cvT.height / 2 + 10);
+    await p.click('#edTmais'); await p.click('#edTmais'); await p.waitForTimeout(400);
+    const rot = await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais[0].rotulo); }; }));
+    console.log('título do 01:', JSON.stringify(rot)); if (!rot || !(rot.s > 1.4)) falha('o título do final não ficou salvo');
+    await p.keyboard.press('Control+z'); await p.waitForTimeout(300); await p.click('[data-ferr="sel"]');
     // contorno com o desenho congelado (era o botão "sem efeito"): ferramenta Contorno, arrastar o 1º canto 40 px
     await p.click('[data-ferr="contorno"]');
     const lerTudo = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais[0]); }; }));
@@ -62,13 +59,12 @@ srv.listen(0, async () => {
     await p.click('#edLimpar'); await p.waitForTimeout(500); const F4 = await lerTudo(); console.log('cantos do contorno:', n0, '→', F3.poly.length, '→ limpo', F4.poly.length);
     if (F4.poly.length > F3.poly.length) falha('limpar contorno aumentou os cantos');
     await tela('2b-editor');
-    await p.click('#edSair');
     // desfazer não passa de um final para outro: abrir o 02 e dar Ctrl+Z não pode mudar o 02
-    await p.click('[data-fin="02"]'); await p.click('#bDes'); await p.waitForSelector('#edCmd'); await p.waitForTimeout(400);
+    await p.click('[data-fin="02"]'); await p.waitForSelector('#edCmd'); await p.waitForTimeout(400);
     const ler02 = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(JSON.stringify(g.result.finais[1].desenho)); }; }));
     const d02 = await ler02(); await p.keyboard.press('Control+z'); await p.waitForTimeout(500);
     if (await ler02() !== d02) falha('Ctrl+Z no final 02 trocou o desenho dele (histórico do 01)');
-    await p.click('#edSair'); await p.click('[data-fin="01"]');
+    await p.click('[data-fin="01"]');
     // medições: o apto 401 abre na primeira cota; medir uma (247) e marcar outra como igual ao projeto
     await p.getByRole('button', { name: 'Medições' }).click(); await p.waitForSelector('#cVal');
     const prog = await p.textContent('#cProg'), nC = +(prog.match(/de (\d+) medidas/) || [])[1]; console.log('medições:', prog); if (!(nC >= 2)) falha('poucas cotas propostas: ' + prog);
@@ -80,8 +76,8 @@ srv.listen(0, async () => {
     await tela('2c-medicoes');
     // disciplinas: posição pelos pilares (estrutura deslocada 30 m / -4 m) e a elétrica; 4 tomadas no 01, 2 no 02
     await p.getByRole('button', { name: 'Base', exact: true }).click(); await p.waitForSelector('#fRef', { state: 'attached' });
-    await p.setInputFiles('#fRef', path.join(SITE, 'exemplos', 'ab2-est.ifc')); await p.waitForSelector('.dlin .ok[title*="5 de 5"]', { timeout: 20000 });
-    await p.setInputFiles('[data-dfile="eletrica"]', path.join(SITE, 'exemplos', 'ab2-ele.ifc')); await p.waitForSelector('[data-dvis="eletrica"]:not([disabled])', { timeout: 20000 }); if (!/Elétrica 6/.test(await p.textContent('.base'))) falha('contagem da elétrica');
+    await p.setInputFiles('#fRef', path.join(SITE, 'exemplos', 'ab2-est.ifc')); await p.waitForSelector('.dlin .ok[title*="5 de 5"]', { state: 'attached', timeout: 20000 });
+    await p.setInputFiles('[data-dfile="eletrica"]', path.join(SITE, 'exemplos', 'ab2-ele.ifc')); await p.waitForSelector('[data-dvis="eletrica"]:not([disabled])', { state: 'attached', timeout: 20000 }); if (!/Elétrica 6/.test(await p.textContent('.base'))) falha('contagem da elétrica');
     const pE = await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.disc.eletrica.pontos); }; }));
     console.log('elétrica:', pE.map(q => q.final + '@' + q.x + ',' + q.y + ' h' + q.h).join(' '));
     if (pE.filter(q => q.final === '01').length !== 4 || !pE.some(q => q.x === 1.5 && q.y === 5.83 && q.h === 30)) falha('pontos da elétrica fora do lugar');
