@@ -194,11 +194,15 @@
     return n;
   }
   // legenda: símbolos que aparecem, numa coluna (x, y, largura); devolve a altura usada
-  function desenharLegenda(pdf, x, y, w, pontos, AP, PT, titulo) {
-    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(2.2)); pdf.setTextColor(0); pdf.text(titulo || 'LEGENDA', x, y + 3); let yy = y + 9;
-    for (const it of AP.legendaNBR(pontos)) { simbolo(pdf, Object.assign({}, it.p, { L: 0.3 }), x + (CENTRO.has(it.p.k) ? 2.5 : 0), yy, [1, 0], 0.75, [20, 20, 20], AP); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT(1.8)); pdf.setTextColor(0);
-      const ls = pdf.splitTextToSize(it.t, w - 11); pdf.text(ls, x + 10.5, yy + 0.8); yy += Math.max(6, ls.length * 3 + 2.5); }
-    pdf.setFontSize(PT(1.7)); pdf.text(pdf.splitTextToSize('Números ao lado dos pontos: altura em cm até o piso (centro da caixa' + (pontos.some(q => q.k === 'evaporadora') ? '; na evaporadora, a base do aparelho' : '') + '). Em vermelho: o que difere do projeto (altura medida diferente, com a de projeto entre parênteses, ponto movido ou acrescentado).', w), x, yy + 2);
+  function desenharLegenda(pdf, x, y, w, pontos, AP, PT, titulo, hMax) {
+    // cabe na altura que sobra (hMax): o passo entre os itens encolhe até 4 mm antes de passar do limite
+    const itens = AP.legendaNBR(pontos), nota = 'Números ao lado dos pontos: altura em cm até o piso (centro da caixa' + (pontos.some(q => q.k === 'evaporadora') ? '; na evaporadora, a base do aparelho' : '') + '). Em vermelho: o que difere do projeto (altura medida diferente, com a de projeto entre parênteses, ponto movido ou acrescentado).';
+    pdf.setFontSize(PT(1.6)); const ln = pdf.splitTextToSize(nota, w), hN = ln.length * 2.6 + 2;
+    const passo = hMax ? Math.max(4, Math.min(6, (hMax - 8 - hN) / Math.max(1, itens.length))) : 6, fs = passo < 5 ? 1.5 : 1.8;
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(2.2)); pdf.setTextColor(0); pdf.text(titulo || 'LEGENDA', x, y + 3); let yy = y + 8.5;
+    for (const it of itens) { simbolo(pdf, Object.assign({}, it.p, { L: 0.3 }), x + (CENTRO.has(it.p.k) ? 2.5 : 0), yy, [1, 0], passo < 5 ? 0.62 : 0.75, [20, 20, 20], AP); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT(fs)); pdf.setTextColor(0);
+      pdf.text(pdf.splitTextToSize(it.t, w - 11)[0], x + 10.5, yy + 0.7); yy += passo; }
+    pdf.setFontSize(PT(1.6)); pdf.text(ln, x, yy + 1.5);
     return yy - y;
   }
 

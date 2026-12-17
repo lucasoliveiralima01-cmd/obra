@@ -14,9 +14,11 @@
     const q = [m.e, m.s, W - m.e - m.d, H - m.s - m.i], seloH = formato === 'a4' ? 46 : 52, seloW = Math.min(178, q[2]);
     const selo = [q[0] + q[2] - seloW, q[1] + q[3] - seloH, seloW, seloH];
     // área do desenho: o quadro sem a faixa do selo; ao lado do selo (se sobrar) ficam as notas e a legenda
-    const area = [q[0] + 4, q[1] + 4, q[2] - 8, q[3] - seloH - 8], notas = selo[0] - q[0] > 40 ? [q[0] + 4, selo[1] + 2, selo[0] - q[0] - 8, seloH - 4] : null;
+    const area = [q[0] + 4, q[1] + 4, q[2] - 8, q[3] - seloH - 8]; let notas = selo[0] - q[0] > 40 ? [q[0] + 4, selo[1] + 2, selo[0] - q[0] - 8, seloH - 4] : null, kp = null;
+    // planta de localização: ao lado do selo quando sobra espaço (A3 paisagem); senão vai para a coluna da direita do desenho
+    if (notas && notas[2] > 150) { const w = Math.min(115, notas[2] - 70); kp = [notas[0] + notas[2] - w, selo[1], w, seloH]; notas = [notas[0], notas[1], notas[2] - w - 4, notas[3]]; }
     const dobras = formato === 'a3' && W > H ? [W - 185, (W - 185) / 2] : [];
-    return { W, H, m, quadro: q, selo, area, notas, dobras, formato, orient: W > H ? 'paisagem' : 'retrato' };
+    return { W, H, m, quadro: q, selo, area, notas, kp, dobras, formato, orient: W > H ? 'paisagem' : 'retrato' };
   }
   // automática: de 1:25 a 1:125 (1:20 amplia demais uma planta de apartamento; dá para fixar outra na tela)
   const escalaQueCabe = (w, h, area) => ESCALAS.filter(e => e >= 25).find(e => w * 1000 / e <= area[2] && h * 1000 / e <= area[3] - 12) || 250;
@@ -70,16 +72,38 @@
   }
 
   /* prancha de um final. p = { formato, orient, recorte, vis, titulo, escala?, notas: [texto], d: dados do selo } */
+  /* planta de localização (sem escala): o pavimento em traço fino, os finais com o número e o da prancha em destaque.
+     chave = { linhas: [[x1, y1, x2, y2]] (paredes e pilares do pavimento), finais: [{ final, poly }], sel } */
+  function localizacao(pdf, box, chave, moldura) {
+    const [bx, by, bw, bh] = box, pts = chave.finais.flatMap(f => f.poly).concat(chave.linhas.flatMap(l => [[l[0], l[1]], [l[2], l[3]]]));
+    if (!pts.length) return;
+    const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), bb = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    const tt = 5, f = Math.min((bw - 4) / (bb[2] - bb[0] || 1), (bh - tt - 3) / (bb[3] - bb[1] || 1)), ox = bx + (bw - (bb[2] - bb[0]) * f) / 2, oy = by + tt + (bh - tt - (bb[3] - bb[1]) * f) / 2;
+    const X = x => ox + (x - bb[0]) * f, Y = y => oy + (bb[3] - y) * f;
+    pdf.setDrawColor(0); pdf.setLineWidth(0.25); if (moldura) pdf.rect(bx, by, bw, bh);
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(1.8)); pdf.setTextColor(0); pdf.text('LOCALIZAÇÃO NO PAVIMENTO', bx + 2, by + 3.6);
+    const poli = (P, st) => { const q = P.map(v => [X(v[0]), Y(v[1])]); pdf.lines(q.slice(1).map((t, i) => [t[0] - q[i][0], t[1] - q[i][1]]), q[0][0], q[0][1], [1, 1], st, true); };
+    const sel = chave.finais.find(g => g.final === chave.sel);
+    if (sel && sel.poly.length > 2) { pdf.setFillColor(205); poli(sel.poly, 'F'); }
+    pdf.setDrawColor(150); pdf.setLineWidth(0.08); for (const l of chave.linhas) pdf.line(X(l[0]), Y(l[1]), X(l[2]), Y(l[3]));
+    pdf.setDrawColor(120); pdf.setLineWidth(0.12); for (const g of chave.finais) if (g !== sel && g.poly.length > 2) poli(g.poly, 'S');
+    if (sel && sel.poly.length > 2) { pdf.setDrawColor(0); pdf.setLineWidth(0.45); poli(sel.poly, 'S'); }
+    for (const g of chave.finais) { if (g.poly.length < 3) continue; const cx = g.poly.reduce((a, v) => a + v[0], 0) / g.poly.length, cy = g.poly.reduce((a, v) => a + v[1], 0) / g.poly.length;
+      pdf.setFont('helvetica', g === sel ? 'bold' : 'normal'); pdf.setFontSize(PT(g === sel ? 2 : 1.6)); pdf.setTextColor(g === sel ? 0 : 90); pdf.text(g.final, X(cx), Y(cy) + 0.6, { align: 'center' }); }
+  }
   function prancha(pdf, p) {
     const F = folha(p.formato, p.orient), rec = p.recorte, bw = rec.bb[2] - rec.bb[0], bh = rec.bb[3] - rec.bb[1];
     margens(pdf, F);
     // com legenda (disciplinas): uma coluna de 62 mm à direita do desenho
-    const A = p.legenda ? [F.area[0], F.area[1], F.area[2] - 62, F.area[3]] : F.area, esc = p.escala || escalaQueCabe(bw, bh, A), k = 1000 / esc;
+    const col = p.legenda || (p.chave && !F.kp), A = col ? [F.area[0], F.area[1], F.area[2] - 62, F.area[3]] : F.area, esc = p.escala || escalaQueCabe(bw, bh, A), k = 1000 / esc;
     const ox = A[0] + (A[2] - bw * k) / 2 - rec.bb[0] * k, oy = A[1] + (A[3] - 12 - bh * k) / 2 + rec.bb[3] * k;
     const X = x => ox + x * k, Y = y => oy - y * k;
     desenharBase(pdf, rec, p.vis, X, Y, k, { opacidade: p.opacidadeBase });
     if (p.desenhar) p.desenhar(pdf, X, Y, k);   // cotas ou pontos da disciplina
-    if (p.legenda) { const lx = A[0] + A[2] + 4; pdf.setDrawColor(0); pdf.setLineWidth(0.18); pdf.line(lx - 2, A[1], lx - 2, A[1] + A[3]); p.legenda(pdf, lx + 1, A[1], 56); }
+    let colY = A[1]; const lx = A[0] + A[2] + 4;
+    if (col) { pdf.setDrawColor(0); pdf.setLineWidth(0.18); pdf.line(lx - 2, A[1], lx - 2, A[1] + A[3]); }
+    if (p.chave) { if (F.kp) localizacao(pdf, F.kp, p.chave, true); else { localizacao(pdf, [lx, A[1], 58, 46], p.chave, false); colY += 50; } }
+    if (p.legenda) p.legenda(pdf, lx + 1, colY, 56, A[1] + A[3] - colY);
     // título do desenho, embaixo (NBR: título e escala junto da vista)
     const ty = Math.min(A[1] + A[3] - 6, Y(rec.bb[1]) + 9); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(3)); pdf.setTextColor(0);
     pdf.text(p.titulo || '', X((rec.bb[0] + rec.bb[2]) / 2), ty, { align: 'center' });
@@ -114,5 +138,5 @@
     };
   }
 
-  root.AB2Prancha = { folha, escalaQueCabe, margens, selo, desenharBase, prancha, telaPdf, VIS_PADRAO, FOLHAS, PT };
+  root.AB2Prancha = { localizacao, folha, escalaQueCabe, margens, selo, desenharBase, prancha, telaPdf, VIS_PADRAO, FOLHAS, PT };
 })(typeof window !== 'undefined' ? window : globalThis);
