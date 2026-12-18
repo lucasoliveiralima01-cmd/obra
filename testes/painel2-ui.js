@@ -86,7 +86,12 @@ srv.listen(0, async () => {
       await p.keyboard.press('Escape'); await p.click('[data-ferr="sel"]'); const q0 = G[0].pts[0], q1 = G[0].pts[1], [mx, my] = await telaEd((q0[0] + q1[0]) / 2, (q0[1] + q1[1]) / 2); await p.mouse.click(mx, my); await p.keyboard.press('Delete'); await p.waitForTimeout(600);
       if ((await lerG()).length) falha('Delete não apagou o tubo selecionado');
       await p.keyboard.press('Control+z'); await p.waitForTimeout(600); if ((await lerG()).length !== 1) falha('Ctrl+Z não voltou o tubo');
-      await p.keyboard.press('Escape'); }
+      await p.keyboard.press('Escape');
+      // cota do tubo: entra nas cotas do final marcada como do gás (medida em cada apartamento nas Medições)
+      await p.click('[data-ferr="cotag"]'); for (const [x, y] of [[1.2, 4.2], [0.3, 4.2], [0.8, 3.6]]) { const [sx, sy] = await telaEd(x, y); await p.mouse.click(sx, sy); await p.waitForTimeout(100); }
+      await p.keyboard.press('Escape'); await p.waitForTimeout(600);
+      const cg = await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok((g.result.finais[0].cotas || []).filter(c => c.disc === 'gas')); }; }));
+      console.log('cota do tubo:', cg.length); if (cg.length !== 1) falha('a cota do tubo não entrou como cota do gás'); }
     // arrastar uma cota: vai inteira para o lado (perpendicular a ela), mesma medida e mesmo id; Ctrl+Z volta
     { await p.keyboard.press('Escape'); await p.click('[data-ferr="sel"]');
       const lerC = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais[0].cotas); }; }));
