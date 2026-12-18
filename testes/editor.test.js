@@ -111,3 +111,12 @@ test('curvar: a quina do tubo vira arco tangente aos dois trechos; trecho curto 
   const k = E.curvar([[0, 0], [0.2, 0], [0.2, 2]], 0.3); assert.ok(Math.abs(k[1][0] - 0.1) < 1e-9, 'trecho de 20 cm: o arco começa na metade');
   assert.strictEqual(E.curvar([[0, 0], [1, 0], [2, 0]], 0.3).length, 3, 'reto: nada muda');
 });
+
+test('curvas do tubo: raio por quina e onde cada curva começa e termina', () => {
+  const pts = [[0, 0], [2, 0], [2, 2], [4, 2]];
+  const k = E.tangentes(pts, 0.3, [null, 0.5]);
+  assert.deepStrictEqual(k.map(x => x.i), [1, 2]);
+  assert.ok(Math.abs(k[0].T1[0] - 1.5) < 1e-9 && Math.abs(k[0].T2[1] - 0.5) < 1e-9, 'quina 1 com raio próprio de 50 cm');
+  assert.ok(Math.abs(k[1].T1[1] - 1.7) < 1e-9, 'quina 2 com o raio do tubo (30 cm)');
+  const o = E.curvar(pts, 0.3, 4, [null, 0.5]); assert.deepStrictEqual(o[1], [1.5, 0]);
+});
