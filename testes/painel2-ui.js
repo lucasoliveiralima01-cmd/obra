@@ -78,6 +78,15 @@ srv.listen(0, async () => {
     const d02 = await ler02(); await p.keyboard.press('Control+z'); await p.waitForTimeout(500);
     if (await ler02() !== d02) falha('Ctrl+Z no final 02 trocou o desenho dele (histórico do 01)');
     await p.click('[data-fin="01"]');
+    // tubo de gás: três cliques e Enter fazem um trecho; selecionar e Delete apaga; Ctrl+Z volta
+    { const lerG = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais[0].gas || []); }; }));
+      await p.click('[data-ferr="tubo"]'); for (const [x, y] of [[1.2, 3.8], [1.2, 4.8], [2.4, 4.8]]) { const [sx, sy] = await telaEd(x, y); await p.mouse.click(sx, sy); }
+      await p.keyboard.press('Enter'); await p.waitForTimeout(600); let G = await lerG(); console.log('tubo de gás:', JSON.stringify(G));
+      if (G.length !== 1 || G[0].pts.length !== 3) falha('o tubo de gás não foi desenhado com 3 pontos');
+      await p.keyboard.press('Escape'); await p.click('[data-ferr="sel"]'); const q0 = G[0].pts[0], q1 = G[0].pts[1], [mx, my] = await telaEd((q0[0] + q1[0]) / 2, (q0[1] + q1[1]) / 2); await p.mouse.click(mx, my); await p.keyboard.press('Delete'); await p.waitForTimeout(600);
+      if ((await lerG()).length) falha('Delete não apagou o tubo selecionado');
+      await p.keyboard.press('Control+z'); await p.waitForTimeout(600); if ((await lerG()).length !== 1) falha('Ctrl+Z não voltou o tubo');
+      await p.keyboard.press('Escape'); }
     // arrastar uma cota: vai inteira para o lado (perpendicular a ela), mesma medida e mesmo id; Ctrl+Z volta
     { await p.keyboard.press('Escape'); await p.click('[data-ferr="sel"]');
       const lerC = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais[0].cotas); }; }));

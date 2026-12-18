@@ -168,7 +168,7 @@
         a0 += fim;
         if (h == null) return;
         pdf.setFont('helvetica', a.mudou ? 'bold' : 'normal'); pdf.setFontSize(PT ? PT(1.6 * kk) : 5); pdf.setTextColor(...cor);
-        pdf.text(String(Math.round(h)) + (a.mudou && a.proj != null ? ' (' + a.proj + ')' : ''), e[0], e[1] + (ev ? 0.6 : Math.abs(vy) > 0.5 ? (vy > 0 ? 1.6 : 0) : 0.6) * kk, { align: ev ? 'center' : vx > 0.5 ? 'left' : vx < -0.5 ? 'right' : 'center' });
+        pdf.text(String(Math.round(h)) + (p.k === 'gas' && AP.aparelhoGas ? ' · ' + AP.aparelhoGas(p) : '') + (a.mudou && a.proj != null ? ' (' + a.proj + ')' : ''), e[0], e[1] + (ev ? 0.6 : Math.abs(vy) > 0.5 ? (vy > 0 ? 1.6 : 0) : 0.6) * kk, { align: ev ? 'center' : vx > 0.5 ? 'left' : vx < -0.5 ? 'right' : 'center' });
       }); }
   }
   /* desenho das máquinas pelo DXF de climatização do projeto: cada bloco de condensadora ou evaporadora (todas as linhas
@@ -194,12 +194,14 @@
     return n;
   }
   // legenda: símbolos que aparecem, numa coluna (x, y, largura); devolve a altura usada
-  function desenharLegenda(pdf, x, y, w, pontos, AP, PT, titulo, hMax) {
+  // linhas: itens de traço antes dos símbolos (ex.: a tubulação de gás), [{ cor: [r,g,b], nome }]
+  function desenharLegenda(pdf, x, y, w, pontos, AP, PT, titulo, hMax, linhas) {
     // cabe na altura que sobra (hMax): o passo entre os itens encolhe até 4 mm antes de passar do limite
     const itens = AP.legendaNBR(pontos), nota = 'Números ao lado dos pontos: altura em cm até o piso (centro da caixa' + (pontos.some(q => q.k === 'evaporadora') ? '; na evaporadora, a base do aparelho' : '') + ').';
     pdf.setFontSize(PT(1.6)); const ln = pdf.splitTextToSize(nota, w), hN = ln.length * 2.6 + 2;
-    const passo = hMax ? Math.max(4, Math.min(6, (hMax - 8 - hN) / Math.max(1, itens.length))) : 6, fs = passo < 5 ? 1.5 : 1.8;
+    const passo = hMax ? Math.max(4, Math.min(6, (hMax - 8 - hN) / Math.max(1, itens.length + (linhas || []).length))) : 6, fs = passo < 5 ? 1.5 : 1.8;
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(2.2)); pdf.setTextColor(0); pdf.text(titulo || 'LEGENDA', x, y + 3); let yy = y + 8.5;
+    for (const l of linhas || []) { pdf.setDrawColor(...l.cor); pdf.setLineWidth(0.6); pdf.line(x, yy, x + 8, yy); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT(fs)); pdf.setTextColor(0); pdf.text(l.nome, x + 10.5, yy + 0.7); yy += passo; }
     for (const it of itens) { simbolo(pdf, Object.assign({}, it.p, { L: 0.3 }), x + (CENTRO.has(it.p.k) ? 2.5 : 0), yy, [1, 0], passo < 5 ? 0.62 : 0.75, [20, 20, 20], AP); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT(fs)); pdf.setTextColor(0);
       pdf.text(pdf.splitTextToSize(it.t, w - 11)[0], x + 10.5, yy + 0.7); yy += passo; }
     pdf.setFontSize(PT(1.6)); pdf.text(ln, x, yy + 1.5);

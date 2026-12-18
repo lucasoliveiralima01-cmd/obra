@@ -19,6 +19,8 @@
     hidraulica: ['agua', 'agua-quente', 'esgoto', 'ralo', 'caixa-sifonada', 'registro', 'hidrometro', 'dreno'], gas: ['gas', 'registro-gas', 'medidor', 'regulador', 'ventilacao'] };
   // sigla do ponto no desenho e na legenda: o terminal de exaustão (chaminé do aquecedor) e a grelha vêm do IFC como "ventilacao"; EX separa um do outro
   const siglaDe = p => p.k === 'ventilacao' && /exaust/i.test(p.conteudo || '') ? 'EX' : (SIMB[p.k] || SIMB.terminal)[0];
+  // ponto de gás: o aparelho pela altura (o IFC só diz 'ponto de gás'): alto é o aquecedor, baixo é o fogão
+  const aparelhoGas = p => p.h != null && p.h >= 100 ? 'aquecedor' : 'fogão';
   const classeAlt = h => h == null || h <= 45 ? 0 : h <= 160 ? 1 : 2;
   const NOME_ALT = ['baixa (até 45 cm)', 'média (46 a 160 cm)', 'alta (acima de 160 cm)'];
   function qtdTomadas(t) { t = String(t || ''); const m = t.match(/^\s*(\d+)\s*tom/i); if (m) return Math.min(3, +m[1]); const c = (t.match(/\btom(ada|\.)/gi) || []).length; return Math.max(1, Math.min(3, c)); }
@@ -50,6 +52,12 @@
       case 'caixa': case 'passagem': poli([[0.2, -1.2], [2.6, -1.2], [2.6, 1.2], [0.2, 1.2]], 'S'); linha(0.2, -1.2, 2.6, 1.2); linha(0.2, 1.2, 2.6, -1.2); break;
       case 'caixa-piso': poli([[-1.4, -1.4], [1.4, -1.4], [1.4, 1.4], [-1.4, 1.4]], 'S'); poli([[-0.8, -0.8], [0.8, -0.8], [0.8, 0.8], [-0.8, 0.8]], 'S'); break;
       case 'tomada-piso': poli([[-1.5, -1.5], [1.5, -1.5], [1.5, 1.5], [-1.5, 1.5]], 'S'); poli([[-1, 0], [0.9, -0.95], [0.9, 0.95]], 'FD'); break;
+      // gás: não há símbolo normalizado (a NBR 15526 não traz legenda gráfica); a convenção usual de projeto, a de fluxograma de tubulação:
+      case 'gas': circ(1.3, 0, 1.2, 'F'); pdf.setTextColor(255, 255, 255); txt('G', 1.3, 0, 3); pdf.setTextColor(...cor); break;          // ponto de utilização: bolinha cheia
+      case 'registro-gas': poli([[0.3, -1.2], [0.3, 1.2], [2.7, -1.2], [2.7, 1.2]], 'S'); break;                                            // válvula: dois triângulos pela ponta
+      case 'regulador': poli([[0.3, -1.2], [0.3, 1.2], [2.7, -1.2], [2.7, 1.2]], 'S'); linha(1.5, 0, 1.5, -2); { const q = []; for (let i = 0; i <= 8; i++) { const t = Math.PI * i / 8; q.push([1.5 + Math.cos(t) * 0.9, -2 - Math.sin(t) * 0.9]); } poli(q, 'S'); } break;   // válvula com diafragma
+      case 'medidor': poli([[0.2, -1.5], [3.4, -1.5], [3.4, 1.5], [0.2, 1.5]], 'S'); txt('M', 1.8, 0, 3); break;
+      case 'ventilacao': if (siglaDe(p) === 'V') { poli([[0.2, -1.6], [1.6, -1.6], [1.6, 1.6], [0.2, 1.6]], 'S'); for (const b of [-0.8, 0, 0.8]) linha(0.2, b, 1.6, b); break; }   // grelha: as aletas
       // hidráulica, gás e o resto: a sigla do tipo num círculo (G, RG, MD, RE, V, AF, AQ, ES, RA…), a mesma da legenda
       default: { const cod = siglaDe(p), r = cod.length > 1 ? 1.55 : 1.15; pdf.setFillColor(255, 255, 255); circ(r + 0.1, 0, r, 'FD'); txt(cod, r + 0.1, 0, cod.length > 1 ? 2.5 : 3.2); }
     }
@@ -63,9 +71,10 @@
       else if (q.k === 'interruptor') { const t = textoInterruptor(q.conteudo); add('s' + t, base, { S: 'Interruptor simples', S2: 'Interruptor de 2 seções', S3: 'Interruptor de 3 seções', S3W: 'Interruptor paralelo (three-way)', S4W: 'Interruptor intermediário (four-way)' }[t] || 'Interruptor'); }
       else if (q.k === 'campainha') add(/puls|bot/i.test(q.conteudo) ? 'cp' : 'cc', base, /puls|bot/i.test(q.conteudo) ? 'Botão de campainha' : 'Campainha');
       else if (q.k === 'dados') { const t = /tv|antena|coax/i.test(q.conteudo) ? 'TV' : /telef/i.test(q.conteudo) ? 'TF' : 'RJ'; add('d' + t, base, { TV: 'Tomada de TV', TF: 'Tomada de telefone', RJ: 'Tomada de dados (RJ45)' }[t]); }
+      else if (q.k === 'gas') add('g' + aparelhoGas(q), base, 'Ponto de gás (' + aparelhoGas(q) + ')');
       else if (q.k === 'ventilacao' && siglaDe(q) === 'EX') add('ex', base, 'Terminal de exaustão (chaminé)'); else add(q.k, base, q.k === 'ventilacao' ? 'Grelha de ventilação' : (SIMB[q.k] || SIMB.terminal)[1]); }
     return [...L.values()]; }
 
   /* ---------------- prancha (jsPDF) ---------------- */
-  root.AsBuiltPrancha = { SIMB, TIPOS, simbNBR, legendaNBR };
+  root.AsBuiltPrancha = { SIMB, TIPOS, simbNBR, legendaNBR, aparelhoGas };
 })(typeof window !== 'undefined' ? window : globalThis);
