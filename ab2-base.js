@@ -55,7 +55,22 @@
     for (let i = textos.length - 1; i >= 0; i--) if (longe(textos[i].x, textos[i].y)) textos.splice(i, 1);
     for (const p of pecas.values()) { const xs = p.linhas.flat().map(q => q[0]), ys = p.linhas.flat().map(q => q[1]); p.c = [r3((Math.min(...xs) + Math.max(...xs)) / 2), r3((Math.min(...ys) + Math.max(...ys)) / 2)]; }
     const ps = [...pecas.values()].filter(p => !longe(p.c[0], p.c[1]));
-    return { unidade: f, bb: bb.map(r3), linhas, pecas: ps, textos };
+    const falsas = new Set(folhasFalsas(linhas));
+    return { unidade: f, bb: bb.map(r3), linhas: linhas.filter(l => !falsas.has(l)), pecas: ps, textos };
+  }
+  /* porta com duas folhas desenhadas no DXF (bloco dinâmico): a aberta, com o meio a ~metade do raio da dobradiça, é a certa;
+     a outra, atravessada no vão (meio a ~1 raio), parece uma porta de correr e sai */
+  function folhasFalsas(linhas) {
+    const arcos = linhas.filter(l => l.cat === 'esquadria' && l.pts.length >= 6).map(l => { const P = l.pts, a = P[0], m = P[P.length >> 1], c = P[P.length - 1], s = q => q[0] * q[0] + q[1] * q[1];
+      const d = 2 * (a[0] * (m[1] - c[1]) + m[0] * (c[1] - a[1]) + c[0] * (a[1] - m[1])); if (Math.abs(d) < 1e-9) return null;
+      const h = [(s(a) * (m[1] - c[1]) + s(m) * (c[1] - a[1]) + s(c) * (a[1] - m[1])) / d, (s(a) * (c[0] - m[0]) + s(m) * (a[0] - c[0]) + s(c) * (m[0] - a[0])) / d];
+      return { h, R: Math.hypot(a[0] - h[0], a[1] - h[1]) }; }).filter(x => x && x.R > 0.4 && x.R < 1.4);
+    return linhas.filter(l => { if (l.cat !== 'esquadria' || !l.fechado || l.pts.length !== 5) return false;
+      const xs = l.pts.map(q => q[0]), ys = l.pts.map(q => q[1]), w = Math.max(...xs) - Math.min(...xs), hh = Math.max(...ys) - Math.min(...ys);
+      if (!(Math.max(w, hh) > 0.5 && Math.max(w, hh) < 1.3 && Math.min(w, hh) < 0.08)) return false;
+      const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+      let k = Infinity; for (const A of arcos) { const d = Math.hypot(cx - A.h[0], cy - A.h[1]); if (d < 1.6 * A.R) k = Math.min(k, d / A.R); }
+      return k > 0.85 && k < 1.5; });
   }
 
   /* ---------------- proposta de recorte dos finais ---------------- */
@@ -254,5 +269,5 @@
     return { linhas, pecas, textos, bb, extFora };
   }
 
-  root.AB2Base = { centroPil, raster, recuarPontas, montarBase, proporFinais, recorteFinal, cortarSeg, dentro, categoria, familia, tipoTexto, unidadeDe, titulos, area, FAMS: FAMS.map(f => f[0]) };
+  root.AB2Base = { folhasFalsas, centroPil, raster, recuarPontas, montarBase, proporFinais, recorteFinal, cortarSeg, dentro, categoria, familia, tipoTexto, unidadeDe, titulos, area, FAMS: FAMS.map(f => f[0]) };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -270,6 +270,8 @@ function telaBase() {
   const t = S.tipo; if (!finalSel() && t.finais.length) S.sel = t.finais[0].final; const f = finalSel();
   if (!f) { C.innerHTML = `<div class="card"><p class="muted">Nenhum final na planta. Crie um pela engrenagem (Novo final).</p></div>`; return; }
   // o desenho do final se prepara sozinho na primeira vez (recorte do DXF pelo contorno); daí em diante tudo é editável
+  // base salva antes da correção: tira as folhas de porta atravessadas no vão (uma vez) e guarda onde estavam, para limpar os desenhos já feitos
+  if (!S.tipo.folhasFora) { const fs = B.folhasFalsas(S.tipo.base.linhas); S.tipo.folhasFora = fs.map(l => l.pts); S.tipo.base.linhas = S.tipo.base.linhas.filter(l => !fs.includes(l)); RECS.clear(); RASTER = null; SEGS = null; salvarTipo(); }
   if (!f.desenho) { f.desenho = ED_.congelar(recorte(f)); ED_.juntarSobrepostas(f.desenho); f.desenho.areas = [f.poly.map(v => v.slice())]; f.foraOk = 2; f.limpo = 1; salvarTipo(); }
   else if ((f.foraOk || 0) < 2) { const n = completarFora(f); f.foraOk = 2; salvarTipo(); if (n) toast(n + ' trecho(s) que faltavam (arcos de porta, laje técnica, sacada) entraram no desenho do final ' + f.final + '.'); }
   // limpeza (uma vez por final) dos desenhos feitos antes: linhas repetidas umas sobre as outras viram uma só
@@ -278,6 +280,10 @@ function telaBase() {
     for (const l of S.tipo.base.linhas) if (l.cat === 'pilar' && l.fechado && B.dentro(...B.centroPil(l.pts), f.poly) && !d.cheios.some(c => B.dentro(...B.centroPil(l.pts), c.pts))) {
       d.cheios.push({ id: 'c' + Date.now().toString(36) + n, pts: l.pts.map(v => v.slice()) }); for (let i = 0; i + 1 < l.pts.length; i++) ED_.linha(d, l.pts[i], l.pts[i + 1], 'pilar'); n++; }
     f.pilOk = 1; if (n) { f.limpo = 0; } salvarTipo(); }
+  // reparo (uma vez por final): a folha de porta atravessada no vão (parecia porta de correr) sai do desenho já feito
+  if (f.desenho && !f.folhaOk) { const fs = S.tipo.folhasFora || [], sobre = (q, r) => { const xs = r.map(v => v[0]), ys = r.map(v => v[1]); return q[0] >= Math.min(...xs) - 0.01 && q[0] <= Math.max(...xs) + 0.01 && q[1] >= Math.min(...ys) - 0.01 && q[1] <= Math.max(...ys) + 0.01; };
+    const n0 = f.desenho.linhas.length; f.desenho.linhas = f.desenho.linhas.filter(l => l.cat !== 'esquadria' || !fs.some(r => sobre(l.a, r) && sobre(l.b, r)));
+    f.folhaOk = 1; salvarTipo(); if (f.desenho.linhas.length < n0) toast('Folha de porta errada (atravessada no vão) tirada do final ' + f.final + '.'); }
   if (f.desenho && !f.limpo) { const n = ED_.juntarSobrepostas(f.desenho); f.limpo = 1; salvarTipo(); if (n) toast(n + ' linha(s) repetida(s) uma sobre a outra saíram do desenho do final ' + f.final + '.'); }
   telaEditor();
 }
