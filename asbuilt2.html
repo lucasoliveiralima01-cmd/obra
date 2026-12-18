@@ -245,8 +245,10 @@ function telaBase() {
   const t = S.tipo; if (!finalSel() && t.finais.length) S.sel = t.finais[0].final; const f = finalSel();
   if (!f) { C.innerHTML = `<div class="card"><p class="muted">Nenhum final na planta. Crie um pela engrenagem (Novo final).</p></div>`; return; }
   // o desenho do final se prepara sozinho na primeira vez (recorte do DXF pelo contorno); daí em diante tudo é editável
-  if (!f.desenho) { f.desenho = ED_.congelar(recorte(f)); f.desenho.areas = [f.poly.map(v => v.slice())]; f.foraOk = 2; salvarTipo(); }
+  if (!f.desenho) { f.desenho = ED_.congelar(recorte(f)); ED_.juntarSobrepostas(f.desenho); f.desenho.areas = [f.poly.map(v => v.slice())]; f.foraOk = 2; f.limpo = 1; salvarTipo(); }
   else if ((f.foraOk || 0) < 2) { const n = completarFora(f); f.foraOk = 2; salvarTipo(); if (n) toast(n + ' trecho(s) que faltavam (arcos de porta, laje técnica, sacada) entraram no desenho do final ' + f.final + '.'); }
+  // limpeza (uma vez por final) dos desenhos feitos antes: linhas repetidas umas sobre as outras viram uma só
+  if (f.desenho && !f.limpo) { const n = ED_.juntarSobrepostas(f.desenho); f.limpo = 1; salvarTipo(); if (n) toast(n + ' linha(s) repetida(s) uma sobre a outra saíram do desenho do final ' + f.final + '.'); }
   telaEditor();
 }
 /* reparo (uma vez por final): desenhos preparados antes da correção do recorte não tinham trechos inteiros que o filtro do
@@ -425,7 +427,8 @@ const ortoED = (de, p) => { const a = ED.refAng || 0; if (!a) return ED_.orto(de
 const angTxt = a => { let g = a * 180 / Math.PI % 180; if (g < 0) g += 180; return (Math.round(g * 10) / 10).toString().replace('.', ',') + '°'; };
 // título do final na planta de localização: onde o usuário pôs, senão no meio do contorno
 const rotuloDe = f => f.rotulo || { x: f.poly.reduce((a, v) => a + v[0], 0) / (f.poly.length || 1), y: f.poly.reduce((a, v) => a + v[1], 0) / (f.poly.length || 1), s: 1 };
-let tSalvar = null; const salvarLogo = () => { clearTimeout(tSalvar); tSalvar = setTimeout(salvarTipo, 300); };
+// a cada edição: linhas sobrepostas (repetidas na mesma reta) viram uma só
+let tSalvar = null; const salvarLogo = () => { clearTimeout(tSalvar); tSalvar = setTimeout(() => { const f = finalSel(); if (f && f.desenho && ED_.juntarSobrepostas(f.desenho) && S.aba === 'base') desenharEd(); salvarTipo(); }, 300); };
 const foto = () => JSON.stringify({ d: finalSel().desenho, p: finalSel().poly, c: finalSel().cotas || [], r: finalSel().rotulo || null });
 const guardar = () => { ED.hist.push(foto()); if (ED.hist.length > 60) ED.hist.shift(); ED.futuro = []; };
 function desfazer(volta) { const f = finalSel(), de = volta ? ED.futuro : ED.hist, para = volta ? ED.hist : ED.futuro; if (!de.length) return toast(volta ? 'Nada para refazer.' : 'Nada para desfazer.');
@@ -477,7 +480,7 @@ function telaEditor() {
 }
 // contorno mudou num desenho editado: o que o DXF tem na área nova entra no desenho (antes, a área que já estava conta como trazida)
 function trazerAreaNova(f, polyAntes) { const d = f.desenho; if (!d) return; if (!d.areas) d.areas = [polyAntes || f.poly].map(P => P.map(v => v.slice()));
-  const n = ED_.incorporar(d, S.tipo.base, f.poly, B.cortarSeg, B.dentro); if (n) toast(n + ' item(ns) do DXF entraram na área nova do contorno (editáveis).'); }
+  const n = ED_.incorporar(d, S.tipo.base, f.poly, B.cortarSeg, B.dentro); ED_.juntarSobrepostas(d); if (n) toast(n + ' item(ns) do DXF entraram na área nova do contorno (editáveis).'); }
 function apagarCanto(i) { const P0 = finalSel().poly; if (i == null || i < 0 || i >= P0.length) return toast('Clique num canto do contorno para selecionar (ou use o botão direito nele).'); if (P0.length <= 3) return toast('O contorno precisa de pelo menos 3 cantos.');
   if (ED.ferr !== 'contorno') ferramenta('contorno'); guardar(); P0.splice(i, 1); ED.vSel = null; RECS.delete(S.sel); salvarLogo(); desenharEd(); }
 // cotas propostas para um final, medidas no desenho atual (editado ou automático)

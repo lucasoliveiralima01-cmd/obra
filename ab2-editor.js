@@ -101,6 +101,27 @@
   }
   const orto = (de, p) => Math.abs(p[0] - de[0]) >= Math.abs(p[1] - de[1]) ? [p[0], de[1]] : [de[0], p[1]];
 
+  /* linhas sobrepostas (mesma categoria, na mesma reta, até tol de distância): viram uma só, do começo da primeira ao fim da última.
+     Encostadas ponta com ponta continuam separadas. Linhas sem comprimento saem. Devolve quantas linhas saíram. */
+  function juntarSobrepostas(d, tol) {
+    tol = tol || 0.005; const n0 = d.linhas.length, info = [];
+    for (const l of d.linhas) { let dx = l.b[0] - l.a[0], dy = l.b[1] - l.a[1]; const L = Math.hypot(dx, dy); if (L < 1e-4) continue;
+      if (dx < -1e-9 || (Math.abs(dx) <= 1e-9 && dy < 0)) { dx = -dx; dy = -dy; } const ux = dx / L, uy = dy / L;
+      const ta = l.a[0] * ux + l.a[1] * uy, tb = l.b[0] * ux + l.b[1] * uy;
+      info.push({ l, ux, uy, ang: Math.atan2(uy, ux), off: -uy * l.a[0] + ux * l.a[1], t0: Math.min(ta, tb), t1: Math.max(ta, tb) }); }
+    info.sort((p, q) => p.l.cat < q.l.cat ? -1 : p.l.cat > q.l.cat ? 1 : p.ang - q.ang || p.off - q.off);
+    const fica = new Set(), grupos = [];
+    for (const x of info) { const g = grupos.find(g => g.cat === x.l.cat && Math.abs(g.ang - x.ang) < 0.002 && Math.abs(g.off - x.off) < tol);   // shortcut: busca linear nos grupos abertos; basta para alguns milhares de linhas
+      if (g) g.itens.push(x); else grupos.push({ cat: x.l.cat, ang: x.ang, off: x.off, itens: [x] }); }
+    for (const g of grupos) { const it = g.itens.sort((p, q) => p.t0 - q.t0); let cur = null;
+      const fecha = () => { if (!cur) return; const r = cur.ref, P = t => [r4(r.l.a[0] + r.ux * (t - (r.l.a[0] * r.ux + r.l.a[1] * r.uy))), r4(r.l.a[1] + r.uy * (t - (r.l.a[0] * r.ux + r.l.a[1] * r.uy)))];
+        if (cur.n > 1) { r.l.a = P(cur.t0); r.l.b = P(cur.t1); if (cur.livre) r.l.livre = 1; } fica.add(r.l); };
+      for (const x of it) { if (cur && x.t0 < cur.t1 - tol) { cur.t1 = Math.max(cur.t1, x.t1); cur.n++; if (x.l.livre) cur.livre = 1; continue; }
+        fecha(); cur = { ref: x, t0: x.t0, t1: x.t1, n: 1, livre: x.l.livre }; }
+      fecha(); }
+    d.linhas = d.linhas.filter(l => fica.has(l)); return n0 - d.linhas.length;
+  }
+
   /* ---------------- comandos (mudam d; devolvem true se mudou) ---------------- */
   function linha(d, a, b, cat) { if (dist(a, b) < 1e-4) return null; const l = { id: novoId('l'), cat: cat || 'parede', a: [r4(a[0]), r4(a[1])], b: [r4(b[0]), r4(b[1])] }; d.linhas.push(l); return l; }
   // aparar: tira o trecho da linha clicado, entre os cruzamentos vizinhos com outras linhas (sem cruzamento: a linha toda)
@@ -152,5 +173,5 @@
       ...d.textos.filter(t => den(t.x, t.y)).map(t => t.id), ...(d.cheios || []).filter(c => c.pts.some(v => den(...v))).map(c => c.id)];
   }
 
-  root.AB2Editor = { congelar, paraRecorte, recortarDesenho, limparContorno, incorporar, encaixe, pontoDigitado, orto, linha, aparar, estender, comprimento, mover, apagar, achar, naJanela, cruza, dist, distSeg };
+  root.AB2Editor = { juntarSobrepostas, congelar, paraRecorte, recortarDesenho, limparContorno, incorporar, encaixe, pontoDigitado, orto, linha, aparar, estender, comprimento, mover, apagar, achar, naJanela, cruza, dist, distSeg };
 })(typeof window !== 'undefined' ? window : globalThis);

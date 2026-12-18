@@ -89,3 +89,15 @@ test('linha mexida à mão aparece inteira, mesmo passando do contorno; a do DXF
   assert.ok(segs.some(s => s[2] < 4.2 && s[1] === 1), 'a do DXF para no contorno (com a folga de 8 cm)');
   assert.ok(segs.some(s => Math.abs(s[2] - 6) < 1e-9 && s[1] === 2), 'a mexida vai até 6 m');
 });
+
+test('linhas sobrepostas viram uma só; encostadas ponta com ponta e de outra categoria ficam', () => {
+  const L = (id, a, b, cat) => ({ id, cat: cat || 'parede', a, b });
+  const d = { linhas: [L('a', [0, 0], [4, 0]), ...Array.from({ length: 30 }, (_, i) => L('r' + i, [1, 0.001], [2, 0.001])), L('b', [5, 0], [3, 0]),   // 30 cópias dentro + uma que passa do fim (invertida)
+    L('c', [5, 0], [7, 0]), L('e', [0, 0], [4, 0], 'esquadria'), L('v', [0, 1], [0, 3]), L('v2', [0, 2], [0, 4]), L('z', [9, 9], [9, 9])], pecas: [], textos: [] };
+  assert.strictEqual(E.juntarSobrepostas(d), 33);
+  const p = d.linhas.find(l => l.id === 'a'); assert.deepStrictEqual([p.a, p.b], [[0, 0], [5, 0]], 'a de 0 a 4 e a de 3 a 5 viram 0 a 5');
+  assert.ok(d.linhas.some(l => l.id === 'c'), 'encostada na ponta (5 a 7) fica separada');
+  assert.ok(d.linhas.some(l => l.id === 'e'), 'esquadria em cima da parede fica');
+  const v = d.linhas.find(l => l.id === 'v'); assert.deepStrictEqual([v.a, v.b], [[0, 1], [0, 4]], 'vertical: 1 a 3 com 2 a 4 vira 1 a 4');
+  assert.strictEqual(E.juntarSobrepostas(d), 0, 'de novo: nada mais a juntar');
+});
