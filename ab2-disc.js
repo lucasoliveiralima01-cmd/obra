@@ -152,6 +152,9 @@
     const grupos = []; for (const p of pontos) { const g = !CENTRO.has(p.k) && grupos.find(g => !CENTRO.has(g[0].k) && Math.hypot(g[0].x - p.x, g[0].y - p.y) < (SIMB_CLIMA[p.k] && SIMB_CLIMA[g[0].k] && p.k !== 'evaporadora' && g[0].k !== 'evaporadora' ? 0.3 : 0.15)); if (g) g.push(p); else grupos.push([p]); }
     // lado do número: o da parede com menos conjuntos vizinhos (até 40 cm)
     const ladoDe = g => { const d = g[0].dir, w = [d[1], -d[0]], n = s => grupos.filter(o => o !== g && Math.hypot(o[0].x - g[0].x, o[0].y - g[0].y) < 0.4 && ((o[0].x - g[0].x) * w[0] + (o[0].y - g[0].y) * w[1]) * s > 0).length; return n(-1) < n(1) ? -1 : 1; };
+    // espaço já ocupado no papel (símbolos e números já postos): cada número vai para a primeira posição livre
+    const ocup = []; for (const g of grupos) { const cx = X(g[0].x), cy = Y(g[0].y), r = 1.3 * kk; ocup.push([cx - r, cy - r, cx + r, cy + r]); }
+    const sobre = b => ocup.reduce((t, o) => t + Math.max(0, Math.min(b[2], o[2]) - Math.max(b[0], o[0])) * Math.max(0, Math.min(b[3], o[3]) - Math.max(b[1], o[1])), 0);
     for (const g of grupos) { const sg = ladoDe(g), d = g[0].dir, x0 = X(g[0].x), y0 = Y(g[0].y); let a0 = 0;
       g.forEach((p, i) => { const sg2 = g.length > 1 && Math.abs(d[0]) > 0.5 && i % 2 ? -sg : sg;   // corrente na horizontal: números alternam em cima e embaixo
         const alt0 = altura(p, uni), a = cor0 ? alt0 : Object.assign({}, alt0, { mudou: false }), cor = !cor0 ? [20, 20, 20] : p.id === selId ? [230, 110, 0] : a.mudou || p.movido || p.novo ? [200, 30, 30] : a.real != null && cor0 ? [40, 160, 90] : cor0 || [20, 20, 20], h = a.real != null ? a.real : a.proj;
@@ -168,7 +171,16 @@
         a0 += fim;
         if (h == null) return;
         pdf.setFont('helvetica', a.mudou ? 'bold' : 'normal'); pdf.setFontSize(PT ? PT(1.6 * kk) : 5); pdf.setTextColor(...cor);
-        pdf.text(String(Math.round(h)) + (p.k === 'gas' && AP.aparelhoGas ? ' · ' + AP.aparelhoGas(p) : '') + (a.mudou && a.proj != null ? ' (' + a.proj + ')' : ''), e[0], e[1] + (ev ? 0.6 : Math.abs(vy) > 0.5 ? (vy > 0 ? 1.6 : 0) : 0.6) * kk, { align: ev ? 'center' : vx > 0.5 ? 'left' : vx < -0.5 ? 'right' : 'center' });
+        const tx = String(Math.round(h)) + (p.k === 'gas' && AP.aparelhoGas ? ' · ' + AP.aparelhoGas(p) : '') + (a.mudou && a.proj != null ? ' (' + a.proj + ')' : '');
+        if (ev) { pdf.text(tx, e[0], e[1] + 0.6 * kk, { align: 'center' }); return; }
+        // posições candidatas: o lado escolhido, o outro lado, e as duas mais afastadas da parede; fica a primeira sem sobreposição
+        const w = pdf.getTextWidth ? pdf.getTextWidth(tx) : tx.length * 0.9 * kk, hT = 1.6 * kk;
+        const pos = (s2, ext) => { const ux = d[1] * s2, uy = d[0] * s2, amx = am + ext, ex = x0 + d[0] * amx * kk + ux * lado * kk, ey = y0 - d[1] * amx * kk + uy * lado * kk,
+          al = ux > 0.5 ? 'left' : ux < -0.5 ? 'right' : 'center', by = ey + (Math.abs(uy) > 0.5 ? (uy > 0 ? 1.6 : 0) : 0.6) * kk, x1 = al === 'left' ? ex : al === 'right' ? ex - w : ex - w / 2;
+          return { ex, by, al, box: [x1, by - hT, x1 + w, by + 0.3 * hT] }; };
+        const cs = [[sg2, 0], [-sg2, 0], [sg2, 2.6], [-sg2, 2.6], [sg2, 5.2], [-sg2, 5.2]].map(([s2, x2]) => pos(s2, x2));
+        const c = cs.find(q => !sobre(q.box)) || cs.reduce((m, q) => sobre(q.box) < sobre(m.box) ? q : m);
+        ocup.push(c.box); pdf.text(tx, c.ex, c.by, { align: c.al });
       }); }
   }
   /* desenho das máquinas pelo DXF de climatização do projeto: cada bloco de condensadora ou evaporadora (todas as linhas
