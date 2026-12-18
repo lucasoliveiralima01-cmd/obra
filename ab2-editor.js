@@ -30,7 +30,8 @@
   // dentro, pilares com algum canto dentro. cortarSeg vem do AB2Base (mesma regra do recorte automático)
   function recortarDesenho(d, P, cortarSeg, dentro) {
     if (!P || P.length < 3) return paraRecorte(d);
-    const linhas = d.linhas.flatMap(l => cortarSeg(l.a, l.b, P).map(s => ({ cat: l.cat, a: [s[0], s[1]], b: [s[2], s[3]] })));
+    // linha feita ou mexida à mão (livre) aparece inteira, mesmo passando do contorno; as do DXF, só a parte de dentro
+    const linhas = d.linhas.flatMap(l => l.livre ? [l] : cortarSeg(l.a, l.b, P).map(s => ({ cat: l.cat, a: [s[0], s[1]], b: [s[2], s[3]] })));
     return paraRecorte({ linhas, cheios: (d.cheios || []).filter(c => c.pts.some(v => dentro(v[0], v[1], P))), pecas: d.pecas.filter(q => dentro(q.c[0], q.c[1], P)), textos: d.textos.filter(t => dentro(t.x, t.y, P)) });
   }
 
@@ -117,15 +118,15 @@
     let melhor = null;
     for (const o of d.linhas) { if (o === L) continue; const c = cruza(L.a, L.b, o.a, o.b); if (!c || c.u < -1e-6 || c.u > 1 + 1e-6) continue;
       const alem = pontaB ? (c.t - 1) * len : -c.t * len; if (alem > 1e-4 && alem < 20 && (!melhor || alem < melhor.alem)) melhor = { alem, p: c.p }; }
-    if (!melhor) return false; L[pontaB ? 'b' : 'a'] = [r4(melhor.p[0]), r4(melhor.p[1])]; return true;
+    if (!melhor) return false; L[pontaB ? 'b' : 'a'] = [r4(melhor.p[0]), r4(melhor.p[1])]; L.livre = 1; return true;
   }
   // comprimento (cm), mantendo a ponta "a" no lugar
   function comprimento(d, id, cm) { const L = d.linhas.find(l => l.id === id); if (!L || !(cm > 0)) return false; const len = dist(L.a, L.b) || 1, k = cm / 100 / len;
-    L.b = [r4(L.a[0] + (L.b[0] - L.a[0]) * k), r4(L.a[1] + (L.b[1] - L.a[1]) * k)]; return true; }
+    L.b = [r4(L.a[0] + (L.b[0] - L.a[0]) * k), r4(L.a[1] + (L.b[1] - L.a[1]) * k)]; L.livre = 1; return true; }
   // mover (ou copiar) o que está selecionado: ids de linhas, peças e textos
   function mover(d, ids, dx, dy, copiar) {
     const sel = new Set(ids), mv = v => [r4(v[0] + dx), r4(v[1] + dy)], novos = [];
-    for (const l of d.linhas.slice()) if (sel.has(l.id)) { const n = copiar ? Object.assign({}, l, { id: novoId('l') }) : l; n.a = mv(l.a); n.b = mv(l.b); if (copiar) { d.linhas.push(n); novos.push(n.id); } }
+    for (const l of d.linhas.slice()) if (sel.has(l.id)) { const n = copiar ? Object.assign({}, l, { id: novoId('l') }) : l; n.a = mv(l.a); n.b = mv(l.b); n.livre = 1; if (copiar) { d.linhas.push(n); novos.push(n.id); } }
     for (const p of d.pecas.slice()) if (sel.has(p.id)) { const n = copiar ? { id: novoId('p'), fam: p.fam } : p; n.c = mv(p.c); n.linhas = p.linhas.map(q => q.map(mv)); if (copiar) { d.pecas.push(n); novos.push(n.id); } }
     for (const t of d.textos.slice()) if (sel.has(t.id)) { const n = copiar ? Object.assign({}, t, { id: novoId('t') }) : t; [n.x, n.y] = mv([t.x, t.y]); if (copiar) { d.textos.push(n); novos.push(n.id); } }
     for (const c of (d.cheios || []).slice()) if (sel.has(c.id)) { const n = copiar ? { id: novoId('c') } : c; n.pts = c.pts.map(mv); if (copiar) { d.cheios.push(n); novos.push(n.id); } }

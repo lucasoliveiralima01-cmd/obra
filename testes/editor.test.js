@@ -80,3 +80,12 @@ test('selecionar na ponta comum de duas linhas: fica a que aparece (dentro do co
   assert.strictEqual(E.achar(d, [4, 0.01], 0.1, l => l.id === 'fora').id, 'dentro');
   assert.strictEqual(E.achar(d, [2, 0.01], 0.1, l => l.id === 'fora').id, 'fora', 'longe da outra, a clara ainda se seleciona');
 });
+
+test('linha mexida à mão aparece inteira, mesmo passando do contorno; a do DXF é cortada', () => {
+  const P = [[0, 0], [4, 0], [4, 4], [0, 4]], B = require('../ab2-base.js') && globalThis.AB2Base;
+  const d = { linhas: [{ id: 'dxf', cat: 'parede', a: [1, 1], b: [6, 1] }, { id: 'mao', cat: 'parede', a: [1, 2], b: [3, 2] }], pecas: [], textos: [] };
+  assert.ok(E.comprimento(d, 'mao', 500));
+  const segs = E.recortarDesenho(d, P, B.cortarSeg, B.dentro).linhas.find(l => l.cat === 'parede').segs;
+  assert.ok(segs.some(s => s[2] < 4.2 && s[1] === 1), 'a do DXF para no contorno (com a folga de 8 cm)');
+  assert.ok(segs.some(s => Math.abs(s[2] - 6) < 1e-9 && s[1] === 2), 'a mexida vai até 6 m');
+});
