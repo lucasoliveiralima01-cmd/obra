@@ -772,12 +772,14 @@ async function carregarFila() { FILA = (await idbAll('fila')).sort((a, b) => a.s
 let SEQ = Date.now();
 async function enfileirar(op) { op.k = op.k || uuid(); op.seq = ++SEQ; op.em = op.em || new Date().toISOString(); await idbPut('fila', op.k, op); await carregarFila(); render(); sincronizar(); }
 
+// leitura em páginas de 1000 (o Supabase corta a resposta aí: uma obra com mais de 1000 pendências perdia as mais antigas sem aviso)
+async function paginas(q) { const out = []; for (let de = 0; ; de += 1000) { const { data, error } = await q().range(de, de + 999); if (error) return { error }; out.push(...(data || [])); if (!data || data.length < 1000) return { data: out }; } }
 async function carregarServidor() {
   const [lp, lc, lo, lpend, lpl, lfu] = await Promise.all([
     sb.from('pend_listas').select('tipo,valor,ordem,extra').order('ordem'),
     sb.from('pend_config').select('pavimentos,regras,listas').eq('obra', OBRA).maybeSingle(),
     NV.obras.obter(OBRA),
-    sb.from('pendencias').select('*, pendencia_fotos(*), pendencia_eventos(*)').eq('obra', OBRA).order('numero', { ascending: false }),
+    paginas(() => sb.from('pendencias').select('*, pendencia_fotos(*), pendencia_eventos(*)').eq('obra', OBRA).order('numero', { ascending: false }).order('id')),
     sb.from('pend_plantas').select('pavimento,caminho,bb,w,h,modelo,elevacao').eq('obra', OBRA),
     sb.from('pend_funcionarios').select('id,nome,cargos,equipe,email,ativo').eq('obra', OBRA).order('nome')
   ]);

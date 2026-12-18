@@ -95,13 +95,10 @@ details>summary{font:700 .95rem var(--f-disp);cursor:pointer;min-height:32px}
 <script src="config.js"></script>
 <script>window.NUVEM_FERRAMENTA = 'asbuilt';</script>
 <script src="nuvem.js"></script>
-<script src="dxf-leitor.js"></script>
 <script src="ab2-base.js"></script>
 <script src="ab2-prancha.js"></script>
 <script src="ab2-editor.js"></script>
 <script src="ab2-cotas.js"></script>
-<script src="ifc-leitor.js"></script>
-<script src="asbuilt-extrator.js"></script>
 <script src="asbuilt-prancha.js"></script>
 <script src="ab2-disc.js"></script>
 <script>
@@ -111,7 +108,9 @@ const $ = id => document.getElementById(id);
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const toast = (t, ms) => { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms || 3800); };
 const tok = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const B = window.AB2Base, PR = window.AB2Prancha, ED_ = window.AB2Editor, CT_ = window.AB2Cotas, DI_ = window.AB2Disc, AP_ = window.AsBuiltPrancha, X_ = window.AsBuiltExtrator;
+const B = window.AB2Base, PR = window.AB2Prancha, ED_ = window.AB2Editor, CT_ = window.AB2Cotas, DI_ = window.AB2Disc, AP_ = window.AsBuiltPrancha;
+// leitores de DXF e IFC: só quem importa arquivos (Engenharia, no computador) precisa; o celular não baixa nem interpreta esse código
+let X_ = null; const leitores = () => Promise.all([AppObra.lib('dxf-leitor.js'), AppObra.lib('ifc-leitor.js').then(() => AppObra.lib('asbuilt-extrator.js'))]).then(() => { X_ = window.AsBuiltExtrator; });
 
 /* armazenamento neste navegador (IndexedDB); sem ele, só na memória desta aba */
 let DBNOME = 'asbuilt2';   // com o banco online: uma cópia por obra ('asbuilt2:<obra>')
@@ -202,7 +201,7 @@ function tela() { ({ base: telaBase, campo: telaCampo, prancha: telaPrancha, mod
 async function carregarDxf(arq, manter) {
   const msg = $('mDxf'); if (msg) { msg.className = 'msg'; msg.textContent = 'Lendo ' + arq.name + '…'; }
   try {
-    const dxf = DXFLeitor.lerDXF(await arq.arrayBuffer()), base = B.montarBase(dxf);
+    await leitores(); const dxf = DXFLeitor.lerDXF(await arq.arrayBuffer()), base = B.montarBase(dxf);
     if (!base.linhas.some(l => l.cat === 'parede')) throw new Error('não achei paredes (camada com "parede" no nome).');
     const finais = B.proporFinais(base).map(f => ({ final: f.final, pavs: f.pavs, poly: f.poly }));
     const fam = {}; base.pecas.forEach(p => { fam[p.fam] = true; });
@@ -323,12 +322,12 @@ function ligarLado(C, t) {
   // disciplinas: posição pelos pilares e os IFC
   const mD = (t2, erro) => { const m = $('mDisc'); m.className = 'msg' + (erro ? ' err' : ''); m.textContent = t2; };
   $('fRef').onchange = async e => { const arq = e.target.files[0]; if (!arq) return; mD('Lendo ' + arq.name + '…');
-    try { const ifc = await IFCReader.readIFC(await arq.text(), { keep: x => /^IFCCOLUMN/.test(x), mesh: () => false }), num = String(pavRef()), niv = X_.niveis(ifc).find(l => l.num === num);
+    try { await leitores(); const ifc = await IFCReader.readIFC(await arq.text(), { keep: x => /^IFCCOLUMN/.test(x), mesh: () => false }), num = String(pavRef()), niv = X_.niveis(ifc).find(l => l.num === num);
       if (!niv) throw new Error('não achei o ' + num + 'º pavimento no IFC.'); const enc = DI_.encaixar(base, ifc, niv, DXFLeitor); if (enc.erro) throw new Error('encaixe pelos pilares: ' + enc.erro + '.');
       t.ref = { M: enc.M, ok: enc.ok, total: enc.total, arquivo: arq.name }; await salvarTipo(); toast('Posição encaixada: ' + enc.ok + ' de ' + enc.total + ' pilares.'); telaBase();
     } catch (er) { console.error(er); mD('Não foi possível: ' + (er.message || er), true); } };
   C.querySelectorAll('[data-dfile]').forEach(inp => inp.onchange = async () => { const k = inp.dataset.dfile, arq = inp.files[0]; if (!arq) return; mD('Lendo ' + arq.name + '… (arquivos grandes levam alguns segundos)');
-    try { const num = String(pavRef()); let x;
+    try { await leitores(); const num = String(pavRef()); let x;
       if (k === 'clima') {   // climatização: só as peças (o modelo traz tubulação e conexões aos milhares)
         const dis = await IFCReader.readIFC(await arq.text(), { keep: t => /^IFCFLOWTERMINAL|^IFCBUILDINGELEMENTPROXY$|^IFCFLOWCONTROLLER/.test(t), mesh: () => false });
         x = DI_.climaDoNivel(dis, X_.niveis(dis), num); if (!x || !x.pontos.length) throw new Error('nenhuma peça de climatização no ' + num + 'º pavimento.');
@@ -340,7 +339,7 @@ function ligarLado(C, t) {
       const fora = t.disc[k].pontos.filter(p => !p.final).length; toast(t.disc[k].pontos.length + ' pontos de ' + DI_.NOMES[k] + (fora ? ' (' + fora + ' fora dos finais)' : '') + '.'); telaBase();
     } catch (er) { console.error(er); mD('Não foi possível ler: ' + (er.message || er), true); } });
   if ($('fCliDxf')) $('fCliDxf').onchange = async e => { const arq = e.target.files[0]; if (!arq) return; mD('Lendo ' + arq.name + '…');
-    try { const dxf = DXFLeitor.lerDXF(await arq.arrayBuffer()), maq = DI_.maquinasDXF(dxf, B.unidadeDe(dxf)); if (!maq.length) throw new Error('não achei blocos de condensadora ou evaporadora no DXF.');
+    try { await leitores(); const dxf = DXFLeitor.lerDXF(await arq.arrayBuffer()), maq = DI_.maquinasDXF(dxf, B.unidadeDe(dxf)); if (!maq.length) throw new Error('não achei blocos de condensadora ou evaporadora no DXF.');
       const n = DI_.anexarDesenhos(t.disc.clima.pontos, maq, t.ref.M); if (!n) throw new Error('as máquinas do DXF não casaram com as do IFC.');
       await salvarTipo(); toast(n + ' máquinas com o desenho do CAD.'); telaBase(); } catch (er) { console.error(er); mD('Não foi possível: ' + (er.message || er), true); } };
   C.querySelectorAll('[data-dvis]').forEach(c => c.onchange = async () => { t.vis.disc = Object.assign(t.vis.disc || {}, { [c.dataset.dvis]: c.checked }); await salvarTipo(); redesenha(); });

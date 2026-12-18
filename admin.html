@@ -140,7 +140,7 @@ const PERFIS = [
 ];
 const rotPerfil = v => (PERFIS.find(p => p[0] === v) || [, v || 'Sem acesso'])[1];
 const descPerfil = v => (PERFIS.find(p => p[0] === v) || [, , ''])[2];
-const BANCO_ESPERADO = 36;   // versão do banco.sql que esta tela espera
+const BANCO_ESPERADO = 37;   // versão do banco.sql que esta tela espera
 
 let NV = null, sb = null, LISTA = [], DISC = [], OBRAS = [], LOG = null, ABA = 'pessoas', FILTRO = 'todos', BUSCA = '', EU = '', VERSAO = null;
 const nomeDe = e => { const u = LISTA.find(x => x.email === String(e || '').toLowerCase()); return (u && u.nome) || (NV ? NV.pessoas.nome(e) : String(e || '').split('@')[0]); };
@@ -198,10 +198,10 @@ function render() {
   const velho = VERSAO === null || VERSAO < BANCO_ESPERADO;
   $('main').innerHTML = `
     ${velho ? `<div class="aviso"><b>O banco de dados precisa ser atualizado</b>${VERSAO ? ' (versão ' + VERSAO + ' de ' + BANCO_ESPERADO + ')' : ''}. No Supabase, abra <b>SQL Editor → New query</b>, cole o arquivo <b>${VERSAO && VERSAO < 21 ? 'banco-instalacao.sql</b> inteiro e clique em <b>Run</b>; depois, numa query nova, o <b>banco.sql</b>' : 'banco.sql</b>'} inteiro e clique em <b>Run</b>. Depois recarregue esta página.</div>` : ''}
-    <div class="tabs"><button class="tab" data-aba="pessoas" aria-pressed="${ABA === 'pessoas'}">Pessoas</button><button class="tab" data-aba="convidar" aria-pressed="${ABA === 'convidar'}">+ Convidar pessoa</button><button class="tab" data-aba="atividade" aria-pressed="${ABA === 'atividade'}">Atividade</button><button class="tab" data-aba="dados" aria-pressed="${ABA === 'dados'}">Dados</button><a class="tab" href="listas.html" title="Ofícios, tipos de problema e funcionários sem login">Ofícios e listas →</a></div>
+    <div class="tabs"><button class="tab" data-aba="pessoas" aria-pressed="${ABA === 'pessoas'}">Pessoas</button><button class="tab" data-aba="convidar" aria-pressed="${ABA === 'convidar'}">+ Convidar pessoa</button><button class="tab" data-aba="atividade" aria-pressed="${ABA === 'atividade'}">Atividade</button><button class="tab" data-aba="dados" aria-pressed="${ABA === 'dados'}">Dados</button><button class="tab" data-aba="avisos" aria-pressed="${ABA === 'avisos'}">Avisos</button><a class="tab" href="listas.html" title="Ofícios, tipos de problema e funcionários sem login">Ofícios e listas →</a></div>
     <div id="corpo"></div>`;
   $('main').querySelectorAll('[data-aba]').forEach(b => b.onclick = () => { ABA = b.dataset.aba; render(); });
-  if (ABA === 'convidar') telaConvidar(); else if (ABA === 'atividade') telaAtividade(); else if (ABA === 'dados') telaDados(); else telaPessoas();
+  if (ABA === 'convidar') telaConvidar(); else if (ABA === 'atividade') telaAtividade(); else if (ABA === 'dados') telaDados(); else if (ABA === 'avisos') telaAvisos(); else telaPessoas();
 }
 const FILTROS = {
   todos: ['Todos', () => true], aguardando: ['Aguardando liberação', aguardando], convite: ['Convite não aceito', conviteAberto],
@@ -351,6 +351,51 @@ async function telaAtividade() {
   const ACAO = { perfil: 'mudou o perfil de', acesso: 'mudou o acesso de', cargo: 'mudou o cargo de', convite: 'convidou', senha: 'enviou link de senha para', exclusao: 'excluiu', lixeira: 'lixeira:', backup: 'backup' };
   $('corpo').innerHTML = LOG.length ? `<div class="ativ">${LOG.map(l => `<div><time>${fmtDH(l.em)}</time><span><b>${esc(nomeDe(l.por))}</b> ${esc(ACAO[l.acao] || l.acao)} <b>${esc(nomeDe(l.alvo))}</b>${l.alvo && nomeDe(l.alvo) !== l.alvo ? ' <span class="muted">(' + esc(l.alvo) + ')</span>' : ''}${l.detalhe ? ' · ' + esc(l.detalhe) : ''}</span></div>`).join('')}</div>`
     : '<div class="vazio muted">Nenhuma atividade registrada ainda. A partir de agora, cada mudança de perfil, obras, convite e exclusão aparece aqui.</div>';
+}
+
+/* ---------------- avisos: dias da semana, feriados e recessos sem aviso ---------------- */
+// Os feriados de Porto Alegre, do RS e nacionais (com Carnaval, Sexta-feira Santa e Corpus Christi) o banco calcula sozinho para
+// qualquer ano; aqui entram os dias a mais (recesso, emenda, feriado da empresa). Nesses dias nenhum aviso sai (pendências, concretagem, fachadas…).
+let AV_ANO = new Date().getFullYear();
+const DIAS_SEM = [[1, 'Seg'], [2, 'Ter'], [3, 'Qua'], [4, 'Qui'], [5, 'Sex'], [6, 'Sáb'], [7, 'Dom']];
+const fmtD = d => d.split('-').reverse().join('/');
+async function telaAvisos() {
+  $('corpo').innerHTML = '<p class="muted">Carregando…</p>';
+  const [cf, fs] = await Promise.all([sb.from('avisos_config').select('dias').eq('id', 1).maybeSingle(), sb.rpc('feriados_do_ano', { p_ano: AV_ANO })]);
+  if (cf.error || fs.error) { $('corpo').innerHTML = '<div class="aviso">Para configurar os dias sem aviso, rode o arquivo <b>banco.sql</b> no Supabase (passo 37).</div>'; return; }
+  const dias = (cf.data && cf.data.dias) || [1, 2, 3, 4, 5], L = fs.data || [];
+  // dias seguidos com o mesmo nome viram uma linha só (o recesso de duas semanas aparece como um período)
+  const grupos = []; for (const f of L) { const g = grupos[grupos.length - 1], ant = g && new Date(new Date(g.ate + 'T12:00').getTime() + 864e5).toISOString().slice(0, 10);
+    if (g && g.nome === f.nome && g.manual === f.manual && ant === f.data) g.ate = f.data; else grupos.push({ de: f.data, ate: f.data, nome: f.nome, manual: f.manual }); }
+  const ano0 = new Date().getFullYear();
+  $('corpo').innerHTML = `<div class="cols2">
+    <section class="box"><h3>Dias da semana com aviso</h3>
+      <p class="muted" style="margin:0">Fora desses dias, nos feriados e nos recessos abaixo, nenhum aviso é enviado (pendências, concretagem, fachadas, modificações e o resumo das 8h).</p>
+      <div class="barra">${DIAS_SEM.map(([n, r]) => `<label class="chk"><input type="checkbox" data-dsem="${n}" ${dias.includes(n) ? 'checked' : ''}> ${r}</label>`).join('')}</div></section>
+    <section class="box"><h3>Acrescentar dias sem aviso</h3>
+      <p class="muted" style="margin:0">Recesso, emenda de feriado, feriado da empresa. Para um dia só, deixe o “até” vazio.</p>
+      <div class="barra"><label class="fld">De<input type="date" id="avDe"></label><label class="fld">Até<input type="date" id="avAte"></label>
+        <label class="fld" style="flex:1">Motivo<input id="avNome" maxlength="80" placeholder="Ex.: Recesso de fim de ano"></label><button class="btn" id="avAdd" type="button">Acrescentar</button></div>
+      <div id="avMsg" class="msg"></div></section></div>
+    <section class="box"><h3>Dias sem aviso em <select id="avAno" aria-label="Ano">${[ano0 - 1, ano0, ano0 + 1, ano0 + 2].map(a => `<option ${a === AV_ANO ? 'selected' : ''}>${a}</option>`).join('')}</select></h3>
+      <div class="lix">${grupos.map((g, i) => `<div><span class="pill ${g.manual ? 'warn' : 'neu'}">${g.manual ? 'empresa' : 'feriado'}</span><b>${fmtD(g.de)}${g.ate !== g.de ? ' a ' + fmtD(g.ate) : ''}</b><span class="muted">${esc(g.nome)}</span>${g.manual ? `<button class="btn sm ghost" data-avdel="${i}" type="button">Tirar</button>` : ''}</div>`).join('') || '<p class="muted">Nenhum.</p>'}</div>
+      <p class="muted" style="margin:6px 0 0">Os feriados (nacionais, do RS e de Porto Alegre) são calculados sozinhos a cada ano; os de “empresa” são os que você acrescentou.</p></section>`;
+  $('avAno').onchange = () => { AV_ANO = +$('avAno').value; telaAvisos(); };
+  $('corpo').querySelectorAll('[data-dsem]').forEach(c => c.onchange = async () => {
+    const novos = [...$('corpo').querySelectorAll('[data-dsem]:checked')].map(x => +x.dataset.dsem);
+    const { error } = await sb.from('avisos_config').upsert({ id: 1, dias: novos }); if (error) { toast('Não foi possível salvar: ' + error.message, 6000); c.checked = !c.checked; return; }
+    toast('Avisos: ' + (DIAS_SEM.filter(d => novos.includes(d[0])).map(d => d[1]).join(', ') || 'nenhum dia') + '.'); });
+  const msg = (t, ok) => { $('avMsg').className = 'msg ' + (ok ? 'ok' : 'err'); $('avMsg').textContent = t; };
+  $('avAdd').onclick = async () => { const de = $('avDe').value, ate = $('avAte').value || de, nome = $('avNome').value.trim();
+    if (!de) return msg('Escolha a data.'); if (ate < de) return msg('O “até” é antes do “de”.'); if (!nome) return msg('Escreva o motivo.');
+    const linhas = []; for (let d = new Date(de + 'T12:00'); d <= new Date(ate + 'T12:00'); d = new Date(d.getTime() + 864e5)) linhas.push({ data: d.toISOString().slice(0, 10), nome });
+    if (linhas.length > 120) return msg('Período longo demais (mais de 120 dias).');
+    const { error } = await sb.from('feriados').upsert(linhas); if (error) return msg('Não foi possível salvar: ' + error.message);
+    AV_ANO = +de.slice(0, 4); toast(linhas.length + ' dia(s) sem aviso acrescentado(s).'); telaAvisos(); };
+  $('corpo').querySelectorAll('[data-avdel]').forEach(b => b.onclick = async () => { const g = grupos[+b.dataset.avdel];
+    if (!(await confirmar('Tirar estes dias?', fmtD(g.de) + (g.ate !== g.de ? ' a ' + fmtD(g.ate) : '') + ' · ' + g.nome + '. Os avisos voltam a sair nesses dias.', 'Tirar'))) return;
+    const { error } = await sb.from('feriados').delete().gte('data', g.de).lte('data', g.ate).eq('nome', g.nome); if (error) return toast('Não foi possível tirar: ' + error.message, 6000);
+    toast('Dias tirados.'); telaAvisos(); });
 }
 
 /* ---------------- dados: espaço usado, backup e lixeira ---------------- */

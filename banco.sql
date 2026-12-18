@@ -1330,6 +1330,77 @@ $p36$;
 end $passo$;
 
 -- =====================================================================
+-- Passo 37: Avisos só nos dias de trabalho (dias da semana escolhidos, fora feriados e recessos)
+-- =====================================================================
+do $passo$ begin
+  if (select versao from public.banco_versao) >= 37 then return; end if;
+  execute $p37$
+-- dias da semana em que saem avisos (1 = segunda ... 7 = domingo); o administrador muda em Administração > Avisos
+create table if not exists public.avisos_config (
+  id int primary key default 1 check (id = 1),
+  dias int[] not null default '{1,2,3,4,5}'
+);
+insert into public.avisos_config (id) values (1) on conflict (id) do nothing;
+alter table public.avisos_config enable row level security;
+drop policy if exists "ve avisos_config" on public.avisos_config;
+drop policy if exists "admin avisos_config" on public.avisos_config;
+create policy "ve avisos_config" on public.avisos_config for select to authenticated using (true);
+create policy "admin avisos_config" on public.avisos_config for all to authenticated using (public.eh_admin()) with check (public.eh_admin());
+
+-- dia de aviso: dia da semana escolhido e sem feriado (os de Porto Alegre/RS/nacionais e os da tabela feriados: recessos, emendas)
+create or replace function public.dia_de_aviso(p_dia date) returns boolean
+language sql stable security definer set search_path = public as $$
+  select extract(isodow from p_dia)::int = any(coalesce((select dias from public.avisos_config where id = 1), '{1,2,3,4,5}'))
+     and public.feriado(p_dia) is null
+$$;
+grant execute on function public.dia_de_aviso(date) to authenticated;
+
+-- todos os avisos (pendências, concretagem, fachadas, modificações e o das 8h) passam por aqui: fora de dia de aviso, nada sai
+create or replace function public.push_chamar(p_corpo jsonb)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare c public.push_config;
+begin
+  if not public.dia_de_aviso((now() at time zone 'America/Sao_Paulo')::date) then return; end if;
+  select * into c from public.push_config where id = 1;
+  if c.funcao_url is null or coalesce(c.segredo, '') = '' then return; end if;
+  perform net.http_post(
+    url := c.funcao_url,
+    body := p_corpo || jsonb_build_object('site', c.site_url),
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-aviso-segredo', c.segredo),
+    timeout_milliseconds := 5000);
+exception when others then
+  raise warning 'push_chamar: %', sqlerrm;
+end $$;
+revoke all on function public.push_chamar(jsonb) from public, anon, authenticated;
+
+create or replace function public.push_diario() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.dia_de_aviso((now() at time zone 'America/Sao_Paulo')::date) then return; end if;
+  perform public.push_chamar(jsonb_build_object('tipo', 'diario'));
+end $$;
+revoke all on function public.push_diario() from public, anon, authenticated;
+
+-- feriados de um ano para a tela: os automáticos (calculados) e os da tabela (manual = true, dá para tirar)
+create or replace function public.feriados_do_ano(p_ano int) returns table (data date, nome text, manual boolean)
+language sql stable security definer set search_path = public as $$
+  select d::date, public.feriado(d::date), exists (select 1 from public.feriados f where f.data = d::date)
+  from generate_series(make_date(p_ano, 1, 1), make_date(p_ano, 12, 31), interval '1 day') d
+  where public.feriado(d::date) is not null order by 1
+$$;
+grant execute on function public.feriados_do_ano(int) to authenticated;
+
+-- recesso de fim de ano 2026/2027: sem avisos de 18/12/2026 a 03/01/2027 (a obra volta em 04/01/2027)
+insert into public.feriados (data, nome)
+select d::date, 'Recesso de fim de ano' from generate_series(date '2026-12-18', date '2027-01-03', interval '1 day') d
+on conflict (data) do nothing;
+$p37$;
+  update public.banco_versao set versao = 37, atualizado_em = now();
+  raise notice 'Passo 37 aplicado: avisos só nos dias de trabalho';
+end $passo$;
+
+-- =====================================================================
 -- Conferência final
 -- =====================================================================
 do $fim$ begin

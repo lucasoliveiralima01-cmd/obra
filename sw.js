@@ -7,7 +7,7 @@
    Os dados (Supabase) não passam por aqui.
    ===================================================================== */
 // Só troque o número se mudar a lista BASICO (o que é guardado já na instalação).
-const CACHE = 'obra-v25';
+const CACHE = 'obra-v26';
 const BASICO = ['./', 'index.html', 'pendencias.html', 'personalizacoes.html', 'ceramicas.html', 'almoxarifado.html', 'planejamento.html', 'conferencia.html', 'risco.html', 'concretagem.html', 'fachadas.html',
   'estilo.css', 'listas-comum.js', 'plan-pdf.js', 'fvq-voz.js', 'fvq-modelos.js', 'relatorio-pdf.js', 'ifc-leitor.js', 'asbuilt2.html', 'dxf-leitor.js', 'ab2-base.js', 'ab2-prancha.js', 'ab2-editor.js', 'ab2-cotas.js', 'ab2-disc.js', 'asbuilt-extrator.js', 'asbuilt-prancha.js', 'foto-geo.js', 'nuvem.js', 'config.js', 'app.js', 'manifest.webmanifest', 'icone-192.png', 'icones/aviso.png',
   'icones/principal.svg', 'icones/pendencias.svg', 'icones/risco.svg', 'icones/concretagem.svg', 'icones/fachadas.svg', 'icones/personalizacoes.svg', 'icones/ceramicas.svg', 'icones/almoxarifado.svg', 'icones/planejamento.svg', 'icones/conferencia.svg', 'icones/asbuilt.svg',
@@ -18,7 +18,7 @@ self.addEventListener('install', ev => {
   ev.waitUntil(caches.open(CACHE).then(c => Promise.all(BASICO.map(u => c.add(u).catch(() => null)))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', ev => {
-  ev.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  ev.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'obra-arquivos').map(k => caches.delete(k)))).then(() => self.clients.claim()));   // 'obra-arquivos': cópias dos arquivos do banco (nuvem.js), ficam entre as versões do site
 });
 
 /* ---------------- avisos (Web Push) ---------------- */
