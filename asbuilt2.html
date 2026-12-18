@@ -79,6 +79,9 @@ details>summary{font:700 .95rem var(--f-disp);cursor:pointer;min-height:32px}
 .sep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}.fld.in{display:flex;gap:6px;align-items:center;font:600 .78rem var(--f-body);color:var(--muted)}
 .fld.in select,.fld.in input{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px;color:var(--ink);font-size:.95rem;min-height:40px}
 .ed-plano{height:calc(100dvh - 342px);min-height:380px;cursor:crosshair}.edrod{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 10px;min-height:38px;align-items:center}
+/* a barra de baixo tem altura fixa: com uma linha selecionada (comprimento, tipo…) ela crescia, a página passava da tela e a barra de rolagem fazia tudo pular */
+html{scrollbar-gutter:stable}
+@media (min-width:861px){.edrod{height:44px;min-height:0;flex-wrap:nowrap;overflow:hidden}.edrod .fld.in input,.edrod .fld.in select,.edrod .opt{min-height:32px;height:32px;padding:3px 8px;font-size:.88rem}.edrod #edComp,.edrod #edRaio{flex-wrap:nowrap;white-space:nowrap}}
 .dlg{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:18px 20px;max-width:min(420px,92vw)}.dlg::backdrop{background:rgba(0,0,0,.45)}.dlg h3{margin:0 0 6px}.dlg .msg:empty{display:none}
 .cmd{font:500 .84rem var(--f-body);color:var(--muted);flex:1;min-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:860px){.cmd{white-space:normal}}
@@ -300,10 +303,12 @@ function telaBase() {
   else if ((f.foraOk || 0) < 2) { const n = completarFora(f); f.foraOk = 2; salvarTipo(); if (n) toast(n + ' trecho(s) que faltavam (arcos de porta, laje técnica, sacada) entraram no desenho do final ' + f.final + '.'); }
   // limpeza (uma vez por final) dos desenhos feitos antes: linhas repetidas umas sobre as outras viram uma só
   // reparo (uma vez por final): pilar que passava um pouco do contorno saía cortado e sem o preenchimento; entra inteiro e cheio
-  if (f.desenho && !f.pilOk) { const d = f.desenho; d.cheios = d.cheios || []; let n = 0;
-    for (const l of S.tipo.base.linhas) if (l.cat === 'pilar' && l.fechado && B.dentro(...B.centroPil(l.pts), f.poly) && !d.cheios.some(c => B.dentro(...B.centroPil(l.pts), c.pts))) {
-      d.cheios.push({ id: 'c' + Date.now().toString(36) + n, pts: l.pts.map(v => v.slice()) }); for (let i = 0; i + 1 < l.pts.length; i++) ED_.linha(d, l.pts[i], l.pts[i + 1], 'pilar'); n++; }
-    f.pilOk = 1; if (n) { f.limpo = 0; } salvarTipo(); }
+  // (2) pilar dividido com o vizinho (o centro do outro lado): o pedaço de dentro do contorno entra cheio
+  if (f.desenho && (f.pilOk || 0) < 2) { const d = f.desenho; d.cheios = d.cheios || []; let n = 0;
+    for (const l of S.tipo.base.linhas) { if (l.cat !== 'pilar' || !l.fechado) continue;
+      const q = B.dentro(...B.centroPil(l.pts), f.poly) ? l.pts : B.pedacoPilar(l.pts, f.poly); if (!q || d.cheios.some(c => B.dentro(...B.centroPil(q), c.pts))) continue;
+      d.cheios.push({ id: 'c' + Date.now().toString(36) + n, pts: q.map(v => v.slice()) }); for (let i = 0; i + 1 < q.length; i++) ED_.linha(d, q[i], q[i + 1], 'pilar'); n++; }
+    f.pilOk = 2; if (n) { f.limpo = 0; } salvarTipo(); }
   // reparo (uma vez por final): a folha de porta atravessada no vão (parecia porta de correr) sai do desenho já feito
   if (f.desenho && !f.folhaOk) { const fs = S.tipo.folhasFora || [], sobre = (q, r) => { const xs = r.map(v => v[0]), ys = r.map(v => v[1]); return q[0] >= Math.min(...xs) - 0.01 && q[0] <= Math.max(...xs) + 0.01 && q[1] >= Math.min(...ys) - 0.01 && q[1] <= Math.max(...ys) + 0.01; };
     const n0 = f.desenho.linhas.length; f.desenho.linhas = f.desenho.linhas.filter(l => l.cat !== 'esquadria' || !fs.some(r => sobre(l.a, r) && sobre(l.b, r)));
