@@ -122,6 +122,23 @@
     d.linhas = d.linhas.filter(l => fica.has(l)); return n0 - d.linhas.length;
   }
 
+  /* tubulação de gás com curvas: cada mudança de direção vira um arco (raio r, m) tangente aos dois trechos, como o tubo
+     multicamada se curva; o raio encolhe se o trecho for curto (o arco não passa da metade de nenhum dos dois). n: pedaços por arco */
+  function curvar(pts, r, n) {
+    n = n || 10; if (!(r > 0) || pts.length < 3) return pts.map(p => p.slice());
+    const o = [pts[0].slice()];
+    for (let i = 1; i + 1 < pts.length; i++) {
+      const A = pts[i - 1], B = pts[i], C = pts[i + 1], L1 = dist(A, B), L2 = dist(B, C);
+      if (L1 < 1e-6 || L2 < 1e-6) { o.push(B.slice()); continue; }
+      const u1 = [(B[0] - A[0]) / L1, (B[1] - A[1]) / L1], u2 = [(C[0] - B[0]) / L2, (C[1] - B[1]) / L2];
+      const th = Math.acos(Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1]))); if (th < 1e-3 || th > Math.PI - 1e-3) { o.push(B.slice()); continue; }
+      const t = Math.min(r * Math.tan(th / 2), Math.min(L1, L2) / 2), rr = t / Math.tan(th / 2), sg = u1[0] * u2[1] - u1[1] * u2[0] > 0 ? 1 : -1;
+      const T1 = [B[0] - u1[0] * t, B[1] - u1[1] * t], c = [T1[0] - u1[1] * sg * rr, T1[1] + u1[0] * sg * rr], a1 = Math.atan2(T1[1] - c[1], T1[0] - c[0]);
+      for (let k = 0; k <= n; k++) { const a = a1 + sg * th * k / n; o.push([r4(c[0] + rr * Math.cos(a)), r4(c[1] + rr * Math.sin(a))]); }
+    }
+    o.push(pts[pts.length - 1].slice()); return o;
+  }
+
   /* ---------------- comandos (mudam d; devolvem true se mudou) ---------------- */
   function linha(d, a, b, cat) { if (dist(a, b) < 1e-4) return null; const l = { id: novoId('l'), cat: cat || 'parede', a: [r4(a[0]), r4(a[1])], b: [r4(b[0]), r4(b[1])] }; d.linhas.push(l); return l; }
   // aparar: tira o trecho da linha clicado, entre os cruzamentos vizinhos com outras linhas (sem cruzamento: a linha toda)
@@ -173,5 +190,5 @@
       ...d.textos.filter(t => den(t.x, t.y)).map(t => t.id), ...(d.cheios || []).filter(c => c.pts.some(v => den(...v))).map(c => c.id)];
   }
 
-  root.AB2Editor = { juntarSobrepostas, congelar, paraRecorte, recortarDesenho, limparContorno, incorporar, encaixe, pontoDigitado, orto, linha, aparar, estender, comprimento, mover, apagar, achar, naJanela, cruza, dist, distSeg };
+  root.AB2Editor = { curvar, juntarSobrepostas, congelar, paraRecorte, recortarDesenho, limparContorno, incorporar, encaixe, pontoDigitado, orto, linha, aparar, estender, comprimento, mover, apagar, achar, naJanela, cruza, dist, distSeg };
 })(typeof window !== 'undefined' ? window : globalThis);

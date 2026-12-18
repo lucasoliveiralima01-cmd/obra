@@ -101,3 +101,13 @@ test('linhas sobrepostas viram uma só; encostadas ponta com ponta e de outra ca
   const v = d.linhas.find(l => l.id === 'v'); assert.deepStrictEqual([v.a, v.b], [[0, 1], [0, 4]], 'vertical: 1 a 3 com 2 a 4 vira 1 a 4');
   assert.strictEqual(E.juntarSobrepostas(d), 0, 'de novo: nada mais a juntar');
 });
+
+test('curvar: a quina do tubo vira arco tangente aos dois trechos; trecho curto encolhe o raio', () => {
+  const o = E.curvar([[0, 0], [2, 0], [2, 2]], 0.3), c = [1.7, 0.3];
+  assert.deepStrictEqual(o[0], [0, 0]); assert.deepStrictEqual(o[o.length - 1], [2, 2]);
+  assert.deepStrictEqual(o[1], [1.7, 0], 'o arco começa 30 cm antes da quina');
+  assert.deepStrictEqual(o[o.length - 2], [2, 0.3], 'e termina 30 cm depois');
+  assert.ok(o.slice(1, -1).every(q => Math.abs(Math.hypot(q[0] - c[0], q[1] - c[1]) - 0.3) < 1e-3), 'todos os pontos a 30 cm do centro');
+  const k = E.curvar([[0, 0], [0.2, 0], [0.2, 2]], 0.3); assert.ok(Math.abs(k[1][0] - 0.1) < 1e-9, 'trecho de 20 cm: o arco começa na metade');
+  assert.strictEqual(E.curvar([[0, 0], [1, 0], [2, 0]], 0.3).length, 3, 'reto: nada muda');
+});

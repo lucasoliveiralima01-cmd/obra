@@ -69,8 +69,7 @@ srv.listen(0, async () => {
     if (F2.poly.length !== n0 - 1) falha('clicar no canto e Delete não apagou (' + n0 + ' → ' + F2.poly.length + ')');
     [ax, ay] = await posV(F2.poly, 1); await p.mouse.click(ax, ay, { button: 'right' }); await p.waitForTimeout(500); const F3 = await lerTudo();
     if (F3.poly.length !== n0 - 2) falha('botão direito no canto não apagou');
-    await p.click('#edLimpar'); await p.waitForTimeout(500); const F4 = await lerTudo(); console.log('cantos do contorno:', n0, '→', F3.poly.length, '→ limpo', F4.poly.length);
-    if (F4.poly.length > F3.poly.length) falha('limpar contorno aumentou os cantos');
+    if (await p.$('#edLimpar') || await p.$('#edVDel')) falha('Limpar cantos e Apagar canto deviam ter saído da barra');
     await tela('2b-editor');
     // desfazer não passa de um final para outro: abrir o 02 e dar Ctrl+Z não pode mudar o 02
     await p.click('[data-fin="02"]'); await p.waitForSelector('#edCmd'); await p.waitForTimeout(400);
@@ -80,6 +79,7 @@ srv.listen(0, async () => {
     await p.click('[data-fin="01"]');
     // tubo de gás: três cliques e Enter fazem um trecho; selecionar e Delete apaga; Ctrl+Z volta
     { const lerG = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais[0].gas || []); }; }));
+      if (await p.isVisible('[data-ferr="tubo"]')) falha('a pasta Gás devia começar fechada (camada de gás desligada)'); await p.click('[data-pasta="gas"]');
       await p.click('[data-ferr="tubo"]'); for (const [x, y] of [[1.2, 3.8], [1.2, 4.8], [2.4, 4.8]]) { const [sx, sy] = await telaEd(x, y); await p.mouse.click(sx, sy); }
       await p.keyboard.press('Enter'); await p.waitForTimeout(600); let G = await lerG(); console.log('tubo de gás:', JSON.stringify(G));
       if (G.length !== 1 || G[0].pts.length !== 3) falha('o tubo de gás não foi desenhado com 3 pontos');
