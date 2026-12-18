@@ -54,7 +54,7 @@
 
   /* ---------------- estilos das peças ---------------- */
   const css = `
-  .mo-btn{line-height:1;padding:5px 8px!important}.mo-btn svg{display:block}
+  .mo-btn{display:inline-grid!important;place-items:center;width:36px;height:36px;padding:0!important;line-height:1}.mo-btn svg{display:block}
   .mo-painel{position:fixed;z-index:60;min-width:230px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 80px);overflow:auto;background:var(--panel,#fff);color:var(--ink,#14222e);
     border:1px solid var(--line,#d3dce3);border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.28);padding:6px;display:grid;gap:2px}
   .mo-painel .hbtn,.mo-painel a.hbtn{all:unset;box-sizing:border-box;display:flex;gap:8px;align-items:center;width:100%;padding:9px 10px;border-radius:7px;cursor:pointer;

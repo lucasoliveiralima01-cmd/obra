@@ -148,7 +148,11 @@ srv.listen(0, async () => {
     if (await p.isChecked('[data-vis="fam:Vaso sanitário"]')) falha('visibilidade do vaso não ficou salva');
     await tela('4-recarregado');
     // engrenagem: as ações pouco usadas da base
-    await p.click('#bMais'); const menu = await p.textContent('.mo-painel'); if (!/Trocar a planta \(DXF\)/.test(menu) || !/Novo final/.test(menu)) falha('menu da engrenagem: ' + menu); await p.keyboard.press('Escape');
+    await p.click('#bMais'); const menu = await p.textContent('.mo-painel'); if (!/Trocar a planta \(DXF\)/.test(menu) || !/Acrescentar um final/.test(menu) || /Refazer o contorno/.test(menu)) falha('menu da engrenagem: ' + menu); await p.keyboard.press('Escape');
+    // acrescentar um final: janela própria (sem a caixinha do navegador); número repetido avisa
+    await p.click('#bMais'); await p.getByRole('button', { name: 'Acrescentar um final' }).click(); await p.fill('#nFin', '1'); await p.click('.dlg button[value=ok]');
+    if (!/já existe/.test(await p.textContent('#nFinM'))) falha('final repetido não avisou'); await p.fill('#nFin', '13'); await p.click('.dlg button[value=ok]');
+    await p.waitForSelector('[data-fin="13"]'); if (await p.$('.dlg')) falha('a janela do final novo não fechou');
     // levar os dados para outro aparelho: exportar, apagar tudo deste navegador, importar o arquivo
     await p.click('#bMais'); const [dlx] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Exportar dados (arquivo)' }).click()]); const arqx = path.join(SAIDA, 'ab2-dados.json'); await dlx.saveAs(arqx);
     const dx = JSON.parse(fs.readFileSync(arqx, 'utf8')); console.log('exportado:', dx.tipoA.finais.length, 'finais,', Object.keys(dx.unidadesA).length, 'apto(s)'); if (dx.app !== 'asbuilt2' || !Object.keys(dx.unidadesA).length) falha('arquivo exportado sem planta ou medições');
