@@ -514,7 +514,7 @@ function clique(p) {
   if (ED.ferr === 'cota') { if (ED.pts.length < 2) { const q = ED.pts.length === 1 && ED.orto ? ortoED(ED.pts[0], p) : p; ED.pts.push(q); }
     else { const f = finalSel(), c = CT_.nova(ED.pts[0], ED.pts[1], 0); c.off = CT_.afastamento(c, p); guardar(); (f.cotas || (f.cotas = [])).push(c); salvarLogo(); ED.pts = []; }
     desenharEd(); infoEd(); return; }
-  if (ED.ferr === 'linha') { if (ED.pts.length) { guardar(); ED_.linha(d, ED.pts[ED.pts.length - 1], p, ED.cat); salvarLogo(); } ED.pts.push(p); }
+  if (ED.ferr === 'linha') { if (ED.pts.length) { guardar(); const nl = ED_.linha(d, ED.pts[ED.pts.length - 1], p, ED.cat); if (nl) nl.livre = 1; salvarLogo(); } ED.pts.push(p); }
   else if (ED.ferr === 'mover' || ED.ferr === 'copiar') { if (!ED.sel.size) return toast('Selecione primeiro.'); if (!ED.pts.length) ED.pts.push(p);
     else { guardar(); const b = ED.pts[0], dx = p[0] - b[0], dy = p[1] - b[1], f = finalSel(), novos = ED_.mover(d, [...ED.sel], dx, dy, ED.ferr === 'copiar');
       for (const c of (f.cotas || []).slice()) if (ED.sel.has(c.id)) { const n = ED.ferr === 'copiar' ? CT_.nova(c.a, c.b, c.off, c.amb) : c; n.a = [c.a[0] + dx, c.a[1] + dy]; n.b = [c.b[0] + dx, c.b[1] + dy]; if (n !== c) { f.cotas.push(n); novos.push(n.id); } } if (ED.ferr === 'copiar') ED.sel = new Set(novos); salvarLogo(); ED.pts = []; if (ED.ferr === 'mover') ferramenta('sel'); } }
@@ -549,7 +549,7 @@ function ligarEditor() {
       for (let i = 0; i < P0.length; i++) { const a = P0[i], b2 = P0[(i + 1) % P0.length]; if (Math.hypot(SX((a[0] + b2[0]) / 2) - x, SY((a[1] + b2[1]) / 2) - y) < 12) { guardar(); ED.polyAntes = P0.map(v => v.slice()); P0.splice(i + 1, 0, [(a[0] + b2[0]) / 2, (a[1] + b2[1]) / 2]); ED.arrP = i + 1; ED.arrP0 = null; ED.vSel = i + 1; return; } }
       pan = { x, y, cx: S.view.cx, cy: S.view.cy }; return; }
     if (ED.ferr === 'trazer') { let best = null, bd = tol; for (const sg of fundo()) { const dd = ED_.distSeg(w, sg.a, sg.b); if (dd < bd) { bd = dd; best = sg; } }
-      if (!best) return toast('Clique numa linha do fundo (clara).'); guardar(); const pts = best.l.pts; for (let i = 0; i + 1 < pts.length; i++) ED_.linha(d, pts[i], pts[i + 1], best.cat); salvarLogo(); desenharEd();   // a linha inteira (um arco de porta vem completo)
+      if (!best) return toast('Clique numa linha do fundo (clara).'); guardar(); const pts = best.l.pts; for (let i = 0; i + 1 < pts.length; i++) { const nl = ED_.linha(d, pts[i], pts[i + 1], best.cat); if (nl) nl.livre = 1; } salvarLogo(); desenharEd();   // a linha inteira (um arco de porta vem completo)
       return toast(pts.length > 2 ? 'Linha trazida inteira (' + (pts.length - 1) + ' trechos).' : 'Linha trazida.'); }
     if (ED.ferr === 'alinhar') { let best = null, bd = tol; for (const sg of desenhoSel().linhas.concat(fundo())) { const dd = ED_.distSeg(w, sg.a, sg.b); if (dd < bd) { bd = dd; best = sg; } }
       ED.refAng = best ? Math.atan2(best.b[1] - best.a[1], best.b[0] - best.a[0]) : 0; ED.orto = true; ferramenta(ED.antes || 'linha'); infoEd();
@@ -559,7 +559,7 @@ function ligarEditor() {
     if (pin && P.size === 2) { const [a, b] = [...P.values()]; S.view.s = Math.max(2, Math.min(4000, pin.s * Math.hypot(a[0] - b[0], a[1] - b[1]) / pin.d)); desenharEd(); return; }
     if (pan) { S.view.cx = pan.cx - (x - pan.x) / S.view.s; S.view.cy = pan.cy + (y - pan.y) / S.view.s; desenharEd(); return; }
     if (ED.jan) { ED.jan.b = [WX(x), WY(y)]; desenharEd(); return; }
-    ED.cursor = pontoMundo(x, y); if (ED.arrP != null) { finalSel().poly[ED.arrP] = ED.cursor.map(v => Math.round(v * 1e4) / 1e4); desenharEd(); return; } if (ED.arr) { ED.arr.l[ED.arr.k] = ED.cursor.map(v => Math.round(v * 1e4) / 1e4); } desenharEd(); };
+    ED.cursor = pontoMundo(x, y); if (ED.arrP != null) { finalSel().poly[ED.arrP] = ED.cursor.map(v => Math.round(v * 1e4) / 1e4); desenharEd(); return; } if (ED.arr) { ED.arr.l[ED.arr.k] = ED.cursor.map(v => Math.round(v * 1e4) / 1e4); ED.arr.l.livre = 1; } desenharEd(); };
   const fim = e => { P.delete(e.pointerId); if (P.size < 2) pin = null; if (!P.size) pan = null;
     if (ED.arr) { ED.arr = null; ED.pts = []; salvarLogo(); infoEd(); }
     if (ED.arrP != null) { const P0 = finalSel().poly, i = ED.arrP, [x, y] = pontoTela(e); ED.arrP = null;
