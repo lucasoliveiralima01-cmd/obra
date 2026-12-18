@@ -110,7 +110,7 @@ srv.listen(0, async () => {
     const [qx, qy] = await tela2(2.5, 5.83); await p.mouse.move(qx, qy); await p.mouse.down(); await p.mouse.move(qx + 20, qy + 15, { steps: 4 }); await p.mouse.move(qx + 40, qy + 30, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(300);
     U = await lerUni(); const m25 = U.ed.eletrica.mov[i25]; console.log('arrastado:', JSON.stringify(m25)); if (!m25 || !(m25[0] > 2.6) || m25[1] !== 5.83) falha('arrastar: o ponto devia correr só ao longo da parede');
     await p.click(`[data-ct="${i35}"]`); await p.click('#cApag'); await p.waitForTimeout(300); U = await lerUni(); if (!U.ed.eletrica.apag[i35] || !(await p.$('[data-rest]'))) falha('apagar ponto');
-    await p.click('#cMais'); await p.selectOption('#cTipo', 'tomada'); await p.fill('#cAlt', '30'); await p.click('#cAdd'); const [nx, ny] = await tela2(2.0, 5.55); await p.mouse.click(nx, ny); await p.waitForTimeout(400);
+    await p.click('#cMais'); await p.selectOption('#cTipo', 'tomada'); await p.fill('#cAlt', '30'); await p.click('#cAdd'); await p.click('#bFit'); const [nx, ny] = await tela2(2.0, 5.55); await p.mouse.click(nx, ny); await p.waitForTimeout(400);
     U = await lerUni(); const nv = U.ed.eletrica.novos[0]; console.log('novo:', JSON.stringify(nv)); if (!nv || Math.abs(nv.y - 5.85) > 0.01 || nv.dir[1] !== -1 || nv.h !== 30) falha('o ponto novo devia encostar na parede norte e abrir para o cômodo');
     await p.click('#cComp'); await tela('2e-editar-pontos'); await p.click('#cComp'); await p.click('#cEdit');
     await p.selectOption('#cCam', 'cotas');
@@ -120,7 +120,7 @@ srv.listen(0, async () => {
     await p.selectOption('#pFmt', 'a4'); await p.selectOption('#pOri', 'retrato'); const esc4 = await p.textContent('#pMsg'); console.log('escalas automáticas: A3', esc, '· A4 retrato', esc4); if (!/1:50$/.test(esc4)) falha('escala na A4 retrato: ' + esc4);
     await p.selectOption('#pFmt', 'a3'); await p.selectOption('#pOri', 'paisagem'); await tela('3-prancha');
     const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#pPdf')]);
-    if (dl.suggestedFilename() !== 'AsBuilt_ARQ_apto101_A3.pdf') falha('a prancha abre no primeiro apto do final: ' + dl.suggestedFilename());
+    if (dl.suggestedFilename() !== 'AsBuilt_ARQ_apto101_A3.pdf') falha('a prancha abre no primeiro apto do final: ' + dl.suggestedFilename()); await dl.saveAs(path.join(SAIDA, 'ab2-apto101.pdf'));
     const pdf = path.join(SAIDA, 'ab2-final01.pdf'); await dl.saveAs(pdf); const tam = fs.statSync(pdf).size; console.log('prancha:', tam, 'bytes'); if (tam < 3000) falha('PDF pequeno demais');
     // prancha do tipo (cotas de projeto) e escala livre
     // outro pavimento: o mesmo final (101 → 201); escala livre; o título é o conteúdo do selo

@@ -26,3 +26,11 @@ test('valor: projeto em cm; medida diferente sai com o de projeto ao lado; igual
   assert.strictEqual(C.afastamento(c, [1, 0.4]), 0.4, 'afastamento pela normal (esquerda da cota)');
   const L = C.linha(Object.assign({}, c, { off: 0.4 })); assert.deepStrictEqual([L.p1, L.p2], [[0, 0.4], [2.5, 0.4]]);
 });
+
+test('prancha (vai ao cliente): só o valor medido, preto, sem o de projeto entre parênteses', () => {
+  const CT = globalThis.AB2Cotas, txt = [], cores = [], pdf = new Proxy({}, { get: (o, k) => k === 'text' ? t => txt.push(t) : k === 'setTextColor' ? (...c) => cores.push(c) : () => {} });
+  const c = CT.nova([0, 0], [2.2, 0], 0), I = v => v;
+  CT.desenharPdf(pdf, I, I, c, { medidas: { [c.id]: 247 } });
+  CT.desenharPdf(pdf, I, I, c, { medidas: {} });
+  assert.deepStrictEqual(txt, ['247', '220']); assert.ok(cores.every(k => k.join() === '25,25,25'), 'tudo preto');
+});

@@ -221,6 +221,7 @@
   }
   // linha inteira dentro do contorno que dá para fora do prédio: é do apartamento (laje técnica, sacada); as pontas cortadas do vizinho não entram aqui
   function paraFora(sg, ve) { const [x0, y0, x1, y1] = sg, dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 1e-9) return false; return [0.25, 0.5, 0.75].some(t => ve.fora(x0 + dx * t, y0 + dy * t, -dy / L, dx / L)); }
+  const centroPil = pts => { const q = pts.length > 1 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1] ? pts.slice(0, -1) : pts; return [q.reduce((t, v) => t + v[0], 0) / q.length, q.reduce((t, v) => t + v[1], 0) / q.length]; };
   function recorteFinal(base, P) {
     const ve = visao(base, P);
     const linhas = []; let bb = [Infinity, Infinity, -Infinity, -Infinity]; const inc = (x, y) => { bb[0] = Math.min(bb[0], x); bb[1] = Math.min(bb[1], y); bb[2] = Math.max(bb[2], x); bb[3] = Math.max(bb[3], y); };
@@ -234,6 +235,9 @@
     for (const l of base.linhas) {
       if (!perto(l)) continue; const segs = [];
       if (l.cat === 'esquadria' && l.peca) { if (esqDentro.has(l.peca)) { for (let i = 0; i + 1 < l.pts.length; i++) segs.push([...l.pts[i], ...l.pts[i + 1]]); linhas.push({ cat: l.cat, segs, fechado: l.fechado, pts: l.pts }); segs.forEach(s => { inc(s[0], s[1]); inc(s[2], s[3]); }); } continue; }
+      // pilar fechado com o centro dentro do contorno: entra inteiro e cheio, mesmo que uma ponta passe do contorno
+      if (l.cat === 'pilar' && l.fechado && dentro(...centroPil(l.pts), P)) { for (let i = 0; i + 1 < l.pts.length; i++) segs.push([...l.pts[i], ...l.pts[i + 1]]);
+        linhas.push({ cat: l.cat, segs, fechado: true, pts: l.pts }); segs.forEach(s => { inc(s[0], s[1]); inc(s[2], s[3]); }); continue; }
       for (let i = 0; i + 1 < l.pts.length; i++) { const orig = paredes.find(w => w[0] === l.pts[i][0] && w[1] === l.pts[i][1] && w[2] === l.pts[i + 1][0] && w[3] === l.pts[i + 1][1]);
         for (const sg of cortarSeg(l.pts[i], l.pts[i + 1], P, bbP)) { const r = sg.cortado[0] || sg.cortado[1] ? recuarPontas(sg, paredes, orig) : sg.slice(); if (!r) continue; const inteira = !sg.cortado[0] && !sg.cortado[1];
           if (l.cat === 'pilar' || enxerga(r, ve)) segs.push(r); else if (inteira && l.cat !== 'parede') { segs.push(r); extFora.push({ cat: l.cat, seg: r }); }   // arco de porta, bancada…: inteiro dentro do contorno, fica (o filtro do vizinho é para paredes e pedaços cortados)
@@ -250,5 +254,5 @@
     return { linhas, pecas, textos, bb, extFora };
   }
 
-  root.AB2Base = { raster, recuarPontas, montarBase, proporFinais, recorteFinal, cortarSeg, dentro, categoria, familia, tipoTexto, unidadeDe, titulos, area, FAMS: FAMS.map(f => f[0]) };
+  root.AB2Base = { centroPil, raster, recuarPontas, montarBase, proporFinais, recorteFinal, cortarSeg, dentro, categoria, familia, tipoTexto, unidadeDe, titulos, area, FAMS: FAMS.map(f => f[0]) };
 })(typeof window !== 'undefined' ? window : globalThis);

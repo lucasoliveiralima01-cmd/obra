@@ -121,9 +121,10 @@
     return { proj, real, mudou, txt: real == null ? String(proj) : (fmt(real) + (mudou ? ' (proj. ' + proj + ')' : '')) };
   }
   const fmt = v => (Math.round(v * 10) / 10).toString().replace('.', ',');
-  // cota no papel (API do jsPDF): linha, traços a 45° nas pontas, chamadas até as faces, texto em cima, legível
+  // cota no papel (API do jsPDF): linha, traços a 45° nas pontas, chamadas até as faces, texto em cima, legível.
+  // A prancha vai para o cliente: sai só o valor (o medido, ou o de projeto se não foi medido), sem destaque de diferença
   function desenharPdf(pdf, X, Y, c, uni, PT) {
-    const { p1, p2 } = linha(c), v = valor(c, uni), x1 = X(p1[0]), y1 = Y(p1[1]), x2 = X(p2[0]), y2 = Y(p2[1]), L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+    const { p1, p2 } = linha(c), v0 = valor(c, uni), v = { mudou: false, txt: v0.real == null ? String(v0.proj) : fmt(v0.real) }, x1 = X(p1[0]), y1 = Y(p1[1]), x2 = X(p2[0]), y2 = Y(p2[1]), L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L;
     const cor = v.mudou ? [200, 30, 30] : [25, 25, 25]; pdf.setDrawColor(...cor); pdf.setLineWidth(0.13); pdf.line(x1, y1, x2, y2);
     if (c.off) { pdf.setLineWidth(0.08); pdf.line(X(c.a[0]), Y(c.a[1]), x1, y1); pdf.line(X(c.b[0]), Y(c.b[1]), x2, y2); }
     pdf.setLineWidth(0.2); for (const [x, y] of [[x1, y1], [x2, y2]]) pdf.line(x - (ux - uy) * 0.8, y - (uy + ux) * 0.8, x + (ux - uy) * 0.8, y + (uy + ux) * 0.8);
