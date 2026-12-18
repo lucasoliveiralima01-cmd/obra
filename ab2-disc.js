@@ -139,7 +139,7 @@
     return a + 3;
   }
 
-  /* desenho dos pontos (API do jsPDF, mm): símbolo e a altura ao lado; em vermelho o que mudou.
+  /* desenho dos pontos (API do jsPDF, mm): símbolo e a altura ao lado; em vermelho o que mudou (só na tela, cor0; na prancha, que vai ao cliente, sai tudo preto e só o valor).
      AP = AsBuiltPrancha (simbNBR). kk: tamanho do símbolo (1 = o da norma em 1:50); cor0: cor da camada na tela
      (lá, medido e igual = verde); selId: o ponto escolhido (laranja). */
   function desenharPontos(pdf, X, Y, pontos, uni, AP, kk, PT, cor0, selId) {
@@ -154,7 +154,7 @@
     const ladoDe = g => { const d = g[0].dir, w = [d[1], -d[0]], n = s => grupos.filter(o => o !== g && Math.hypot(o[0].x - g[0].x, o[0].y - g[0].y) < 0.4 && ((o[0].x - g[0].x) * w[0] + (o[0].y - g[0].y) * w[1]) * s > 0).length; return n(-1) < n(1) ? -1 : 1; };
     for (const g of grupos) { const sg = ladoDe(g), d = g[0].dir, x0 = X(g[0].x), y0 = Y(g[0].y); let a0 = 0;
       g.forEach((p, i) => { const sg2 = g.length > 1 && Math.abs(d[0]) > 0.5 && i % 2 ? -sg : sg;   // corrente na horizontal: números alternam em cima e embaixo
-        const a = altura(p, uni), cor = p.id === selId ? [230, 110, 0] : a.mudou || p.movido || p.novo ? [200, 30, 30] : a.real != null && cor0 ? [40, 160, 90] : cor0 || [20, 20, 20], h = a.real != null ? a.real : a.proj;
+        const alt0 = altura(p, uni), a = cor0 ? alt0 : Object.assign({}, alt0, { mudou: false }), cor = !cor0 ? [20, 20, 20] : p.id === selId ? [230, 110, 0] : a.mudou || p.movido || p.novo ? [200, 30, 30] : a.real != null && cor0 ? [40, 160, 90] : cor0 || [20, 20, 20], h = a.real != null ? a.real : a.proj;
         const x = x0 + d[0] * a0 * kk, y = y0 - d[1] * a0 * kk;
         let fim;
         if (p.desenho) {   // máquina com o desenho do CAD (climatização): as linhas do bloco, na posição do ponto
@@ -196,7 +196,7 @@
   // legenda: símbolos que aparecem, numa coluna (x, y, largura); devolve a altura usada
   function desenharLegenda(pdf, x, y, w, pontos, AP, PT, titulo, hMax) {
     // cabe na altura que sobra (hMax): o passo entre os itens encolhe até 4 mm antes de passar do limite
-    const itens = AP.legendaNBR(pontos), nota = 'Números ao lado dos pontos: altura em cm até o piso (centro da caixa' + (pontos.some(q => q.k === 'evaporadora') ? '; na evaporadora, a base do aparelho' : '') + '). Em vermelho: o que difere do projeto (altura medida diferente, com a de projeto entre parênteses, ponto movido ou acrescentado).';
+    const itens = AP.legendaNBR(pontos), nota = 'Números ao lado dos pontos: altura em cm até o piso (centro da caixa' + (pontos.some(q => q.k === 'evaporadora') ? '; na evaporadora, a base do aparelho' : '') + ').';
     pdf.setFontSize(PT(1.6)); const ln = pdf.splitTextToSize(nota, w), hN = ln.length * 2.6 + 2;
     const passo = hMax ? Math.max(4, Math.min(6, (hMax - 8 - hN) / Math.max(1, itens.length))) : 6, fs = passo < 5 ? 1.5 : 1.8;
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(2.2)); pdf.setTextColor(0); pdf.text(titulo || 'LEGENDA', x, y + 3); let yy = y + 8.5;
