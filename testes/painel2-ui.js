@@ -83,7 +83,16 @@ srv.listen(0, async () => {
       await p.click('[data-ferr="tubo"]'); for (const [x, y] of [[1.2, 3.8], [1.2, 4.8], [2.4, 4.8]]) { const [sx, sy] = await telaEd(x, y); await p.mouse.click(sx, sy); }
       await p.keyboard.press('Enter'); await p.waitForTimeout(600); let G = await lerG(); console.log('tubo de gás:', JSON.stringify(G));
       if (G.length !== 1 || G[0].pts.length !== 3) falha('o tubo de gás não foi desenhado com 3 pontos');
-      await p.keyboard.press('Escape'); await p.click('[data-ferr="sel"]'); const q0 = G[0].pts[0], q1 = G[0].pts[1], [mx, my] = await telaEd((q0[0] + q1[0]) / 2, (q0[1] + q1[1]) / 2); await p.mouse.click(mx, my); await p.keyboard.press('Delete'); await p.waitForTimeout(600);
+      await p.keyboard.press('Escape'); await p.click('[data-ferr="sel"]'); const q0 = G[0].pts[0], q1 = G[0].pts[1], [mx, my] = await telaEd((q0[0] + q1[0]) / 2, (q0[1] + q1[1]) / 2); await p.mouse.click(mx, my); await p.waitForTimeout(200);
+      // tubo selecionado: arrastar a ponta inicial move o ponto; arrastar o começo da curva dá raio próprio àquela quina
+      { const [sx, sy] = await telaEd(q0[0], q0[1]); await p.mouse.move(sx, sy); await p.mouse.down(); await p.mouse.move(sx + 15, sy + 4, { steps: 3 }); await p.mouse.move(sx + 30, sy + 8, { steps: 3 }); await p.mouse.up(); await p.waitForTimeout(500);
+        const G2 = await lerG(); console.log('ponta do tubo arrastada:', JSON.stringify(G[0].pts[0]), '→', JSON.stringify(G2[0].pts[0])); if (JSON.stringify(G2[0].pts[0]) === JSON.stringify(G[0].pts[0])) falha('arrastar a ponta do tubo não moveu');
+        const A = G2[0].pts[0], Bv = G2[0].pts[1], L = Math.hypot(Bv[0] - A[0], Bv[1] - A[1]);   // o começo da curva fica até 30 cm antes da quina
+        const lerRs = async () => (await lerG())[0].rs;
+        const [qx, qy] = await telaEd(...(() => { const u = [(Bv[0] - A[0]) / L, (Bv[1] - A[1]) / L], C = G2[0].pts[2], L2 = Math.hypot(C[0] - Bv[0], C[1] - Bv[1]), u2 = [(C[0] - Bv[0]) / L2, (C[1] - Bv[1]) / L2], th = Math.acos(u[0] * u2[0] + u[1] * u2[1]), t = Math.min(0.3 * Math.tan(th / 2), Math.min(L, L2) / 2); return [Bv[0] - u[0] * t, Bv[1] - u[1] * t]; })());
+        await p.mouse.move(qx, qy); await p.mouse.down(); const [bx, by] = await telaEd(Bv[0], Bv[1]); await p.mouse.move((qx * 2 + bx) / 3, (qy * 2 + by) / 3, { steps: 3 }); await p.mouse.up(); await p.waitForTimeout(500);
+        const rs = await lerRs(); console.log('raio próprio da quina:', JSON.stringify(rs)); if (!rs || !(rs[1] >= 0)) falha('arrastar o começo da curva não mudou o raio daquela quina'); }
+      await p.keyboard.press('Delete'); await p.waitForTimeout(600);
       if ((await lerG()).length) falha('Delete não apagou o tubo selecionado');
       await p.keyboard.press('Control+z'); await p.waitForTimeout(600); if ((await lerG()).length !== 1) falha('Ctrl+Z não voltou o tubo');
       await p.keyboard.press('Escape');

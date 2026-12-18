@@ -124,18 +124,26 @@
 
   /* tubulação de gás com curvas: cada mudança de direção vira um arco (raio r, m) tangente aos dois trechos, como o tubo
      multicamada se curva; o raio encolhe se o trecho for curto (o arco não passa da metade de nenhum dos dois). n: pedaços por arco */
-  function curvar(pts, r, n) {
-    n = n || 10; if (!(r > 0) || pts.length < 3) return pts.map(p => p.slice());
-    const o = [pts[0].slice()];
+  // curvas de cada quina interna: raio rs[i] (se houver) ou r; devolve onde começa (T1) e termina (T2) cada arco, o centro e o giro
+  function tangentes(pts, r, rs) {
+    const o = [];
     for (let i = 1; i + 1 < pts.length; i++) {
-      const A = pts[i - 1], B = pts[i], C = pts[i + 1], L1 = dist(A, B), L2 = dist(B, C);
-      if (L1 < 1e-6 || L2 < 1e-6) { o.push(B.slice()); continue; }
+      const A = pts[i - 1], B = pts[i], C = pts[i + 1], L1 = dist(A, B), L2 = dist(B, C), ri = rs && rs[i] != null ? rs[i] : r;
+      if (!(ri > 0) || L1 < 1e-6 || L2 < 1e-6) continue;
       const u1 = [(B[0] - A[0]) / L1, (B[1] - A[1]) / L1], u2 = [(C[0] - B[0]) / L2, (C[1] - B[1]) / L2];
-      const th = Math.acos(Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1]))); if (th < 1e-3 || th > Math.PI - 1e-3) { o.push(B.slice()); continue; }
-      const t = Math.min(r * Math.tan(th / 2), Math.min(L1, L2) / 2), rr = t / Math.tan(th / 2), sg = u1[0] * u2[1] - u1[1] * u2[0] > 0 ? 1 : -1;
-      const T1 = [B[0] - u1[0] * t, B[1] - u1[1] * t], c = [T1[0] - u1[1] * sg * rr, T1[1] + u1[0] * sg * rr], a1 = Math.atan2(T1[1] - c[1], T1[0] - c[0]);
-      for (let k = 0; k <= n; k++) { const a = a1 + sg * th * k / n; o.push([r4(c[0] + rr * Math.cos(a)), r4(c[1] + rr * Math.sin(a))]); }
+      const th = Math.acos(Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1]))); if (th < 1e-3 || th > Math.PI - 1e-3) continue;
+      const t = Math.min(ri * Math.tan(th / 2), Math.min(L1, L2) / 2), rr = t / Math.tan(th / 2), sg = u1[0] * u2[1] - u1[1] * u2[0] > 0 ? 1 : -1;
+      const T1 = [B[0] - u1[0] * t, B[1] - u1[1] * t], T2 = [B[0] + u2[0] * t, B[1] + u2[1] * t], c = [T1[0] - u1[1] * sg * rr, T1[1] + u1[0] * sg * rr];
+      o.push({ i, B, T1, T2, u1, u2, th, rr, sg, c });
     }
+    return o;
+  }
+  function curvar(pts, r, n, rs) {
+    n = n || 10; if (pts.length < 3) return pts.map(p => p.slice());
+    const cs = new Map(tangentes(pts, r, rs).map(k => [k.i, k])), o = [pts[0].slice()];
+    for (let i = 1; i + 1 < pts.length; i++) { const k = cs.get(i); if (!k) { o.push(pts[i].slice()); continue; }
+      const a1 = Math.atan2(k.T1[1] - k.c[1], k.T1[0] - k.c[0]);
+      for (let j = 0; j <= n; j++) { const a = a1 + k.sg * k.th * j / n; o.push([r4(k.c[0] + k.rr * Math.cos(a)), r4(k.c[1] + k.rr * Math.sin(a))]); } }
     o.push(pts[pts.length - 1].slice()); return o;
   }
 
@@ -190,5 +198,5 @@
       ...d.textos.filter(t => den(t.x, t.y)).map(t => t.id), ...(d.cheios || []).filter(c => c.pts.some(v => den(...v))).map(c => c.id)];
   }
 
-  root.AB2Editor = { curvar, juntarSobrepostas, congelar, paraRecorte, recortarDesenho, limparContorno, incorporar, encaixe, pontoDigitado, orto, linha, aparar, estender, comprimento, mover, apagar, achar, naJanela, cruza, dist, distSeg };
+  root.AB2Editor = { curvar, tangentes, juntarSobrepostas, congelar, paraRecorte, recortarDesenho, limparContorno, incorporar, encaixe, pontoDigitado, orto, linha, aparar, estender, comprimento, mover, apagar, achar, naJanela, cruza, dist, distSeg };
 })(typeof window !== 'undefined' ? window : globalThis);
