@@ -55,6 +55,22 @@ srv.listen(0, async () => {
     // a Engenharia troca o modelo (logo/textos) e o Campo recebe
     REG.delete('ab2/modelo'); await eng.getByRole('button', { name: 'Modelo', exact: true }).click(); const campo = eng.locator('#corpo input[data-m]').first(); await campo.fill('Construtora Teste'); await campo.dispatchEvent('change');
     await espera(() => REG.has('ab2/modelo'), 'o modelo não subiu para o banco');
+    // engrenagem: a Engenharia não tem exportar/importar (tudo já fica no banco); o Campo não tem itens da base
+    const menu = async p => { await p.click('#bMais'); const r = await p.$$eval('.mo-menu button, [role=menu] button', b => b.map(x => x.textContent.trim())); await p.keyboard.press('Escape'); return r; };
+    const mEng = await menu(eng), mCam = await menu(cam); console.log('engrenagem da Engenharia:', mEng.join(' | '));
+    if (mEng.some(t => /arquivo|Refazer o contorno/.test(t)) || !mEng.includes('Trocar a planta (DXF)…')) falha('itens da engrenagem da Engenharia: ' + mEng.join(' | '));
+    if (mCam.some(t => /planta|final/i.test(t))) falha('o Campo vê itens da base: ' + mCam.join(' | '));
+    if (!/salvo no banco/.test(await eng.textContent('#sinc'))) falha('o aviso de salvo no banco não apareceu: ' + await eng.textContent('#sinc'));
+    // trocar a planta (revisão): contornos, desenhos e cotas ficam; a medição do Campo continua na mesma cota
+    const zlib = require('zlib'), tipoBanco = () => JSON.parse(zlib.gunzipSync(Buffer.from(ARQ.get(REG.get('ab2/tipoA').asset))));
+    const antesT = tipoBanco(), asset0 = REG.get('ab2/tipoA').asset;
+    await eng.click('#bMais'); const [fc] = await Promise.all([eng.waitForEvent('filechooser'), eng.getByRole('button', { name: 'Trocar a planta (DXF)…' }).click()]);
+    await fc.setFiles(path.join(SITE, 'exemplos', 'exemplo-arq.dxf'));
+    await espera(() => REG.get('ab2/tipoA').asset !== asset0, 'a planta trocada não subiu');
+    const depoisT = tipoBanco(), ids = t => t.finais.map(f => (f.cotas || []).map(c => c.id).join(',')).join('/');
+    const des = t => t.finais.map(f => f.desenho ? f.desenho.linhas.length : 0).join('/');
+    if (ids(depoisT) !== ids(antesT) || des(depoisT) !== des(antesT)) falha('trocar a planta perdeu cotas ou desenhos: ' + ids(antesT) + ' → ' + ids(depoisT) + ' | ' + des(antesT) + ' → ' + des(depoisT));
+    else console.log('trocar a planta: cotas e desenhos mantidos');
     // sem rede: a medição fica guardada e sobe depois
     await cam.context().setOffline(true); await cam.evaluate(() => { window.__banco0 = window.__banco; window.__banco = () => Promise.reject(new TypeError('Failed to fetch')); });
     await cam.click('#cIgual'); await cam.waitForTimeout(1800);

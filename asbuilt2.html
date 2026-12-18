@@ -82,7 +82,7 @@ details>summary{font:700 .95rem var(--f-disp);cursor:pointer;min-height:32px}
 </style>
 </head>
 <body>
-<header class="brand"><div class="brand-in"><a href="index.html" title="Início: ferramentas e obras" aria-label="Início"><img src="icones/asbuilt.svg" alt=""></a><div class="ttl"><h1>As-built</h1><span id="sub">Apartamento-tipo</span></div><div class="hctl"></div></div></header>
+<header class="brand"><div class="brand-in"><a href="index.html" title="Início: ferramentas e obras" aria-label="Início"><img src="icones/asbuilt.svg" alt=""></a><div class="ttl"><h1>As-built</h1><span id="sub">Apartamento-tipo</span> <span id="sinc" role="status"></span></div><div class="hctl"></div></div></header>
 <main>
   <nav class="tabs" aria-label="Etapas"><button class="tab" data-aba="base">Base</button><button class="tab" data-aba="campo">Medições</button><button class="tab" data-aba="prancha">Prancha</button><button class="tab" data-aba="modelo">Modelo</button></nav>
   <section id="corpo"><p class="muted">Carregando…</p></section>
@@ -133,7 +133,8 @@ const gz = s => new Response(new Blob([s]).stream().pipeThrough(new CompressionS
 const gunzip = b => new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text();
 const podeBase = () => !NV.n || NV.n.perfil === 'admin' || NV.n.perfil === 'engenharia';   // Campo mede; a base é da Engenharia
 const podeMedir = () => !NV.n || NV.n.papel === 'editor';
-function marcar(k, aptos) { if (!NV.n) return; if (k) NV.pend[k] = (NV.pend[k] || 0) + 1; for (const a of aptos || []) if (a) NV.pend.unis[a] = (NV.pend.unis[a] || 0) + 1;
+const sinc = t => { const e = $('sinc'); if (e) e.textContent = t ? '· ' + t : ''; };
+function marcar(k, aptos) { if (!NV.n) return; sinc('salvando…'); if (k) NV.pend[k] = (NV.pend[k] || 0) + 1; for (const a of aptos || []) if (a) NV.pend.unis[a] = (NV.pend.unis[a] || 0) + 1;
   DB.gravar('pend', NV.pend); clearTimeout(NV.t); NV.t = setTimeout(subir, k === 'tipo' ? 4000 : 1200); }
 async function subir() {
   const n = NV.n, P = NV.pend; if (!n || NV.subindo) return; NV.subindo = true;
@@ -148,7 +149,8 @@ async function subir() {
       NV.ref = { asset: up.id, em: new Date().toISOString(), por: n.usuario && n.usuario.email };
       await n.db.doc('ab2/tipoA').set(NV.ref); DB.gravar('ref', NV.ref); if (P.tipo === v) P.tipo = 0;
       if (velho) n.assets.delete(velho).catch(() => {}); }
-  } catch (e) { console.warn('Falha ao subir', e);
+    sinc(P.tipo || P.modelo || Object.keys(P.unis).length ? 'salvando…' : 'salvo no banco ✓');
+  } catch (e) { console.warn('Falha ao subir', e); sinc(e.code === 'permission_denied' ? 'sem permissão para salvar' : 'sem internet: guardado no aparelho');
     toast(e.code === 'permission_denied' ? 'Sem permissão para salvar no banco.' : 'Sem conexão com o banco: fica guardado neste aparelho e sobe quando a internet voltar.');
   } finally { NV.subindo = false; DB.gravar('pend', P); }
 }
@@ -187,13 +189,18 @@ function abas() { document.querySelectorAll('[data-aba]').forEach(b => { b.setAt
 function tela() { ({ base: telaBase, campo: telaCampo, prancha: telaPrancha, modelo: telaModelo })[S.aba](); }
 
 /* ======================= base do tipo ======================= */
-async function carregarDxf(arq) {
+async function carregarDxf(arq, manter) {
   const msg = $('mDxf'); if (msg) { msg.className = 'msg'; msg.textContent = 'Lendo ' + arq.name + '…'; }
   try {
     const dxf = DXFLeitor.lerDXF(await arq.arrayBuffer()), base = B.montarBase(dxf);
     if (!base.linhas.some(l => l.cat === 'parede')) throw new Error('não achei paredes (camada com "parede" no nome).');
     const finais = B.proporFinais(base).map(f => ({ final: f.final, pavs: f.pavs, poly: f.poly }));
     const fam = {}; base.pecas.forEach(p => { fam[p.fam] = true; });
+    // trocar a planta (revisão do projeto): só o fundo muda; contornos, desenhos, cotas, disciplinas e medições ficam; finais novos entram
+    if (manter && S.tipo) { const t = S.tipo, novos = finais.filter(f => !t.finais.some(g => g.final === f.final));
+      t.base = base; t.arquivo = arq.name; t.vis.fam = Object.assign(fam, t.vis.fam); t.finais.push(...novos); t.finais.sort((a, b) => a.final.localeCompare(b.final));
+      RECS.clear(); RASTER = null; SEGS = null; await salvarTipo(); tela();
+      return toast('Planta trocada por ' + arq.name + '. Os desenhos e as medições ficaram' + (novos.length ? '; finais novos: ' + novos.map(f => f.final).join(', ') : '') + '.'); }
     S.tipo = { nome: 'Tipo A', arquivo: arq.name, base, finais, vis: { cat: Object.assign({}, PR.VIS_PADRAO.cat), fam, txt: Object.assign({}, PR.VIS_PADRAO.txt) } };
     S.sel = finais[0] ? finais[0].final : null; S.view = null; RECS.clear(); await salvarTipo();
     toast(finais.length ? finais.length + ' finais encontrados. Confira o contorno de cada um.' : 'Base carregada. Não achei os títulos dos apartamentos ("APTOS 402 a 702"): crie os finais.');
@@ -212,14 +219,13 @@ const visLigado = (vis, k) => { const [g, x] = k.split(/:(.*)/); return g === 'f
 /* ações pouco usadas: no menu da engrenagem (app.js) */
 const naBase = () => { if (!S.tipo) { toast('Carregue a planta do tipo primeiro.'); return false; } return true; };
 const MENU = {
-  'Trocar a planta (DXF)': async () => { if (!naBase() || !confirm('Trocar a planta do tipo? Os contornos ajustados à mão serão refeitos.')) return; S.tipo = null; S.aba = 'base'; await salvarTipo(); abas(); tela(); },
-  'Novo final': async () => { if (!naBase()) return; const t = S.tipo, base = t.base, n = prompt('Número do final (ex.: 13)'); if (!n) return; const fin = String(+n || n).padStart(2, '0'); if (t.finais.some(f => f.final === fin)) return toast('O final ' + fin + ' já existe.');
+  'Trocar a planta (DXF)…': () => { if (!naBase()) return; const i = document.createElement('input'); i.type = 'file'; i.accept = '.dxf'; i.onchange = () => { const f = i.files[0];
+    if (f && confirm('Trocar a planta de fundo por ' + f.name + '?\n\nOs contornos, os desenhos já editados, as cotas, as disciplinas e as medições ficam como estão. A planta nova vale para o fundo (Trazer do DXF), para os finais ainda não abertos e para "Recomeçar o desenho".')) carregarDxf(f, true); }; i.click(); },
+  'Acrescentar um final': async () => { if (!naBase()) return; const t = S.tipo, base = t.base, n = prompt('Número do final (ex.: 13)'); if (!n) return; const fin = String(+n || n).padStart(2, '0'); if (t.finais.some(f => f.final === fin)) return toast('O final ' + fin + ' já existe.');
     const v = S.view || { cx: (base.bb[0] + base.bb[2]) / 2, cy: (base.bb[1] + base.bb[3]) / 2 };
     t.finais.push({ final: fin, pavs: (t.finais[0] || { pavs: [] }).pavs.slice(), poly: [[v.cx - 2, v.cy - 2], [v.cx + 2, v.cy - 2], [v.cx + 2, v.cy + 2], [v.cx - 2, v.cy + 2]] }); t.finais.sort((a, b) => a.final.localeCompare(b.final));
     S.sel = fin; S.aba = 'base'; S.view = null; await salvarTipo(); abas(); tela(); ferramenta('contorno'); toast('Final ' + fin + ' criado: ajuste o contorno arrastando os cantos.'); },
-  'Refazer o contorno do final': async () => { if (!naBase()) return; const f = finalSel(); if (!f) return; const p = B.proporFinais(S.tipo.base).find(x => x.final === f.final); if (!p || !p.poly.length) return toast('Sem proposta para o final ' + f.final + '.');
-    if (!confirm('Refazer o contorno do final ' + f.final + ' pela proposta automática?')) return; f.poly = p.poly; RECS.delete(f.final); await salvarTipo(); tela(); toast('Contorno do final ' + f.final + ' refeito.'); },
-  // levar os dados de um aparelho para outro (o painel ainda guarda tudo só neste navegador)
+  // levar os dados de um aparelho para outro: só no modo sem banco (com o banco, tudo já fica na obra)
   'Exportar dados (arquivo)': async () => { if (!naBase()) return; const d = { app: 'asbuilt2', versao: 1, em: new Date().toISOString(), tipoA: S.tipo, modelo: S.modelo, unidadesA: S.unis };
     const n = Object.keys(S.unis).filter(k => { const u = S.unis[k]; return Object.keys(u.medidas || {}).length || Object.keys(u.alturas || {}).length || u.ed; }).length;
     await baixar('asbuilt-' + hoje().split('/').reverse().join('-') + '.json', new Blob([JSON.stringify(d)], { type: 'application/json' })); toast('Arquivo baixado: planta, disciplinas, modelo e ' + n + ' apartamento(s) com medição.'); },
@@ -232,8 +238,8 @@ const MENU = {
     S.tipo = d.tipoA; S.modelo = d.modelo || S.modelo; S.sel = S.tipo.finais[0] && S.tipo.finais[0].final; S.view = null; RECS.clear(); RASTER = null;
     await salvarTipo(); await salvarModelo(); await salvarUnis(Object.keys(S.unis)); tela(); toast('Dados importados: ' + S.tipo.finais.length + ' finais; ' + n + ' apartamento(s) com medição atualizados.'); };
     i.click(); },
-  'Refazer o desenho do final pelo DXF': async () => { if (!naBase()) return; const f = finalSel(); if (!f) return;
-    if (!confirm('Refazer o desenho do final ' + f.final + ' pelo DXF? As linhas editadas à mão neste final se perdem (o contorno fica).')) return; delete f.desenho; RECS.delete(f.final); await salvarTipo(); S.aba = 'base'; abas(); tela(); }
+  'Recomeçar o desenho deste final (do DXF)': async () => { if (!naBase()) return; const f = finalSel(); if (!f) return;
+    if (!confirm('Recomeçar o desenho do final ' + f.final + ' a partir do DXF? Tudo o que foi editado à mão nas linhas deste final se perde (o contorno, as cotas e as medições ficam).')) return; delete f.desenho; RECS.delete(f.final); await salvarTipo(); S.aba = 'base'; abas(); tela(); }
 };
 function telaBase() {
   const C = $('corpo');
@@ -844,13 +850,15 @@ function telaModelo() {
   prev();
 }
 
-if (window.AppObra && AppObra.itemMenu) for (const [r, f] of Object.entries(MENU)) AppObra.itemMenu(r, f);
 (async () => {
   NV.n = window.NUVEM_PRONTA ? await window.NUVEM_PRONTA : null;   // null: sem banco (config.js vazio), tudo neste navegador
   if (NV.n) { DBNOME = 'asbuilt2:' + NV.n.obraId; NV.pend = Object.assign(NV.pend, await DB.ler('pend')); NV.ref = await DB.ler('ref') || null;
     if (!podeBase()) { document.querySelectorAll('[data-aba=base],[data-aba=modelo]').forEach(b => b.hidden = true); S.aba = 'campo'; } }
+  // engrenagem: a base só para quem a edita; arquivo (exportar/importar) só sem banco
+  if (window.AppObra && AppObra.itemMenu && podeBase()) for (const [r, f] of Object.entries(MENU)) if (!NV.n || !/\(arquivo\)/.test(r)) AppObra.itemMenu(r, f);
   S.tipo = await DB.ler('tipoA') || null; S.modelo = await DB.ler('modelo') || {}; S.unis = await DB.ler('unidadesA') || {}; if (S.tipo && S.tipo.finais[0]) S.sel = S.tipo.finais[0].final; abas(); tela();
-  if (!NV.n) return;
+  if (!NV.n) return sinc('só neste navegador (sem banco)');
+  sinc('conectado ao banco');
   try { if (await puxar()) refazer(); } catch (e) { console.warn(e); toast('Sem conexão com o banco: mostrando a cópia deste aparelho.'); }
   subir(); addEventListener('online', subir);
   NV.n.db.collection('ab2u').onSnapshot(sn => { if (juntarUnis(sn.docs).length) refazer(); });
