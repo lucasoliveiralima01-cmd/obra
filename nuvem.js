@@ -222,7 +222,7 @@
   const assets = {
     upload(blob) { return enviar(pasta + '/' + novoNome(), blob); },
     async delete(id) {
-      const { error } = await sb.storage.from(BUCKET).remove([id]);
+      const { error } = await sb.storage.from(BUCKET).remove([id]); esquecerCopia(id);
       if (error) throw erro(error);
       urls.delete(id);
     },
@@ -282,7 +282,7 @@
     enviarModelo(id, blob) { return enviar('obras/' + id + '/' + novoNome(), blob); },
     async apagarArquivo(caminho) {
       if (!caminho) return;
-      const { error } = await sb.storage.from(BUCKET).remove([caminho]);
+      const { error } = await sb.storage.from(BUCKET).remove([caminho]); esquecerCopia(caminho);
       if (error) throw erro(error);
       urls.delete(caminho);
     },
@@ -322,7 +322,9 @@
       try {
         sb.channel('obras').on('postgres_changes', { event: '*', schema: 'public', table: 'obras' }, avisar).subscribe();
       } catch (e) { console.warn('Tempo real indisponível', e); }
-      document.addEventListener('visibilitychange', () => { if (!document.hidden) avisar(); });
+      // ao voltar para a aba: recarrega no máximo uma vez por minuto (trocar de app e voltar refazia todas as consultas)
+      let ultima = Date.now();
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - ultima > 60000) { ultima = Date.now(); avisar(); } });
     }
   };
   /* ---------------- nomes das pessoas ---------------- */
@@ -379,12 +381,19 @@
     }
   };
 
+  // cópia dos arquivos neste aparelho: cada arquivo tem nome único e nunca é regravado (upload sem upsert), então a
+  // cópia vale para sempre e evita baixar de novo fotos, imagens e plantas a cada visita. Sai ao apagar o arquivo e ao sair.
+  const COPIAS = 'obra-arquivos', chaveCopia = id => new Request(location.origin + '/__arquivo/' + encodeURIComponent(id));
+  const copias = () => ('caches' in self ? caches.open(COPIAS).catch(() => null) : Promise.resolve(null));
   async function blobUrl(id) {
     if (urls.has(id)) return urls.get(id);
-    const { data, error } = await sb.storage.from(BUCKET).download(id);
-    if (error) throw erro(error);
+    const c = await copias(), achou = c && await c.match(chaveCopia(id)).catch(() => null);
+    let data = achou ? await achou.blob() : null;
+    if (!data) { const r = await sb.storage.from(BUCKET).download(id); if (r.error) throw erro(r.error); data = r.data;
+      if (c) c.put(chaveCopia(id), new Response(data, { headers: { 'content-type': data.type || 'application/octet-stream' } })).catch(() => {}); }
     const u = URL.createObjectURL(data); urls.set(id, u); return u;
   }
+  const esquecerCopia = id => copias().then(c => c && c.delete(chaveCopia(id))).catch(() => {});
 
   /* ---------------- atualização ao vivo ---------------- */
   function ligarAoVivo() {
@@ -595,7 +604,7 @@
     tela.innerHTML = `<div class="ac">${topo(esc(nomeSistema))}<p>${esc(t || 'Verificando acesso…')}</p></div>`;
   }
 
-  async function sair() { try { await sb.auth.signOut(); } catch (e) {} location.reload(); }
+  async function sair() { try { await sb.auth.signOut(); } catch (e) {} try { await caches.delete(COPIAS); } catch (e) {} location.reload(); }
 
   // pergunta o nome da pessoa (primeiro acesso ou clique no nome no cabeçalho)
   function tNome(primeira, msg) {
