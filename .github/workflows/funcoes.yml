@@ -1,0 +1,29 @@
+# Publica as funções do Supabase (supabase/functions) quando elas mudam no main, ou pelo botão "Run workflow".
+# Precisa, uma vez: Settings > Secrets and variables > Actions > New repository secret
+#   SUPABASE_ACCESS_TOKEN = token criado em supabase.com > Account > Access Tokens
+# Sem o segredo, o passo de publicar é pulado (não falha).
+name: funcoes
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/functions/**']
+  workflow_dispatch:
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJETO: bqqcllclzlyauprgpjjo   # o mesmo do config.js
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        with: { version: 3.7.0 }
+      # --no-verify-jwt: as duas funções conferem quem chama por dentro (como no README)
+      - name: Publicar notificar e usuarios
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        run: supabase functions deploy notificar usuarios --remote="$PROJETO" --no-verify-jwt --use-api --yes
+      - name: Sem o segredo
+        if: env.SUPABASE_ACCESS_TOKEN == ''
+        run: echo "::warning::Falta o segredo SUPABASE_ACCESS_TOKEN; nada foi publicado."

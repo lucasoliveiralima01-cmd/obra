@@ -7,7 +7,7 @@ Site com ferramentas de engenharia e segurança que trabalham sobre o modelo IFC
 
 - **Mapa de Fachadas**: as 4 fachadas geradas do IFC da arquitetura (o IFC é lido no computador de quem importa; só imagens leves das fachadas vão para a nuvem). Camadas livres (chapisco, reboco, textura, pinturas…) com material e tempo de cura; cada aplicação é desenhada sobre a fachada com a data. O painel mostra o que está liberado, o que está em cura e quanto falta, as quebras de cura (camada seguinte aplicada antes do prazo) e as áreas prontas para a próxima etapa, com a área sem janelas e portas. Na cor por data, cada dia tem uma cor própria que foge das cores das áreas vizinhas. A etiqueta fica sempre dentro da área e pode ser arrastada (com a área selecionada). Exporta imagem e planilha (CSV).
 
-- **As-built de instalações** (por apartamento): no computador entram os IFCs da obra de uma vez — arquitetura e estrutura do prédio todo; elétrica, hidráulica e gás em quantos arquivos vierem (por pavimento ou grupo, ex.: 4º ao 7º). Cada pavimento ganha a sua planta (paredes, pilares) e os seus pontos, separados pela cota de cada peça; os apartamentos saem dos quadros de distribuição da elétrica. Um comparativo mostra o que muda de um pavimento para outro (pontos em outro lugar, a mais, a menos, pilares diferentes). No campo, pelo celular, escolhe-se a disciplina; tudo começa "conforme projeto" e só se toca no que diverge: altura real, deslocamento ao longo da parede, conteúdo diferente, ponto removido ou acrescentado, parede fora do lugar (pela medida interna). Gera a prancha as-built de cada apartamento e disciplina em PDF (A3, com selo; simbologia NBR na elétrica), planilha CSV dos desvios, JSON e um HTML que abre sem login com os dados.
+- **As-built** (por apartamento-tipo): a Engenharia carrega a planta do tipo (DXF da arquitetura), ajusta o contorno e o desenho de cada final no editor e importa as disciplinas (IFC da elétrica, hidráulica, gás e climatização). As cotas internas são propostas sozinhas (de parede a parede, sem atravessar porta). No campo, pelo celular, escolhe-se o apartamento e a disciplina e mede-se cada cota e a altura de cada ponto; os pontos podem ser movidos, apagados ou acrescentados. Gera a prancha as-built em PDF (A3 ou A4, escala automática, selo com a localização do apartamento no pavimento; simbologia NBR na elétrica). Os dados vão para o banco da obra e funcionam sem sinal (sobem quando a internet volta).
 
 - **Pendências de obra**: registro de pendências e retrabalhos com fotos (antes e depois), ofício de quem corrige, prioridade e prazo, serviços travados, fluxo (em avaliação →) aberta → em correção → corrigida → fechada, histórico, resumo e relatórios em PDF. Funciona sem sinal: o que é registrado fica no aparelho e sobe sozinho quando a conexão volta.
 
@@ -24,7 +24,7 @@ Cada pessoa tem **um perfil** (escolhido em **Administração**) e vê **só as 
 | **Consulta** | só vê | só vê | só vê | só vê | só vê | não |
 | **Almoxarifado** | não vê | não vê | não vê | não vê | recebe material, imprime etiquetas e registra entregas (vê a estimativa das cerâmicas) | não |
 
-- **As-built**: Administrador e Engenharia preparam o modelo (IFCs) e editam; **Campo** registra os desvios medidos e marca o apartamento como conferido; Consulta só vê.
+- **As-built**: Administrador e Engenharia preparam a base (planta, disciplinas, modelo da prancha); **Campo** mede e gera as pranchas (não vê Base nem Modelo); Consulta só vê.
 - **Ofícios** (Pedreiro, Eletricista, Impermeabilizador…) são obrigatórios para quem é de Campo e podem ser vários. Quem é da Segurança pode ter ofício também (ex.: Técnico de segurança), para receber as pendências desse ofício e ser escolhido como responsável. Técnico de segurança deve ficar no perfil **Segurança**, não em Campo; a Administração avisa quando isso acontece. A lista de ofícios fica em **Listas e regras → Ofícios**.
 - **Pendência de segurança**: a Segurança registra e escolhe quem corrige. Quando a Engenharia vê uma não conformidade de segurança, marca **É de segurança do trabalho** e ela vai **em avaliação** para a Segurança, que escolhe quem corrige e encaminha. Quem dá a baixa final é a Segurança.
 - **Sugestão de Campo**: quem é de Campo registra o que encontrou; a pendência fica **em avaliação** até a Engenharia aprovar (escolhendo quem corrige) ou não aprovar (com o motivo, que volta para quem sugeriu).
@@ -45,9 +45,16 @@ Se o `config.js` ficar vazio, o site abre sem login, no **modo local**. Nesse ca
 
 ## Pendências técnicas (para depois)
 
-- [ ] **GitHub:** Settings > Branches > regra para `main` > "Require status checks to pass" > marcar **testes**. Sem isso os testes (`.github/workflows/testes.yml`) avisam, mas não travam um envio direto ao `main`.
-- [ ] **Supabase:** publicar de novo a função `usuarios` (`supabase/functions/usuarios`): a correção da exclusão de usuário (e-mail com `_` ou `%`) só vale depois disso.
-- [ ] **Pull request** do branch do As-built 2 para o `main`, quando o painel novo estiver pronto.
+- [ ] **GitHub:** Settings > Branches > Add branch protection rule > `main` > "Require status checks to pass before merging" > marcar **testes**. Sem isso os testes (`.github/workflows/testes.yml`) avisam, mas não travam um envio direto ao `main`.
+- [ ] **Supabase:** criar um token em supabase.com > Account > Access Tokens e salvar no GitHub como segredo `SUPABASE_ACCESS_TOKEN` (Settings > Secrets and variables > Actions). Depois, em Actions > **funcoes** > Run workflow: publica `notificar` e `usuarios` (a correção da exclusão de usuário com `_` ou `%` no e-mail só vale depois disso). Daí em diante, cada mudança em `supabase/functions` no `main` é publicada sozinha.
+- [ ] **Página inicial lenta** (celular e computador). Primeira olhada (`index.html`, `carregarResumo`):
+  - o resumo faz umas 10 consultas **uma depois da outra** (rompimentos, fachadas, pendências, funcionários, modificações, cerâmicas, almoxarifado, planejamento, registros); dá para fazer todas juntas;
+  - nada aparece antes de tudo chegar: os cartões das obras esperam o resumo inteiro; dá para mostrar as obras primeiro e completar o "Meu dia" depois;
+  - `pendencias` vem com **todas as colunas** de todas as obras (`select('*')`), e `cer_movs` e `registros` vêm inteiros; pedir só as colunas usadas ou somar no banco (como já faz `alm_resumo`);
+  - acima de 1000 linhas o Supabase corta a resposta, então essas contagens podem sair erradas sem aviso;
+  - ao voltar para a aba, tudo é recarregado de novo (`obras.aoMudar`);
+  - as fotos das obras são baixadas inteiras do Storage (`blobUrl`); conferir o tamanho;
+  - medir antes de mexer: aba Rede do navegador ao abrir a página.
 
 ## Arquivos
 
@@ -57,7 +64,8 @@ Se o `config.js` ficar vazio, o site abre sem login, no **modo local**. Nesse ca
 | `risco.html` | Mapa de Risco |
 | `concretagem.html` | Mapa de Concretagem |
 | `pendencias.html` | Pendências de obra |
-| `asbuilt.html`, `asbuilt-extrator.js`, `asbuilt-prancha.js` | As-built: tela (campo, pranchas, preparar), leitura dos IFCs em gabarito por apartamento, e a prancha em PDF |
+| `asbuilt2.html`, `ab2-*.js`, `dxf-leitor.js` | As-built: tela (base, medições, prancha, modelo), leitor de DXF, editor, cotas, disciplinas e prancha em PDF. Grava no banco em `registros` (painel `asbuilt:<obra>`: `ab2/tipoA`, `ab2/modelo`, `ab2u/<apto>`) e a planta em `arquivos/asbuilt/<obra>/` |
+| `asbuilt-extrator.js`, `asbuilt-prancha.js` | As-built: pontos das disciplinas nos IFCs e símbolos NBR com a legenda |
 | `fachadas.html` | Mapa de Fachadas |
 | `conferencia.html`, `fvq-voz.js`, `fvq-modelos.js` | Conferências (FVQ) por voz: tela, entendedor da fala e fichas |
 | `planejamento.html`, `plan-pdf.js` | Planejamento: lê o PDF do médio prazo e do PCP, semana e dia, erros, histórico e frentes |
