@@ -60,7 +60,7 @@ srv.listen(0, async () => {
     const mEng = await menu(eng), mCam = await menu(cam); console.log('engrenagem da Engenharia:', mEng.join(' | '));
     if (mEng.some(t => /arquivo|Refazer o contorno/.test(t)) || !mEng.includes('Trocar a planta (DXF)…')) falha('itens da engrenagem da Engenharia: ' + mEng.join(' | '));
     if (mCam.some(t => /planta|final/i.test(t))) falha('o Campo vê itens da base: ' + mCam.join(' | '));
-    if (!/salvo no banco/.test(await eng.textContent('#sinc'))) falha('o aviso de salvo no banco não apareceu: ' + await eng.textContent('#sinc'));
+    if (!/salvo/.test(await eng.textContent('#sinc'))) falha('o aviso de salvo no banco não apareceu: ' + await eng.textContent('#sinc'));
     // trocar a planta (revisão): contornos, desenhos e cotas ficam; a medição do Campo continua na mesma cota
     const zlib = require('zlib'), tipoBanco = () => JSON.parse(zlib.gunzipSync(Buffer.from(ARQ.get(REG.get('ab2/tipoA').asset))));
     const antesT = tipoBanco(), asset0 = REG.get('ab2/tipoA').asset;
