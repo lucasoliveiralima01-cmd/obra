@@ -65,3 +65,14 @@ test('arco de porta solto (camada de esquadria) inteiro dentro do contorno fica 
   const P = f.poly.map(p => [p[0], p[1] < 3.7 ? 1.7 : p[1]]), r = B.recorteFinal(b, P), l = r.linhas.find(x => x.pts === arco);
   assert.ok(l && l.segs.length === 12, 'os 12 trechos do arco: ' + (l ? l.segs.length : 0));
 });
+
+test('pilar dividido entre dois finais: o pedaço de dentro do contorno sai cheio', () => {
+  const pil = [[4, 0], [6, 0], [6, 1], [4, 1], [4, 0]], P = [[0, 0], [5, 0], [5, 3], [0, 3]];
+  const q = B.pedacoPilar(pil, P); assert.ok(q, 'tem pedaço');
+  const xs = q.map(v => v[0]), ys = q.map(v => v[1]);
+  assert.deepStrictEqual([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], [4, 5, 0, 1], 'só a metade de dentro (x de 4 a 5)');
+  assert.strictEqual(B.pedacoPilar(pil, [[0, 0], [3, 0], [3, 3], [0, 3]]), null, 'fora do contorno: nada');
+  // contorno com reentrância (côncavo): continua certo
+  const L = [[0, 0], [5, 0], [5, 0.5], [4.5, 0.5], [4.5, 3], [0, 3]], q2 = B.pedacoPilar(pil, L), a = Math.abs(q2.slice(0, -1).reduce((t, v, i, arr) => { const w = arr[(i + 1) % arr.length]; return t + v[0] * w[1] - w[0] * v[1]; }, 0) / 2);
+  assert.ok(Math.abs(a - 0.75) < 1e-6, 'área do pedaço com a reentrância: ' + a);
+});

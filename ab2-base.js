@@ -236,6 +236,20 @@
   }
   // linha inteira dentro do contorno que dá para fora do prédio: é do apartamento (laje técnica, sacada); as pontas cortadas do vizinho não entram aqui
   function paraFora(sg, ve) { const [x0, y0, x1, y1] = sg, dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 1e-9) return false; return [0.25, 0.5, 0.75].some(t => ve.fora(x0 + dx * t, y0 + dy * t, -dy / L, dx / L)); }
+  // interseção de polígonos (Sutherland–Hodgman): o sujeito pode ter qualquer forma; o recortador precisa ser convexo (o pilar)
+  function recortarPoli(suj, rec) {
+    rec = rec.length > 1 && rec[0][0] === rec[rec.length - 1][0] && rec[0][1] === rec[rec.length - 1][1] ? rec.slice(0, -1) : rec;
+    const sg = area(rec) > 0 ? 1 : -1; let out = suj.map(v => v.slice());
+    for (let i = 0; i < rec.length && out.length; i++) {
+      const A = rec[i], Bq = rec[(i + 1) % rec.length], ok = p => sg * ((Bq[0] - A[0]) * (p[1] - A[1]) - (Bq[1] - A[1]) * (p[0] - A[0])) >= -1e-9;
+      const cruz = (P, Q) => { const d1 = (Bq[0] - A[0]) * (P[1] - A[1]) - (Bq[1] - A[1]) * (P[0] - A[0]), d2 = (Bq[0] - A[0]) * (Q[1] - A[1]) - (Bq[1] - A[1]) * (Q[0] - A[0]), t = d1 / (d1 - d2); return [P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]; };
+      const ent = out; out = [];
+      for (let j = 0; j < ent.length; j++) { const P = ent[j], Q = ent[(j + 1) % ent.length], pi = ok(P), qi = ok(Q); if (pi) out.push(P); if (pi !== qi) out.push(cruz(P, Q)); }
+    }
+    return out;
+  }
+  // pedaço do pilar fechado que fica dentro do contorno P (o pilar dividido entre dois finais): null se não sobra nada
+  const pedacoPilar = (pts, P) => { const q = recortarPoli(P, pts); return q.length >= 3 && Math.abs(area(q)) > 1e-4 ? q.map(v => [r3(v[0]), r3(v[1])]).concat([[r3(q[0][0]), r3(q[0][1])]]) : null; };
   const centroPil = pts => { const q = pts.length > 1 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1] ? pts.slice(0, -1) : pts; return [q.reduce((t, v) => t + v[0], 0) / q.length, q.reduce((t, v) => t + v[1], 0) / q.length]; };
   function recorteFinal(base, P) {
     const ve = visao(base, P);
@@ -257,6 +271,8 @@
         for (const sg of cortarSeg(l.pts[i], l.pts[i + 1], P, bbP)) { const r = sg.cortado[0] || sg.cortado[1] ? recuarPontas(sg, paredes, orig) : sg.slice(); if (!r) continue; const inteira = !sg.cortado[0] && !sg.cortado[1];
           if (l.cat === 'pilar' || enxerga(r, ve)) segs.push(r); else if (inteira && l.cat !== 'parede') { segs.push(r); extFora.push({ cat: l.cat, seg: r }); }   // arco de porta, bancada…: inteiro dentro do contorno, fica (o filtro do vizinho é para paredes e pedaços cortados)
           else if (inteira && paraFora(r, ve)) { segs.push(r); extFora.push({ cat: l.cat, seg: r }); } else if (l.cat === 'parede') fora.push({ l, r }); } }
+      // pilar dividido com o vizinho (o centro fica do outro lado): o pedaço de dentro sai cheio, com a borda do corte
+      if (l.cat === 'pilar' && l.fechado && segs.length) { const q = pedacoPilar(l.pts, P); if (q) { const sq = []; for (let i = 0; i + 1 < q.length; i++) sq.push([...q[i], ...q[i + 1]]); linhas.push({ cat: 'pilar', segs: sq, fechado: true, pts: q }); sq.forEach(s => { inc(s[0], s[1]); inc(s[2], s[3]); }); continue; } }
       if (segs.length) { linhas.push({ cat: l.cat, segs, fechado: l.fechado && segs.length === l.pts.length - 1, pts: l.pts }); segs.forEach(s => { inc(s[0], s[1]); inc(s[2], s[3]); }); }
     }
     // arremate: trecho curto (até 45 cm) que liga, pelas duas pontas, faces de parede que ficaram (a ponta da parede na quina)
@@ -269,5 +285,5 @@
     return { linhas, pecas, textos, bb, extFora };
   }
 
-  root.AB2Base = { folhasFalsas, centroPil, raster, recuarPontas, montarBase, proporFinais, recorteFinal, cortarSeg, dentro, categoria, familia, tipoTexto, unidadeDe, titulos, area, FAMS: FAMS.map(f => f[0]) };
+  root.AB2Base = { pedacoPilar, recortarPoli, folhasFalsas, centroPil, raster, recuarPontas, montarBase, proporFinais, recorteFinal, cortarSeg, dentro, categoria, familia, tipoTexto, unidadeDe, titulos, area, FAMS: FAMS.map(f => f[0]) };
 })(typeof window !== 'undefined' ? window : globalThis);
