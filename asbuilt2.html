@@ -80,13 +80,35 @@ details>summary{font:700 .95rem var(--f-disp);cursor:pointer;min-height:32px}
 .ed-plano{height:calc(100dvh - 320px);min-height:380px;cursor:crosshair}.edrod{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 10px;min-height:38px;align-items:center}
 .dlg{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:18px 20px;max-width:min(420px,92vw)}.dlg::backdrop{background:rgba(0,0,0,.45)}.dlg h3{margin:0 0 6px}.dlg .msg:empty{display:none}
 .cmd{font:500 .84rem var(--f-body);color:var(--muted);flex:1;min-width:200px}
+/* topo: cabeçalho, abas e seleção dos finais (no celular: em linhas, sem texto quebrado palavra por palavra) */
+.brand-in{flex-wrap:wrap;gap:8px 14px}
+.ttl{display:grid;flex:1 1 auto;min-width:0}
+.ttl h1,.ttl>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;overflow:visible}
+.tabs .tab{display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 10px;min-height:46px;transition:border-color .15s,background .15s}
+.tab svg{width:18px;height:18px;flex:none}
+.tabs .tab[hidden]{display:none}
+.tab:hover{border-color:var(--accent)}
+.tab:focus-visible,.fin:focus-visible,.opt:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tab[aria-pressed="true"]{box-shadow:inset 0 -3px 0 rgba(255,255,255,.45)}
+.selfin{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:8px}
+.selcab{display:flex;align-items:center;gap:10px;min-height:36px}
+.selcab b{font:700 .95rem var(--f-body);padding-left:8px;border-left:3px solid var(--accent)}
+.selcab .opt{margin-left:auto;min-height:38px}
+.fins-ed{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px}
+.fins-ed .fin{min-height:42px;padding:0;transition:border-color .15s}
+.fin:hover{border-color:var(--accent)}
+.planta-id{font-size:.82rem;color:var(--muted);display:flex;gap:8px;align-items:center}
+.planta-id i{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none}
+@media (max-width:640px){.tabs .tab{flex-direction:column;gap:2px;padding:5px 2px;min-height:50px;font-size:.78rem}
+  .fins-ed{grid-template-columns:repeat(6,1fr)}.brand-in{padding:8px 12px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<header class="brand"><div class="brand-in"><a href="index.html" title="Início: ferramentas e obras" aria-label="Início"><img src="icones/asbuilt.svg" alt=""></a><div class="ttl"><h1>As-built</h1><span id="sub">Apartamento-tipo</span> <span id="sinc" role="status"></span></div><div class="hctl"></div></div></header>
+<header class="brand"><div class="brand-in"><a href="index.html" title="Início: ferramentas e obras" aria-label="Início"><img src="icones/asbuilt.svg" alt=""></a><div class="ttl"><h1>As-built</h1><span id="sub"><span id="subObra">Apartamento-tipo</span> <span id="sinc" role="status"></span></span></div><div class="hctl"></div></div></header>
 <main>
-  <nav class="tabs" aria-label="Etapas"><button class="tab" data-aba="base">Base</button><button class="tab" data-aba="campo">Medições</button><button class="tab" data-aba="prancha">Prancha</button><button class="tab" data-aba="modelo">Modelo</button></nav>
+  <nav class="tabs" aria-label="Etapas"><button class="tab" data-aba="base"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 11 12 4l9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg><span>Base</span></button><button class="tab" data-aba="campo"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m3 15 12-12 6 6L9 21z"/><path d="m7 11 2 2m1-5 2 2m1-5 2 2"/></svg><span>Medições</span></button><button class="tab" data-aba="prancha"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg><span>Prancha</span></button><button class="tab" data-aba="modelo"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span>Modelo</span></button></nav>
   <section id="corpo"><p class="muted">Carregando…</p></section>
 </main>
 <div class="toast" id="toast" hidden role="status"></div>
@@ -139,7 +161,9 @@ const gz = s => new Response(new Blob([s]).stream().pipeThrough(new CompressionS
 const gunzip = b => new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text();
 const podeBase = () => !NV.n || NV.n.perfil === 'admin' || NV.n.perfil === 'engenharia';   // Campo mede; a base é da Engenharia
 const podeMedir = () => !NV.n || NV.n.papel === 'editor';
-const sinc = t => { const e = $('sinc'); if (e) e.textContent = t ? '· ' + t : ''; };
+// estado do salvamento, curto (cabe numa linha no celular); a explicação vai no title
+const SINC = { 'salvando…': 'Enviando as alterações para o banco', 'salvo ✓': 'Tudo salvo no banco da obra', 'sem internet · no aparelho': 'Sem conexão: guardado neste aparelho, sobe quando a internet voltar', 'só neste navegador': 'Sem banco: os dados ficam só neste navegador', 'conectado': 'Conectado ao banco da obra', 'sem permissão': 'Sem permissão para salvar no banco' };
+const sinc = t => { const e = $('sinc'); if (e) { e.textContent = t ? '· ' + t : ''; e.title = SINC[t] || ''; } };
 function marcar(k, aptos) { if (!NV.n) return; sinc('salvando…'); if (k) NV.pend[k] = (NV.pend[k] || 0) + 1; for (const a of aptos || []) if (a) NV.pend.unis[a] = (NV.pend.unis[a] || 0) + 1;
   DB.gravar('pend', NV.pend); clearTimeout(NV.t); NV.t = setTimeout(subir, k === 'tipo' ? 4000 : 1200); }
 async function subir() {
@@ -158,8 +182,8 @@ async function subir() {
       NV.ref = { asset: up.id, em: new Date().toISOString(), por: n.usuario && n.usuario.email };
       await n.db.doc('ab2/tipoA').set(NV.ref); DB.gravar('ref', NV.ref); if (P.tipo === v) P.tipo = 0;
       if (velho) n.assets.delete(velho).catch(() => {}); }
-    sinc(P.tipo || P.modelo || Object.keys(P.unis).length ? 'salvando…' : 'salvo no banco ✓');
-  } catch (e) { console.warn('Falha ao subir', e); sinc(e.code === 'permission_denied' ? 'sem permissão para salvar' : 'sem internet: guardado no aparelho');
+    sinc(P.tipo || P.modelo || Object.keys(P.unis).length ? 'salvando…' : 'salvo ✓');
+  } catch (e) { console.warn('Falha ao subir', e); sinc(e.code === 'permission_denied' ? 'sem permissão' : 'sem internet · no aparelho');
     toast(e.code === 'permission_denied' ? 'Sem permissão para salvar no banco.' : 'Sem conexão com o banco: fica guardado neste aparelho e sobe quando a internet voltar.');
   } finally { NV.subindo = false; DB.gravar('pend', P); }
 }
@@ -468,7 +492,7 @@ const foto = () => JSON.stringify({ d: finalSel().desenho, p: finalSel().poly, c
 const guardar = () => { ED.hist.push(foto()); if (ED.hist.length > 60) ED.hist.shift(); ED.futuro = []; };
 function desfazer(volta) { const f = finalSel(), de = volta ? ED.futuro : ED.hist, para = volta ? ED.hist : ED.futuro; if (!de.length) return toast(volta ? 'Nada para refazer.' : 'Nada para desfazer.');
   para.push(foto()); const o = JSON.parse(de.pop()); f.desenho = o.d; f.poly = o.p; f.cotas = o.c || []; if (o.r) f.rotulo = o.r; else delete f.rotulo; previaLocal(); ED.sel.clear(); salvarLogo(); desenharEd(); infoEd(); }
-const PEDE = { sel: 'Clique numa linha (Shift soma) ou arraste uma janela. Arraste a ponta de uma linha selecionada para mover.', linha: () => ED.pts.length ? 'Próximo ponto: clique, ou digite o comprimento em cm (250, 250<45, @30;-12) e Enter. Esc termina.' : 'Primeiro ponto da linha.',
+const PEDE = { sel: 'Clique numa linha (Shift soma) ou arraste uma janela. Arraste a ponta de uma linha selecionada para mover; arraste uma cota para afastá-la para o lado.', linha: () => ED.pts.length ? 'Próximo ponto: clique, ou digite o comprimento em cm (250, 250<45, @30;-12) e Enter. Esc termina.' : 'Primeiro ponto da linha.',
   aparar: 'Clique no trecho da linha a tirar (entre dois cruzamentos).', estender: 'Clique perto da ponta da linha a estender até a próxima.', mover: () => !ED.sel.size ? 'Selecione primeiro o que vai mover.' : ED.pts.length ? 'Ponto de destino (ou digite a distância).' : 'Ponto base.',
   copiar: () => !ED.sel.size ? 'Selecione primeiro o que vai copiar.' : ED.pts.length ? 'Ponto de destino (ou digite a distância).' : 'Ponto base.',
   cota: () => ['Cota: clique a primeira face (encaixa nas linhas).', 'Clique a segunda face.', 'Clique onde fica a linha da cota (ou Enter: na própria medida).'][ED.pts.length] || '',
@@ -489,8 +513,9 @@ function telaEditor() {
   const t = S.tipo, lado = S.lado != null ? S.lado : !matchMedia('(max-width: 860px)').matches;   // painel ao lado: aberto no computador, fechado no celular
   const fb = k => { const x = FERRS.find(y => y[0] === k); return bt(`data-ferr="${k}" aria-pressed="${ED.ferr === k}"`, k, x[1], x[2]); };
   const grp = (nome, html) => `<div class="grp"><div class="bts">${html}</div><small>${nome}</small></div>`;
-  C.innerHTML = `<div class="ed"><div class="edtop"><div class="fins fins-ed" role="group" aria-label="Finais">${t.finais.map(g => `<button class="fin" data-fin="${esc(g.final)}" aria-pressed="${g.final === f.final}">${esc(g.final)}</button>`).join('')}</div>
-      <span class="muted" id="edSelN"></span><button class="opt" id="edLado" aria-pressed="${lado}" style="margin-left:auto">Camadas</button></div>
+  C.innerHTML = `<div class="ed"><div class="selfin"><div class="selcab"><b>Apartamento</b><span class="muted">${t.finais.length} finais</span><span class="muted" id="edSelN"></span><button class="opt" id="edLado" aria-pressed="${lado}">Camadas</button></div>
+      <div class="fins fins-ed" role="group" aria-label="Final do apartamento">${t.finais.map(g => `<button class="fin" data-fin="${esc(g.final)}" aria-pressed="${g.final === f.final}">${esc(g.final)}</button>`).join('')}</div>
+      <div class="planta-id"><i></i>Planta do final ${esc(f.final)}${f.pavs && f.pavs.length ? ' · ' + pavsTexto(f) + ' pavimento' : ''}</div></div>
     <div class="faixa" role="toolbar" aria-label="Ferramentas do desenho">
       ${grp('Histórico', bt('id="edUndo"', 'desfazer', 'Desfazer', 'Ctrl+Z') + bt('id="edRedo"', 'refazer', 'Refazer', 'Ctrl+Y'))}
       ${grp('Desenhar', fb('linha') + fb('trazer') + `<label class="tb tsel" title="Tipo da linha nova"><select id="edCat" aria-label="Tipo da linha nova">${CATS_LINHA.map(c => `<option value="${c[0]}" ${ED.cat === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select><span>Tipo</span></label>`)}
@@ -586,6 +611,8 @@ function ligarEditor() {
     if (ED.ferr === 'sel') {
       // ponta de linha selecionada: arrastar
       for (const l of d.linhas) if (ED.sel.has(l.id)) for (const k of ['a', 'b']) if (Math.hypot(SX(l[k][0]) - x, SY(l[k][1]) - y) < 10) { guardar(); ED.arr = { l, k }; ED.pts = [l[k === 'a' ? 'b' : 'a']]; return; }
+      // cota: arrastar leva a cota inteira para o lado (só no sentido perpendicular a ela; a medida não muda), para o número não cair em cima de nada
+      const cH = !e.shiftKey && acharCota(finalSel(), w, tol); if (cH && !ED_.achar(d, w, tol * 0.6, fora)) { guardar(); ED.sel.clear(); ED.sel.add(cH.id); ED.arrC = { c: cH, w0: w, a0: cH.a.slice(), b0: cH.b.slice(), moveu: false }; desenharEd(); infoEd(); return; }
       const h = ED_.achar(d, w, tol, fora) || (c => c && { id: c.id })(acharCota(finalSel(), w, tol)); if (h) { if (!e.shiftKey) ED.sel.clear(); ED.sel.has(h.id) && e.shiftKey ? ED.sel.delete(h.id) : ED.sel.add(h.id); desenharEd(); infoEd(); return; }
       if (!e.shiftKey) ED.sel.clear(); ED.jan = { a: w, b: w, x, y }; desenharEd(); infoEd(); return; }
     if (ED.ferr === 'aparar' || ED.ferr === 'estender') { const h = ED_.achar({ linhas: d.linhas, pecas: [], textos: [] }, w, tol, fora); if (!h) return toast('Clique numa linha.');
@@ -606,9 +633,12 @@ function ligarEditor() {
     if (pin && P.size === 2) { const [a, b] = [...P.values()]; S.view.s = Math.max(2, Math.min(4000, pin.s * Math.hypot(a[0] - b[0], a[1] - b[1]) / pin.d)); desenharEd(); return; }
     if (pan) { S.view.cx = pan.cx - (x - pan.x) / S.view.s; S.view.cy = pan.cy + (y - pan.y) / S.view.s; desenharEd(); return; }
     if (ED.jan) { ED.jan.b = [WX(x), WY(y)]; desenharEd(); return; }
+    if (ED.arrC) { const k = ED.arrC, dx = k.b0[0] - k.a0[0], dy = k.b0[1] - k.a0[1], L = Math.hypot(dx, dy) || 1, n = [-dy / L, dx / L], dd = (WX(x) - k.w0[0]) * n[0] + (WY(y) - k.w0[1]) * n[1], r = v => Math.round(v * 1e4) / 1e4;
+      k.c.a = [r(k.a0[0] + n[0] * dd), r(k.a0[1] + n[1] * dd)]; k.c.b = [r(k.b0[0] + n[0] * dd), r(k.b0[1] + n[1] * dd)]; if (Math.abs(dd) > 0.005) k.moveu = true; desenharEd(); return; }
     ED.cursor = pontoMundo(x, y); if (ED.arrP != null) { finalSel().poly[ED.arrP] = ED.cursor.map(v => Math.round(v * 1e4) / 1e4); desenharEd(); return; } if (ED.arr) { ED.arr.l[ED.arr.k] = ED.cursor.map(v => Math.round(v * 1e4) / 1e4); ED.arr.l.livre = 1; } desenharEd(); };
   const fim = e => { P.delete(e.pointerId); if (P.size < 2) pin = null; if (!P.size) pan = null;
     if (ED.arr) { ED.arr = null; ED.pts = []; salvarLogo(); infoEd(); }
+    if (ED.arrC) { const k = ED.arrC; ED.arrC = null; if (k.moveu) salvarLogo(); else ED.hist.pop(); infoEd(); }
     if (ED.arrP != null) { const P0 = finalSel().poly, i = ED.arrP, [x, y] = pontoTela(e); ED.arrP = null;
       if (ED.arrP0 && Math.hypot(x - ED.arrP0[0], y - ED.arrP0[1]) < 4) { ED.hist.pop(); desenharEd(); infoEd(); return; }   // só um clique: canto selecionado
       // solto em cima do canto vizinho: junta os dois
@@ -899,8 +929,8 @@ function telaModelo() {
   // engrenagem: a base só para quem a edita; arquivo (exportar/importar) só sem banco
   if (window.AppObra && AppObra.itemMenu && podeBase()) for (const [r, f] of Object.entries(MENU)) if (!NV.n || !/\(arquivo\)/.test(r)) AppObra.itemMenu(r, f);
   S.tipo = await DB.ler('tipoA') || null; S.modelo = await DB.ler('modelo') || {}; S.unis = await DB.ler('unidadesA') || {}; if (S.tipo && S.tipo.finais[0]) S.sel = S.tipo.finais[0].final; abas(); tela();
-  if (!NV.n) return sinc('só neste navegador (sem banco)');
-  sinc('conectado ao banco');
+  if (!NV.n) return sinc('só neste navegador');
+  sinc('conectado'); if (NV.n.obras && NV.n.obras.obter) NV.n.obras.obter(NV.n.obraId).then(o => { if (o && o.nome) $('subObra').textContent = o.nome; }).catch(() => {});
   try { if (await puxar()) refazer(); } catch (e) { console.warn(e); toast('Sem conexão com o banco: mostrando a cópia deste aparelho.'); }
   subir(); addEventListener('online', subir);
   NV.n.db.collection('ab2u').onSnapshot(sn => { if (juntarUnis(sn.docs).length) refazer(); });

@@ -78,6 +78,17 @@ srv.listen(0, async () => {
     const d02 = await ler02(); await p.keyboard.press('Control+z'); await p.waitForTimeout(500);
     if (await ler02() !== d02) falha('Ctrl+Z no final 02 trocou o desenho dele (histórico do 01)');
     await p.click('[data-fin="01"]');
+    // arrastar uma cota: vai inteira para o lado (perpendicular a ela), mesma medida e mesmo id; Ctrl+Z volta
+    { await p.keyboard.press('Escape'); await p.click('[data-ferr="sel"]');
+      const lerC = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais[0].cotas); }; }));
+      await p.waitForTimeout(500); const c0 = (await lerC())[0], m = [(c0.a[0] + c0.b[0]) / 2, (c0.a[1] + c0.b[1]) / 2], [cx, cy] = await telaEd(m[0], m[1]);
+      const hor = Math.abs(c0.b[0] - c0.a[0]) > Math.abs(c0.b[1] - c0.a[1]);
+      await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx + (hor ? 0 : 20), cy + (hor ? 20 : 0), { steps: 3 }); await p.mouse.move(cx + (hor ? 10 : 40), cy + (hor ? 40 : 10), { steps: 3 }); await p.mouse.up(); await p.waitForTimeout(600);
+      const c1 = (await lerC()).find(c => c.id === c0.id), L = c => Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]);
+      const mov = hor ? [c1.a[0] - c0.a[0], c1.a[1] - c0.a[1]] : [c1.a[0] - c0.a[0], c1.a[1] - c0.a[1]];
+      console.log('cota arrastada:', JSON.stringify(c0.a), '→', JSON.stringify(c1.a));
+      if (!c1 || Math.abs(L(c1) - L(c0)) > 1e-6 || (hor ? Math.abs(mov[0]) > 1e-6 || !(Math.abs(mov[1]) > 0.05) : Math.abs(mov[1]) > 1e-6 || !(Math.abs(mov[0]) > 0.05))) falha('arrastar a cota: devia ir só para o lado, com a mesma medida');
+      await p.keyboard.press('Control+z'); await p.waitForTimeout(600); const c2 = (await lerC()).find(c => c.id === c0.id); if (JSON.stringify(c2.a) !== JSON.stringify(c0.a)) falha('Ctrl+Z não voltou a cota'); }
     // medições: o apto 401 abre na primeira cota; medir uma (247) e marcar outra como igual ao projeto
     await p.getByRole('button', { name: 'Medições' }).click(); await p.waitForSelector('#cVal');
     const prog = await p.textContent('.prog'), nC = +(prog.match(/de (\d+) medidas/) || [])[1]; console.log('medições:', prog); if (!(nC >= 2)) falha('poucas cotas propostas: ' + prog);
