@@ -71,7 +71,8 @@ details>summary{font:700 .95rem var(--f-disp);cursor:pointer;min-height:32px}
 .ed{display:grid;gap:8px}.edtop{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.edtop .ibtn{display:inline-flex;gap:4px;align-items:center}
 .faixa{display:flex;flex-wrap:wrap;gap:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px;position:sticky;top:0;z-index:3;box-shadow:0 2px 8px rgba(0,0,0,.06)}
 .grp{display:grid;justify-items:center;padding:0 4px;border-right:1px solid var(--line)}
-.faixa .tsel select{width:92px;padding:4px}.grp:last-child{border-right:0}.grp>small{font:600 .66rem var(--f-body);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:2px 0 1px}
+.faixa .tsel select{width:92px;padding:4px}.grp:last-child{border-right:0}
+.tb[hidden]{display:none}.pastac{display:contents}.pastac[hidden]{display:none}.tb.pasta[aria-expanded="true"]{background:var(--bg);border-color:var(--line)}.grp>small{font:600 .66rem var(--f-body);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:2px 0 1px}
 .bts{display:flex;gap:2px;align-items:stretch}.tb{display:grid;justify-items:center;align-content:center;gap:2px;min-width:48px;min-height:50px;padding:4px 4px;background:none;border:1px solid transparent;border-radius:8px;color:var(--ink);font:600 .7rem var(--f-body);cursor:pointer}
 .tb:hover{background:var(--bg);border-color:var(--line)}.tb[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.tb:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .tsel{display:grid;gap:2px;font:600 .66rem var(--f-body);color:var(--muted);align-content:center;padding:0 4px}.tsel select{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:6px;color:var(--ink);font-size:.9rem;min-height:36px}.edbar{position:sticky;top:0;z-index:3;background:var(--bg);padding:4px 0}.edbar .opt small,.edbar .chk small{opacity:.65;font-size:.7rem;font-family:var(--f-mono)}
@@ -368,7 +369,7 @@ function ligarLado(C, t) {
     try { await leitores(); const dxf = DXFLeitor.lerDXF(await arq.arrayBuffer()), maq = DI_.maquinasDXF(dxf, B.unidadeDe(dxf)); if (!maq.length) throw new Error('não achei blocos de condensadora ou evaporadora no DXF.');
       const n = DI_.anexarDesenhos(t.disc.clima.pontos, maq, t.ref.M); if (!n) throw new Error('as máquinas do DXF não casaram com as do IFC.');
       await salvarTipo(); toast(n + ' máquinas com o desenho do CAD.'); telaBase(); } catch (er) { console.error(er); mD('Não foi possível: ' + (er.message || er), true); } };
-  C.querySelectorAll('[data-dvis]').forEach(c => c.onchange = async () => { t.vis.disc = Object.assign(t.vis.disc || {}, { [c.dataset.dvis]: c.checked }); await salvarTipo(); redesenha(); });
+  C.querySelectorAll('[data-dvis]').forEach(c => c.onchange = async () => { t.vis.disc = Object.assign(t.vis.disc || {}, { [c.dataset.dvis]: c.checked }); if (ED.pastas) delete ED.pastas[c.dataset.dvis]; mostrarPastas(); await salvarTipo(); redesenha(); });
   previaLocal();
 }
 /* ---------------- planta (canvas) ---------------- */
@@ -410,10 +411,11 @@ function desenhar() {
 // pontos das disciplinas na tela, com os símbolos da prancha (telaPdf em px). so: só esta disciplina (Medições)
 const COR_DISC = { eletrica: [214, 150, 0], gas: [196, 70, 190], hidraulica: [30, 160, 205], clima: [20, 160, 130] };
 // tubulação de gás (f.gas: trechos [[x,y]…]) em amarelo, a cor das tubulações de gás natural (NR 26 / NBR 6493)
-const COR_TUBO = '#e8b500', COR_TUBO_PDF = [222, 170, 0];
+const COR_TUBO = '#e8b500', COR_TUBO_PDF = [222, 170, 0], RAIO_TUBO = 0.3;   // raio das curvas do tubo (m), se o trecho não tiver o seu
+const ptsTubo = t => ED_.curvar(t.pts, t.r != null ? t.r : RAIO_TUBO);
 function desenharTubos(c, f) { for (const t of (f && f.gas) || []) { if (t.pts.length < 2) continue; const sel = S.aba === 'base' && ED.sel.has(t.id);
-  c.strokeStyle = sel ? tok('--sel') : COR_TUBO; c.lineWidth = sel ? 4 : 3; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath(); t.pts.forEach((q, i) => i ? c.lineTo(SX(q[0]), SY(q[1])) : c.moveTo(SX(q[0]), SY(q[1]))); c.stroke(); } }
-function desenharTubosPdf(pdf, X, Y, f) { pdf.setDrawColor(...COR_TUBO_PDF); pdf.setLineWidth(0.5); for (const t of (f && f.gas) || []) for (let i = 1; i < t.pts.length; i++) pdf.line(X(t.pts[i - 1][0]), Y(t.pts[i - 1][1]), X(t.pts[i][0]), Y(t.pts[i][1])); }
+  c.strokeStyle = sel ? tok('--sel') : COR_TUBO; c.lineWidth = sel ? 4 : 3; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath(); ptsTubo(t).forEach((q, i) => i ? c.lineTo(SX(q[0]), SY(q[1])) : c.moveTo(SX(q[0]), SY(q[1]))); c.stroke(); } }
+function desenharTubosPdf(pdf, X, Y, f) { pdf.setDrawColor(...COR_TUBO_PDF); pdf.setLineWidth(0.5); for (const t of (f && f.gas) || []) { const q = ptsTubo(t); for (let i = 1; i < q.length; i++) pdf.line(X(q[i - 1][0]), Y(q[i - 1][1]), X(q[i][0]), Y(q[i][1])); } }
 function desenharDiscTela(c, f, todo, uni, selId, so) {
   const t = S.tipo; if (!t || !t.disc) return; const tp = PR.telaPdf(c, 1, () => {}), kk = Math.max(0.7, Math.min(6, S.view.s * 0.05)), PTt = mm => mm * 1.3 / 0.3528;
   for (const k of Object.keys(t.disc)) { if (so ? so !== k : !(t.vis.disc || {})[k]) continue;
@@ -510,11 +512,15 @@ const PEDE = { cotag: () => (ED.pts.length === 0 ? 'Cota do tubo: clique no tubo
   contorno: () => ED.vSel != null ? 'Canto selecionado: Delete (ou Apagar ponto) apaga. Arraste para mover; solto em cima do vizinho, junta.' : 'Contorno (área que aparece): arraste os cantos; clique no meio de um lado cria um canto; clique num canto e Delete, ou botão direito nele, apaga. Limpar contorno tira os cantos desnecessários.', trazer: 'Clique numa linha clara (do DXF) para trazer para o desenho.' };
 // fecha o trecho de tubo em andamento (um trecho de um ponto só não fica)
 function fecharTubo() { if (!ED.tuboId) return; const f = finalSel(); if (f && f.gas) f.gas = f.gas.filter(t => t.pts.length >= 2); ED.tuboId = null; }
-function ferramenta(f) { fecharTubo(); if (f === 'alinhar' && ED.ferr !== 'alinhar') ED.antes = ED.ferr === 'sel' ? 'linha' : ED.ferr; ED.ferr = f; ED.vSel = null; ED.pts = []; ED.buf = ''; ED.jan = null; document.querySelectorAll('[data-ferr]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ferr === f)); infoEd(); desenharEd(); }
+// pastas de ferramentas por disciplina: o usuário abre e fecha; sem escolha, abre quando a camada da disciplina está ligada
+const pastaAberta = k => ED.pastas && k in ED.pastas ? ED.pastas[k] : !!(S.tipo && S.tipo.vis.disc && S.tipo.vis.disc[k] && S.tipo.disc && S.tipo.disc[k]);
+function mostrarPastas() { document.querySelectorAll('[data-pasta]').forEach(b => { const ab = pastaAberta(b.dataset.pasta); b.setAttribute('aria-expanded', ab); const c = document.querySelector(`[data-pastac="${b.dataset.pasta}"]`); if (c) c.hidden = !ab; }); }
+function ferramenta(f) { fecharTubo(); ['edTmenos', 'edTmais'].forEach(id => { const b = $(id); if (b) b.hidden = f !== 'titulo'; }); if (f === 'alinhar' && ED.ferr !== 'alinhar') ED.antes = ED.ferr === 'sel' ? 'linha' : ED.ferr; ED.ferr = f; ED.vSel = null; ED.pts = []; ED.buf = ''; ED.jan = null; document.querySelectorAll('[data-ferr]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ferr === f)); infoEd(); desenharEd(); }
 function infoEd() { const p = PEDE[ED.ferr], t = typeof p === 'function' ? p() : p, el = $('edCmd'); if (el) { el.textContent = (ED.buf ? '› ' + ED.buf + '   ' : '') + t; el.title = t; }
   const um = ED.sel.size === 1 && desenhoSel().linhas.find(l => ED.sel.has(l.id)), cp = $('edComp'); if (cp) { cp.hidden = !um; if (um) { $('edCompV').value = Math.round(ED_.dist(um.a, um.b) * 1000) / 10; $('edCompAng').textContent = 'Ângulo ' + angTxt(Math.atan2(um.b[1] - um.a[1], um.b[0] - um.a[0])); } }
   const ga = $('edAng'); if (ga) ga.textContent = ED.refAng ? angTxt(ED.refAng) : '';
   const n = $('edSelN'); if (n) n.textContent = ED.sel.size ? ED.sel.size + ' selecionado(s)' : '';
+  const tS = ED.sel.size === 1 && (finalSel().gas || []).find(t => ED.sel.has(t.id)), rd = $('edRaio'); if (rd) { rd.hidden = !tS; if (tS) $('edRaioV').value = Math.round((tS.r != null ? tS.r : RAIO_TUBO) * 100); }
   const vl = $('edValL'); if (vl) vl.hidden = !['linha', 'mover', 'copiar'].includes(ED.ferr); }   // medida digitada: só nessas (no teclado do computador dá para digitar direto)
 function telaEditor() {
   const C = $('corpo'), f = finalSel();
@@ -532,17 +538,17 @@ function telaEditor() {
       ${grp('Desenhar', fb('linha') + fb('trazer') + `<label class="tb tsel" title="Tipo da linha nova"><select id="edCat" aria-label="Tipo da linha nova">${CATS_LINHA.map(c => `<option value="${c[0]}" ${ED.cat === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select><span>Tipo</span></label>`)}
       ${grp('Modificar', fb('sel') + fb('mover') + fb('copiar') + fb('aparar') + fb('estender') + bt('id="edDel"', 'apagar', 'Apagar', 'Del'))}
       ${grp('Precisão', bt('id="edOrto"', 'orto', 'Orto', 'F8', `aria-pressed="${ED.orto}"`) + fb('alinhar').replace('data-ferr="alinhar"', 'id="edAlin" data-ferr="alinhar"').replace('</span></button>', ' <small id="edAng">' + (ED.refAng ? angTxt(ED.refAng) : '') + '</small></span></button>'))}
-      ${grp('Área', fb('contorno') + bt('id="edVDel"', 'pontoX', 'Apagar canto', 'Del ou botão direito') + bt('id="edLimpar"', 'limpar', 'Limpar cantos', ''))}
+      ${grp('Área', fb('contorno'))}
       ${grp('Cotas', fb('cota') + bt('id="edPropor"', 'propor', 'Propor cotas', ''))}
-      ${grp('Gás', fb('tubo') + fb('cotag'))}
-      ${grp('Título', fb('titulo') + '<button class="tb" id="edTmenos" title="Título menor"><b class="tt">A−</b><span>Menor</span></button><button class="tb" id="edTmais" title="Título maior"><b class="tt">A+</b><span>Maior</span></button>')}
+      ${grp('Disciplinas', `<button class="tb pasta" data-pasta="gas" aria-expanded="${pastaAberta('gas')}" title="Ferramentas de gás">${ico('tubo')}<span>Gás ▾</span></button><span class="pastac" data-pastac="gas" ${pastaAberta('gas') ? '' : 'hidden'}>${fb('tubo') + fb('cotag')}</span>`)}
+      ${grp('Título', fb('titulo') + `<button class="tb" id="edTmenos" title="Título menor" ${ED.ferr === 'titulo' ? '' : 'hidden'}><b class="tt">A−</b><span>Menor</span></button><button class="tb" id="edTmais" title="Título maior" ${ED.ferr === 'titulo' ? '' : 'hidden'}><b class="tt">A+</b><span>Maior</span></button>`)}
     </div>
     <div class="edcorpo ${lado ? '' : 'sem'}"><aside class="card base lado">${ladoBase(t)}</aside>
       <div class="plano ed-plano" id="plano"><canvas id="cv" aria-label="Desenho do final ${esc(f.final)}"></canvas><div class="pov"><button class="ibtn" id="bFit" title="Enquadrar">${ico('enquadrar')}</button></div></div></div>
     <div class="row edrod"><span class="cmd" id="edCmd" role="status"></span>
       <span id="edComp" hidden class="row"><label class="fld in">Comprimento (cm)<input id="edCompV" inputmode="decimal" style="width:90px"></label><button class="opt" id="edCompOk">Aplicar</button><small class="muted" id="edCompAng"></small>
         <label class="fld in">Tipo<select id="edSelCat">${CATS_LINHA.map(c => `<option value="${c[0]}">${c[1]}</option>`).join('')}</select></label></span>
-      <label class="fld in" id="edValL" hidden>Medida <input id="edVal" inputmode="decimal" placeholder="250 · 250<45 · @30;-12" style="width:150px"></label></div></div>`;
+      <span id="edRaio" hidden class="row"><label class="fld in">Raio das curvas (cm)<input id="edRaioV" inputmode="decimal" style="width:70px"></label><button class="opt" id="edRaioOk">Aplicar</button></span><label class="fld in" id="edValL" hidden>Medida <input id="edVal" inputmode="decimal" placeholder="250 · 250<45 · @30;-12" style="width:150px"></label></div></div>`;
   document.querySelectorAll('[data-ferr]').forEach(b => b.onclick = () => ferramenta(b.dataset.ferr));
   C.querySelectorAll('[data-fin]').forEach(b => b.onclick = () => { S.sel = b.dataset.fin; ED.sel.clear(); S.view = null; telaBase(); });
   $('edLado').onclick = () => { S.lado = !lado; telaEditor(); };
@@ -550,8 +556,10 @@ function telaEditor() {
   $('edTmenos').onclick = () => tam(1 / 1.2); $('edTmais').onclick = () => tam(1.2);
   ligarLado(C, t);
   $('edPropor').onclick = () => { const f = finalSel(), nA = cotasArq(f).length; if (nA && !confirm('Trocar as ' + nA + ' cota(s) deste final pelas propostas? (as medidas já feitas nelas ficam sem cota)')) return; guardar(); const novas = proporCotas(f); f.cotas = (f.cotas || []).filter(c => c.disc).concat(novas); salvarLogo(); desenharEd(); toast(novas.length + ' cota(s) proposta(s). Confira e ajuste.'); };
-  $('edDel').onclick = apagarSel; $('edVDel').onclick = () => apagarCanto(ED.vSel);
-  $('edLimpar').onclick = () => { const f = finalSel(), n = f.poly.length, novo = ED_.limparContorno(f.poly); if (novo.length === n) return toast('O contorno já está limpo.'); guardar(); f.poly = novo; ED.vSel = null; RECS.delete(S.sel); salvarLogo(); desenharEd(); toast((n - novo.length) + ' canto(s) desnecessário(s) tirado(s).'); }; $('edUndo').onclick = () => desfazer(false); $('edRedo').onclick = () => desfazer(true);
+  $('edDel').onclick = apagarSel;
+  $('edRaioOk').onclick = () => { const t = (finalSel().gas || []).find(x => ED.sel.has(x.id)), v = +String($('edRaioV').value).replace(',', '.'); if (!t) return; if (!(v >= 0 && v <= 300)) return toast('Raio em cm, de 0 (quina, com joelho) a 300.'); guardar(); t.r = v / 100; salvarLogo(); desenharEd(); infoEd(); };
+  C.querySelectorAll('[data-pasta]').forEach(b => b.onclick = () => { const k = b.dataset.pasta; ED.pastas = Object.assign(ED.pastas || {}, { [k]: !pastaAberta(k) }); mostrarPastas(); });
+  $('edUndo').onclick = () => desfazer(false); $('edRedo').onclick = () => desfazer(true);
   $('edOrto').onclick = () => { ED.orto = !ED.orto; $('edOrto').setAttribute('aria-pressed', ED.orto); }; $('edCat').onchange = () => { ED.cat = $('edCat').value; };
   $('edCompOk').onclick = () => { const id = [...ED.sel][0]; guardar(); if (ED_.comprimento(desenhoSel(), id, +String($('edCompV').value).replace(',', '.'))) { salvarLogo(); desenharEd(); infoEd(); } };
   $('edSelCat').onchange = () => { guardar(); desenhoSel().linhas.forEach(l => { if (ED.sel.has(l.id)) l.cat = $('edSelCat').value; }); salvarLogo(); desenharEd(); };
