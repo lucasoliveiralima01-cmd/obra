@@ -508,7 +508,7 @@ const foto = () => JSON.stringify({ d: finalSel().desenho, p: finalSel().poly, c
 const guardar = () => { ED.hist.push(foto()); if (ED.hist.length > 60) ED.hist.shift(); ED.futuro = []; };
 function desfazer(volta) { const f = finalSel(), de = volta ? ED.futuro : ED.hist, para = volta ? ED.hist : ED.futuro; if (!de.length) return toast(volta ? 'Nada para refazer.' : 'Nada para desfazer.');
   para.push(foto()); const o = JSON.parse(de.pop()); f.desenho = o.d; f.poly = o.p; f.cotas = o.c || []; f.gas = o.g || []; ED.tuboId = null; ED.pts = []; if (o.r) f.rotulo = o.r; else delete f.rotulo; previaLocal(); ED.sel.clear(); salvarLogo(); desenharEd(); infoEd(); }
-const PEDE = { selTubo: 'Tubo selecionado: arraste os quadrados (pontas e quinas) para mover; arraste os círculos (começo/fim da curva) para mudar aquela curva; Delete apaga.', cotag: () => (ED.pts.length === 0 ? 'Cota do tubo: clique no tubo de gás' : ED.pts.length === 1 ? 'Cota do tubo: clique na parede (ou no ponto) de referência' : 'Cota do tubo: clique onde fica a linha da cota (ou Enter)') + '; cada apartamento mede o seu valor nas Medições.', tubo: () => ED.pts.length ? 'Tubo de gás: próximo ponto (encaixa nos pontos de gás e nos outros tubos); Enter termina o trecho, Esc sai.' : 'Tubo de gás: clique onde a tubulação entra (porta) e siga até cada ponto; para uma derivação, comece em cima de um tubo já desenhado.', sel: 'Clique numa linha (Shift soma) ou arraste uma janela. Arraste a ponta de uma linha selecionada para mover; arraste uma cota para afastá-la para o lado.', linha: () => ED.pts.length ? 'Próximo ponto: clique, ou digite o comprimento em cm (250, 250<45, @30;-12) e Enter. Esc termina.' : 'Primeiro ponto da linha.',
+const PEDE = { selTubo: 'Tubo: arraste o trecho para levá-lo para o lado (continua alinhado); quadrados movem pontas e quinas; círculos mudam aquela curva; Mover leva o tubo inteiro; Delete apaga.', cotag: () => (ED.pts.length === 0 ? 'Cota do tubo: clique no tubo de gás' : ED.pts.length === 1 ? 'Cota do tubo: clique na parede (ou no ponto) de referência' : 'Cota do tubo: clique onde fica a linha da cota (ou Enter)') + '; cada apartamento mede o seu valor nas Medições.', tubo: () => ED.pts.length ? 'Tubo de gás: próximo ponto (encaixa nos pontos de gás e nos outros tubos); Enter termina o trecho, Esc sai.' : 'Tubo de gás: clique onde a tubulação entra (porta) e siga até cada ponto; para uma derivação, comece em cima de um tubo já desenhado.', sel: 'Clique numa linha (Shift soma) ou arraste uma janela. Arraste a ponta de uma linha selecionada para mover; arraste uma cota para afastá-la para o lado.', linha: () => ED.pts.length ? 'Próximo ponto: clique, ou digite o comprimento em cm (250, 250<45, @30;-12) e Enter. Esc termina.' : 'Primeiro ponto da linha.',
   aparar: 'Clique no trecho da linha a tirar (entre dois cruzamentos).', estender: 'Clique perto da ponta da linha a estender até a próxima.', mover: () => !ED.sel.size ? 'Selecione primeiro o que vai mover.' : ED.pts.length ? 'Ponto de destino (ou digite a distância).' : 'Ponto base.',
   copiar: () => !ED.sel.size ? 'Selecione primeiro o que vai copiar.' : ED.pts.length ? 'Ponto de destino (ou digite a distância).' : 'Ponto base.',
   cota: () => ['Cota: clique a primeira face (encaixa nas linhas).', 'Clique a segunda face.', 'Clique onde fica a linha da cota (ou Enter: na própria medida).'][ED.pts.length] || '',
@@ -619,6 +619,7 @@ function clique(p) {
   if (ED.ferr === 'linha') { if (ED.pts.length) { guardar(); const nl = ED_.linha(d, ED.pts[ED.pts.length - 1], p, ED.cat); if (nl) nl.livre = 1; salvarLogo(); } ED.pts.push(p); }
   else if (ED.ferr === 'mover' || ED.ferr === 'copiar') { if (!ED.sel.size) return toast('Selecione primeiro.'); if (!ED.pts.length) ED.pts.push(p);
     else { guardar(); const b = ED.pts[0], dx = p[0] - b[0], dy = p[1] - b[1], f = finalSel(), novos = ED_.mover(d, [...ED.sel], dx, dy, ED.ferr === 'copiar');
+      for (const t of (f.gas || []).slice()) if (ED.sel.has(t.id)) { const n = ED.ferr === 'copiar' ? Object.assign({}, t, { id: 'g' + Date.now().toString(36) + novos.length }) : t; n.pts = t.pts.map(q => [q[0] + dx, q[1] + dy]); if (n !== t) { f.gas.push(n); novos.push(n.id); } }
       for (const c of (f.cotas || []).slice()) if (ED.sel.has(c.id)) { const n = ED.ferr === 'copiar' ? CT_.nova(c.a, c.b, c.off, c.amb) : c; n.a = [c.a[0] + dx, c.a[1] + dy]; n.b = [c.b[0] + dx, c.b[1] + dy]; if (n !== c) { f.cotas.push(n); novos.push(n.id); } } if (ED.ferr === 'copiar') ED.sel = new Set(novos); salvarLogo(); ED.pts = []; if (ED.ferr === 'mover') ferramenta('sel'); } }
   desenharEd(); infoEd();
 }
@@ -629,7 +630,7 @@ function alvosTubo(excl) { const f = finalSel(), o = []; excl = excl || ED.tuboI
   for (const t of f.gas || []) if (t.id !== excl) for (let i = 0; i + 1 < t.pts.length; i++) o.push({ a: t.pts[i], b: t.pts[i + 1] });
   return o; }
 // o tubo mais perto do clique (até tol), com a distância
-const acharTubo = (f, w, tol) => { let m = null; for (const t of f.gas || []) for (let i = 1; i < t.pts.length; i++) { const dd = ED_.distSeg(w, t.pts[i - 1], t.pts[i]); if (dd < tol && (!m || dd < m.dd)) m = { id: t.id, dd }; } return m; };
+const acharTubo = (f, w, tol) => { let m = null; for (const t of f.gas || []) for (let i = 1; i < t.pts.length; i++) { const dd = ED_.distSeg(w, t.pts[i - 1], t.pts[i]); if (dd < tol && (!m || dd < m.dd)) m = { id: t.id, dd, t, i }; } return m; };
 function pontoMundo(x, y) { let p = [WX(x), WY(y)]; const tol = 12 / S.view.s, de = ED.pts[ED.pts.length - 1];
   const d = desenhoSel(), alvo = ED.arr ? { linhas: d.linhas.filter(l => l !== ED.arr.l) } : d;   // arrastando uma ponta: não encaixa na própria linha
   ED.snap = ED.ferr === 'sel' && !ED.arr ? null : ED_.encaixe(alvo, p, tol, de, fundo().filter(sg => Math.abs(sg.a[0] - p[0]) < 3 && Math.abs(sg.a[1] - p[1]) < 3).concat(ED.ferr === 'tubo' || ED.ferr === 'cotag' ? alvosTubo() : [])); if (ED.snap) return ED.snap.p.slice();   // encaixa também nas linhas claras do fundo
@@ -655,7 +656,7 @@ function ligarEditor() {
       for (const l of d.linhas) if (ED.sel.has(l.id)) for (const k of ['a', 'b']) if (Math.hypot(SX(l[k][0]) - x, SY(l[k][1]) - y) < 10) { guardar(); ED.arr = { l, k }; ED.pts = [l[k === 'a' ? 'b' : 'a']]; return; }
       // cota: arrastar leva a cota inteira para o lado (só no sentido perpendicular a ela; a medida não muda), para o número não cair em cima de nada
       const tH = acharTubo(finalSel(), w, tol), hL = tH && ED_.achar(d, w, tol, fora); if (tH && (!hL || tH.dd <= hL.dd)) {   // tubo por cima das linhas: vence o mais perto do clique
-        if (!e.shiftKey) ED.sel.clear(); ED.sel.add(tH.id); desenharEd(); infoEd(); return; }
+        if (!e.shiftKey) ED.sel.clear(); ED.sel.add(tH.id); if (!e.shiftKey) { guardar(); ED.arrS = { t: tH.t, i: tH.i, w0: w, a0: tH.t.pts[tH.i - 1].slice(), b0: tH.t.pts[tH.i].slice(), moveu: false }; } desenharEd(); infoEd(); return; }
       const cH = !e.shiftKey && acharCota(finalSel(), w, tol); if (cH && !ED_.achar(d, w, tol * 0.6, fora)) { guardar(); ED.sel.clear(); ED.sel.add(cH.id); ED.arrC = { c: cH, w0: w, a0: cH.a.slice(), b0: cH.b.slice(), moveu: false }; desenharEd(); infoEd(); return; }
       const h = ED_.achar(d, w, tol, fora) || (c => c && { id: c.id })(acharCota(finalSel(), w, tol)); if (h) { if (!e.shiftKey) ED.sel.clear(); ED.sel.has(h.id) && e.shiftKey ? ED.sel.delete(h.id) : ED.sel.add(h.id); desenharEd(); infoEd(); return; }
       if (!e.shiftKey) ED.sel.clear(); ED.jan = { a: w, b: w, x, y }; desenharEd(); infoEd(); return; }
@@ -677,6 +678,9 @@ function ligarEditor() {
     if (pin && P.size === 2) { const [a, b] = [...P.values()]; S.view.s = Math.max(2, Math.min(4000, pin.s * Math.hypot(a[0] - b[0], a[1] - b[1]) / pin.d)); desenharEd(); return; }
     if (pan) { S.view.cx = pan.cx - (x - pan.x) / S.view.s; S.view.cy = pan.cy + (y - pan.y) / S.view.s; desenharEd(); return; }
     if (ED.jan) { ED.jan.b = [WX(x), WY(y)]; desenharEd(); return; }
+    // trecho do tubo arrastado: vai inteiro para o lado (perpendicular a ele, continua alinhado); os trechos vizinhos acompanham
+    if (ED.arrS) { const k = ED.arrS, dx = k.b0[0] - k.a0[0], dy = k.b0[1] - k.a0[1], L = Math.hypot(dx, dy) || 1, n = [-dy / L, dx / L], dd = (WX(x) - k.w0[0]) * n[0] + (WY(y) - k.w0[1]) * n[1], r = v => Math.round(v * 1e4) / 1e4;
+      k.t.pts[k.i - 1] = [r(k.a0[0] + n[0] * dd), r(k.a0[1] + n[1] * dd)]; k.t.pts[k.i] = [r(k.b0[0] + n[0] * dd), r(k.b0[1] + n[1] * dd)]; if (Math.abs(dd) > 0.005) k.moveu = true; desenharEd(); return; }
     if (ED.arrT) { const a = ED.arrT, w = [WX(x), WY(y)], r = v => Math.round(v * 1e4) / 1e4;
       if (a.k) { const k = a.k, dd = a.lado === 1 ? (k.B[0] - w[0]) * k.u1[0] + (k.B[1] - w[1]) * k.u1[1] : (w[0] - k.B[0]) * k.u2[0] + (w[1] - k.B[1]) * k.u2[1];   // quanto a curva começa antes da quina
         (a.t.rs || (a.t.rs = []))[k.i] = r(Math.max(0, dd) / Math.tan(k.th / 2)); }
@@ -689,6 +693,7 @@ function ligarEditor() {
   const fim = e => { P.delete(e.pointerId); if (P.size < 2) pin = null; if (!P.size) pan = null;
     if (ED.arr) { ED.arr = null; ED.pts = []; salvarLogo(); infoEd(); }
     if (ED.arrT) { ED.arrT = null; ED.snap = null; salvarLogo(); infoEd(); desenharEd(); }
+    if (ED.arrS) { const k = ED.arrS; ED.arrS = null; if (k.moveu) salvarLogo(); else ED.hist.pop(); infoEd(); }
     if (ED.arrC) { const k = ED.arrC; ED.arrC = null; if (k.moveu) salvarLogo(); else ED.hist.pop(); infoEd(); }
     if (ED.arrP != null) { const P0 = finalSel().poly, i = ED.arrP, [x, y] = pontoTela(e); ED.arrP = null;
       if (ED.arrP0 && Math.hypot(x - ED.arrP0[0], y - ED.arrP0[1]) < 4) { ED.hist.pop(); desenharEd(); infoEd(); return; }   // só um clique: canto selecionado

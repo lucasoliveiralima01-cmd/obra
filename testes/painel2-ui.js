@@ -92,6 +92,17 @@ srv.listen(0, async () => {
         const [qx, qy] = await telaEd(...(() => { const u = [(Bv[0] - A[0]) / L, (Bv[1] - A[1]) / L], C = G2[0].pts[2], L2 = Math.hypot(C[0] - Bv[0], C[1] - Bv[1]), u2 = [(C[0] - Bv[0]) / L2, (C[1] - Bv[1]) / L2], th = Math.acos(u[0] * u2[0] + u[1] * u2[1]), t = Math.min(0.3 * Math.tan(th / 2), Math.min(L, L2) / 2); return [Bv[0] - u[0] * t, Bv[1] - u[1] * t]; })());
         await p.mouse.move(qx, qy); await p.mouse.down(); const [bx, by] = await telaEd(Bv[0], Bv[1]); await p.mouse.move((qx * 2 + bx) / 3, (qy * 2 + by) / 3, { steps: 3 }); await p.mouse.up(); await p.waitForTimeout(500);
         const rs = await lerRs(); console.log('raio próprio da quina:', JSON.stringify(rs)); if (!rs || !(rs[1] >= 0)) falha('arrastar o começo da curva não mudou o raio daquela quina'); }
+      // arrastar o meio de um trecho: o trecho vai inteiro para o lado, com a mesma direção
+      { const G3 = await lerG(), P1 = G3[0].pts[1], P2 = G3[0].pts[2], [cx, cy] = await telaEd((P1[0] + P2[0]) / 2, (P1[1] + P2[1]) / 2);
+        await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx, cy - 15, { steps: 3 }); await p.mouse.move(cx, cy - 30, { steps: 3 }); await p.mouse.up(); await p.waitForTimeout(500);
+        const G4 = await lerG(), Q1 = G4[0].pts[1], Q2 = G4[0].pts[2], d1 = [Q1[0] - P1[0], Q1[1] - P1[1]], d2 = [Q2[0] - P2[0], Q2[1] - P2[1]], dir = (A, B) => Math.atan2(B[1] - A[1], B[0] - A[0]);
+        console.log('trecho arrastado:', JSON.stringify([P1, P2]), '→', JSON.stringify([Q1, Q2]));
+        if (Math.hypot(d1[0], d1[1]) < 0.05 || Math.abs(d1[0] - d2[0]) > 1e-3 || Math.abs(d1[1] - d2[1]) > 1e-3 || Math.abs(dir(Q1, Q2) - dir(P1, P2)) > 1e-3) falha('arrastar o trecho devia levá-lo inteiro para o lado, alinhado');
+        // Mover: o tubo inteiro anda o mesmo
+        await p.click('[data-ferr="mover"]'); const [m1x, m1y] = await telaEd(Q1[0], Q1[1]); await p.mouse.click(m1x, m1y); await p.mouse.click(m1x + 40, m1y); await p.waitForTimeout(500);
+        const G5 = await lerG(), dv = G5[0].pts.map((q, i) => [+(q[0] - G4[0].pts[i][0]).toFixed(4), +(q[1] - G4[0].pts[i][1]).toFixed(4)]);
+        console.log('tubo movido:', JSON.stringify(dv)); if (!(dv[0][0] > 0.05) || dv.some(v => Math.abs(v[0] - dv[0][0]) > 1e-3 || Math.abs(v[1] - dv[0][1]) > 1e-3)) falha('Mover devia levar o tubo inteiro');
+        await p.click('[data-ferr="sel"]'); const [sx2, sy2] = await telaEd((G5[0].pts[1][0] + G5[0].pts[2][0]) / 2, (G5[0].pts[1][1] + G5[0].pts[2][1]) / 2); await p.mouse.click(sx2, sy2); await p.waitForTimeout(200); }
       await p.keyboard.press('Delete'); await p.waitForTimeout(600);
       if ((await lerG()).length) falha('Delete não apagou o tubo selecionado');
       await p.keyboard.press('Control+z'); await p.waitForTimeout(600); if ((await lerG()).length !== 1) falha('Ctrl+Z não voltou o tubo');
