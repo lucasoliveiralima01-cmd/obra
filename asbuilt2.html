@@ -51,7 +51,7 @@ details>summary{font:700 .95rem var(--f-disp);cursor:pointer;min-height:32px}
 @media (max-width:860px){.edcorpo{grid-template-columns:1fr}.edcorpo>.lado{order:2;max-height:none}.faixa{flex-wrap:nowrap!important;overflow-x:auto}.faixa .grp{flex:0 0 auto}.edaj .tsel span{display:none}}
 .fins-ed{display:flex;flex-wrap:wrap;gap:4px;grid-template-columns:none}.fins-ed .fin{min-width:42px;padding:0 8px}.edtop{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.edtop .edaj{margin-left:auto;display:flex;gap:4px;align-items:center}.edaj .tb{min-height:40px;padding:2px 6px}.edaj .tb span{display:none}
 .tb .tt{font:700 1rem var(--f-mono);line-height:22px;height:22px}canvas.kp{width:100%;border-radius:6px}
-.dlin{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.lnk.off{opacity:.45;pointer-events:none}label.lnk{cursor:pointer;display:inline-flex;align-items:center}
+.dlin{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}.dlin .chk{white-space:nowrap}.dbts{display:flex;gap:4px}.dlin .imp{display:inline-flex;align-items:center;gap:4px;padding:5px 9px;min-height:34px;font-size:.8rem}.lnk.off{opacity:.45;pointer-events:none}label.lnk{cursor:pointer;display:inline-flex;align-items:center}
 .campo .plano{height:calc(100dvh - 190px)}.topo{display:grid;grid-template-columns:1fr 1fr;gap:8px}.acoes2{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:6px}.acoes2>*{min-height:40px}.clst>summary{font:600 .9rem var(--f-body);min-height:36px;display:flex;align-items:center}
 @media (max-width:860px){.campo>.plano{order:-1;height:52dvh;min-height:300px}.campo>aside{padding:10px;gap:8px}}
 .topo3{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:6px}.topo3 select{padding-left:6px!important;padding-right:4px!important}.prog{display:grid;gap:4px}.prog .barra{margin:0}
@@ -320,15 +320,17 @@ const TXTS_VIS = [['nome', 'Nomes dos cômodos'], ['etiqueta', 'Etiquetas das es
 const famsDe = t => [...new Set(t.base.pecas.map(p => p.fam))].sort((a, b) => a.localeCompare(b, 'pt'));
 function ladoBase(t) {
   const ck = (k, rot, v) => `<label class="chk"><input type="checkbox" data-vis="${k}" ${v ? 'checked' : ''}>${esc(rot)}</label>`;
-  const imp = (attr, off) => `<label class="ibtn imp ${off ? 'off' : ''}">Importar IFC<input type="file" ${attr} accept=".ifc" hidden ${off ? 'disabled' : ''}></label>`;
-  return `<details open><summary>Localização</summary><canvas class="folha kp" id="kpCv" aria-label="Planta de localização"></canvas></details>
+  // botões compactos (ícone + IFC/DXF): o nome da disciplina, a caixinha e a contagem cabem na linha
+  const imp = (attr, off, nome) => `<label class="ibtn imp ${off ? 'off' : ''}" title="${off ? 'Importe antes a estrutura (posição pelos pilares)' : 'Importar o IFC' + (nome ? ' de ' + nome : '')}"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m-4 4 4-4 4 4M5 15v4h14v-4"/></svg>IFC<input type="file" ${attr} accept=".ifc" hidden ${off ? 'disabled' : ''}></label>`;
+  return `<details open class="disc"><summary>Disciplinas</summary>
+      <div class="dlin"><span>Estrutura ${t.ref ? '<small class="ok" title="Encaixada pelos pilares: ' + t.ref.ok + ' de ' + t.ref.total + '">✓ ' + t.ref.ok + '/' + t.ref.total + ' pilares</small>' : '<small class="muted">posição pelos pilares</small>'}</span>${imp('id="fRef"', false, 'Estrutura')}</div>
+      ${Object.keys(DI_.NOMES).map(k => { const d = (t.disc || {})[k]; return `<div class="dlin"><label class="chk" title="${d ? 'Mostrar ou ocultar ' + DI_.NOMES[k] : 'Importe o IFC para ver'}"><input type="checkbox" data-dvis="${k}" ${d && (t.vis.disc || {})[k] ? 'checked' : ''} ${d ? '' : 'disabled'}><span class="dnome">${DI_.NOMES[k]}</span>${d ? ` <small class="muted">${d.pontos.length}</small>` : ''}</label><span class="dbts">${k === 'clima' && d ? `<label class="ibtn imp" title="Desenho das máquinas pelo DXF de climatização do projeto"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m-4 4 4-4 4 4M5 15v4h14v-4"/></svg>DXF${d.pontos.some(p => p.desenho) ? ' ✓' : ''}<input type="file" id="fCliDxf" accept=".dxf" hidden></label>` : ''}${imp(`data-dfile="${k}"`, !t.ref, DI_.NOMES[k])}</span></div>`; }).join('')}
+      <span class="msg" id="mDisc"></span></details>
+    <details open><summary>Localização</summary><canvas class="folha kp" id="kpCv" aria-label="Planta de localização"></canvas></details>
     <details><summary>O que aparece</summary>
       ${gruposVis(CATS_VIS, famsDe(t), TXTS_VIS).map(([nome, itens], i) => `<div class="gv"><input type="checkbox" data-gvis="${i}" aria-label="Ligar ou desligar: ${esc(nome)}"><details><summary>${esc(nome)} <small class="muted" data-gn="${i}"></small></summary>
         <div class="chks">${itens.map(([k, rot]) => ck(k, rot, visLigado(t.vis, k))).join('')}</div></details></div>`).join('')}</details>
-    <details ${t.ref ? '' : 'open'}><summary>Disciplinas</summary>
-      <div class="dlin"><span>Estrutura ${t.ref ? '<small class="ok" title="Encaixada pelos pilares: ' + t.ref.ok + ' de ' + t.ref.total + '">✓</small>' : ''}</span>${imp('id="fRef"', false)}</div>
-      ${Object.keys(DI_.NOMES).map(k => { const d = (t.disc || {})[k]; return `<div class="dlin"><label class="chk"><input type="checkbox" data-dvis="${k}" ${d && (t.vis.disc || {})[k] ? 'checked' : ''} ${d ? '' : 'disabled'}>${DI_.NOMES[k]}${d ? ` <small class="muted">${d.pontos.length}</small>` : ''}</label><span class="row">${k === 'clima' && d ? `<label class="ibtn imp" title="Desenho das máquinas pelo DXF de climatização do projeto">${d.pontos.some(p => p.desenho) ? 'DXF ✓' : 'Importar DXF'}<input type="file" id="fCliDxf" accept=".dxf" hidden></label>` : ''}${imp(`data-dfile="${k}"`, !t.ref)}</span></div>`; }).join('')}
-      <span class="msg" id="mDisc"></span></details>`;
+`;
 }
 // planta de localização no painel (a mesma da prancha), com o final escolhido em destaque
 function previaLocal() { const cv = $('kpCv'); if (!cv || !S.tipo) return; const W = 120, H = 46, w = cv.clientWidth || 260, s = w / W, dpr = window.devicePixelRatio || 1;

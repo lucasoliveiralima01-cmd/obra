@@ -17,6 +17,8 @@
   // tipos de cada disciplina (para o "+ Ponto" e a revisão dos tipos)
   const TIPOS = { eletrica: ['tomada', 'tomada-piso', 'interruptor', 'misto', 'campainha', 'forca', 'interfone', 'dados', 'exaustor', 'luz', 'caixa', 'passagem', 'caixa-piso', 'qd'],
     hidraulica: ['agua', 'agua-quente', 'esgoto', 'ralo', 'caixa-sifonada', 'registro', 'hidrometro', 'dreno'], gas: ['gas', 'registro-gas', 'medidor', 'regulador', 'ventilacao'] };
+  // sigla do ponto no desenho e na legenda: o terminal de exaustão (chaminé do aquecedor) e a grelha vêm do IFC como "ventilacao"; EX separa um do outro
+  const siglaDe = p => p.k === 'ventilacao' && /exaust/i.test(p.conteudo || '') ? 'EX' : (SIMB[p.k] || SIMB.terminal)[0];
   const classeAlt = h => h == null || h <= 45 ? 0 : h <= 160 ? 1 : 2;
   const NOME_ALT = ['baixa (até 45 cm)', 'média (46 a 160 cm)', 'alta (acima de 160 cm)'];
   function qtdTomadas(t) { t = String(t || ''); const m = t.match(/^\s*(\d+)\s*tom/i); if (m) return Math.min(3, +m[1]); const c = (t.match(/\btom(ada|\.)/gi) || []).length; return Math.max(1, Math.min(3, c)); }
@@ -48,7 +50,8 @@
       case 'caixa': case 'passagem': poli([[0.2, -1.2], [2.6, -1.2], [2.6, 1.2], [0.2, 1.2]], 'S'); linha(0.2, -1.2, 2.6, 1.2); linha(0.2, 1.2, 2.6, -1.2); break;
       case 'caixa-piso': poli([[-1.4, -1.4], [1.4, -1.4], [1.4, 1.4], [-1.4, 1.4]], 'S'); poli([[-0.8, -0.8], [0.8, -0.8], [0.8, 0.8], [-0.8, 0.8]], 'S'); break;
       case 'tomada-piso': poli([[-1.5, -1.5], [1.5, -1.5], [1.5, 1.5], [-1.5, 1.5]], 'S'); poli([[-1, 0], [0.9, -0.95], [0.9, 0.95]], 'FD'); break;
-      default: pdf.setFillColor(255, 255, 255); circ(1.2, 0, 1.1, 'FD'); txt('?', 1.2, 0, 3);
+      // hidráulica, gás e o resto: a sigla do tipo num círculo (G, RG, MD, RE, V, AF, AQ, ES, RA…), a mesma da legenda
+      default: { const cod = siglaDe(p), r = cod.length > 1 ? 1.55 : 1.15; pdf.setFillColor(255, 255, 255); circ(r + 0.1, 0, r, 'FD'); txt(cod, r + 0.1, 0, cod.length > 1 ? 2.5 : 3.2); }
     }
     return Pt(4.9, 0);   // onde cabe o rótulo (depois do símbolo)
   }
@@ -60,7 +63,7 @@
       else if (q.k === 'interruptor') { const t = textoInterruptor(q.conteudo); add('s' + t, base, { S: 'Interruptor simples', S2: 'Interruptor de 2 seções', S3: 'Interruptor de 3 seções', S3W: 'Interruptor paralelo (three-way)', S4W: 'Interruptor intermediário (four-way)' }[t] || 'Interruptor'); }
       else if (q.k === 'campainha') add(/puls|bot/i.test(q.conteudo) ? 'cp' : 'cc', base, /puls|bot/i.test(q.conteudo) ? 'Botão de campainha' : 'Campainha');
       else if (q.k === 'dados') { const t = /tv|antena|coax/i.test(q.conteudo) ? 'TV' : /telef/i.test(q.conteudo) ? 'TF' : 'RJ'; add('d' + t, base, { TV: 'Tomada de TV', TF: 'Tomada de telefone', RJ: 'Tomada de dados (RJ45)' }[t]); }
-      else add(q.k, base, (SIMB[q.k] || SIMB.terminal)[1]); }
+      else if (q.k === 'ventilacao' && siglaDe(q) === 'EX') add('ex', base, 'Terminal de exaustão (chaminé)'); else add(q.k, base, q.k === 'ventilacao' ? 'Grelha de ventilação' : (SIMB[q.k] || SIMB.terminal)[1]); }
     return [...L.values()]; }
 
   /* ---------------- prancha (jsPDF) ---------------- */

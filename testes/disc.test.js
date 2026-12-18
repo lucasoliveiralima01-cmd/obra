@@ -79,3 +79,12 @@ test('desenho das máquinas: blocos do DXF casam com os pontos do IFC pelo deslo
   assert.strictEqual(D.anexarDesenhos(pts, maq, M), 3);
   assert.deepStrictEqual(pts[0].desenho[0][0], [-0.5, -0.3], 'o desenho fica relativo ao ponto, em metros');
 });
+
+test('símbolos de gás e hidráulica: a sigla do tipo (não "?"); exaustão separada da grelha', () => {
+  require('../asbuilt-prancha.js'); const AP = globalThis.AsBuiltPrancha, txt = [];
+  const pdf = new Proxy({}, { get: (o, k) => k === 'text' ? t => txt.push(t) : () => {} });
+  const ps = [{ k: 'gas', conteudo: 'Ponto de gás 1/2"', h: 48 }, { k: 'ventilacao', conteudo: 'Terminal de exaustão', h: 249 }, { k: 'ventilacao', conteudo: 'Grelha de ventilação', h: 1 }, { k: 'esgoto', conteudo: 'Esgoto', h: 50 }];
+  ps.forEach(p => AP.simbNBR(pdf, p, 0, 0, [1, 0], 1, [0, 0, 0]));
+  assert.deepStrictEqual(txt, ['G', 'EX', 'V', 'ES']);
+  assert.deepStrictEqual(AP.legendaNBR(ps).map(i => i.t), ['Ponto de gás', 'Terminal de exaustão (chaminé)', 'Grelha de ventilação', 'Esgoto']);
+});
