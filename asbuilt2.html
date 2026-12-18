@@ -70,14 +70,16 @@ details>summary{font:700 .95rem var(--f-disp);cursor:pointer;min-height:32px}
 .msg{font-size:.86rem}.msg.err{color:var(--bad)}
 .ed{display:grid;gap:8px}.edtop{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.edtop .ibtn{display:inline-flex;gap:4px;align-items:center}
 .faixa{display:flex;flex-wrap:wrap;gap:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px;position:sticky;top:0;z-index:3;box-shadow:0 2px 8px rgba(0,0,0,.06)}
-.grp{display:grid;justify-items:center;padding:0 6px;border-right:1px solid var(--line)}.grp:last-child{border-right:0}.grp>small{font:600 .66rem var(--f-body);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:2px 0 1px}
-.bts{display:flex;gap:2px;align-items:stretch}.tb{display:grid;justify-items:center;align-content:center;gap:2px;min-width:58px;min-height:52px;padding:4px 6px;background:none;border:1px solid transparent;border-radius:8px;color:var(--ink);font:600 .7rem var(--f-body);cursor:pointer}
+.grp{display:grid;justify-items:center;padding:0 4px;border-right:1px solid var(--line)}
+.faixa .tsel select{width:92px;padding:4px}.grp:last-child{border-right:0}.grp>small{font:600 .66rem var(--f-body);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:2px 0 1px}
+.bts{display:flex;gap:2px;align-items:stretch}.tb{display:grid;justify-items:center;align-content:center;gap:2px;min-width:48px;min-height:50px;padding:4px 4px;background:none;border:1px solid transparent;border-radius:8px;color:var(--ink);font:600 .7rem var(--f-body);cursor:pointer}
 .tb:hover{background:var(--bg);border-color:var(--line)}.tb[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.tb:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .tsel{display:grid;gap:2px;font:600 .66rem var(--f-body);color:var(--muted);align-content:center;padding:0 4px}.tsel select{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:6px;color:var(--ink);font-size:.9rem;min-height:36px}.edbar{position:sticky;top:0;z-index:3;background:var(--bg);padding:4px 0}.edbar .opt small,.edbar .chk small{opacity:.65;font-size:.7rem;font-family:var(--f-mono)}
 .sep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}.fld.in{display:flex;gap:6px;align-items:center;font:600 .78rem var(--f-body);color:var(--muted)}
 .fld.in select,.fld.in input{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px;color:var(--ink);font-size:.95rem;min-height:40px}
-.ed-plano{height:calc(100dvh - 320px);min-height:380px;cursor:crosshair}.edrod{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
-.cmd{font:500 .9rem var(--f-mono);flex:1;min-width:240px}
+.ed-plano{height:calc(100dvh - 320px);min-height:380px;cursor:crosshair}.edrod{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 10px;min-height:38px;align-items:center}
+.dlg{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:18px 20px;max-width:min(420px,92vw)}.dlg::backdrop{background:rgba(0,0,0,.45)}.dlg h3{margin:0 0 6px}.dlg .msg:empty{display:none}
+.cmd{font:500 .84rem var(--f-body);color:var(--muted);flex:1;min-width:200px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -128,7 +130,12 @@ const salvarTipo = async () => { await DB.gravar('tipoA', S.tipo); marcar('tipo'
    e o endereço em registros ab2/tipoA; o modelo em ab2/modelo; as medições, uma linha por apartamento, em ab2u/<apto>.
    O IndexedDB fica como cópia para trabalhar sem sinal; o que ainda não subiu fica em "pend" e sobe quando a internet voltar.
    shortcut: duas pessoas salvando o mesmo apartamento (ou a base) ao mesmo tempo: vale a última gravação; conferir versão se isso acontecer em campo. */
-const NV = { n: null, pend: { tipo: 0, modelo: 0, unis: {} }, ref: null, t: null, subindo: false };
+const NV = { n: null, pend: { tipo: 0, modelo: 0, unis: {} }, ref: null, t: null, subindo: false, visto: {} };
+// duas pessoas no mesmo apartamento: junta as medições das duas (no mesmo item, vale a deste aparelho)
+const juntarUni = (r, l) => { const o = Object.assign({}, r, l); for (const k of ['medidas', 'alturas']) o[k] = Object.assign({}, r[k], l[k]);
+  if (r.ed || l.ed) { o.ed = {}; for (const c of new Set([...Object.keys(r.ed || {}), ...Object.keys(l.ed || {})])) { const x = (r.ed || {})[c] || {}, y = (l.ed || {})[c] || {}, yn = y.novos || [];
+    o.ed[c] = { mov: Object.assign({}, x.mov, y.mov), apag: Object.assign({}, x.apag, y.apag), novos: yn.concat((x.novos || []).filter(q => !yn.some(z => z.id === q.id))) }; } }
+  o.em = (r.em || '') > (l.em || '') ? r.em : l.em; return o; };
 const gz = s => new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
 const gunzip = b => new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text();
 const podeBase = () => !NV.n || NV.n.perfil === 'admin' || NV.n.perfil === 'engenharia';   // Campo mede; a base é da Engenharia
@@ -140,7 +147,10 @@ async function subir() {
   const n = NV.n, P = NV.pend; if (!n || NV.subindo) return; NV.subindo = true;
   try {
     if (!podeMedir()) { if (P.tipo || P.modelo || Object.keys(P.unis).length) toast('Seu perfil só visualiza: as alterações não vão para o banco.'); P.tipo = P.modelo = 0; P.unis = {}; return; }
-    for (const [a, v] of Object.entries(P.unis)) { await n.db.doc('ab2u/' + a).set(S.unis[a] || {}); if (P.unis[a] === v) delete P.unis[a]; }
+    for (const [a, v] of Object.entries(P.unis)) { const doc = n.db.doc('ab2u/' + a), eu = n.usuario && n.usuario.email, r = (await doc.get()).data(); let u = S.unis[a] || {};
+      if (r && r.por && r.por !== eu && (r.em || '') > (NV.visto[a] || '')) { u = S.unis[a] = juntarUni(r, u); DB.gravar('unidadesA', S.unis);
+        toast((n.pessoas && n.pessoas.nome ? n.pessoas.nome(r.por) : r.por) + ' também mexeu no apto ' + a + ' agora há pouco: as medições das duas pessoas foram juntadas.', 7000); refazer(); }
+      u.por = eu; await doc.set(u); NV.visto[a] = u.em || ''; if (P.unis[a] === v) delete P.unis[a]; }
     if (!podeBase()) P.tipo = P.modelo = 0;
     if (P.modelo) { const v = P.modelo; await n.db.doc('ab2/modelo').set(S.modelo || {}); if (P.modelo === v) P.modelo = 0; }
     if (P.tipo) { const v = P.tipo, velho = NV.ref && NV.ref.asset;
@@ -157,7 +167,7 @@ async function subir() {
 // medições de outros aparelhos: para cada apartamento vale a mais recente; as que este aparelho ainda não subiu ficam
 function juntarUnis(docs) { const mud = [];
   for (const d of docs) { const r = d.data(), l = S.unis[d.id]; if (NV.pend.unis[d.id] || !r) continue;
-    if ((!l || (r.em || '') >= (l.em || '')) && JSON.stringify(r) !== JSON.stringify(l)) { S.unis[d.id] = r; mud.push(d.id); } }
+    NV.visto[d.id] = r.em || ''; if ((!l || (r.em || '') >= (l.em || '')) && JSON.stringify(r) !== JSON.stringify(l)) { S.unis[d.id] = r; mud.push(d.id); } }
   if (mud.length) DB.gravar('unidadesA', S.unis); return mud; }
 async function puxarTipo(ref) { if (!ref || !ref.asset || NV.pend.tipo || (NV.ref && NV.ref.asset === ref.asset)) return false;
   const b = await (await fetch(await NV.n.blobUrl(ref.asset))).blob();
@@ -221,10 +231,19 @@ const naBase = () => { if (!S.tipo) { toast('Carregue a planta do tipo primeiro.
 const MENU = {
   'Trocar a planta (DXF)…': () => { if (!naBase()) return; const i = document.createElement('input'); i.type = 'file'; i.accept = '.dxf'; i.onchange = () => { const f = i.files[0];
     if (f && confirm('Trocar a planta de fundo por ' + f.name + '?\n\nOs contornos, os desenhos já editados, as cotas, as disciplinas e as medições ficam como estão. A planta nova vale para o fundo (Trazer do DXF), para os finais ainda não abertos e para "Recomeçar o desenho".')) carregarDxf(f, true); }; i.click(); },
-  'Acrescentar um final': async () => { if (!naBase()) return; const t = S.tipo, base = t.base, n = prompt('Número do final (ex.: 13)'); if (!n) return; const fin = String(+n || n).padStart(2, '0'); if (t.finais.some(f => f.final === fin)) return toast('O final ' + fin + ' já existe.');
-    const v = S.view || { cx: (base.bb[0] + base.bb[2]) / 2, cy: (base.bb[1] + base.bb[3]) / 2 };
-    t.finais.push({ final: fin, pavs: (t.finais[0] || { pavs: [] }).pavs.slice(), poly: [[v.cx - 2, v.cy - 2], [v.cx + 2, v.cy - 2], [v.cx + 2, v.cy + 2], [v.cx - 2, v.cy + 2]] }); t.finais.sort((a, b) => a.final.localeCompare(b.final));
-    S.sel = fin; S.aba = 'base'; S.view = null; await salvarTipo(); abas(); tela(); ferramenta('contorno'); toast('Final ' + fin + ' criado: ajuste o contorno arrastando os cantos.'); },
+  'Acrescentar um final': () => { if (!naBase()) return; const t = S.tipo, base = t.base, dl = document.createElement('dialog'); dl.className = 'dlg';
+    dl.innerHTML = `<form method="dialog"><h3>Acrescentar um final</h3><p class="muted">Para um apartamento que a leitura do DXF não achou. Ele entra com um contorno quadrado no meio da tela: depois é só arrastar os cantos.</p>
+      <label class="fld">Número do final<input id="nFin" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="13"></label><p class="msg err" id="nFinM" role="alert"></p>
+      <div class="row" style="justify-content:flex-end"><button class="opt" value="">Cancelar</button><button class="btn" value="ok">Acrescentar</button></div></form>`;
+    document.body.appendChild(dl); const form = dl.querySelector('form'), inp = dl.querySelector('#nFin'), msg = dl.querySelector('#nFinM');
+    form.onsubmit = e => { if (!e.submitter || e.submitter.value !== 'ok') return; const v = inp.value.trim(), fin = String(+v || v).padStart(2, '0');
+      const erro = !/^\d{1,3}$/.test(v) ? 'Digite só o número (ex.: 13).' : t.finais.some(f => f.final === fin) ? 'O final ' + fin + ' já existe.' : '';
+      if (erro) { e.preventDefault(); msg.textContent = erro; inp.focus(); } };
+    dl.onclose = async () => { const ok = dl.returnValue === 'ok', fin = String(+inp.value.trim() || inp.value.trim()).padStart(2, '0'); dl.remove(); if (!ok) return;
+      const v = S.view || { cx: (base.bb[0] + base.bb[2]) / 2, cy: (base.bb[1] + base.bb[3]) / 2 };
+      t.finais.push({ final: fin, pavs: (t.finais[0] || { pavs: [] }).pavs.slice(), poly: [[v.cx - 2, v.cy - 2], [v.cx + 2, v.cy - 2], [v.cx + 2, v.cy + 2], [v.cx - 2, v.cy + 2]] }); t.finais.sort((a, b) => a.final.localeCompare(b.final));
+      S.sel = fin; S.aba = 'base'; S.view = null; await salvarTipo(); abas(); tela(); ferramenta('contorno'); toast('Final ' + fin + ' criado: ajuste o contorno arrastando os cantos.'); };
+    dl.showModal(); inp.focus(); },
   // levar os dados de um aparelho para outro: só no modo sem banco (com o banco, tudo já fica na obra)
   'Exportar dados (arquivo)': async () => { if (!naBase()) return; const d = { app: 'asbuilt2', versao: 1, em: new Date().toISOString(), tipoA: S.tipo, modelo: S.modelo, unidadesA: S.unis };
     const n = Object.keys(S.unis).filter(k => { const u = S.unis[k]; return Object.keys(u.medidas || {}).length || Object.keys(u.alturas || {}).length || u.ed; }).length;
@@ -450,24 +469,33 @@ function ferramenta(f) { if (f === 'alinhar' && ED.ferr !== 'alinhar') ED.antes 
 function infoEd() { const p = PEDE[ED.ferr], t = typeof p === 'function' ? p() : p, el = $('edCmd'); if (el) el.textContent = (ED.buf ? '› ' + ED.buf + '   ' : '') + t;
   const um = ED.sel.size === 1 && desenhoSel().linhas.find(l => ED.sel.has(l.id)), cp = $('edComp'); if (cp) { cp.hidden = !um; if (um) { $('edCompV').value = Math.round(ED_.dist(um.a, um.b) * 1000) / 10; $('edCompAng').textContent = 'Ângulo ' + angTxt(Math.atan2(um.b[1] - um.a[1], um.b[0] - um.a[0])); } }
   const ga = $('edAng'); if (ga) ga.textContent = ED.refAng ? angTxt(ED.refAng) : '';
-  const n = $('edSelN'); if (n) n.textContent = ED.sel.size ? ED.sel.size + ' selecionado(s)' : ''; }
+  const n = $('edSelN'); if (n) n.textContent = ED.sel.size ? ED.sel.size + ' selecionado(s)' : '';
+  const vl = $('edValL'); if (vl) vl.hidden = !['linha', 'mover', 'copiar'].includes(ED.ferr); }   // medida digitada: só nessas (no teclado do computador dá para digitar direto)
 function telaEditor() {
   const C = $('corpo'), f = finalSel();
   // o desfazer é de um final só: outro final (ou outro DXF) começa com o histórico e a seleção vazios
   if (ED.final !== f || ED.tipo !== S.tipo) { ED.hist = []; ED.futuro = []; ED.sel.clear(); ED.vSel = null; ED.final = f; ED.tipo = S.tipo; }
   const bt = (id, k, rot, at, extra) => `<button class="tb" ${id} title="${esc(rot + (at ? ' (' + at + ')' : ''))}" ${extra || ''}>${ico(k)}<span>${rot}</span></button>`;
   const t = S.tipo, lado = S.lado != null ? S.lado : !matchMedia('(max-width: 860px)').matches;   // painel ao lado: aberto no computador, fechado no celular
+  const fb = k => { const x = FERRS.find(y => y[0] === k); return bt(`data-ferr="${k}" aria-pressed="${ED.ferr === k}"`, k, x[1], x[2]); };
+  const grp = (nome, html) => `<div class="grp"><div class="bts">${html}</div><small>${nome}</small></div>`;
   C.innerHTML = `<div class="ed"><div class="edtop"><div class="fins fins-ed" role="group" aria-label="Finais">${t.finais.map(g => `<button class="fin" data-fin="${esc(g.final)}" aria-pressed="${g.final === f.final}">${esc(g.final)}</button>`).join('')}</div>
-      <span class="muted" id="edSelN"></span><span class="edaj">${bt('id="edUndo"', 'desfazer', 'Desfazer', 'Ctrl+Z')}${bt('id="edRedo"', 'refazer', 'Refazer', 'Ctrl+Y')}${bt('id="edOrto"', 'orto', 'Orto', 'F8', `aria-pressed="${ED.orto}"`)}${bt('id="edAlin" data-ferr="alinhar"', 'alinhar', 'Alinhar', 'AL', `aria-pressed="${ED.ferr === 'alinhar'}"`)}<small class="muted" id="edAng">${ED.refAng ? angTxt(ED.refAng) : ''}</small><label class="tsel"><span>Linha nova</span><select id="edCat">${CATS_LINHA.map(c => `<option value="${c[0]}" ${ED.cat === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select></label></span><button class="opt" id="edLado" aria-pressed="${lado}">Camadas</button></div>
+      <span class="muted" id="edSelN"></span><button class="opt" id="edLado" aria-pressed="${lado}" style="margin-left:auto">Camadas</button></div>
     <div class="faixa" role="toolbar" aria-label="Ferramentas do desenho">
-      ${GRUPOS.map(([g, ks]) => `<div class="grp"><div class="bts">${ks.map(k => { const x = FERRS.find(y => y[0] === k); return bt(`data-ferr="${k}" aria-pressed="${ED.ferr === k}"`, k, x[1], x[2]); }).join('')}${g === 'Modificar' ? bt('id="edDel"', 'apagar', 'Apagar', 'Del') : ''}${g === 'Área' ? bt('id="edVDel"', 'pontoX', 'Apagar ponto', 'Del ou botão direito') + bt('id="edLimpar"', 'limpar', 'Limpar contorno', '') : ''}${g === 'Cotas' ? bt('id="edPropor"', 'propor', 'Propor cotas', '') : ''}${g === 'Localização' ? '<button class="tb" id="edTmenos" title="Título menor"><b class="tt">A−</b><span>Menor</span></button><button class="tb" id="edTmais" title="Título maior"><b class="tt">A+</b><span>Maior</span></button>' : ''}</div><small>${g}</small></div>`).join('')}
+      ${grp('Histórico', bt('id="edUndo"', 'desfazer', 'Desfazer', 'Ctrl+Z') + bt('id="edRedo"', 'refazer', 'Refazer', 'Ctrl+Y'))}
+      ${grp('Desenhar', fb('linha') + fb('trazer') + `<label class="tb tsel" title="Tipo da linha nova"><select id="edCat" aria-label="Tipo da linha nova">${CATS_LINHA.map(c => `<option value="${c[0]}" ${ED.cat === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select><span>Tipo</span></label>`)}
+      ${grp('Modificar', fb('sel') + fb('mover') + fb('copiar') + fb('aparar') + fb('estender') + bt('id="edDel"', 'apagar', 'Apagar', 'Del'))}
+      ${grp('Precisão', bt('id="edOrto"', 'orto', 'Orto', 'F8', `aria-pressed="${ED.orto}"`) + fb('alinhar').replace('data-ferr="alinhar"', 'id="edAlin" data-ferr="alinhar"').replace('</span></button>', ' <small id="edAng">' + (ED.refAng ? angTxt(ED.refAng) : '') + '</small></span></button>'))}
+      ${grp('Área', fb('contorno') + bt('id="edVDel"', 'pontoX', 'Apagar canto', 'Del ou botão direito') + bt('id="edLimpar"', 'limpar', 'Limpar cantos', ''))}
+      ${grp('Cotas', fb('cota') + bt('id="edPropor"', 'propor', 'Propor cotas', ''))}
+      ${grp('Título', fb('titulo') + '<button class="tb" id="edTmenos" title="Título menor"><b class="tt">A−</b><span>Menor</span></button><button class="tb" id="edTmais" title="Título maior"><b class="tt">A+</b><span>Maior</span></button>')}
     </div>
     <div class="edcorpo ${lado ? '' : 'sem'}"><aside class="card base lado">${ladoBase(t)}</aside>
       <div class="plano ed-plano" id="plano"><canvas id="cv" aria-label="Desenho do final ${esc(f.final)}"></canvas><div class="pov"><button class="ibtn" id="bFit" title="Enquadrar">${ico('enquadrar')}</button></div></div></div>
     <div class="row edrod"><span class="cmd" id="edCmd" role="status"></span>
       <span id="edComp" hidden class="row"><label class="fld in">Comprimento (cm)<input id="edCompV" inputmode="decimal" style="width:90px"></label><button class="opt" id="edCompOk">Aplicar</button><small class="muted" id="edCompAng"></small>
         <label class="fld in">Tipo<select id="edSelCat">${CATS_LINHA.map(c => `<option value="${c[0]}">${c[1]}</option>`).join('')}</select></label></span>
-      <label class="fld in">Valor <input id="edVal" placeholder="250 · 250<45 · @30;-12" style="width:150px"></label></div></div>`;
+      <label class="fld in" id="edValL" hidden>Medida <input id="edVal" inputmode="decimal" placeholder="250 · 250<45 · @30;-12" style="width:150px"></label></div></div>`;
   document.querySelectorAll('[data-ferr]').forEach(b => b.onclick = () => ferramenta(b.dataset.ferr));
   C.querySelectorAll('[data-fin]').forEach(b => b.onclick = () => { S.sel = b.dataset.fin; ED.sel.clear(); S.view = null; telaBase(); });
   $('edLado').onclick = () => { S.lado = !lado; telaEditor(); };

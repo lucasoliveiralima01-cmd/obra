@@ -445,8 +445,8 @@
   #authTela .ar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
   #authTela .ap{font:500 .72rem var(--f-mono,monospace);color:var(--muted,#5a6b78)}
   .hctl .quem{font:600 .8rem var(--f-body,sans-serif);color:#d4e4ee;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-    background:none;border:0;border-bottom:1px dashed rgba(255,255,255,.35);padding:0;cursor:pointer}
-  .hctl .quem:hover{color:#fff}
+    background:none;border:0;padding:0;cursor:pointer}
+  .hctl .quem:hover{color:#fff;text-decoration:underline}
   `;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   const tela = document.createElement('div'); tela.id = 'authTela'; tela.setAttribute('role', 'dialog');

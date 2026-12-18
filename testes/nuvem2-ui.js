@@ -78,6 +78,12 @@ srv.listen(0, async () => {
     await cam.evaluate(() => { window.__banco = window.__banco0; }); await cam.context().setOffline(false); await cam.evaluate(() => dispatchEvent(new Event('online')));
     await espera(() => Object.keys(REG.get('ab2u/' + apto).medidas).length === antes + 1, 'a medição feita sem rede não subiu quando a rede voltou');
     console.log('sem rede:', antes, '→', Object.keys(REG.get('ab2u/' + apto).medidas).length, 'medidas no banco');
+    // duas pessoas no mesmo apartamento: outra pessoa grava no meio da medição; as medições das duas ficam
+    const atualU = REG.get('ab2u/' + apto); await cam.fill('#cVal', '251'); await cam.press('#cVal', 'Enter');
+    REG.set('ab2u/' + apto, Object.assign({}, atualU, { medidas: Object.assign({}, atualU.medidas, { outraCota: 199 }), em: '2999-01-01T00:00:00Z', por: 'outro@teste' }));
+    await espera(() => { const m = REG.get('ab2u/' + apto).medidas; return m.outraCota === 199 && Object.values(m).includes(251); }, 'a medição de duas pessoas não foi juntada: ' + JSON.stringify(REG.get('ab2u/' + apto).medidas));
+    if (!/juntadas/.test(await cam.textContent('#toast'))) falha('sem aviso de medições juntadas');
+    else console.log('duas pessoas no apto', apto + ':', JSON.stringify(REG.get('ab2u/' + apto).medidas));
     if (erros.length) falha('erros na página: ' + erros.join(' | '));
   } catch (e) { falha(e.stack || e.message); }
   await nav.close(); srv.close(); console.log(process.exitCode ? 'Teste com falhas.' : 'Ligação com o banco OK.');
