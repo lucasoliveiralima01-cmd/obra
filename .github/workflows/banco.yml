@@ -1,0 +1,28 @@
+# Atualiza o banco do Supabase quando o banco.sql muda no main, ou pelo botão "Run workflow".
+# Usa o mesmo segredo das funções (SUPABASE_ACCESS_TOKEN: ver funcoes.yml). O banco.sql aplica só os passos que faltam e
+# vai inteiro numa chamada só: se um passo falhar, o banco fica como estava e o GitHub avisa por e-mail.
+name: banco
+on:
+  push:
+    branches: [main]
+    paths: [banco.sql, .github/workflows/banco.yml]
+  workflow_dispatch:
+concurrency: banco
+permissions: { contents: read }
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJETO: bqqcllclzlyauprgpjjo   # o mesmo do config.js
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with: { version: 3.7.0 }
+      # o repositório é público, e estes registros também: do erro só sai a primeira linha (o DETAIL do Postgres pode trazer e-mail de gente)
+      - name: Rodar o banco.sql
+        shell: bash   # com pipefail: o filtro não esconde a falha
+        run: supabase db query --remote="$PROJETO" --file banco.sql --yes 2>&1 | sed -E 's/\\n.*//; s/[^ "(=]+@[^ ")]+/<e-mail>/g'
+      - name: Versão em que o banco ficou
+        run: supabase db query --remote="$PROJETO" --read-only "select versao from public.banco_versao"
