@@ -45,17 +45,8 @@ Se o `config.js` ficar vazio, o site abre sem login, no **modo local**. Nesse ca
 
 ## Pendências técnicas (para depois)
 
-- [ ] **GitHub:** Settings > Branches > Add branch protection rule > `main` > "Require status checks to pass before merging" > marcar **testes**. Sem isso os testes (`.github/workflows/testes.yml`) avisam, mas não travam um envio direto ao `main`.
-- [ ] **Supabase:** criar um token em supabase.com > Account > Access Tokens e salvar no GitHub como segredo `SUPABASE_ACCESS_TOKEN` (Settings > Secrets and variables > Actions). Depois, em Actions > **funcoes** > Run workflow: publica `notificar` e `usuarios` (a correção da exclusão de usuário com `_` ou `%` no e-mail só vale depois disso). Daí em diante, cada mudança em `supabase/functions` no `main` é publicada sozinha.
 - [ ] **As-built: pontos de personalização em outra cor na prancha.** Ponto elétrico acrescentado ou mudado de lugar a pedido do cliente (Modificações) sai numa cor própria, com legenda, para o cliente ver o que é do projeto e o que veio do pedido dele. Hoje a prancha sai toda em preto (a diferença de obra x projeto não aparece para o cliente, de propósito); a cor nova é só para o que for personalização, não para desvio de execução. Falta decidir como marcar o ponto como personalização (ligar à modificação do apartamento ou marcar na hora de mover/acrescentar).
-- [ ] **Página inicial lenta** (celular e computador). Primeira olhada (`index.html`, `carregarResumo`):
-  - o resumo faz umas 10 consultas **uma depois da outra** (rompimentos, fachadas, pendências, funcionários, modificações, cerâmicas, almoxarifado, planejamento, registros); dá para fazer todas juntas;
-  - nada aparece antes de tudo chegar: os cartões das obras esperam o resumo inteiro; dá para mostrar as obras primeiro e completar o "Meu dia" depois;
-  - `pendencias` vem com **todas as colunas** de todas as obras (`select('*')`), e `cer_movs` e `registros` vêm inteiros; pedir só as colunas usadas ou somar no banco (como já faz `alm_resumo`);
-  - acima de 1000 linhas o Supabase corta a resposta, então essas contagens podem sair erradas sem aviso;
-  - ao voltar para a aba, tudo é recarregado de novo (`obras.aoMudar`);
-  - as fotos das obras são baixadas inteiras do Storage (`blobUrl`); conferir o tamanho;
-  - medir antes de mexer: aba Rede do navegador ao abrir a página.
+- [ ] **Página inicial:** as consultas já saem juntas, só com as colunas usadas, e as obras aparecem antes do resumo. Falta medir no celular (aba Rede do navegador) se ainda há algo lento.
 
 ## Arquivos
 
@@ -84,9 +75,13 @@ Se o `config.js` ficar vazio, o site abre sem login, no **modo local**. Nesse ca
 
 ## Atualizar o banco (quem já usa o sistema)
 
-Sempre que o `banco.sql` mudar, antes de enviar os arquivos novos ao GitHub:
+**Automático:** quando o `banco.sql` muda no `main`, o GitHub roda o arquivo no Supabase (workflow **banco**). Ele vê sozinho o que o banco já tem e aplica só o que falta; se um passo falhar, o banco fica como estava e o GitHub avisa por e-mail. Para rodar na hora: **Actions → banco → Run workflow**. As funções `notificar` e `usuarios` vão do mesmo jeito (workflow **funcoes**).
 
-1. No Supabase, abra **SQL Editor → New query**, cole o `banco.sql` **inteiro** e clique em **Run**. Ele vê sozinho o que o seu banco já tem e aplica só o que falta (não precisa trocar o e-mail do começo). Rodar de novo não estraga nada.
+Os dois usam o segredo `SUPABASE_ACCESS_TOKEN` (no GitHub: **Settings → Secrets and variables → Actions**), um token criado em supabase.com → **Account → Access Tokens**. Se o token vencer, crie outro e troque o segredo.
+
+**À mão** (sem o segredo, ou se o workflow falhar):
+
+1. No Supabase, abra **SQL Editor → New query**, cole o `banco.sql` **inteiro** e clique em **Run** (não precisa trocar o e-mail do começo). Rodar de novo não estraga nada.
 2. Se a mudança pedir, republique as funções `notificar` e `usuarios` (veja abaixo).
 
 Se o banco estiver desatualizado, a página de **Administração** avisa no topo.

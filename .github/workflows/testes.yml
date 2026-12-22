@@ -13,6 +13,8 @@ jobs:
         with: { node-version: 22 }
       - name: Testes de cálculo
         run: node --test testes/*.test.js
+      - name: Banco (instalação e atualização num Postgres vazio)
+        run: testes/banco.sh
       - name: Navegador para os testes de tela
         run: npm install --no-save --no-package-lock playwright && npx playwright install --with-deps chromium
       - name: Testes de tela (site de teste, sem banco)
