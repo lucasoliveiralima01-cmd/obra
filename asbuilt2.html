@@ -66,6 +66,7 @@ details>summary{font:700 .95rem var(--f-disp);cursor:pointer;min-height:32px}
 .folha{background:#fff;border:1px solid var(--line);border-radius:6px;width:100%;display:block}
 .logo{display:flex;gap:10px;align-items:center}.logo img{max-height:48px;max-width:140px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:2px}
 .vazio{border:1px dashed var(--line);border-radius:var(--r);padding:24px;display:grid;gap:10px;justify-items:start}
+.alt input,.alt select{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:5px 7px;color:var(--ink);font-size:.88rem;min-height:34px}.alt input{width:64px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:9px 15px;border-radius:8px;font-size:.88rem;z-index:50;max-width:calc(100% - 32px)}
 .msg{font-size:.86rem}.msg.err{color:var(--bad)}
 .ed{display:grid;gap:8px}.edtop{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.edtop .ibtn{display:inline-flex;gap:4px;align-items:center}
@@ -154,66 +155,86 @@ const salvarTipo = async () => { await DB.gravar('tipoA', S.tipo); marcar('tipo'
 /* banco online (nuvem.js, painel "asbuilt:<obra>"): a planta do tipo vai como arquivo (gzip) no Storage
    e o endereço em registros ab2/tipoA; o modelo em ab2/modelo; as medições, uma linha por apartamento, em ab2u/<apto>.
    O IndexedDB fica como cópia para trabalhar sem sinal; o que ainda não subiu fica em "pend" e sobe quando a internet voltar.
-   shortcut: duas pessoas salvando o mesmo apartamento (ou a base) ao mesmo tempo: vale a última gravação; conferir versão se isso acontecer em campo. */
-const NV = { n: null, pend: { tipo: 0, modelo: 0, unis: {} }, ref: null, t: null, subindo: false, visto: {} };
-// duas pessoas no mesmo apartamento: junta as medições das duas (no mesmo item, vale a deste aparelho)
-const juntarUni = (r, l) => { const o = Object.assign({}, r, l); for (const k of ['medidas', 'alturas']) o[k] = Object.assign({}, r[k], l[k]);
-  if (r.ed || l.ed) { o.ed = {}; for (const c of new Set([...Object.keys(r.ed || {}), ...Object.keys(l.ed || {})])) { const x = (r.ed || {})[c] || {}, y = (l.ed || {})[c] || {}, yn = y.novos || [];
-    o.ed[c] = { mov: Object.assign({}, x.mov, y.mov), apag: Object.assign({}, x.apag, y.apag), novos: yn.concat((x.novos || []).filter(q => !yn.some(z => z.id === q.id))) }; } }
-  o.em = (r.em || '') > (l.em || '') ? r.em : l.em; return o; };
+   Duas pessoas ao mesmo tempo: nas medições vale, item por item, a mais nova (AB2Cotas.juntar); na planta, cada final e cada
+   disciplina à parte (AB2Base.juntarPlantas). O banco recusa gravar por cima de uma versão que este aparelho não viu (set com base). */
+const NV = { n: null, pend: { tipo: 0, modelo: 0, unis: {} }, ref: null, t: null, subindo: false, semRede: false, guardar: false };
 const gz = s => new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
 const gunzip = b => new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text();
-const podeBase = () => !NV.n || NV.n.perfil === 'admin' || NV.n.perfil === 'engenharia';   // Campo mede; a base é da Engenharia
-const podeMedir = () => !NV.n || NV.n.papel === 'editor';
+const podeEditar = () => !NV.n || NV.n.papel === 'editor';   // Administrador e Engenharia; Consulta só vê
+const quem = () => (NV.n && NV.n.usuario && NV.n.usuario.email) || '', nomeDe = e => NV.n && NV.n.pessoas && NV.n.pessoas.nome ? NV.n.pessoas.nome(e) : e;
+const dataHora = iso => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 // estado do salvamento, curto (cabe numa linha no celular); a explicação vai no title
 const SINC = { 'salvando…': 'Enviando as alterações para o banco', 'salvo ✓': 'Tudo salvo no banco da obra', 'sem internet · no aparelho': 'Sem conexão: guardado neste aparelho, sobe quando a internet voltar', 'só neste navegador': 'Sem banco: os dados ficam só neste navegador', 'conectado': 'Conectado ao banco da obra', 'sem permissão': 'Sem permissão para salvar no banco' };
 const sinc = t => { const e = $('sinc'); if (e) { e.textContent = t ? '· ' + t : ''; e.title = SINC[t] || ''; } };
+const falta = () => NV.pend.tipo || NV.pend.modelo || Object.keys(NV.pend.unis).length;
 function marcar(k, aptos) { if (!NV.n) return; sinc('salvando…'); if (k) NV.pend[k] = (NV.pend[k] || 0) + 1; for (const a of aptos || []) if (a) NV.pend.unis[a] = (NV.pend.unis[a] || 0) + 1;
   DB.gravar('pend', NV.pend); clearTimeout(NV.t); NV.t = setTimeout(subir, k === 'tipo' ? 4000 : 1200); }
 async function subir() {
-  const n = NV.n, P = NV.pend; if (!n || NV.subindo) return; NV.subindo = true;
+  const n = NV.n, P = NV.pend; if (!n || NV.subindo) return; NV.subindo = true; clearTimeout(NV.t); let espera = 1200;
   try {
-    if (!podeMedir()) { if (P.tipo || P.modelo || Object.keys(P.unis).length) toast('Seu perfil só visualiza: as alterações não vão para o banco.'); P.tipo = P.modelo = 0; P.unis = {}; return; }
-    for (const [a, v] of Object.entries(P.unis)) { const doc = n.db.doc('ab2u/' + a), eu = n.usuario && n.usuario.email, r = (await doc.get()).data(); let u = S.unis[a] || {};
-      if (r && r.por && r.por !== eu && (r.em || '') > (NV.visto[a] || '')) { u = S.unis[a] = juntarUni(r, u); DB.gravar('unidadesA', S.unis);
-        toast((n.pessoas && n.pessoas.nome ? n.pessoas.nome(r.por) : r.por) + ' também mexeu no apto ' + a + ' agora há pouco: as medições das duas pessoas foram juntadas.', 7000); refazer(); }
-      u.por = eu; await doc.set(u); NV.visto[a] = u.em || ''; if (P.unis[a] === v) delete P.unis[a]; }
-    if (!podeBase()) P.tipo = P.modelo = 0;
+    if (!podeEditar()) { P.tipo = P.modelo = 0; P.unis = {}; return; }
+    for (const [a, v] of Object.entries(P.unis)) { await subirUni(a); if (P.unis[a] === v) delete P.unis[a]; }
     if (P.modelo) { const v = P.modelo; await n.db.doc('ab2/modelo').set(S.modelo || {}); if (P.modelo === v) P.modelo = 0; }
-    if (P.tipo) { const v = P.tipo, velho = NV.ref && NV.ref.asset;
-      if (S.tipo) { S.tipo.finais.forEach(cotasDe); await DB.gravar('tipoA', S.tipo); }   // as cotas vão junto: o Campo mede nas mesmas (mesmos ids)
-      const up = await n.assets.upload(new File([await gz(JSON.stringify(S.tipo))], 'tipoA.json.gz', { type: 'application/gzip' }));
-      NV.ref = { asset: up.id, em: new Date().toISOString(), por: n.usuario && n.usuario.email };
-      await n.db.doc('ab2/tipoA').set(NV.ref); DB.gravar('ref', NV.ref); if (P.tipo === v) P.tipo = 0;
-      if (velho) n.assets.delete(velho).catch(() => {}); }
-    sinc(P.tipo || P.modelo || Object.keys(P.unis).length ? 'salvando…' : 'salvo ✓');
-  } catch (e) { console.warn('Falha ao subir', e); sinc(e.code === 'permission_denied' ? 'sem permissão' : 'sem internet · no aparelho');
-    toast(e.code === 'permission_denied' ? 'Sem permissão para salvar no banco.' : 'Sem conexão com o banco: fica guardado neste aparelho e sobe quando a internet voltar.');
-  } finally { NV.subindo = false; DB.gravar('pend', P); }
+    if (P.tipo) { const v = P.tipo; if (S.tipo) await umPorVez(subirTipo); if (P.tipo === v) P.tipo = 0; }
+    NV.semRede = false; sinc(falta() ? 'salvando…' : 'salvo ✓');
+  } catch (e) { console.warn('Falha ao subir', e); const neg = e.code === 'permission_denied'; espera = neg ? 0 : 30000; sinc(neg ? 'sem permissão' : 'sem internet · no aparelho');
+    if (neg) toast('Sem permissão para salvar no banco.'); else if (!NV.semRede) toast('Sem conexão com o banco: fica guardado neste aparelho e sobe quando a internet voltar.'); NV.semRede = !neg;
+  } finally { NV.subindo = false; DB.gravar('pend', P); if (espera && falta()) NV.t = setTimeout(subir, espera); }   // o que mudou enquanto subia, ou não subiu, vai na próxima
 }
-// medições de outros aparelhos: para cada apartamento vale a mais recente; as que este aparelho ainda não subiu ficam
-function juntarUnis(docs) { const mud = [];
-  for (const d of docs) { const r = d.data(), l = S.unis[d.id]; if (NV.pend.unis[d.id] || !r) continue;
-    NV.visto[d.id] = r.em || ''; if ((!l || (r.em || '') >= (l.em || '')) && JSON.stringify(r) !== JSON.stringify(l)) { S.unis[d.id] = r; mud.push(d.id); } }
-  if (mud.length) DB.gravar('unidadesA', S.unis); return mud; }
-async function puxarTipo(ref) { if (!ref || !ref.asset || NV.pend.tipo || (NV.ref && NV.ref.asset === ref.asset)) return false;
-  const b = await (await fetch(await NV.n.blobUrl(ref.asset))).blob();
-  S.tipo = JSON.parse(await gunzip(b)); NV.ref = ref; RECS.clear(); RASTER = null; S.view = null;
-  if (S.tipo && !(S.tipo.finais || []).some(f => f.final === S.sel)) S.sel = S.tipo.finais[0] && S.tipo.finais[0].final;
-  await DB.gravar('tipoA', S.tipo); await DB.gravar('ref', ref); return true; }
+/* medições */
+async function subirUni(a) { const doc = NV.n.db.doc('ab2u/' + a); let r = (await doc.get()).data();
+  for (let k = 0; ; k++) {
+    if (r && receber(a, r)) { if (r.por && r.por !== quem()) toast(nomeDe(r.por) + ' também mexeu no apto ' + a + ' agora há pouco: as medições das duas pessoas foram juntadas.', 7000); refazer(); }
+    try { return await doc.set(Object.assign({}, S.unis[a], { por: quem(), atualizado: new Date().toISOString() }), { base: r ? r.atualizado : null }); }
+    catch (e) { if (e.code !== 'conflito' || k > 4) throw e; r = e.atual; } }   // outra pessoa gravou neste instante: junta com a dela e tenta de novo
+}
+// junta o que veio do banco com o que está neste aparelho; diz se algo mudou aqui
+function receber(a, r) { const l = S.unis[a], u = l ? CT_.juntar(r, l) : Object.assign({}, r); if (l && CT_.mesmas(u, l)) return false; S.unis[a] = u; DB.gravar('unidadesA', S.unis); return true; }
+function juntarUnis(docs) { const mud = [], volta = [];
+  for (const d of docs) { const r = d.data(); if (!r) continue; if (receber(d.id, r)) mud.push(d.id); if (podeEditar() && !NV.pend.unis[d.id] && !CT_.mesmas(S.unis[d.id], r)) volta.push(d.id); }
+  if (volta.length) marcar(null, volta); return mud; }   // falta no banco algo que este aparelho tem: sobe de novo
+/* planta */
+let filaTipo = Promise.resolve(); const umPorVez = f => (filaTipo = filaTipo.then(f, f));   // ler e gravar a planta nunca ao mesmo tempo
+// troca a planta em uso: alturas no contrapiso, um final escolhido que exista e os recortes refeitos
+function usarTipo(t) { S.tipo = t; RECS.clear(); if (!t) return; DI_.acertarAlturas(t); if (!(t.finais || []).some(f => f.final === S.sel)) S.sel = t.finais[0] && t.finais[0].final; }
+const baixarTipo = async ref => { const t = JSON.parse(await gunzip(await (await fetch(await NV.n.blobUrl(ref.asset))).blob())); DI_.acertarAlturas(t); return t; };
+/* planta nova no banco: entram só as partes que a outra pessoa mudou, e o que está sendo editado aqui fica. Devolve false (nada
+   novo), true (veio inteira) ou a lista das partes trocadas. shortcut: os dois no mesmo final: fica o deste aparelho e a do outro
+   vai para as versões anteriores; juntar linha por linha se isso virar rotina. */
+async function lerTipo(ref) { if (!ref || !ref.asset || (S.tipo && NV.ref && NV.ref.asset === ref.asset)) return false;
+  const t = await baixarTipo(ref), s0 = NV.ref && NV.ref.somas; let mudou = true;
+  if (S.tipo && podeEditar() && (s0 || NV.pend.tipo)) { const j = B.juntarPlantas(S.tipo, t, s0), nomes = j.dois.filter(k => k !== 't|vis' && s0).map(k => k[0] === 'f' ? 'o final ' + k.slice(2) : k[0] === 'd' ? DI_.NOMES[k.slice(2)] || k.slice(2) : 'a planta de fundo'); mudou = j.mudou;
+    if (j.dois.length) NV.guardar = true;
+    if (nomes.length) toast(nomeDe(ref.por || 'Outra pessoa') + ' também mudou ' + [...new Set(nomes)].join(', ') + ': ficou como está neste aparelho. A outra versão está em Versões anteriores, na engrenagem.', 12000); usarTipo(S.tipo); }
+  else { S.view = null; usarTipo(t); }
+  NV.ref = Object.assign({}, ref, { somas: B.somas(t) }); await DB.gravar('tipoA', S.tipo); await DB.gravar('ref', NV.ref); return mudou; }
+const puxarTipo = ref => umPorVez(() => lerTipo(ref));
+async function subirTipo() { const n = NV.n, doc = n.db.doc('ab2/tipoA'); let r = (await doc.get()).data();
+  for (let k = 0; ; k++) {
+    if (r) await lerTipo(r);
+    S.tipo.finais.forEach(cotasDe); await DB.gravar('tipoA', S.tipo);   // as cotas vão junto: todos medem nas mesmas (mesmos ids)
+    const texto = JSON.stringify(S.tipo), somas = B.somas(S.tipo), em = new Date().toISOString(), up = await n.assets.upload(new File([await gz(texto)], 'tipoA.json.gz', { type: 'application/gzip' }));
+    // a versão que sai fica guardada (as 5 últimas, com pelo menos uma hora entre elas: cada ajuste no desenho grava)
+    const vs = (r && r.versoes) || [], sai = r && r.asset ? { asset: r.asset, em: r.em || em, por: r.por || '' } : null, fica = sai && (NV.guardar || !vs.length || Date.parse(sai.em) - Date.parse(vs[0].em) > 36e5), lista = fica ? [sai, ...vs] : vs;
+    const nova = { asset: up.id, em, por: quem(), atualizado: em, versoes: lista.slice(0, 5) };
+    try { await doc.set(nova, { base: r ? r.atualizado : null }); }
+    catch (e) { if (e.code !== 'conflito') throw e; n.assets.delete(up.id).catch(() => {}); if (k > 2) throw e; r = e.atual; continue; }   // outra falha pode ter gravado sem a resposta chegar: o arquivo fica
+    NV.ref = Object.assign({ somas }, nova); NV.guardar = false; DB.gravar('ref', NV.ref); for (const v of lista.slice(5).concat(sai && !fica ? [sai] : [])) n.assets.delete(v.asset).catch(() => {}); return; }
+}
 async function puxar() { const n = NV.n;
   const [rt, rm, ru] = await Promise.all([n.db.doc('ab2/tipoA').get(), n.db.doc('ab2/modelo').get(), n.db.collection('ab2u').get()]);
-  let mud = await puxarTipo(rt.exists && rt.data());
+  let mud = await puxarTipo(rt.exists && rt.data()) !== false;
   if (rm.exists && !NV.pend.modelo && JSON.stringify(rm.data()) !== JSON.stringify(S.modelo)) { S.modelo = rm.data() || {}; DB.gravar('modelo', S.modelo); mud = true; }
   if (juntarUnis(ru.docs).length) mud = true;
   // primeira vez desta obra no banco: oferece a planta que já estava neste aparelho (modo sem banco)
-  if (!rt.exists && !S.tipo && podeBase()) { const d = DBNOME; DBNOME = 'asbuilt2'; DB.fechar(); const velho = await DB.ler('tipoA'), vm = await DB.ler('modelo'), vu = await DB.ler('unidadesA'); DBNOME = d; DB.fechar();
+  if (!rt.exists && !S.tipo && podeEditar()) { const d = DBNOME; DBNOME = 'asbuilt2'; DB.fechar(); const velho = await DB.ler('tipoA'), vm = await DB.ler('modelo'), vu = await DB.ler('unidadesA'); DBNOME = d; DB.fechar();
     if (velho && confirm('Esta obra ainda não tem planta no banco. Usar a planta e as medições que estão guardadas neste aparelho?')) {
-      S.tipo = velho; S.modelo = vm || {}; S.unis = vu || {}; S.sel = S.tipo.finais[0] && S.tipo.finais[0].final; RECS.clear(); RASTER = null;
+      S.modelo = vm || {}; S.unis = vu || {}; usarTipo(velho);
       await salvarTipo(); await salvarModelo(); await DB.gravar('unidadesA', S.unis); marcar(null, Object.keys(S.unis)); mud = true; } }
   return mud; }
-// recarrega a tela, mas não no meio de uma digitação (os dados já estão em S e aparecem no próximo desenho)
-const refazer = () => { const a = document.activeElement; if (a && /INPUT|TEXTAREA/.test(a.tagName) && a.value !== a.defaultValue && $('corpo').contains(a)) return; tela(); };
+// recarrega a tela com o que chegou do banco; no meio de uma digitação ou de um traço, espera terminar. Na Base, o zoom fica
+const ocupado = () => { const a = document.activeElement; return (a && /INPUT|TEXTAREA/.test(a.tagName) && a.value !== a.defaultValue && $('corpo').contains(a)) || (S.aba === 'base' && (ED.arr || ED.pts.length)); };
+function refazer() { clearTimeout(refazer.t); if (ocupado()) { refazer.t = setTimeout(refazer, 2000); return; } const v = S.view; tela(); if (v && S.aba === 'base' && S.tipo) { S.view = v; desenharEd(); } }
 const finalSel = () => S.tipo && S.tipo.finais.find(f => f.final === S.sel);
 const faixa = f => f.pavs.length ? f.pavs[0] + f.final + (f.pavs.length > 1 ? ' a ' + f.pavs[f.pavs.length - 1] + f.final : '') : f.final;
 const pavsTexto = f => f.pavs.length ? f.pavs[0] + 'º' + (f.pavs.length > 1 ? ' ao ' + f.pavs[f.pavs.length - 1] + 'º' : '') : '—';
@@ -271,6 +292,15 @@ const MENU = {
       t.finais.push({ final: fin, pavs: (t.finais[0] || { pavs: [] }).pavs.slice(), poly: [[v.cx - 2, v.cy - 2], [v.cx + 2, v.cy - 2], [v.cx + 2, v.cy + 2], [v.cx - 2, v.cy + 2]] }); t.finais.sort((a, b) => a.final.localeCompare(b.final));
       S.sel = fin; S.aba = 'base'; S.view = null; await salvarTipo(); abas(); tela(); ferramenta('contorno'); toast('Final ' + fin + ' criado: ajuste o contorno arrastando os cantos.'); };
     dl.showModal(); inp.focus(); },
+  'Versões anteriores da planta…': async () => { let vs; try { vs = ((await NV.n.db.doc('ab2/tipoA').get()).data() || {}).versoes || []; } catch (e) { return toast('Sem conexão com o banco: tente de novo quando a internet voltar.'); }
+    if (!vs.length) return toast('Ainda não há versão anterior guardada desta planta.');
+    const dl = document.createElement('dialog'); dl.className = 'dlg'; dl.innerHTML = `<form method="dialog"><h3>Versões anteriores da planta</h3><p class="muted">Voltar traz os desenhos, as cotas e as disciplinas daquele momento. A planta de agora também fica guardada aqui, e as medições não mudam.</p>
+      ${vs.map((v, i) => `<div class="dlin"><span>${dataHora(v.em)} <small class="muted">${esc(nomeDe(v.por))}</small></span><button class="opt" value="${i}">Voltar</button></div>`).join('')}
+      <div class="row" style="justify-content:flex-end"><button class="opt" value="">Fechar</button></div></form>`;
+    document.body.appendChild(dl); dl.onclose = async () => { const v = dl.returnValue !== '' && vs[dl.returnValue]; dl.remove(); if (!v) return;
+      try { toast('Abrindo a versão de ' + dataHora(v.em) + '…'); const t = await baixarTipo(v); NV.guardar = true; S.view = null; usarTipo(t); await salvarTipo(); tela(); toast('Planta de ' + dataHora(v.em) + ' de volta.'); }
+      catch (e) { console.warn(e); toast('Não foi possível abrir essa versão: ' + (e.message || e)); } };
+    dl.showModal(); },
   // levar os dados de um aparelho para outro: só no modo sem banco (com o banco, tudo já fica na obra)
   'Exportar dados (arquivo)': async () => { if (!naBase()) return; const d = { app: 'asbuilt2', versao: 1, em: new Date().toISOString(), tipoA: S.tipo, modelo: S.modelo, unidadesA: S.unis };
     const n = Object.keys(S.unis).filter(k => { const u = S.unis[k]; return Object.keys(u.medidas || {}).length || Object.keys(u.alturas || {}).length || u.ed; }).length;
@@ -278,10 +308,9 @@ const MENU = {
   'Importar dados (arquivo)': () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { const f = i.files[0]; if (!f) return;
     let d; try { d = JSON.parse(await f.text()); } catch (e) { return toast('Arquivo inválido: não é um arquivo exportado do As-built.'); }
     if (!d || d.app !== 'asbuilt2' || !d.tipoA || !Array.isArray(d.tipoA.finais)) return toast('Arquivo inválido: não é um arquivo exportado do As-built.');
-    if (S.tipo && !confirm('Importar ' + f.name + '? A planta, as disciplinas e o modelo deste aparelho serão trocados pelos do arquivo. As medições se juntam (para cada apartamento, vale a mais recente).')) return;
-    // medições: para cada apartamento fica a versão mais recente (a do arquivo ou a deste aparelho)
-    let n = 0; for (const [k, u] of Object.entries(d.unidadesA || {})) { const a = S.unis[k]; if (!a || !a.em || (u.em && u.em > a.em)) { S.unis[k] = u; n++; } }
-    S.tipo = d.tipoA; S.modelo = d.modelo || S.modelo; S.sel = S.tipo.finais[0] && S.tipo.finais[0].final; S.view = null; RECS.clear(); RASTER = null;
+    if (S.tipo && !confirm('Importar ' + f.name + '? A planta, as disciplinas e o modelo deste aparelho serão trocados pelos do arquivo. As medições se juntam (de cada medida, vale a mais recente).')) return;
+    let n = 0; for (const [k, u] of Object.entries(d.unidadesA || {})) if (receber(k, u)) n++;
+    S.modelo = d.modelo || S.modelo; S.view = null; usarTipo(d.tipoA);
     await salvarTipo(); await salvarModelo(); await salvarUnis(Object.keys(S.unis)); tela(); toast('Dados importados: ' + S.tipo.finais.length + ' finais; ' + n + ' apartamento(s) com medição atualizados.'); };
     i.click(); },
   'Recomeçar o desenho deste final (do DXF)': async () => { if (!naBase()) return; const f = finalSel(); if (!f) return;
@@ -331,6 +360,10 @@ function ladoBase(t) {
   return `<details open class="disc"><summary>Disciplinas</summary>
       <div class="dlin"><span>Estrutura ${t.ref ? '<small class="ok" title="Encaixada pelos pilares: ' + t.ref.ok + ' de ' + t.ref.total + '">✓ ' + t.ref.ok + '/' + t.ref.total + ' pilares</small>' : '<small class="muted">posição pelos pilares</small>'}</span>${imp('id="fRef"', false, 'Estrutura')}</div>
       ${Object.keys(DI_.NOMES).map(k => { const d = (t.disc || {})[k]; return `<div class="dlin"><label class="chk" title="${d ? 'Mostrar ou ocultar ' + DI_.NOMES[k] : 'Importe o IFC para ver'}"><input type="checkbox" data-dvis="${k}" ${d && (t.vis.disc || {})[k] ? 'checked' : ''} ${d ? '' : 'disabled'}><span class="dnome">${DI_.NOMES[k]}</span>${d ? ` <small class="muted">${d.pontos.length}</small>` : ''}</label><span class="dbts">${k === 'clima' && d ? `<label class="ibtn imp" title="Desenho das máquinas pelo DXF de climatização do projeto"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m-4 4 4-4 4 4M5 15v4h14v-4"/></svg>DXF${d.pontos.some(p => p.desenho) ? ' ✓' : ''}<input type="file" id="fCliDxf" accept=".dxf" hidden></label>` : ''}${imp(`data-dfile="${k}"`, !t.ref, DI_.NOMES[k])}</span></div>`; }).join('')}
+      ${Object.keys(t.disc || {}).length ? `<details class="alt"><summary>Alturas até o contrapiso</summary>
+        <div class="dlin"><label for="espC">Contrapiso (cm)</label><input id="espC" data-esp="contra" inputmode="decimal" value="${CT_.fmt(t.esp.contra)}"></div>
+        <div class="dlin"><label for="espA">Revestimento do piso (cm)</label><input id="espA" data-esp="acab" inputmode="decimal" value="${CT_.fmt(t.esp.acab)}"></div>
+        ${Object.keys(t.disc).filter(k => t.disc[k].pontos.some(p => p.hp != null)).map(k => `<div class="dlin"><label for="piso_${k}">${DI_.NOMES[k]} conta do</label><select id="piso_${k}" data-piso="${k}">${Object.entries(DI_.PISOS).map(([v, r]) => `<option value="${v}" ${t.disc[k].piso === v ? 'selected' : ''}>${r}</option>`).join('')}</select></div>`).join('')}</details>` : ''}
       <span class="msg" id="mDisc"></span></details>
     <details open><summary>Localização</summary><canvas class="folha kp" id="kpCv" aria-label="Planta de localização"></canvas></details>
     <details><summary>O que aparece</summary>
@@ -366,7 +399,7 @@ function ligarLado(C, t) {
       } else { const dis = await IFCReader.readIFC(await arq.text(), { mesh: () => false }), r = await X_.lerDisciplina(dis, X_.niveis(dis), k, { nome: arq.name });
         x = r.por.get(num) || (r.por.size === 1 ? [...r.por.values()][0] : null);
         if (!x) throw new Error(r.avisos[0] || 'nenhum ponto no ' + num + 'º pavimento (o arquivo tem pontos em: ' + [...r.por.keys()].join(', ') + ').'); }
-      (t.disc || (t.disc = {}))[k] = { arquivo: arq.name, nivel: x.nivel, pontos: DI_.importar(x, t.ref.M, base, raster(), t.finais, B.dentro) };
+      const piso = ((t.disc || (t.disc = {}))[k] || {}).piso; t.disc[k] = { arquivo: arq.name, nivel: x.nivel, piso, pontos: DI_.importar(x, t.ref.M, base, raster(), t.finais, B.dentro) }; DI_.acertarAlturas(t);
       t.vis.disc = Object.assign(t.vis.disc || {}, { [k]: true }); await salvarTipo();
       const fora = t.disc[k].pontos.filter(p => !p.final).length; toast(t.disc[k].pontos.length + ' pontos de ' + DI_.NOMES[k] + (fora ? ' (' + fora + ' fora dos finais)' : '') + '.'); telaBase();
     } catch (er) { console.error(er); mD('Não foi possível ler: ' + (er.message || er), true); } });
@@ -374,6 +407,9 @@ function ligarLado(C, t) {
     try { await leitores(); const dxf = DXFLeitor.lerDXF(await arq.arrayBuffer()), maq = DI_.maquinasDXF(dxf, B.unidadeDe(dxf)); if (!maq.length) throw new Error('não achei blocos de condensadora ou evaporadora no DXF.');
       const n = DI_.anexarDesenhos(t.disc.clima.pontos, maq, t.ref.M); if (!n) throw new Error('as máquinas do DXF não casaram com as do IFC.');
       await salvarTipo(); toast(n + ' máquinas com o desenho do CAD.'); telaBase(); } catch (er) { console.error(er); mD('Não foi possível: ' + (er.message || er), true); } };
+  const alturas = async () => { DI_.acertarAlturas(t); await salvarTipo(); redesenha(); };
+  C.querySelectorAll('[data-piso]').forEach(e => e.onchange = () => { t.disc[e.dataset.piso].piso = e.value; alturas(); });
+  C.querySelectorAll('[data-esp]').forEach(e => e.onchange = () => { const v = +e.value.trim().replace(',', '.'); if (!(v >= 0 && v <= 50)) { e.value = CT_.fmt(t.esp[e.dataset.esp]); return toast('Espessura em cm, de 0 a 50.'); } t.esp[e.dataset.esp] = v; alturas(); });
   C.querySelectorAll('[data-dvis]').forEach(c => c.onchange = async () => { t.vis.disc = Object.assign(t.vis.disc || {}, { [c.dataset.dvis]: c.checked }); if (ED.pastas) delete ED.pastas[c.dataset.dvis]; mostrarPastas(); await salvarTipo(); redesenha(); });
   previaLocal();
 }
@@ -445,7 +481,7 @@ function desenharDiscTela(c, f, todo, uni, selId, so) {
 const polyBB = (P, m) => { const xs = P.map(p => p[0]), ys = P.map(p => p[1]); return [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m]; };
 // cantos das paredes, pilares e esquadrias: o contorno encaixa neles ao arrastar
 let PONTOS = null, SNAP = null;
-const pontosSnap = () => PONTOS || (PONTOS = S.tipo.base.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar' || l.cat === 'esquadria').flatMap(l => l.pts));
+const pontosSnap = () => PONTOS && PONTOS.base === S.tipo.base ? PONTOS.p : (PONTOS = { base: S.tipo.base, p: S.tipo.base.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar' || l.cat === 'esquadria').flatMap(l => l.pts) }).p;
 function ligarPlano() {
   const cv = $('cv'), P = new Map(); let arr = null, pan = null, pin = null, polyAntes = null, arrP = null;
   const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -794,28 +830,26 @@ function desenharEd() {
 // alturas dos pontos de uma disciplina (S.unis[apto].alturas[pontoId], cm). O desenho não muda: só o número.
 const aptosDe = f => f.pavs.map(p => p + f.final);
 const uniSel = () => S.apto ? (S.unis[S.apto] || (S.unis[S.apto] = { medidas: {} })) : null;
+const anotar = (k, v) => CT_.gravar(uniSel(), k, v, quem());   // k: 'm|cota', 'a|ponto' ou 'e|disciplina|ponto' (posição)
 const salvarUnis = async aptos => { await DB.gravar('unidadesA', S.unis); marcar(null, aptos || [S.apto]); };
 const camadaOk = () => S.camada !== 'cotas' && S.tipo.disc && S.tipo.disc[S.camada] ? S.camada : (S.camada = 'cotas');
 function itensCampo(f, u, cam) {
   cam = cam || camadaOk(); u = u || { medidas: {} };
-  if (cam === 'cotas') { const m = u.medidas || (u.medidas = {}); return cotasArq(f).map(c => ({ id: c.id, geo: [c.a, c.b], nome: c.amb || 'Cota', proj: CT_.valor(c).proj, real: m[c.id], set: v => { if (v == null) delete m[c.id]; else m[c.id] = v; } })); }
-  const a = () => u.alturas || (u.alturas = {}), m = () => u.medidas || (u.medidas = {});
-  const cg = cotasDisc(f, cam).map((c, i) => ({ id: c.id, tipo: 'cota', geo: [c.a, c.b], nome: 'Cota da tubulação ' + (i + 1), proj: CT_.valor(c).proj, real: (u.medidas || {})[c.id], set: v => { if (v == null) delete m()[c.id]; else m()[c.id] = v; } }));
-  return cg.concat(pontosDe(cam, f, u).filter(p => p.h != null || S.editPts).map(p => ({ id: p.id, geo: [[p.x, p.y]], nome: (p.novo ? 'Novo · ' : '') + (AP_.SIMB[p.k] || AP_.SIMB.terminal)[1] + (p.circ ? ' · circ. ' + (p.circ.length > 14 ? p.circ.slice(0, 12).replace(/,\s*[^,]*$/, '') + '…' : p.circ) : ''), sub: p.conteudo, proj: p.h, real: (u.alturas || {})[p.id] != null ? u.alturas[p.id] : p.novo ? p.h : undefined, ponto: p,
-    set: v => { if (v == null) delete a()[p.id]; else a()[p.id] = v; } })));
+  const cota = (c, nome) => ({ id: c.id, k: 'm|' + c.id, tipo: 'cota', geo: [c.a, c.b], nome, proj: CT_.valor(c).proj, real: (u.medidas || {})[c.id] });
+  if (cam === 'cotas') return cotasArq(f).map(c => cota(c, c.amb || 'Cota'));
+  const cg = cotasDisc(f, cam).map((c, i) => cota(c, 'Cota da tubulação ' + (i + 1)));
+  return cg.concat(pontosDe(cam, f, u).filter(p => p.h != null || S.editPts).map(p => ({ id: p.id, geo: [[p.x, p.y]], nome: (p.novo ? 'Novo · ' : '') + (AP_.SIMB[p.k] || AP_.SIMB.terminal)[1] + (p.circ ? ' · circ. ' + (p.circ.length > 14 ? p.circ.slice(0, 12).replace(/,\s*[^,]*$/, '') + '…' : p.circ) : ''), sub: p.conteudo, proj: p.h, real: (u.alturas || {})[p.id] != null ? u.alturas[p.id] : p.novo ? p.h : undefined, k: 'a|' + p.id, ponto: p })));
 }
 // edições de posição do apartamento (modo restrito): u.ed[disciplina] = {mov, apag, novos}; o projeto não muda
-const edDe = (u, k) => { const e = (u.ed || (u.ed = {}))[k] || (u.ed[k] = {}); e.mov = e.mov || {}; e.apag = e.apag || {}; e.novos = e.novos || []; return e; };
 const pontosDe = (k, f, u) => DI_.aplicarEdicoes(S.tipo.disc[k].pontos.filter(p => p.final === f.final), u && u.ed && u.ed[k]);
 const r3_ = v => Math.round(v * 1000) / 1000;
-function moverPonto(p, x, y) { const ed = edDe(uniSel(), S.camada); u_em();
-  if (p.novo) { const n = ed.novos.find(q => q.id === p.id); if (n) { n.x = r3_(x); n.y = r3_(y); } return; }
-  const o = S.tipo.disc[S.camada].pontos.find(q => q.id === p.id); if (Math.hypot(o.x - x, o.y - y) < 0.005) delete ed.mov[p.id]; else ed.mov[p.id] = [r3_(x), r3_(y)]; }
-const u_em = () => { uniSel().em = new Date().toISOString(); };
+function moverPonto(p, x, y) { const k = 'e|' + S.camada + '|' + p.id, q = [r3_(x), r3_(y)];
+  if (p.novo) { const n = uniSel().ed[S.camada].novos.find(z => z.id === p.id); if (n) anotar(k, { novo: Object.assign({}, n, { x: q[0], y: q[1] }) }); return; }
+  const o = S.tipo.disc[S.camada].pontos.find(z => z.id === p.id); anotar(k, Math.hypot(o.x - x, o.y - y) < 0.005 ? undefined : { mov: q }); }
 let SEGS = null; const segsBase = () => SEGS && SEGS.base === S.tipo.base ? SEGS.s : (SEGS = { base: S.tipo.base, s: DI_.segsParede(S.tipo.base) }).s;
 async function acrescentarPonto(x, y) { const a = S.addPt, q = DI_.naParede(segsBase(), raster(), x, y); if (!q) return toast('Toque mais perto de uma parede (até 60 cm).');
   const id = 'n' + Date.now().toString(36), f = finalSel(), nome = (AP_.SIMB[a.k] || AP_.SIMB.terminal)[1];
-  edDe(uniSel(), S.camada).novos.push({ id, k: a.k, x: q.x, y: q.y, dir: q.dir, h: a.h, nome, conteudo: a.conteudo || nome, circ: '', final: f.final }); u_em();
+  anotar('e|' + S.camada + '|' + id, { novo: { id, k: a.k, x: q.x, y: q.y, dir: q.dir, h: a.h, nome, conteudo: a.conteudo || nome, circ: '', final: f.final } });
   S.addPt = null; S.cotaSel = id; await salvarUnis(); toast(nome + ' acrescentado no apto ' + S.apto + '.'); telaCampo(); }
 const progresso = (id, f, cam) => { const it = itensCampo(f, S.unis[id], cam).filter(x => x.proj != null); return it.filter(x => x.real != null).length + '/' + it.length; };
 function telaCampo() {
@@ -836,7 +870,7 @@ function telaCampo() {
         <div class="fld"><label for="cCam">Medir</label><select id="cCam">${cams.map(([k, r]) => op(k, r, cam)).join('')}</select></div></div>
       ${cam !== 'cotas' ? `<div class="acoes2"><button class="opt" id="cEdit" aria-pressed="${!!S.editPts}">Editar posições</button>${S.editPts ? `<button class="opt" id="cComp" aria-pressed="${!!S.comparar}">Comparar</button><button class="opt" id="cMais" aria-pressed="${!!(S.addForm || S.addPt)}">+ Ponto</button>` : ''}</div>
         ${S.editPts && (S.addForm || S.addPt) ? `<div class="medir"><div class="topo"><div class="fld"><label for="cTipo">Tipo</label><select id="cTipo">${(AP_.TIPOS[cam] || []).map(k => op(k, esc((AP_.SIMB[k] || AP_.SIMB.terminal)[1]), S.addPt ? S.addPt.k : '')).join('')}</select></div>
-          <div class="fld"><label for="cAlt">Altura (cm)</label><input id="cAlt" inputmode="decimal" value="${S.addPt && S.addPt.h != null ? S.addPt.h : ''}" placeholder="30"></div></div>
+          <div class="fld"><label for="cAlt">Altura (cm)</label><input id="cAlt" inputmode="decimal" value="${S.addPt && S.addPt.h != null ? S.addPt.h : ''}" placeholder="do contrapiso"></div></div>
           <button class="btn" id="cAdd">${S.addPt ? 'Toque na planta, perto da parede · cancelar' : 'Colocar na planta'}</button></div>` : ''}` : ''}
       <div id="cCota"></div></aside>
     <div class="plano" id="plano"><canvas id="cv" aria-label="Planta do apartamento ${esc(S.apto)}"></canvas><div class="pov"><button class="ibtn" id="bFit">Enquadrar</button></div></div></div>`;
@@ -855,6 +889,10 @@ function telaCampo() {
 // item mais perto do toque: a linha da cota ou o ponto
 function acharItem(f, w, tol) { if (camadaOk() === 'cotas') return acharCota(f, w, tol); let best = null, bd = tol * 1.5;
   for (const it of itensCampo(f, uniSel())) { const d = it.ponto ? Math.hypot(it.ponto.x - w[0], it.ponto.y - w[1]) : ED_.distSeg(w, it.geo[0], it.geo[1]); if (d < bd) { bd = d; best = it; } } return best; }
+// 5 cm ou mais de diferença do projeto: confirma antes de gravar (dedo errado, cota errada ou metro no lugar de centímetro)
+function conferir(ct, n) { const dif = v => Math.round((v - ct.proj) * 10) / 10, m = Math.round(n * 1000) / 10; if (Math.abs(dif(n)) < 5) return n;
+  if (n < 20 && Math.abs(dif(m)) < 0.3 * ct.proj && confirm('Você digitou ' + CT_.fmt(n) + '. A medida é em centímetros: gravar ' + CT_.fmt(m) + ' cm?')) return conferir(ct, m);
+  return confirm(ct.nome + ': ' + CT_.fmt(n) + ' cm é ' + CT_.fmt(Math.abs(dif(n))) + ' cm a ' + (dif(n) > 0 ? 'mais' : 'menos') + ' que o projeto (' + ct.proj + ' cm).\n\nA medida está certa?') ? n : null; }
 /* um quadro só: o item escolhido (medida e, com Editar posições, a posição), o progresso e a lista */
 function painelCota() {
   const el = $('cCota'), f = finalSel(), u = uniSel(); if (!el || !f || !u) return; const cs = itensCampo(f, u), ct = cs.find(c => c.id === S.cotaSel), med = cs.filter(c => c.proj != null), feitas = med.filter(c => c.real != null).length, cot = camadaOk() === 'cotas';
@@ -866,17 +904,17 @@ function painelCota() {
   const pos = S.editPts && ct.ponto ? painelPosicao(ct.ponto) : '';
   if (ct.proj == null) { el.innerHTML = `<div class="prog">${prog}</div><div class="medir">${cab}<small class="muted">Sem altura (teto ou piso).</small>${pos}</div>${lista}`; ligarPosicao(f, u, ct); ligarLista(); return; }
   el.innerHTML = `<div class="prog">${prog}</div><div class="medir">${cab}
-      <div class="mproj">${cot || ct.tipo === 'cota' ? 'Projeto' : 'Altura de projeto'} <b>${ct.proj} cm</b>${ct.real != null ? ' <button class="lnk" id="cLimpa">Limpar medida</button>' : ''}</div>
+      <div class="mproj">${ct.tipo === 'cota' ? 'Projeto' : 'Do contrapiso'} <b>${ct.proj} cm</b>${ct.ponto && ct.ponto.hp != null && ct.ponto.hp !== ct.proj ? ` <small class="muted">(${CT_.fmt(ct.ponto.hp)} no projeto, do ${DI_.PISOS[S.tipo.disc[S.camada].piso]})</small>` : ''}${ct.real != null ? ' <button class="lnk" id="cLimpa">Limpar medida</button>' : ''}</div>
       <div class="minp"><button class="ibtn" data-pass="-1" aria-label="Menos 1 cm">−1</button><input id="cVal" type="text" inputmode="decimal" autocomplete="off" value="${ct.real == null ? '' : CT_.fmt(ct.real)}" placeholder="${ct.proj}" aria-label="Medida da obra em centímetros"><span>cm</span><button class="ibtn" data-pass="1" aria-label="Mais 1 cm">+1</button></div>
-      <div class="mdif" id="cDif" aria-live="polite"></div>
+      <div class="mdif" id="cDif" aria-live="polite"></div>${ct.real != null && (u.reg || {})[ct.k] ? `<small class="muted">${esc(nomeDe(u.reg[ct.k][1]) || 'Medido')} · ${dataHora(u.reg[ct.k][0])}</small>` : ''}
       ${(() => { const r = med.slice(im + 1).concat(med.slice(0, im)).find(c => c.real == null); return r ? `<small class="muted">Depois: ${esc(r.nome)}</small>` : ''; })()}
       <div class="mbts"><button class="ibtn" id="cAnt" ${im > 0 ? '' : 'disabled'} aria-label="Anterior">◀</button><button class="btn" id="cOk">Salvar ▶</button><button class="ibtn" id="cIgual">= projeto</button></div>${pos}</div>${lista}`;
   const ler = () => { const t = String($('cVal').value).trim().replace(',', '.'); return t === '' ? null : +t; };
   const dif = () => { const n = ler(), d = $('cDif'); if (n == null) { d.textContent = ''; d.className = 'mdif'; return; } if (!(n > 0 && n < 10000)) { d.textContent = 'Medida inválida'; d.className = 'mdif dif'; return; }
     const x = Math.round((n - ct.proj) * 10) / 10; d.textContent = Math.abs(x) < 0.5 ? 'Igual ao projeto' : (x > 0 ? '+' : '−') + CT_.fmt(Math.abs(x)) + ' cm do projeto'; d.className = 'mdif ' + (Math.abs(x) < 0.5 ? 'ok' : 'dif'); };
-  const gravar = val => { ct.set(val); u.em = new Date().toISOString(); salvarUnis();
+  const gravar = val => { anotar(ct.k, val); salvarUnis();
     if (val != null) { const novos = itensCampo(f, u).filter(c => c.proj != null), j = novos.findIndex(c => c.id === ct.id), prox = novos.slice(j + 1).concat(novos.slice(0, j)).find(c => c.real == null); if (prox) return irPara(prox.id); S.cotaSel = null; S.view = null; toast('Tudo medido no apto ' + S.apto + '.'); } painelCota(); desenhar(); };
-  $('cOk').onclick = () => { const n = ler(); if (n == null) return toast('Digite a medida ou toque em “= projeto”.'); if (!(n > 0 && n < 10000)) return toast('Digite a medida em centímetros.'); gravar(Math.round(n * 10) / 10); };
+  $('cOk').onclick = () => { const n = ler(); if (n == null) return toast('Digite a medida ou toque em “= projeto”.'); if (!(n > 0 && n < 10000)) return toast('Digite a medida em centímetros.'); const v = conferir(ct, Math.round(n * 10) / 10); if (v != null) gravar(v); else $('cVal').select(); };
   $('cIgual').onclick = () => gravar(ct.proj); if ($('cLimpa')) $('cLimpa').onclick = () => gravar(null);
   $('cAnt').onclick = () => irPara(med[im - 1].id);
   el.querySelectorAll('[data-pass]').forEach(b => b.onclick = () => { const n = ler(); $('cVal').value = CT_.fmt((n == null ? ct.proj : n) + +b.dataset.pass); dif(); });
@@ -884,13 +922,13 @@ function painelCota() {
   ligarPosicao(f, u, ct);
 }
 function ligarPosicao(f, u, ct) { const el = $('cCota');
-  if ($('cDesl')) { const p = ct.ponto, ed = edDe(u, S.camada);
+  if ($('cDesl')) { const p = ct.ponto, kE = 'e|' + S.camada + '|' + p.id;
     $('cDeslOk').onclick = async () => { const n = +String($('cDesl').value).replace(',', '.'); if (!isFinite(n) || Math.abs(n) > 1000) return toast('Digite o deslocamento em cm (negativo = para a esquerda).');
       const o = p.novo ? p : S.tipo.disc[S.camada].pontos.find(q => q.id === p.id), w = DI_.aoLongo(p.dir), base = p.novo ? [p.x, p.y] : [o.x, o.y];
       moverPonto(p, base[0] + w[0] * n / 100, base[1] + w[1] * n / 100); await salvarUnis(); painelCota(); desenhar(); };
-    if ($('cVolta')) $('cVolta').onclick = async () => { delete ed.mov[p.id]; u_em(); await salvarUnis(); painelCota(); desenhar(); };
-    $('cApag').onclick = async () => { if (p.novo) ed.novos = ed.novos.filter(q => q.id !== p.id); else ed.apag[p.id] = 1; delete (u.alturas || {})[p.id]; u_em(); S.cotaSel = null; await salvarUnis(); painelCota(); desenhar(); }; }
-  el.querySelectorAll('[data-rest]').forEach(b => b.onclick = async () => { delete edDe(u, S.camada).apag[b.dataset.rest]; u_em(); S.cotaSel = b.dataset.rest; await salvarUnis(); painelCota(); desenhar(); });
+    if ($('cVolta')) $('cVolta').onclick = async () => { anotar(kE); await salvarUnis(); painelCota(); desenhar(); };
+    $('cApag').onclick = async () => { anotar(kE, p.novo ? undefined : { apag: 1 }); anotar('a|' + p.id); S.cotaSel = null; await salvarUnis(); painelCota(); desenhar(); }; }
+  el.querySelectorAll('[data-rest]').forEach(b => b.onclick = async () => { anotar('e|' + S.camada + '|' + b.dataset.rest); S.cotaSel = b.dataset.rest; await salvarUnis(); painelCota(); desenhar(); });
   el.querySelectorAll('.clst').forEach(d => d.ontoggle = () => { S.lista = d.open; });
   if ($('cVal') && !matchMedia('(pointer: coarse)').matches) $('cVal').focus({ preventScroll: true });   // no celular o teclado só abre quando tocar no campo
 }
@@ -999,10 +1037,10 @@ function telaModelo() {
 (async () => {
   NV.n = window.NUVEM_PRONTA ? await window.NUVEM_PRONTA : null;   // null: sem banco (config.js vazio), tudo neste navegador
   if (NV.n) { DBNOME = 'asbuilt2:' + NV.n.obraId; NV.pend = Object.assign(NV.pend, await DB.ler('pend')); NV.ref = await DB.ler('ref') || null;
-    if (!podeBase()) { document.querySelectorAll('[data-aba=base],[data-aba=modelo]').forEach(b => b.hidden = true); S.aba = 'campo'; } }
-  // engrenagem: a base só para quem a edita; arquivo (exportar/importar) só sem banco
-  if (window.AppObra && AppObra.itemMenu && podeBase()) for (const [r, f] of Object.entries(MENU)) if (!NV.n || !/\(arquivo\)/.test(r)) AppObra.itemMenu(r, f);
-  S.tipo = await DB.ler('tipoA') || null; S.modelo = await DB.ler('modelo') || {}; S.unis = await DB.ler('unidadesA') || {}; if (S.tipo && S.tipo.finais[0]) S.sel = S.tipo.finais[0].final; abas(); tela();
+    if (!podeEditar()) { document.querySelectorAll('[data-aba=base],[data-aba=modelo]').forEach(b => b.hidden = true); S.aba = 'campo'; } }
+  // engrenagem: só para quem edita; arquivo (exportar/importar) só sem banco, versões anteriores só com ele
+  if (window.AppObra && AppObra.itemMenu && podeEditar()) for (const [r, f] of Object.entries(MENU)) if (NV.n ? !/\(arquivo\)/.test(r) : !/^Versões/.test(r)) AppObra.itemMenu(r, f);
+  S.modelo = await DB.ler('modelo') || {}; S.unis = await DB.ler('unidadesA') || {}; usarTipo(await DB.ler('tipoA') || null); abas(); tela();
   if (!NV.n) return sinc('só neste navegador');
   sinc('conectado'); if (NV.n.obras && NV.n.obras.obter) NV.n.obras.obter(NV.n.obraId).then(o => { if (o && o.nome) $('subObra').textContent = o.nome; }).catch(() => {});
   try { if (await puxar()) refazer(); } catch (e) { console.warn(e); toast('Sem conexão com o banco: mostrando a cópia deste aparelho.'); }

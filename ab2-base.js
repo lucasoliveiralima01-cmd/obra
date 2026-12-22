@@ -285,5 +285,24 @@
     return { linhas, pecas, textos, bb, extFora };
   }
 
-  root.AB2Base = { pedacoPilar, recortarPoli, folhasFalsas, centroPil, raster, recuarPontas, montarBase, proporFinais, recorteFinal, cortarSeg, dentro, categoria, familia, tipoTexto, unidadeDe, titulos, area, FAMS: FAMS.map(f => f[0]) };
+  /* ---------------- duas pessoas na mesma planta ----------------
+     partes que cada um mexe sozinho: cada final, cada disciplina e o resto (planta de fundo, o que aparece…). somas: a "impressão
+     digital" de cada parte na última versão que este aparelho leu ou gravou; com ela se sabe quem mudou o quê. */
+  const partes = t => { const o = {}; for (const f of t.finais || []) o['f|' + f.final] = f; for (const k in t.disc || {}) o['d|' + k] = t.disc[k];
+    for (const k in t) if (k !== 'finais' && k !== 'disc') o['t|' + k] = t[k]; return o; };
+  const soma = v => { const s = JSON.stringify(v) || ''; let a = 5381, b = 52711; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31) ^ c; } return (a >>> 0).toString(36) + '.' + (b >>> 0).toString(36) + '.' + s.length; };
+  const somas = t => { const o = {}, p = partes(t); for (const k in p) o[k] = soma(p[k]); return o; };
+  // traz para t (a planta deste aparelho) o que o outro mudou em o; o que os dois mudaram fica como está aqui e volta em "dois"
+  function juntarPlantas(t, o, s0) {
+    const A = partes(t), Bq = partes(o), mudou = [], dois = [];
+    for (const k of new Set([...Object.keys(A), ...Object.keys(Bq)])) {
+      const a = soma(A[k]), b = soma(Bq[k]), z = (s0 || {})[k] || soma(undefined); if (a === b || b === z) continue;   // igual, ou só daqui
+      if (a !== z) { dois.push(k); continue; }
+      const [g, n] = k.split('|'); mudou.push(k);
+      if (g === 'f') { t.finais = t.finais.filter(f => f.final !== n); if (Bq[k]) t.finais.push(Bq[k]); t.finais.sort((x, y) => x.final.localeCompare(y.final)); }
+      else { const d = g === 'd' ? t.disc || (t.disc = {}) : t; if (Bq[k] === undefined) delete d[n]; else d[n] = Bq[k]; } }
+    return { mudou, dois };
+  }
+
+  root.AB2Base = { somas, juntarPlantas, pedacoPilar, recortarPoli, folhasFalsas, centroPil, raster, recuarPontas, montarBase, proporFinais, recorteFinal, cortarSeg, dentro, categoria, familia, tipoTexto, unidadeDe, titulos, area, FAMS: FAMS.map(f => f[0]) };
 })(typeof window !== 'undefined' ? window : globalThis);

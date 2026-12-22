@@ -2,8 +2,9 @@
    Os pontos vêm do IFC de cada disciplina (AsBuiltExtrator.lerDisciplina), no pavimento de referência do tipo (o 1º dele).
    O IFC está nas coordenadas do projeto; a base é o DXF. O encaixe sai dos pilares: os do DXF (camada de pilar) casados
    com os do IFC da estrutura (ou da arquitetura) cortados no mesmo pavimento (DXFLeitor.alinhar).
-   Cada ponto guarda a altura de projeto (cm, centro da caixa até o piso do pavimento da disciplina) e o lado da parede
-   para onde o símbolo abre. Em campo, como nas cotas, o desenho fica onde está e só o número (a altura) muda. */
+   Cada ponto guarda a altura (cm, centro da caixa) e o lado da parede para onde o símbolo abre. Na obra mede-se do CONTRAPISO
+   (o apartamento é entregue sem revestimento): hp é a altura como está no projeto e h a mesma no contrapiso, a que se usa em tudo.
+   Em campo, como nas cotas, o desenho fica onde está e só o número (a altura) muda. */
 (function (root) {
   'use strict';
   const r3 = v => Math.round(v * 1000) / 1000;
@@ -12,7 +13,7 @@
      tubulação, conexões, furações de viga, suportes e filtros ficam de fora */
   const CLIMA = [[/caixa polar/i, 'caixa-polar'], [/evaporadora/i, 'evaporadora'], [/condensadora/i, 'condensadora'], [/espera para dreno/i, 'dreno'],
     [/silent|ventilador/i, 'ventilador'], [/grelha|ventidec/i, 'grelha'], [/veneziana/i, 'veneziana'], [/al[cç]ap[aã]o/i, 'alcapao']];
-  const SIMB_CLIMA = { evaporadora: ['EV', 'Evaporadora (altura da base do aparelho)'], condensadora: ['CD', 'Unidade condensadora'], 'caixa-polar': ['PL', 'Caixa polar da evaporadora'],
+  const SIMB_CLIMA = { evaporadora: ['EV', 'Evaporadora'], condensadora: ['CD', 'Unidade condensadora'], 'caixa-polar': ['PL', 'Caixa polar da evaporadora'],
     dreno: ['DR', 'Espera para dreno'], ventilador: ['VT', 'Exaustor / ventilador'], grelha: ['GR', 'Grelha / difusor'], veneziana: ['VZ', 'Veneziana'], alcapao: ['AL', 'Alçapão'] };
   if (root.AsBuiltPrancha) { Object.assign(root.AsBuiltPrancha.SIMB, SIMB_CLIMA); root.AsBuiltPrancha.TIPOS.clima = Object.keys(SIMB_CLIMA); }
   // peças de climatização do pavimento num (L = pavimentos do IFC, AsBuiltExtrator.niveis): pela cota da base de cada peça
@@ -22,7 +23,7 @@
     for (const e of dis.elements) { if (!e.bb) continue; const z = e.bb[2] + o[2], c = CLIMA.find(x => x[0].test(e.name || '')); if (!c || z < z0 || z >= z1) continue;
       const nome = String(e.name).replace(/:\d+$/, ''), [fam, tipo] = nome.split(':');
       pontos.push({ id: e.gid, k: c[1], x: (e.bb[0] + e.bb[3]) / 2 + o[0], y: (e.bb[1] + e.bb[4]) / 2 + o[1], z0: z, z1: e.bb[5] + o[2], L: r3(Math.max(e.bb[3] - e.bb[0], e.bb[4] - e.bb[1])), P: r3(Math.min(e.bb[3] - e.bb[0], e.bb[4] - e.bb[1])),
-        nome: SIMB_CLIMA[c[1]][1].replace(/ \(.*/, ''), conteudo: (fam.replace(/^B2P-/, '') + (tipo ? ' · ' + tipo : '')).trim(), circ: [] }); }
+        nome: SIMB_CLIMA[c[1]][1], conteudo: (fam.replace(/^B2P-/, '') + (tipo ? ' · ' + tipo : '')).trim(), circ: [] }); }
     return { nivel: { nome: L[i].nome, elev: L[i].elev }, pontos };
   }
 
@@ -98,6 +99,24 @@
       const q = [s[0] + dx * t, s[1] + dy * t], d = Math.hypot(x - q[0], y - q[1]); if (d < bd) { bd = d; best = q; } }
     if (!best) return null; const dir = sentido(R, segs, best[0], best[1]) || [0, 1];
     return { x: r3(best[0]), y: r3(best[1]), dir };
+  }
+  /* de onde cada projeto conta a altura e o que somar para chegar ao contrapiso. esp: espessuras (cm) do contrapiso e do
+     revestimento; as da arquitetura desta obra: laje 19,08, contrapiso 19,14, piso cerâmico 19,15 */
+  const PISOS = { acab: 'piso acabado', contra: 'contrapiso', laje: 'laje' }, ESP = { contra: 6, acab: 1 };
+  /* as caixas 4x2 da elétrica vêm no IFC todas com a mesma folga abaixo da altura escrita no projeto (27, 67, 107 = 30, 70, 110):
+     se a maioria tem o mesmo resto, a folga é essa, e a altura volta à escrita (múltiplo de 5); o que não casa fica como está */
+  function semFolga(hs) {
+    const c = new Map(); for (const h of hs) if (h != null) { const r = ((h % 10) + 10) % 10; c.set(r, (c.get(r) || 0) + 1); }
+    const [r, n] = [...c].sort((a, b) => b[1] - a[1])[0] || [0, 0], f = r > 5 ? 10 - r : -r, tot = [...c.values()].reduce((a, b) => a + b, 0);
+    if (!f || Math.abs(f) > 4 || n < 0.6 * tot) return hs;
+    return hs.map(h => { if (h == null) return h; const m = Math.round((h + f) / 5) * 5; return Math.abs(h + f - m) <= 1 ? m : h; });
+  }
+  function acertarAlturas(t) {
+    t.esp = Object.assign({}, ESP, t.esp);
+    for (const [k, d] of Object.entries(t.disc || {})) {
+      d.piso = d.piso || 'acab';
+      if (d.pontos.some(p => p.hp === undefined)) { const hs = d.pontos.map(p => p.h); (k === 'eletrica' ? semFolga(hs) : hs).forEach((h, i) => { d.pontos[i].hp = h; }); }   // acabou de vir do IFC
+      const s = d.piso === 'laje' ? -t.esp.contra : d.piso === 'contra' ? 0 : t.esp.acab; for (const p of d.pontos) p.h = p.hp == null ? null : p.hp + s; }
   }
   // altura do ponto no apartamento: a medida (uni.alturas[id]) ou a de projeto
   function altura(p, uni) { const m = uni && uni.alturas ? uni.alturas[p.id] : undefined, real = m == null || m === '' ? null : +m;
@@ -209,16 +228,17 @@
   // linhas: itens de traço antes dos símbolos (ex.: a tubulação de gás), [{ cor: [r,g,b], nome }] ou [{ desenho(pdf, x, y), nome }]
   function desenharLegenda(pdf, x, y, w, pontos, AP, PT, titulo, hMax, linhas) {
     // cabe na altura que sobra (hMax): o passo entre os itens encolhe até 4 mm antes de passar do limite
-    const itens = AP.legendaNBR(pontos), nota = 'Números ao lado dos pontos: altura em cm até o piso (centro da caixa' + (pontos.some(q => q.k === 'evaporadora') ? '; na evaporadora, a base do aparelho' : '') + ').';
+    const itens = AP.legendaNBR(pontos), nota = 'Números ao lado dos pontos: altura em cm até o contrapiso (centro da caixa' + (pontos.some(q => q.k === 'evaporadora') ? '; na evaporadora, a base do aparelho' : '') + ').';
     pdf.setFontSize(PT(1.6)); const ln = pdf.splitTextToSize(nota, w), hN = ln.length * 2.6 + 2;
     const passo = hMax ? Math.max(4, Math.min(6, (hMax - 8 - hN) / Math.max(1, itens.length + (linhas || []).length))) : 6, fs = passo < 5 ? 1.5 : 1.8;
+    // nome comprido quebra em duas linhas (antes saía cortado)
+    const nome = t => { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT(fs)); pdf.setTextColor(0); const q = pdf.splitTextToSize(t, w - 11).slice(0, 2); q.forEach((l, i) => pdf.text(l, x + 10.5, yy + 0.7 + i * fs * 1.5)); yy += passo + (q.length - 1) * fs * 1.5; };
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(2.2)); pdf.setTextColor(0); pdf.text(titulo || 'LEGENDA', x, y + 3); let yy = y + 8.5;
-    for (const l of linhas || []) { if (l.desenho) l.desenho(pdf, x, yy); else { pdf.setDrawColor(...l.cor); pdf.setLineWidth(0.6); pdf.line(x, yy, x + 8, yy); } pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT(fs)); pdf.setTextColor(0); pdf.text(l.nome, x + 10.5, yy + 0.7); yy += passo; }
-    for (const it of itens) { simbolo(pdf, Object.assign({}, it.p, { L: 0.3 }), x + (CENTRO.has(it.p.k) ? 2.5 : 0), yy, [1, 0], passo < 5 ? 0.62 : 0.75, [20, 20, 20], AP); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT(fs)); pdf.setTextColor(0);
-      pdf.text(pdf.splitTextToSize(it.t, w - 11)[0], x + 10.5, yy + 0.7); yy += passo; }
+    for (const l of linhas || []) { if (l.desenho) l.desenho(pdf, x, yy); else { pdf.setDrawColor(...l.cor); pdf.setLineWidth(0.6); pdf.line(x, yy, x + 8, yy); } nome(l.nome); }
+    for (const it of itens) { simbolo(pdf, Object.assign({}, it.p, { L: 0.3 }), x + (CENTRO.has(it.p.k) ? 2.5 : 0), yy, [1, 0], passo < 5 ? 0.62 : 0.75, [20, 20, 20], AP); nome(it.t); }
     pdf.setFontSize(PT(1.6)); pdf.text(ln, x, yy + 1.5);
     return yy - y;
   }
 
-  root.AB2Disc = { NOMES, SIMB_CLIMA, climaDoNivel, maquinasDXF, anexarDesenhos, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
+  root.AB2Disc = { NOMES, SIMB_CLIMA, climaDoNivel, maquinasDXF, anexarDesenhos, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, PISOS, acertarAlturas, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
 })(typeof window !== 'undefined' ? window : globalThis);

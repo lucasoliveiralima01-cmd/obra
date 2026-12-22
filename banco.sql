@@ -1401,6 +1401,27 @@ $p37$;
 end $passo$;
 
 -- =====================================================================
+-- Passo 38: As-built é da Engenharia (e do Administrador): são eles que medem, cada um com o seu login.
+-- O perfil Campo (pedreiro, servente) não usa; Consulta só vê.
+-- =====================================================================
+do $passo$ begin
+  if (select versao from public.banco_versao) >= 38 then return; end if;
+  execute $p38$
+create or replace function public.ferramenta_ok(p_ferr text, p_editar boolean) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(case public.perfil_atual()
+    when 'admin'      then true
+    when 'engenharia' then true
+    when 'seguranca'  then p_ferr = 'risco'
+    when 'consulta'   then not p_editar and p_ferr in ('risco', 'concretagem', 'fachada', 'asbuilt')
+    else false end, false)
+$$;
+$p38$;
+  update public.banco_versao set versao = 38, atualizado_em = now();
+  raise notice 'Passo 38 aplicado: as-built só da Engenharia';
+end $passo$;
+
+-- =====================================================================
 -- Conferência final
 -- =====================================================================
 do $fim$ begin

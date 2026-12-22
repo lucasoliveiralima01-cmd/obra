@@ -39,6 +39,15 @@ test('altura: medida diferente do projeto', () => {
   assert.strictEqual(D.altura(p, null).mudou, false);
 });
 
+test('alturas no contrapiso: sai a folga das caixas da elétrica, entra o revestimento; rodar de novo não muda; da laje desconta o contrapiso', () => {
+  const pts = hs => hs.map((h, i) => ({ id: 'p' + i, h })), t = { disc: { eletrica: { pontos: pts([27, 27, 67, 107, 107, 147, 28, 150, null]) }, gas: { pontos: pts([48, 13]) } } }, hs = k => t.disc[k].pontos.map(p => p.h);
+  D.acertarAlturas(t); D.acertarAlturas(t);
+  assert.deepStrictEqual(t.disc.eletrica.pontos.map(p => p.hp), [30, 30, 70, 110, 110, 150, 30, 150, null], 'a altura escrita no projeto');
+  assert.deepStrictEqual(hs('eletrica'), [31, 31, 71, 111, 111, 151, 31, 151, null]); assert.deepStrictEqual(hs('gas'), [49, 14]);
+  t.disc.eletrica.piso = 'laje'; D.acertarAlturas(t); assert.strictEqual(hs('eletrica')[0], 24);
+  t.disc.eletrica.pontos = pts([27, 27, 107]); D.acertarAlturas(t); assert.deepStrictEqual(hs('eletrica'), [24, 24, 104], 'IFC importado de novo: fica a escolha de onde o projeto conta');
+});
+
 test('edições do apartamento: mover, apagar e acrescentar sem mexer no projeto', () => {
   const proj = [{ id: 'a', x: 1, y: 2, dir: [0, -1] }, { id: 'b', x: 3, y: 2, dir: [0, -1] }], copia = JSON.stringify(proj);
   const r = D.aplicarEdicoes(proj, { mov: { a: [1.2, 2] }, apag: { b: 1 }, novos: [{ id: 'n', x: 5, y: 2, dir: [0, -1] }] });

@@ -123,13 +123,15 @@ srv.listen(0, async () => {
       console.log('cota arrastada:', JSON.stringify(c0.a), '→', JSON.stringify(c1.a));
       if (!c1 || Math.abs(L(c1) - L(c0)) > 1e-6 || (hor ? Math.abs(mov[0]) > 1e-6 || !(Math.abs(mov[1]) > 0.05) : Math.abs(mov[1]) > 1e-6 || !(Math.abs(mov[0]) > 0.05))) falha('arrastar a cota: devia ir só para o lado, com a mesma medida');
       await p.keyboard.press('Control+z'); await p.waitForTimeout(600); const c2 = (await lerC()).find(c => c.id === c0.id); if (JSON.stringify(c2.a) !== JSON.stringify(c0.a)) falha('Ctrl+Z não voltou a cota'); }
-    // medições: o apto 401 abre na primeira cota; medir uma (247) e marcar outra como igual ao projeto
+    // medições: o apto 101 abre na primeira cota. 5 cm ou mais do projeto pede confirmação (Cancelar não grava); metro no lugar de cm é corrigido
     await p.getByRole('button', { name: 'Medições' }).click(); await p.waitForSelector('#cVal');
     const prog = await p.textContent('.prog'), nC = +(prog.match(/de (\d+) medidas/) || [])[1]; console.log('medições:', prog); if (!(nC >= 2)) falha('poucas cotas propostas: ' + prog);
-    await p.fill('#cVal', '247'); await p.press('#cVal', 'Enter'); await p.click('#cIgual'); await p.waitForTimeout(400);
+    const pede = async (v, ok) => { let m = ''; p.once('dialog', d => { m = d.message(); return ok ? d.accept() : d.dismiss(); }); await p.fill('#cVal', v); await p.press('#cVal', 'Enter'); await p.waitForTimeout(150); return m; };
+    const m1 = await pede('247', false); if (!/cm a (mais|menos) que o projeto/.test(m1) || !/^0 de/.test((await p.textContent('.prog')).trim())) falha('5 cm de diferença: devia perguntar e não gravar ao cancelar: ' + m1); await pede('247', true);
+    const pj = +(await p.getAttribute('#cVal', 'placeholder')), m2 = await pede((pj / 100).toFixed(2).replace('.', ','), true); if (!m2.includes('gravar ' + pj + ' cm')) falha('medida em metros: ' + m2); await p.waitForTimeout(400);
     const uni = await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('unidadesA'); g.onsuccess = () => ok(g.result); }; }));
     const med = Object.values((uni && uni[await p.inputValue('#cApt')] || {}).medidas || {}); console.log('medidas salvas:', JSON.stringify(med));
-    if (med.length !== 2 || !med.includes(247)) falha('medidas não ficaram salvas');
+    if (med.length !== 2 || !med.includes(247) || !med.includes(pj)) falha('medidas não ficaram salvas');
     if (!/2 de/.test(await p.textContent('.prog'))) falha('progresso não contou as medidas');
     await tela('2c-medicoes');
     // disciplinas: posição pelos pilares (estrutura deslocada 30 m / -4 m) e a elétrica; 4 tomadas no 01, 2 no 02
@@ -138,7 +140,7 @@ srv.listen(0, async () => {
     await p.setInputFiles('[data-dfile="eletrica"]', path.join(SITE, 'exemplos', 'ab2-ele.ifc')); await p.waitForSelector('[data-dvis="eletrica"]:not([disabled])', { state: 'attached', timeout: 20000 }); if (!/Elétrica 6/.test(await p.textContent('.base'))) falha('contagem da elétrica');
     const pE = await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.disc.eletrica.pontos); }; }));
     console.log('elétrica:', pE.map(q => q.final + '@' + q.x + ',' + q.y + ' h' + q.h).join(' '));
-    if (pE.filter(q => q.final === '01').length !== 4 || !pE.some(q => q.x === 1.5 && q.y === 5.83 && q.h === 30)) falha('pontos da elétrica fora do lugar');
+    if (pE.filter(q => q.final === '01').length !== 4 || !pE.some(q => q.x === 1.5 && q.y === 5.83 && q.hp === 30 && q.h === 31)) falha('pontos da elétrica fora do lugar');
     await tela('2d-disciplinas');
     // altura medida no campo (camada Elétrica)
     await p.getByRole('button', { name: 'Medições' }).click(); await p.selectOption('#cCam', 'eletrica'); await p.waitForSelector('#cVal');

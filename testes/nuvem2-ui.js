@@ -1,6 +1,6 @@
 /* Teste da ligação do As-built 2 com o banco (Playwright), sem Supabase: um banco falso, na memória deste processo,
-   faz o papel do nuvem.js. Dois aparelhos (Engenharia e Campo) usam a mesma obra:
-   a Engenharia carrega a planta, o Campo recebe a planta, mede, e a medição chega na Engenharia.
+   faz o papel do nuvem.js. Duas pessoas da Engenharia (ana e bia) usam a mesma obra, cada uma no seu aparelho:
+   a ana carrega a planta, a bia recebe, mede, e a medição chega na ana; depois as duas mexem ao mesmo tempo.
    Rodar: testes/montar-teste.sh && node testes/nuvem2-ui.js */
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), { chromium } = require('playwright');
@@ -12,19 +12,21 @@ const srv = http.createServer((q, r) => { const f = path.join(SITE, decodeURICom
 
 // banco falso: registros (coleção/id -> dados) e arquivos (id -> bytes)
 const REG = new Map(), ARQ = new Map(); let nArq = 0;
-const banco = (op, a, b) => {
+const banco = (op, a, b, base) => {
   if (op === 'get') return REG.has(a) ? REG.get(a) : null;
-  if (op === 'set') { REG.set(a, JSON.parse(JSON.stringify(b))); return null; }
+  // como no nuvem.js: com base, só grava se ninguém gravou depois (null = só se ainda não existe)
+  if (op === 'set') { const at = REG.get(a); if (base !== undefined && (base === null ? at : !at || at.atualizado !== base)) return { conflito: at || null }; REG.set(a, JSON.parse(JSON.stringify(b))); return null; }
   if (op === 'list') return [...REG].filter(([k]) => k.startsWith(a + '/')).map(([k, v]) => [k.slice(a.length + 1), v]);
   if (op === 'up') { const id = 'asbuilt/teste/' + (++nArq); ARQ.set(id, b); return id; }
   if (op === 'del') { ARQ.delete(a); return null; }
   if (op === 'blob') return ARQ.get(a);
 };
 // o que o nuvem.js entrega à página (window.NUVEM_PRONTA), com o perfil de cada aparelho
-const falso = (perfil, papel) => `(() => {
+const falso = (nome, papel) => `(() => {
   const c = (...a) => window.__banco(...a), docs = l => ({ docs: l.map(([id, d]) => ({ id, data: () => d })) });
-  const N = { obraId: 'teste', perfil: '${perfil}', papel: '${papel}', usuario: { email: '${perfil}@teste' },
-    db: { doc: p => ({ get: async () => { const d = await c('get', p); return { exists: d != null, data: () => d }; }, set: o => c('set', p, o) }),
+  const N = { obraId: 'teste', papel: '${papel}', usuario: { email: '${nome}@teste' }, pessoas: { nome: e => String(e).split('@')[0] },
+    db: { doc: p => ({ get: async () => { const d = await c('get', p); return { exists: d != null, data: () => d == null ? undefined : d }; },
+            set: async (o, opt) => { const r = await c('set', p, o, opt ? opt.base : undefined); if (r) throw Object.assign(new Error('conflito'), { code: 'conflito', atual: r.conflito }); } }),
           collection: k => ({ get: async () => docs(await c('list', k)), onSnapshot(cb) { const f = async () => { try { cb(docs(await c('list', k))); } catch (e) {} }; f(); setInterval(f, 400); } }) },
     assets: { upload: async f => ({ id: await c('up', null, Array.from(new Uint8Array(await f.arrayBuffer()))) }), delete: id => c('del', id) },
     blobUrl: async id => URL.createObjectURL(new Blob([new Uint8Array(await c('blob', id))])) };
@@ -33,38 +35,54 @@ const falso = (perfil, papel) => `(() => {
 
 srv.listen(0, async () => {
   const url = 'http://localhost:' + srv.address().port + '/asbuilt2.html?obra=teste', nav = await chromium.launch(), erros = [];
-  const aparelho = async (perfil, papel) => { const ctx = await nav.newContext({ viewport: { width: 1280, height: 860 } }); await ctx.exposeFunction('__banco', banco); await ctx.addInitScript(falso(perfil, papel));
-    const p = await ctx.newPage(); p.on('pageerror', e => erros.push(perfil + ': ' + e.message)); p.on('dialog', d => d.accept()); return p; };
+  const aparelho = async (nome, papel) => { const ctx = await nav.newContext({ viewport: { width: 1280, height: 860 } }); await ctx.exposeFunction('__banco', banco); await ctx.addInitScript(falso(nome, papel));
+    const p = await ctx.newPage(); p.on('pageerror', e => erros.push(nome + ': ' + e.message)); p.on('dialog', d => d.accept()); return p; };
   const espera = async (cond, msg, ms = 10000) => { const t = Date.now(); while (!(await cond())) { if (Date.now() - t > ms) return falha(msg); await new Promise(r => setTimeout(r, 200)); } return true; };
   try {
-    // Engenharia: carrega a planta; ela sobe como arquivo e o endereço fica em ab2/tipoA
-    const eng = await aparelho('engenharia', 'editor'); await eng.goto(url);
-    await eng.setInputFiles('#fDxf', path.join(SITE, 'exemplos', 'exemplo-arq.dxf')); await eng.waitForSelector('[data-fin]');
+    // ana: carrega a planta; ela sobe como arquivo e o endereço fica em ab2/tipoA
+    const ana = await aparelho('ana', 'editor'); await ana.goto(url);
+    await ana.setInputFiles('#fDxf', path.join(SITE, 'exemplos', 'exemplo-arq.dxf')); await ana.waitForSelector('[data-fin]');
     if (await espera(() => REG.has('ab2/tipoA'), 'a planta não subiu para o banco')) console.log('planta no banco:', REG.get('ab2/tipoA').asset, (ARQ.get(REG.get('ab2/tipoA').asset).length / 1024).toFixed(0) + ' kB (gzip)');
-    const dbEng = await eng.evaluate(() => indexedDB.databases().then(l => l.map(d => d.name)));
-    if (!dbEng.includes('asbuilt2:teste')) falha('a cópia deste aparelho não ficou separada por obra: ' + dbEng.join());
-    // Campo: recebe a planta do banco; não vê Base nem Modelo; abre nas Medições e mede uma cota
-    const cam = await aparelho('campo', 'editor'); await cam.goto(url);
-    await cam.waitForSelector('#cVal', { timeout: 15000 });
-    if (await cam.isVisible('[data-aba=base]') || await cam.isVisible('[data-aba=modelo]')) falha('o Campo vê a Base ou o Modelo');
-    const apto = await cam.inputValue('#cApt'); await cam.fill('#cVal', '247'); await cam.press('#cVal', 'Enter');
-    if (await espera(() => Object.values((REG.get('ab2u/' + apto) || {}).medidas || {}).includes(247), 'a medição do Campo não subiu')) console.log('medição do apto', apto, 'no banco:', JSON.stringify(REG.get('ab2u/' + apto).medidas));
-    // a medição chega na Engenharia (sem recarregar)
-    await eng.getByRole('button', { name: 'Medições' }).click(); await eng.waitForSelector('#cVal');
-    await espera(() => eng.textContent('.prog').then(t => /^1 de/.test(t.trim())), 'a medição do Campo não apareceu na Engenharia: ' + await eng.textContent('.prog'));
-    // a Engenharia troca o modelo (logo/textos) e o Campo recebe
-    REG.delete('ab2/modelo'); await eng.getByRole('button', { name: 'Modelo', exact: true }).click(); const campo = eng.locator('#corpo input[data-m]').first(); await campo.fill('Construtora Teste'); await campo.dispatchEvent('change');
+    const dbAna = await ana.evaluate(() => indexedDB.databases().then(l => l.map(d => d.name)));
+    if (!dbAna.includes('asbuilt2:teste')) falha('a cópia deste aparelho não ficou separada por obra: ' + dbAna.join());
+    // Consulta: recebe a planta, não vê Base nem Modelo e não grava nada
+    const con = await aparelho('consulta', 'leitor'); await con.goto(url); await con.waitForSelector('#cVal', { timeout: 15000 });
+    if (await con.isVisible('[data-aba=base]') || await con.isVisible('[data-aba=modelo]')) falha('a Consulta vê a Base ou o Modelo'); await con.context().close();
+    // bia: recebe a planta do banco e mede uma cota
+    const bia = await aparelho('bia', 'editor'); await bia.goto(url); await bia.waitForSelector('[data-fin]', { timeout: 15000 });
+    const medicoes = async p => { await p.getByRole('button', { name: 'Medições' }).click(); await p.waitForSelector('#cVal'); };
+    await medicoes(bia); const apto = await bia.inputValue('#cApt'), noBanco = () => REG.get('ab2u/' + apto) || {}, medir = async (p, v) => { await p.fill('#cVal', String(v)); await p.press('#cVal', 'Enter'); };
+    await medir(bia, 247);
+    if (await espera(() => Object.values(noBanco().medidas || {}).includes(247), 'a medição da bia não subiu')) console.log('medição do apto', apto, 'no banco:', JSON.stringify(noBanco().medidas));
+    // a medição chega na ana (sem recarregar)
+    await medicoes(ana); await espera(() => ana.textContent('.prog').then(t => /^1 de/.test(t.trim())), 'a medição da bia não apareceu na ana: ' + await ana.textContent('.prog'));
+    // a ana corrige a medida da bia: a cópia da bia não desfaz a correção, e as duas telas ficam iguais
+    const id1 = Object.keys(noBanco().medidas)[0]; await ana.click('.clst summary'); await ana.click(`[data-ct="${id1}"]`); await medir(ana, 251);
+    await espera(() => noBanco().medidas[id1] === 251, 'a correção da ana não subiu'); await medir(bia, 199);
+    await espera(() => Object.values(noBanco().medidas).includes(199), 'a segunda medida da bia não subiu');
+    if (noBanco().medidas[id1] !== 251 || noBanco().reg['m|' + id1][1] !== 'ana@teste') falha('a correção da ana foi desfeita: ' + JSON.stringify(noBanco())); else console.log('correção mantida, com quem mediu:', noBanco().reg['m|' + id1].join(' '));
+    // as duas editam a Base ao mesmo tempo: finais diferentes se somam; no mesmo final, a que ficou de fora vai para as versões anteriores
+    const zlib = require('zlib'), tipoBanco = () => JSON.parse(zlib.gunzipSync(Buffer.from(ARQ.get(REG.get('ab2/tipoA').asset)))), rot = f => (tipoBanco().finais.find(g => g.final === f).rotulo || {}).s;
+    const titulo = async (p, f, vezes) => { await p.click('[data-aba=base]'); await p.click(`[data-fin="${f}"]`); await p.click('[data-ferr=titulo]'); for (let i = 0; i < vezes; i++) await p.click('#edTmais'); };
+    await titulo(ana, '01', 1); await titulo(bia, '02', 2);
+    if (await espera(() => rot('01') === 1.2 && rot('02') === 1.44, 'as edições das duas em finais diferentes não se somaram: ' + rot('01') + ' ' + rot('02'))) console.log('Base: edições das duas no banco');
+    await titulo(bia, '01', 1); await titulo(ana, '01', 2);   // bia: 1,44 (parte de 1,2); ana: 1,73
+    const avisos = async () => (await ana.textContent('#toast')) + (await bia.textContent('#toast'));
+    if (await espera(async () => /também mudou o final 01/.test(await avisos()), 'sem aviso de que as duas mudaram o mesmo final')) { const v = REG.get('ab2/tipoA').versoes || []; if (!v.length || !ARQ.has(v[0].asset)) falha('a versão que ficou de fora não foi guardada'); else console.log('mesmo final: avisa e guarda a outra versão (' + v.length + ')'); }
+    // a ana troca o modelo (logo/textos) e ele sobe
+    REG.delete('ab2/modelo'); await ana.getByRole('button', { name: 'Modelo', exact: true }).click(); const campo = ana.locator('#corpo input[data-m]').first(); await campo.fill('Construtora Teste'); await campo.dispatchEvent('change');
     await espera(() => REG.has('ab2/modelo'), 'o modelo não subiu para o banco');
-    // engrenagem: a Engenharia não tem exportar/importar (tudo já fica no banco); o Campo não tem itens da base
-    const menu = async p => { await p.click('#bMais'); const r = await p.$$eval('.mo-menu button, [role=menu] button', b => b.map(x => x.textContent.trim())); await p.keyboard.press('Escape'); return r; };
-    const mEng = await menu(eng), mCam = await menu(cam); console.log('engrenagem da Engenharia:', mEng.join(' | '));
-    if (mEng.some(t => /arquivo|Refazer o contorno/.test(t)) || !mEng.includes('Trocar a planta (DXF)…')) falha('itens da engrenagem da Engenharia: ' + mEng.join(' | '));
-    if (mCam.some(t => /planta|final/i.test(t))) falha('o Campo vê itens da base: ' + mCam.join(' | '));
-    if (!/salvo/.test(await eng.textContent('#sinc'))) falha('o aviso de salvo no banco não apareceu: ' + await eng.textContent('#sinc'));
-    // trocar a planta (revisão): contornos, desenhos e cotas ficam; a medição do Campo continua na mesma cota
-    const zlib = require('zlib'), tipoBanco = () => JSON.parse(zlib.gunzipSync(Buffer.from(ARQ.get(REG.get('ab2/tipoA').asset))));
+    // engrenagem: sem exportar/importar (tudo já fica no banco); com as versões anteriores da planta
+    await ana.click('#bMais'); const menu = await ana.$$eval('.mo-menu button, [role=menu] button', b => b.map(x => x.textContent.trim())); console.log('engrenagem:', menu.join(' | '));
+    if (menu.some(t => /arquivo|Refazer o contorno/.test(t)) || !menu.includes('Trocar a planta (DXF)…') || !menu.includes('Versões anteriores da planta…')) falha('itens da engrenagem: ' + menu.join(' | '));
+    await espera(() => ana.textContent('#sinc').then(t => /salvo/.test(t)), 'o aviso de salvo no banco não apareceu');
+    // voltar a uma versão anterior: a de agora também fica guardada
+    const assetV = REG.get('ab2/tipoA').asset, vAnt = REG.get('ab2/tipoA').versoes[0], rAnt = JSON.parse(zlib.gunzipSync(Buffer.from(ARQ.get(vAnt.asset)))).finais[0].rotulo.s;
+    await ana.getByRole('button', { name: 'Versões anteriores da planta…' }).click(); await ana.click('.dlg button[value="0"]');
+    if (await espera(() => rot('01') === rAnt && REG.get('ab2/tipoA').versoes.some(v => v.asset === assetV), 'voltar à versão anterior não funcionou')) console.log('versão anterior de volta; a de antes ficou guardada');
+    // trocar a planta (revisão): contornos, desenhos e cotas ficam; as medições continuam nas mesmas cotas
     const antesT = tipoBanco(), asset0 = REG.get('ab2/tipoA').asset;
-    await eng.click('#bMais'); const [fc] = await Promise.all([eng.waitForEvent('filechooser'), eng.getByRole('button', { name: 'Trocar a planta (DXF)…' }).click()]);
+    await ana.click('#bMais'); const [fc] = await Promise.all([ana.waitForEvent('filechooser'), ana.getByRole('button', { name: 'Trocar a planta (DXF)…' }).click()]);
     await fc.setFiles(path.join(SITE, 'exemplos', 'exemplo-arq.dxf'));
     await espera(() => REG.get('ab2/tipoA').asset !== asset0, 'a planta trocada não subiu');
     const depoisT = tipoBanco(), ids = t => t.finais.map(f => (f.cotas || []).map(c => c.id).join(',')).join('/');
@@ -72,18 +90,17 @@ srv.listen(0, async () => {
     if (ids(depoisT) !== ids(antesT) || des(depoisT) !== des(antesT)) falha('trocar a planta perdeu cotas ou desenhos: ' + ids(antesT) + ' → ' + ids(depoisT) + ' | ' + des(antesT) + ' → ' + des(depoisT));
     else console.log('trocar a planta: cotas e desenhos mantidos');
     // sem rede: a medição fica guardada e sobe depois
-    await cam.context().setOffline(true); await cam.evaluate(() => { window.__banco0 = window.__banco; window.__banco = () => Promise.reject(new TypeError('Failed to fetch')); });
-    await cam.click('#cIgual'); await cam.waitForTimeout(1800);
-    const antes = Object.keys(REG.get('ab2u/' + apto).medidas).length;
-    await cam.evaluate(() => { window.__banco = window.__banco0; }); await cam.context().setOffline(false); await cam.evaluate(() => dispatchEvent(new Event('online')));
-    await espera(() => Object.keys(REG.get('ab2u/' + apto).medidas).length === antes + 1, 'a medição feita sem rede não subiu quando a rede voltou');
-    console.log('sem rede:', antes, '→', Object.keys(REG.get('ab2u/' + apto).medidas).length, 'medidas no banco');
-    // duas pessoas no mesmo apartamento: outra pessoa grava no meio da medição; as medições das duas ficam
-    const atualU = REG.get('ab2u/' + apto); await cam.fill('#cVal', '251'); await cam.press('#cVal', 'Enter');
-    REG.set('ab2u/' + apto, Object.assign({}, atualU, { medidas: Object.assign({}, atualU.medidas, { outraCota: 199 }), em: '2999-01-01T00:00:00Z', por: 'outro@teste' }));
-    await espera(() => { const m = REG.get('ab2u/' + apto).medidas; return m.outraCota === 199 && Object.values(m).includes(251); }, 'a medição de duas pessoas não foi juntada: ' + JSON.stringify(REG.get('ab2u/' + apto).medidas));
-    if (!/juntadas/.test(await cam.textContent('#toast'))) falha('sem aviso de medições juntadas');
-    else console.log('duas pessoas no apto', apto + ':', JSON.stringify(REG.get('ab2u/' + apto).medidas));
+    await medicoes(bia); const antes = Object.keys(noBanco().medidas).length;
+    await bia.context().setOffline(true); await bia.evaluate(() => { window.__banco0 = window.__banco; window.__banco = () => Promise.reject(new TypeError('Failed to fetch')); });
+    await bia.click('#cIgual'); await bia.waitForTimeout(1800);
+    if (Object.keys(noBanco().medidas).length !== antes || !/sem internet/.test(await bia.textContent('#sinc'))) falha('sem rede: ' + await bia.textContent('#sinc'));
+    await bia.evaluate(() => { window.__banco = window.__banco0; }); await bia.context().setOffline(false); await bia.evaluate(() => dispatchEvent(new Event('online')));
+    await espera(() => Object.keys(noBanco().medidas).length === antes + 1, 'a medição feita sem rede não subiu quando a rede voltou');
+    console.log('sem rede:', antes, '→', Object.keys(noBanco().medidas).length, 'medidas no banco');
+    // outra pessoa grava no instante entre a leitura e a gravação: o banco recusa, junta e tenta de novo; as medidas das duas ficam
+    let uma = 0; const get0 = REG.get.bind(REG); REG.get = k => { const v = get0(k); if (k === 'ab2u/' + apto && !uma++) { const n = JSON.parse(JSON.stringify(v)); n.medidas.outraCota = 199; n.reg['m|outraCota'] = [new Date().toISOString(), 'caio@teste']; n.por = 'caio@teste'; n.atualizado = 'agora'; setTimeout(() => REG.set(k, n), 0); } return v; };
+    await medir(bia, 252); await espera(() => { const m = get0('ab2u/' + apto).medidas; return m.outraCota === 199 && Object.values(m).includes(252); }, 'a medição de duas pessoas no mesmo instante não foi juntada: ' + JSON.stringify(get0('ab2u/' + apto).medidas)); REG.get = get0;
+    if (!/juntadas/.test(await bia.textContent('#toast'))) falha('sem aviso de medições juntadas'); else console.log('duas pessoas no mesmo instante:', JSON.stringify(noBanco().medidas));
     if (erros.length) falha('erros na página: ' + erros.join(' | '));
   } catch (e) { falha(e.stack || e.message); }
   await nav.close(); srv.close(); console.log(process.exitCode ? 'Teste com falhas.' : 'Ligação com o banco OK.');

@@ -134,5 +134,27 @@
     return v;
   }
 
-  root.AB2Cotas = { propor, vaoDaPorta, nova, afastamento, linha, valor, desenharPdf, raio, fmt };
+  /* ---------------- medidas de um apartamento ----------------
+     u = { medidas: {cota: cm}, alturas: {ponto: cm}, ed: {disciplina: {mov, apag, novos}}, reg: {item: [quando, quem]}, em, por }
+     item: 'm|<cota>', 'a|<ponto>' ou 'e|<disciplina>|<ponto>' (posição). reg guarda, por item, quando e quem mexeu, também no que
+     foi apagado: sem isso a correção (ou a medida apagada) de uma pessoa era desfeita pela cópia antiga de outra. */
+  function doItem(u, k) { const [g, a, b] = k.split('|'); if (g !== 'e') return ((g === 'm' ? u.medidas : u.alturas) || {})[a];
+    const e = (u.ed || {})[a] || {}, v = { mov: (e.mov || {})[b], apag: (e.apag || {})[b], novo: (e.novos || []).find(q => q.id === b) }; return v.mov || v.apag || v.novo ? v : undefined; }
+  function porItem(u, k, v) { const [g, a, b] = k.split('|');
+    if (g !== 'e') { const n = g === 'm' ? 'medidas' : 'alturas', o = u[n] || (u[n] = {}); if (v == null) delete o[a]; else o[a] = v; return; }
+    if (!v && !(u.ed || {})[a]) return; const e = (u.ed || (u.ed = {}))[a] || (u.ed[a] = {});
+    e.mov = e.mov || {}; e.apag = e.apag || {}; e.novos = (e.novos || []).filter(q => q.id !== b); delete e.mov[b]; delete e.apag[b];
+    if (v && v.mov) e.mov[b] = v.mov; if (v && v.apag) e.apag[b] = v.apag; if (v && v.novo) e.novos.push(v.novo); }
+  const itens = u => [...new Set([...Object.keys(u.medidas || {}).map(i => 'm|' + i), ...Object.keys(u.alturas || {}).map(i => 'a|' + i),
+    ...Object.entries(u.ed || {}).flatMap(([d, e]) => [...Object.keys(e.mov || {}), ...Object.keys(e.apag || {}), ...(e.novos || []).map(q => q.id)].map(i => 'e|' + d + '|' + i)), ...Object.keys(u.reg || {})])];
+  // quem corrige depois de ver a medida do outro fica sempre mais novo, mesmo com o relógio do aparelho atrasado
+  function gravar(u, k, v, quem) { const ant = u.reg && u.reg[k] ? Date.parse(u.reg[k][0]) : 0, em = new Date(Math.max(Date.now(), ant + 1)).toISOString();
+    porItem(u, k, v); (u.reg || (u.reg = {}))[k] = [em, quem || '']; u.em = em; }
+  // junta duas cópias do mesmo apartamento: em cada item vale o mais novo (sem hora própria, a do apartamento). Tanto faz a ordem
+  function juntar(a, b) { const o = { medidas: {}, alturas: {} }, peso = (u, k) => { const v = doItem(u, k); return ((u.reg || {})[k] || [v === undefined ? '' : u.em || ''])[0] + ' ' + (JSON.stringify(v) || ''); };
+    for (const k of new Set([...itens(a), ...itens(b)])) { const u = peso(a, k) > peso(b, k) ? a : b, v = doItem(u, k); if (v !== undefined) porItem(o, k, v); if ((u.reg || {})[k]) (o.reg || (o.reg = {}))[k] = u.reg[k]; }
+    const m = (a.em || '') > (b.em || '') ? a : b; o.em = m.em || ''; o.por = m.por || ''; return o; }
+  const mesmas = (a, b) => [...new Set([...itens(a), ...itens(b)])].every(k => JSON.stringify([doItem(a, k), (a.reg || {})[k]]) === JSON.stringify([doItem(b, k), (b.reg || {})[k]]));
+
+  root.AB2Cotas = { propor, vaoDaPorta, nova, afastamento, linha, valor, desenharPdf, raio, fmt, gravar, juntar, mesmas };
 })(typeof window !== 'undefined' ? window : globalThis);

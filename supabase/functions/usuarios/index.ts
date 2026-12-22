@@ -52,14 +52,18 @@ async function apagarArquivos(caminhos: string[]) {
   for (let i = 0; i < caminhos.length; i += 100) await sb.storage.from(BUCKET).remove(caminhos.slice(i, i + 100));
 }
 
-// cópia de todas as tabelas (os arquivos ficam no armazenamento; a cópia guarda a lista)
-const TABELAS = ['obras', 'registros', 'pendencias', 'pendencia_fotos', 'pendencia_eventos', 'pend_listas', 'pend_config', 'pend_plantas', 'pend_funcionarios', 'membros', 'perfis', 'admin_log', 'lixeira_paineis', 'banco_versao'];
+// cópia de todas as tabelas (os arquivos ficam no armazenamento; a cópia guarda a lista). De fora, de propósito: push_config
+// (guarda o segredo dos avisos) e push_inscricoes (chaves dos aparelhos). O testes/banco.sh acusa tabela nova que faltar aqui.
+const TABELAS = ['obras', 'registros', 'pendencias', 'pendencia_fotos', 'pendencia_eventos', 'pend_listas', 'pend_config', 'pend_plantas', 'pend_funcionarios', 'membros', 'perfis', 'admin_log', 'lixeira_paineis', 'banco_versao', 'personalizacoes', 'pers_ciencias', 'frentes', 'cer_produtos', 'cer_pallets', 'cer_movs', 'cer_estimativas', 'alm_materiais', 'alm_codigos', 'alm_pessoas', 'alm_movs', 'plan_versoes', 'plan_atividades', 'plan_mapa', 'plan_pcp', 'plan_hist', 'fvq_conferencias', 'feriados', 'avisos_config'];
+// chave das que não usam "id": a leitura vai de mil em mil e, sem ordem, uma linha poderia faltar ou repetir
+const CHAVE: Record<string, string> = { registros: 'painel,colecao,id', membros: 'email', perfis: 'email', pend_listas: 'tipo,valor', pend_config: 'obra', pend_plantas: 'obra,pavimento', plan_mapa: 'obra,tipo,origem', feriados: 'data' };
 async function montarBackup() {
   const tabelas: Record<string, unknown[]> = {};
   for (const t of TABELAS) {
     const linhas: unknown[] = [];
     for (let de = 0; ; de += 1000) {
-      const { data, error } = await sb.from(t).select('*').range(de, de + 999);
+      let q = sb.from(t).select('*'); for (const c of (CHAVE[t] || 'id').split(',')) q = q.order(c);
+      const { data, error } = await q.range(de, de + 999);
       if (error) { tabelas[t] = [{ erro: error.message }]; break; }
       linhas.push(...(data || [])); if (!data || data.length < 1000) { tabelas[t] = linhas; break; }
     }
@@ -92,7 +96,7 @@ async function limpeza() {
   const { data: os } = await sb.from('obras').select('id').lt('excluida_em', limite);
   for (const o of os || []) {
     await sb.from('registros').delete().like('painel', '%:' + o.id);
-    for (const pasta of ['obras/' + o.id, 'risco/' + o.id, 'concretagem/' + o.id, 'fachada/' + o.id, 'pendencias/' + o.id]) {
+    for (const pasta of ['obras/' + o.id, 'risco/' + o.id, 'concretagem/' + o.id, 'fachada/' + o.id, 'asbuilt/' + o.id, 'pendencias/' + o.id]) {
       try { await apagarArquivos((await listarTudo(pasta)).map(f => f.name)); } catch (e) { console.warn(pasta, e); }
     }
     await sb.from('lixeira_paineis').delete().like('painel', '%:' + o.id);
