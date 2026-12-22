@@ -61,14 +61,14 @@
 
   /* pontos de um pavimento (resultado de lerDisciplina .por.get(num)) na base: x, y (m), h (cm), dir, final */
   const segsParede = base => base.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.pts.slice(1).map((q, i) => [l.pts[i][0], l.pts[i][1], q[0], q[1]]));
+  const aoContorno = (x, y, P) => Math.min(...P.map((a, i) => { const b = P[(i + 1) % P.length], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1e-12))); return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t); }));
   function importar(r, M, base, R, finais, dentro) {
     const segs = segsParede(base);
     const elev = r.nivel.elev, sem = k => ['luz', 'exaustor', 'caixa-piso', 'tomada-piso', 'ralo', 'caixa-sifonada', 'condensadora', 'ventilador', 'alcapao'].includes(k);
     // de que final é o ponto: o do quadro (rede da elétrica), senão o contorno onde fica o lado para onde ele abre
     // (na parede de divisa, que entra nos dois contornos, vale o cômodo)
     // fora de todos os contornos (condensadora na laje técnica, por exemplo): o final mais perto, até 2,5 m
-    const dSeg = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-12, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)); return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t); };
-    const perto = (x, y) => { let best = null, bd = 2.5; for (const f of finais) f.poly.forEach((a, i) => { const d = dSeg(x, y, a, f.poly[(i + 1) % f.poly.length]); if (d < bd) { bd = d; best = f; } }); return best; };
+    const perto = (x, y) => { let best = null, bd = 2.5; for (const f of finais) { const d = aoContorno(x, y, f.poly); if (d < bd) { bd = d; best = f; } } return best; };
     const out = r.pontos.map(p => { let [x, y] = aplicar(M, p.x, p.y); const dir = sentido(R, segs, x, y) || [0, 1];
       if (p.k === 'evaporadora' && p.P) { x -= dir[0] * p.P / 2; y -= dir[1] * p.P / 2; }   // o aparelho encosta na parede: o ponto vai do centro para a face
       const fin = (a, b) => finais.find(f => f.poly.length && dentro(a, b, f.poly));
@@ -117,6 +117,14 @@
       d.piso = d.piso || 'acab';
       if (d.pontos.some(p => p.hp === undefined)) { const hs = d.pontos.map(p => p.h); (k === 'eletrica' ? semFolga(hs) : hs).forEach((h, i) => { d.pontos[i].hp = h; }); }   // acabou de vir do IFC
       const s = d.piso === 'laje' ? -t.esp.contra : d.piso === 'contra' ? 0 : t.esp.acab; for (const p of d.pontos) p.h = p.hp == null ? null : p.hp + s; }
+  }
+  /* gás: medidor, registro e regulador ficam no armário do corredor, junto da parede de outro apartamento (o medidor do 401 saía no
+     403). Só entram os finais que têm ponto de gás, e cada peça vai para um deles, a mais perto primeiro (confere com o caminho dos
+     tubos no IFC desta obra). Pode rodar quantas vezes for: o resultado é o mesmo. */
+  function acertarGas(t) {
+    const ps = t.disc && t.disc.gas ? t.disc.gas.pontos : [], com = (t.finais || []).filter(f => f.poly.length && ps.some(p => p.k === 'gas' && p.final === f.final)); if (!com.length) return;
+    for (const k of ['medidor', 'registro-gas', 'regulador']) { const falta = new Set(ps.filter(p => p.k === k)), pares = [...falta].flatMap(p => com.map(f => [aoContorno(p.x, p.y, f.poly), p, f])).sort((a, b) => a[0] - b[0]);
+      for (let livres = new Set(com); falta.size;) { const par = pares.find(([, p, f]) => falta.has(p) && livres.has(f)); if (!par) { livres = new Set(com); continue; } par[1].final = par[2].final; falta.delete(par[1]); livres.delete(par[2]); } }
   }
   // altura do ponto no apartamento: a medida (uni.alturas[id]) ou a de projeto
   function altura(p, uni) { const m = uni && uni.alturas ? uni.alturas[p.id] : undefined, real = m == null || m === '' ? null : +m;
@@ -240,5 +248,5 @@
     return yy - y;
   }
 
-  root.AB2Disc = { NOMES, SIMB_CLIMA, climaDoNivel, maquinasDXF, anexarDesenhos, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, PISOS, acertarAlturas, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
+  root.AB2Disc = { NOMES, SIMB_CLIMA, climaDoNivel, maquinasDXF, anexarDesenhos, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, PISOS, acertarAlturas, acertarGas, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
 })(typeof window !== 'undefined' ? window : globalThis);

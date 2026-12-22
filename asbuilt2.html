@@ -64,7 +64,7 @@ details>summary{font:700 .95rem var(--f-disp);cursor:pointer;min-height:32px}
 .clin[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}.clin small{color:var(--muted);font-family:var(--f-mono)}.clin b{font-family:var(--f-mono)}
 .barra{display:block;height:6px;border-radius:3px;background:var(--line);margin-bottom:6px;overflow:hidden}.barra i{display:block;height:100%;background:var(--ok)}.chk{display:flex;gap:8px;align-items:center;font-size:.92rem;min-height:34px}.chk input{width:20px;height:20px}
 .folha{background:#fff;border:1px solid var(--line);border-radius:6px;width:100%;display:block}
-.logo{display:flex;gap:10px;align-items:center}.logo img{max-height:48px;max-width:140px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:2px}
+.logo{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.logo img{max-height:48px;max-width:140px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:2px}
 .vazio{border:1px dashed var(--line);border-radius:var(--r);padding:24px;display:grid;gap:10px;justify-items:start}
 .alt input,.alt select{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:5px 7px;color:var(--ink);font-size:.88rem;min-height:34px}.alt input{width:64px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:9px 15px;border-radius:8px;font-size:.88rem;z-index:50;max-width:calc(100% - 32px)}
@@ -83,7 +83,7 @@ details>summary{font:700 .95rem var(--f-disp);cursor:pointer;min-height:32px}
 /* a barra de baixo tem altura fixa: com uma linha selecionada (comprimento, tipo…) ela crescia, a página passava da tela e a barra de rolagem fazia tudo pular */
 html{scrollbar-gutter:stable}
 @media (min-width:861px){.edrod{height:44px;min-height:0;flex-wrap:nowrap;overflow:hidden}.edrod .fld.in input,.edrod .fld.in select,.edrod .opt{min-height:32px;height:32px;padding:3px 8px;font-size:.88rem}.edrod #edComp,.edrod #edRaio{flex-wrap:nowrap;white-space:nowrap}}
-.dlg{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:18px 20px;max-width:min(420px,92vw)}.dlg::backdrop{background:rgba(0,0,0,.45)}.dlg h3{margin:0 0 6px}.dlg .msg:empty{display:none}
+.dlg{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:18px 20px;max-width:min(420px,92vw)}.dlg::backdrop{background:rgba(0,0,0,.45)}.dlg h3{margin:0 0 6px}.dlg.larga{width:min(640px,96vw);max-width:none}.quadro{width:100%;display:block;margin-bottom:12px;background:#fff;border:1px solid var(--line);border-radius:8px;touch-action:none;cursor:crosshair}.dlg .msg:empty{display:none}
 .cmd{font:500 .84rem var(--f-body);color:var(--muted);flex:1;min-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:860px){.cmd{white-space:normal}}
 /* topo: cabeçalho, abas e seleção dos finais (no celular: em linhas, sem texto quebrado palavra por palavra) */
@@ -149,15 +149,19 @@ const DB = (() => { let p = null; const mem = new Map();
     async gravar(k, v) { mem.set(k, v); try { const d = await abrir(); await new Promise((ok, er) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; t.onerror = () => er(t.error); }); } catch (e) { toast('Não foi possível salvar neste navegador; os dados ficam só nesta aba.'); } }
   }; })();
 
-const S = { aba: 'base', tipo: null, modelo: {}, sel: null, verTodo: false, editar: false, view: null, unis: {}, apto: null, cotaSel: null, camada: 'cotas', pr: { pav: null, apto: '', disc: '', formato: 'a3', orient: 'paisagem', escala: 0, titulo: '', notas: 'Medidas em centímetros.' } };
-const salvarTipo = async () => { await DB.gravar('tipoA', S.tipo); marcar('tipo'); }, salvarModelo = async () => { await DB.gravar('modelo', S.modelo); marcar('modelo'); };
+const S = { aba: 'base', tipo: null, modelo: {}, sel: null, verTodo: false, editar: false, view: null, unis: {}, apto: null, cotaSel: null, camada: 'cotas', pr: { pav: null, apto: '', disc: '', escala: 0 } };
+const salvarTipo = async () => { await DB.gravar('tipoA', S.tipo); marcar('tipo'); };
+// modelo da obra (selo, folha e notas): sobem só os campos mexidos neste aparelho; sem dizer quais, todos
+const salvarModelo = async (...ks) => { if (!podeEditar()) return; for (const k of ks.length ? ks : Object.keys(S.modelo)) NV.pend.campos[k] = 1; await DB.gravar('modelo', S.modelo); marcar('modelo'); };
+// o que veio do banco (com os campos noutra ordem); diz se algo mudou aqui
+const receberModelo = (r = {}) => { if (NV.pend.modelo || Object.keys({ ...r, ...S.modelo }).every(k => r[k] === S.modelo[k])) return false; S.modelo = r; DB.gravar('modelo', r); return true; };
 
 /* banco online (nuvem.js, painel "asbuilt:<obra>"): a planta do tipo vai como arquivo (gzip) no Storage
    e o endereço em registros ab2/tipoA; o modelo em ab2/modelo; as medições, uma linha por apartamento, em ab2u/<apto>.
    O IndexedDB fica como cópia para trabalhar sem sinal; o que ainda não subiu fica em "pend" e sobe quando a internet voltar.
    Duas pessoas ao mesmo tempo: nas medições vale, item por item, a mais nova (AB2Cotas.juntar); na planta, cada final e cada
    disciplina à parte (AB2Base.juntarPlantas). O banco recusa gravar por cima de uma versão que este aparelho não viu (set com base). */
-const NV = { n: null, pend: { tipo: 0, modelo: 0, unis: {} }, ref: null, t: null, subindo: false, semRede: false, guardar: false };
+const NV = { n: null, pend: { tipo: 0, modelo: 0, campos: {}, unis: {} }, ref: null, t: null, subindo: false, semRede: false, guardar: false };
 const gz = s => new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
 const gunzip = b => new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text();
 const podeEditar = () => !NV.n || NV.n.papel === 'editor';   // Administrador e Engenharia; Consulta só vê
@@ -172,9 +176,12 @@ function marcar(k, aptos) { if (!NV.n) return; sinc('salvando…'); if (k) NV.pe
 async function subir() {
   const n = NV.n, P = NV.pend; if (!n || NV.subindo) return; NV.subindo = true; clearTimeout(NV.t); let espera = 1200;
   try {
-    if (!podeEditar()) { P.tipo = P.modelo = 0; P.unis = {}; return; }
+    if (!podeEditar()) { P.tipo = P.modelo = 0; P.campos = {}; P.unis = {}; return; }
     for (const [a, v] of Object.entries(P.unis)) { await subirUni(a); if (P.unis[a] === v) delete P.unis[a]; }
-    if (P.modelo) { const v = P.modelo; await n.db.doc('ab2/modelo').set(S.modelo || {}); if (P.modelo === v) P.modelo = 0; }
+    // shortcut: duas pessoas salvando o modelo no mesmo segundo, fica a última; gravar com base (como nas medições) se acontecer
+    if (P.modelo) { const v = P.modelo, doc = n.db.doc('ab2/modelo'), r = { ...(await doc.get()).data() }, ks = Object.keys(P.campos);
+      for (const k of ks.length ? ks : Object.keys(S.modelo)) if (S.modelo[k] === undefined) delete r[k]; else r[k] = S.modelo[k];
+      await doc.set(r); if (P.modelo === v) { P.modelo = 0; P.campos = {}; if (receberModelo(r)) refazer(); } }
     if (P.tipo) { const v = P.tipo; if (S.tipo) await umPorVez(subirTipo); if (P.tipo === v) P.tipo = 0; }
     NV.semRede = false; sinc(falta() ? 'salvando…' : 'salvo ✓');
   } catch (e) { console.warn('Falha ao subir', e); const neg = e.code === 'permission_denied'; espera = neg ? 300000 : 30000; sinc(neg ? 'sem permissão' : 'sem internet · no aparelho');
@@ -196,8 +203,9 @@ function juntarUnis(docs) { const mud = [], volta = [];
 /* planta */
 let filaTipo = Promise.resolve(); const umPorVez = f => (filaTipo = filaTipo.then(f, f));   // ler e gravar a planta nunca ao mesmo tempo
 // troca a planta em uso: alturas no contrapiso, um final escolhido que exista e os recortes refeitos
-function usarTipo(t) { S.tipo = t; RECS.clear(); if (!t) return; DI_.acertarAlturas(t); if (!(t.finais || []).some(f => f.final === S.sel)) S.sel = t.finais[0] && t.finais[0].final; }
-const baixarTipo = async ref => { const t = JSON.parse(await gunzip(await (await fetch(await NV.n.blobUrl(ref.asset))).blob())); DI_.acertarAlturas(t); return t; };
+const acertar = t => { DI_.acertarAlturas(t); DI_.acertarGas(t); };
+function usarTipo(t) { S.tipo = t; RECS.clear(); if (!t) return; acertar(t); if (!(t.finais || []).some(f => f.final === S.sel)) S.sel = t.finais[0] && t.finais[0].final; }
+const baixarTipo = async ref => { const t = JSON.parse(await gunzip(await (await fetch(await NV.n.blobUrl(ref.asset))).blob())); acertar(t); return t; };
 /* planta nova no banco: entram só as partes que a outra pessoa mudou, e o que está sendo editado aqui fica. Devolve false (nada
    novo), true (veio inteira) ou a lista das partes trocadas. shortcut: os dois no mesmo final: fica o deste aparelho e a do outro
    vai para as versões anteriores; juntar linha por linha se isso virar rotina. */
@@ -224,7 +232,7 @@ async function subirTipo() { const n = NV.n, doc = n.db.doc('ab2/tipoA'); let r 
 async function puxar() { const n = NV.n;
   const [rt, rm, ru] = await Promise.all([n.db.doc('ab2/tipoA').get(), n.db.doc('ab2/modelo').get(), n.db.collection('ab2u').get()]);
   let mud = await puxarTipo(rt.exists && rt.data()) !== false;
-  if (rm.exists && !NV.pend.modelo && JSON.stringify(rm.data()) !== JSON.stringify(S.modelo)) { S.modelo = rm.data() || {}; DB.gravar('modelo', S.modelo); mud = true; }
+  if (rm.exists && receberModelo(rm.data())) mud = true;
   if (juntarUnis(ru.docs).length) mud = true;
   // primeira vez desta obra no banco: oferece a planta que já estava neste aparelho (modo sem banco)
   if (!rt.exists && !S.tipo && podeEditar()) { const d = DBNOME; DBNOME = 'asbuilt2'; DB.fechar(); const velho = await DB.ler('tipoA'), vm = await DB.ler('modelo'), vu = await DB.ler('unidadesA'); DBNOME = d; DB.fechar();
@@ -399,7 +407,7 @@ function ligarLado(C, t) {
       } else { const dis = await IFCReader.readIFC(await arq.text(), { mesh: () => false }), r = await X_.lerDisciplina(dis, X_.niveis(dis), k, { nome: arq.name });
         x = r.por.get(num) || (r.por.size === 1 ? [...r.por.values()][0] : null);
         if (!x) throw new Error(r.avisos[0] || 'nenhum ponto no ' + num + 'º pavimento (o arquivo tem pontos em: ' + [...r.por.keys()].join(', ') + ').'); }
-      const piso = ((t.disc || (t.disc = {}))[k] || {}).piso; t.disc[k] = { arquivo: arq.name, nivel: x.nivel, piso, pontos: DI_.importar(x, t.ref.M, base, raster(), t.finais, B.dentro) }; DI_.acertarAlturas(t);
+      const piso = ((t.disc || (t.disc = {}))[k] || {}).piso; t.disc[k] = { arquivo: arq.name, nivel: x.nivel, piso, pontos: DI_.importar(x, t.ref.M, base, raster(), t.finais, B.dentro) }; acertar(t);
       t.vis.disc = Object.assign(t.vis.disc || {}, { [k]: true }); await salvarTipo();
       const fora = t.disc[k].pontos.filter(p => !p.final).length; toast(t.disc[k].pontos.length + ' pontos de ' + DI_.NOMES[k] + (fora ? ' (' + fora + ' fora dos finais)' : '') + '.'); telaBase();
     } catch (er) { console.error(er); mD('Não foi possível ler: ' + (er.message || er), true); } });
@@ -834,7 +842,9 @@ const aptosDe = f => f.pavs.map(p => p + f.final);
 const uniSel = () => S.apto ? (S.unis[S.apto] || (S.unis[S.apto] = { medidas: {} })) : null;
 const anotar = (k, v) => CT_.gravar(uniSel(), k, v, quem());   // k: 'm|cota', 'a|ponto' ou 'e|disciplina|ponto' (posição)
 const salvarUnis = async aptos => { await DB.gravar('unidadesA', S.unis); marcar(null, aptos || [S.apto]); };
-const camadaOk = () => S.camada !== 'cotas' && S.tipo.disc && S.tipo.disc[S.camada] ? S.camada : (S.camada = 'cotas');
+// as disciplinas do final: com pontos, tubo ou cota dela (o gás só existe em dois apartamentos por andar)
+const discDe = f => Object.keys(S.tipo.disc || {}).filter(k => S.tipo.disc[k].pontos.some(p => p.final === f.final) || cotasDisc(f, k).length || (k === 'gas' && (f.gas || []).some(t => t.pts.length > 1)));
+const camadaOk = () => S.camada !== 'cotas' && finalSel() && discDe(finalSel()).includes(S.camada) ? S.camada : (S.camada = 'cotas');
 function itensCampo(f, u, cam) {
   cam = cam || camadaOk(); u = u || { medidas: {} };
   const cota = (c, nome) => ({ id: c.id, k: 'm|' + c.id, tipo: 'cota', geo: [c.a, c.b], nome, proj: CT_.valor(c).proj, real: (u.medidas || {})[c.id] });
@@ -853,7 +863,7 @@ async function acrescentarPonto(x, y) { const a = S.addPt, q = DI_.naParede(segs
   const id = 'n' + Date.now().toString(36), f = finalSel(), nome = (AP_.SIMB[a.k] || AP_.SIMB.terminal)[1];
   anotar('e|' + S.camada + '|' + id, { novo: { id, k: a.k, x: q.x, y: q.y, dir: q.dir, h: a.h, nome, conteudo: a.conteudo || nome, circ: '', final: f.final } });
   S.addPt = null; S.cotaSel = id; await salvarUnis(); toast(nome + ' acrescentado no apto ' + S.apto + '.'); telaCampo(); }
-const progresso = (id, f, cam) => { const it = itensCampo(f, S.unis[id], cam).filter(x => x.proj != null); return it.filter(x => x.real != null).length + '/' + it.length; };
+const semMedida = (id, f, cam) => { const it = itensCampo(f, S.unis[id], cam).filter(x => x.proj != null); return [it.filter(x => x.real == null).length, it.length]; };
 function telaCampo() {
   const C = $('corpo'), F = S.tipo ? S.tipo.finais.filter(f => f.pavs.length && f.poly.length) : [];
   if (!F.length) { C.innerHTML = `<div class="card"><p class="muted">Carregue a planta na aba Base primeiro.</p></div>`; return; }
@@ -864,7 +874,7 @@ function telaCampo() {
   if (S.sel !== f.final) { S.sel = f.final; S.view = null; }
   const cam = camadaOk(), its = itensCampo(f, uniSel()).filter(x => x.proj != null);
   if (!itensCampo(f, uniSel()).some(x => x.id === S.cotaSel)) { const c = its.find(x => x.real == null); S.cotaSel = c ? c.id : null; }   // já abre no primeiro item a medir
-  const cams = [['cotas', 'Cotas']].concat(Object.keys(S.tipo.disc || {}).map(k => [k, DI_.NOMES[k]])), op = (v, r, sel) => `<option value="${v}" ${String(v) === String(sel) ? 'selected' : ''}>${r}</option>`;
+  const cams = [['cotas', 'Cotas']].concat(discDe(f).map(k => [k, DI_.NOMES[k]])), op = (v, r, sel) => `<option value="${v}" ${String(v) === String(sel) ? 'selected' : ''}>${r}</option>`;
   const cent = ['luz', 'exaustor', 'caixa-piso', 'tomada-piso', 'ralo', 'caixa-sifonada', 'condensadora', 'ventilador', 'alcapao'];
   C.innerHTML = `<div class="lay campo"><aside class="card">
       <div class="topo3"><div class="fld"><label for="cPav">Pavimento</label><select id="cPav">${pavs.map(v => op(v, v + 'º', pav)).join('')}</select></div>
@@ -956,18 +966,24 @@ const pavsTipo = () => [...new Set(S.tipo.finais.flatMap(f => f.pavs))].sort((a,
 const aptoPr = f => aptosDe(f).includes(S.pr.apto) ? S.pr.apto : aptosDe(f)[0] || '';
 const conteudoPr = () => { const dk = discPr(); return 'Planta baixa ' + (dk ? ADJ_DISC[dk][0] : 'arquitetônica'); };
 const ADJ_DISC = { eletrica: ['elétrica', 'ELÉTRICA', 'ELE'], gas: ['de gás', 'DE GÁS', 'GAS'], hidraulica: ['hidráulica', 'HIDRÁULICA', 'HID'], clima: ['de climatização', 'DE CLIMATIZAÇÃO', 'CLI'] };
-const discPr = () => S.pr.disc && S.tipo.disc && S.tipo.disc[S.pr.disc] ? S.pr.disc : '';   // '' = arquitetura
+const discPr = () => discDe(finalSel()).includes(S.pr.disc) ? S.pr.disc : '';   // '' = arquitetura
+// folha, orientação e notas ficam no modelo da obra: as mesmas para todos e na próxima vez que abrir. A escala não: cada apartamento tem a sua
+const PR_PADRAO = { formato: 'a3', orient: 'paisagem', notas: 'Medidas em centímetros.' }, cfgPr = k => S.modelo[k] ?? PR_PADRAO[k];
+const doSelo = () => { const m = S.modelo; return { empresa: m.empresa, empreendimento: m.empreendimento, endereco: m.endereco, proprietario: m.proprietario, responsavel: m.responsavel, registro: m.registro, art: m.art, assinatura: m.assinatura, logoEmpresa: m.logoEmpresa, logoEmpreendimento: m.logoEmpreendimento, revisao: m.revisao || 'R00' }; };
 function paramsPrancha() {
-  const f = finalSel(), p = S.pr, m = S.modelo, ap = aptoPr(f), uni = ap ? S.unis[ap] || { medidas: {} } : null, cs = cotasArq(f), dk = discPr();
-  const notas = p.notas.split('\n').map(s => s.trim()).filter(Boolean);
-  let camada = { desenhar: (pdf, X, Y) => cs.forEach(c => CT_.desenharPdf(pdf, X, Y, c, uni, PR.PT)) };
+  const f = finalSel(), p = S.pr, ap = aptoPr(f), uni = ap ? S.unis[ap] || { medidas: {} } : null, cs = cotasArq(f), dk = discPr();
+  const notas = cfgPr('notas').split('\n').map(s => s.trim()).filter(Boolean);
+  let rec = recorte(f), camada = { desenhar: (pdf, X, Y) => cs.forEach(c => CT_.desenharPdf(pdf, X, Y, c, uni, PR.PT)) };
   if (dk) { const pts = ap ? pontosDe(dk, f, uni) : S.tipo.disc[dk].pontos.filter(q => q.final === f.final);
+    // condensadora na laje técnica, medidor no armário do corredor: a folha vai até eles (a máquina com a medida dela; o símbolo com 25 cm de folga)
+    const xy = pts.flatMap(q => q.desenho ? q.desenho.flat().map(v => [q.x + v[0], q.y + v[1]]) : [[q.x - 0.25, q.y - 0.25], [q.x + 0.25, q.y + 0.25]]), b = rec.bb;
+    rec = Object.assign({}, rec, { bb: [Math.min(b[0], ...xy.map(v => v[0])), Math.min(b[1], ...xy.map(v => v[1])), Math.max(b[2], ...xy.map(v => v[0])), Math.max(b[3], ...xy.map(v => v[1]))] });
     const tubos = dk === 'gas' && (f.gas || []).some(t => t.pts.length > 1);
     camada = { opacidadeBase: 0.4, desenhar: (pdf, X, Y, k) => { if (tubos) desenharTubosPdf(pdf, X, Y, f); for (const c of cotasDisc(f, dk)) CT_.desenharPdf(pdf, X, Y, c, uni, PR.PT); DI_.desenharPontos(pdf, X, Y, pts, uni, AP_, Math.max(0.55, Math.min(1.1, k / 22)), PR.PT); }, legenda: (pdf, x, y, w, h) => DI_.desenharLegenda(pdf, x, y, w, pts, AP_, PR.PT, '', h, tubos ? [{ cor: COR_TUBO_PDF, nome: 'Tubulação de gás' }].concat(ED_.conexoes(f.gas).tes.length ? [{ nome: 'Conexão em T', desenho: (d, a, b) => desenharT(d, a + 4, b - 0.6, [[1, 0], [-1, 0], [0, -1]], 0.75) }] : [], joelhos(f).length ? [{ nome: 'Joelho (o tubo sobe na parede)', desenho: (d, a, b) => desenharJoelho(d, a + 4, b, 0.9) }] : []) : []) }; }
-  return Object.assign({ formato: p.formato, orient: p.orient, escala: +p.escala || 0, recorte: recorte(f), vis: S.tipo.vis, chave: { linhas: segsBase(), finais: S.tipo.finais, sel: f.final },
+  return Object.assign({ formato: cfgPr('formato'), orient: cfgPr('orient'), escala: +p.escala || 0, recorte: rec, vis: S.tipo.vis, chave: { linhas: segsBase(), finais: S.tipo.finais, sel: f.final },
     notas,
-    d: { empresa: m.empresa, empreendimento: m.empreendimento, endereco: m.endereco, proprietario: m.proprietario, responsavel: m.responsavel, registro: m.registro, logoEmpresa: m.logoEmpresa, logoEmpreendimento: m.logoEmpreendimento,
-      conteudo: conteudoPr(), unidade: ap || faixa(f), pavimentos: (ap ? ap.slice(0, -f.final.length) + 'º' : pavsTexto(f)) + ' pavimento', disciplina: dk ? DI_.NOMES[dk] : 'Arquitetura', data: hoje(), revisao: m.revisao || 'R00', folha: '01/01' } }, camada);
+    d: { ...doSelo(),
+      conteudo: conteudoPr(), unidade: ap || faixa(f), pavimentos: (ap ? ap.slice(0, -f.final.length) + 'º' : pavsTexto(f)) + ' pavimento', disciplina: dk ? DI_.NOMES[dk] : 'Arquitetura', data: hoje(), folha: '01/01' } }, camada);
 }
 function telaPrancha() {
   const C = $('corpo'); if (!S.tipo || !S.tipo.finais.length) { C.innerHTML = `<div class="card"><p class="muted">Carregue a base do tipo e confira os finais primeiro.</p></div>`; return; }
@@ -977,26 +993,27 @@ function telaPrancha() {
   const doPav = S.tipo.finais.filter(f => f.pavs.includes(+p.pav)).map(f => [p.pav + f.final, p.pav + f.final]);
   if (!doPav.some(o => o[0] === p.apto)) p.apto = (doPav[0] || [''])[0];
   const fa = S.tipo.finais.find(f => p.pav + f.final === p.apto); if (fa) S.sel = fa.final;
+  const [falta, tot] = semMedida(p.apto, finalSel(), discPr() || 'cotas');
   C.innerHTML = `<div class="lay"><aside class="card"><h2>Prancha</h2>
       <div class="topo"><div class="fld"><label for="pPav">Pavimento</label>${sel('pPav', p.pav, pavs.map(v => [v, v + 'º']))}</div>
         <div class="fld"><label for="pApt">Apartamento</label>${sel('pApt', p.apto, doPav)}</div></div>
-      ${Object.keys(S.tipo.disc || {}).length ? `<div class="fld"><label for="pDis">Disciplina</label>${sel('pDis', discPr(), [['', 'Arquitetura']].concat(Object.keys(S.tipo.disc).map(k => [k, DI_.NOMES[k]])))}</div>` : ''}
-      <div class="topo"><div class="fld"><label for="pFmt">Folha</label>${sel('pFmt', p.formato, [['a4', 'A4'], ['a3', 'A3']])}</div>
-        <div class="fld"><label for="pOri">Orientação</label>${sel('pOri', p.orient, [['paisagem', 'Paisagem'], ['retrato', 'Retrato']])}</div></div>
+      ${Object.keys(S.tipo.disc || {}).length ? `<div class="fld"><label for="pDis">Disciplina</label>${sel('pDis', discPr(), [['', 'Arquitetura']].concat(discDe(finalSel()).map(k => [k, DI_.NOMES[k]])))}</div>` : ''}
+      <div class="topo"><div class="fld"><label for="pFmt">Folha</label>${sel('pFmt', cfgPr('formato'), [['a4', 'A4'], ['a3', 'A3']])}</div>
+        <div class="fld"><label for="pOri">Orientação</label>${sel('pOri', cfgPr('orient'), [['paisagem', 'Paisagem'], ['retrato', 'Retrato']])}</div></div>
       <div class="fld"><label for="pEsc">Escala</label>${sel('pEsc', p.escala, [[0, 'A maior que cabe']].concat([20, 25, 30, 35, 40, 45, 50, 60, 75, 100, 125].map(e => [e, '1:' + e])))}</div>
-      <div class="fld"><label for="pNot">Notas (uma por linha)</label><textarea id="pNot" rows="3">${esc(p.notas)}</textarea></div>
+      <div class="fld"><label for="pNot">Notas (uma por linha)</label><textarea id="pNot" rows="3">${esc(cfgPr('notas'))}</textarea></div>
+      <p class="msg" id="pFalta">${falta ? `<b>${falta} de ${tot} itens sem medida.</b> Na folha eles saem com o valor do projeto.` : tot ? `Tudo medido (${tot} itens).` : ''}</p>
       <div class="row"><button class="btn" id="pPdf">Baixar PDF</button><span class="msg" id="pMsg"></span></div>
 </aside>
     <div class="card"><canvas class="folha" id="pCv" aria-label="Pré-visualização da prancha"></canvas></div></div>`;
-  const re = () => previa();
   $('pPav').onchange = () => { const fin = p.apto.slice(String(p.pav).length); p.pav = +$('pPav').value; p.apto = p.pav + fin; telaPrancha(); };   // troca o andar, fica o mesmo final
   $('pApt').onchange = () => { p.apto = $('pApt').value; telaPrancha(); }; if ($('pDis')) $('pDis').onchange = () => { p.disc = $('pDis').value; telaPrancha(); };
-  $('pFmt').onchange = () => { p.formato = $('pFmt').value; re(); }; $('pOri').onchange = () => { p.orient = $('pOri').value; re(); };
-  $('pEsc').onchange = () => { p.escala = +$('pEsc').value; re(); }; $('pNot').oninput = () => { p.notas = $('pNot').value; re(); };
+  for (const [id, k, ev] of [['pFmt', 'formato', 'onchange'], ['pOri', 'orient', 'onchange'], ['pNot', 'notas', 'oninput']]) $(id)[ev] = () => { S.modelo[k] = $(id).value; salvarModelo(k); previa(); };
+  $('pEsc').onchange = () => { p.escala = +$('pEsc').value; previa(); };
   $('pPdf').onclick = baixarPdf; previa();
 }
 function previa() {
-  const cv = $('pCv'); if (!cv || !finalSel()) return; const F = PR.folha(S.pr.formato, S.pr.orient), w = cv.clientWidth, s = w / F.W, dpr = window.devicePixelRatio || 1;
+  const cv = $('pCv'); if (!cv || !finalSel()) return; const F = PR.folha(cfgPr('formato'), cfgPr('orient')), w = cv.clientWidth, s = w / F.W, dpr = window.devicePixelRatio || 1;
   cv.style.height = (F.H * s) + 'px'; cv.width = Math.round(w * dpr); cv.height = Math.round(F.H * s * dpr); const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.fillStyle = '#fff'; c.fillRect(0, 0, w, F.H * s);
   try { const r = PR.prancha(PR.telaPdf(c, s, () => previa()), paramsPrancha()); const m = $('pMsg'); if (m) { m.className = 'msg'; m.textContent = 'Escala 1:' + r.escala; } } catch (e) { console.error(e); }
@@ -1004,24 +1021,55 @@ function previa() {
 function carregarJsPdf() { return window.jspdf ? Promise.resolve() : (window.AppObra && AppObra.lib ? AppObra.lib('jspdf') : new Promise((ok, er) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'; s.onload = ok; s.onerror = er; document.head.appendChild(s); })); }
 async function baixar(nome, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }
 async function baixarPdf() {
-  const m = $('pMsg'); m.className = 'msg'; m.textContent = 'Gerando…';
-  try { await carregarJsPdf(); const p = S.pr, F = PR.folha(p.formato, p.orient);
-    const pdf = new window.jspdf.jsPDF({ orientation: F.orient === 'retrato' ? 'portrait' : 'landscape', unit: 'mm', format: p.formato, compress: true });
+  const m = $('pMsg'), f = finalSel(), ap = aptoPr(f), un = ap ? 'apto' + ap : 'final' + f.final, dk = discPr(), fmt = cfgPr('formato'), [falta, tot] = semMedida(ap, f, dk || 'cotas');
+  if (falta && !confirm(falta + ' de ' + tot + ' itens sem medida no ' + (ap || 'final ' + f.final) + ' (' + (dk ? DI_.NOMES[dk] : 'Arquitetura') + ').\n\nNa folha, o que falta sai com o valor do projeto, sem nada que avise. Baixar assim mesmo?')) return;
+  m.className = 'msg'; m.textContent = 'Gerando…';
+  try { await carregarJsPdf(); const F = PR.folha(fmt, cfgPr('orient'));
+    const pdf = PR.centrarGirado(new window.jspdf.jsPDF({ orientation: F.orient === 'retrato' ? 'portrait' : 'landscape', unit: 'mm', format: fmt, compress: true }));
     const prm = paramsPrancha(); pdf.setProperties({ title: prm.d.conteudo, creator: 'As-built' }); const r = PR.prancha(pdf, prm);
-    await baixar(('AsBuilt_' + (discPr() ? ADJ_DISC[discPr()][2] : 'ARQ') + '_' + (aptoPr(finalSel()) ? 'apto' + aptoPr(finalSel()) : 'final' + finalSel().final) + '_' + p.formato.toUpperCase() + '.pdf'), pdf.output('blob')); m.textContent = 'PDF baixado (escala 1:' + r.escala + ').'; }
+    await baixar(('AsBuilt_' + (dk ? ADJ_DISC[dk][2] : 'ARQ') + '_' + un + '_' + fmt.toUpperCase() + '.pdf'), pdf.output('blob')); m.textContent = 'PDF baixado (escala 1:' + r.escala + ').'; }
   catch (e) { console.error(e); m.className = 'msg err'; m.textContent = 'Não foi possível gerar: ' + (e.message || e); }
 }
 
 /* ======================= modelo de exportação ======================= */
-async function reduzirImg(arq, lado) { const u = URL.createObjectURL(arq), im = new Image(); await new Promise((ok, er) => { im.onload = ok; im.onerror = er; im.src = u; });
+// a imagem do arquivo num canvas de até "lado" pixels, com fundo branco se pedido
+async function reduzirImg(arq, lado, branco) { const u = URL.createObjectURL(arq), im = new Image(); await new Promise((ok, er) => { im.onload = ok; im.onerror = er; im.src = u; });
   const k = Math.min(1, lado / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement('canvas'); cv.width = Math.round(im.naturalWidth * k); cv.height = Math.round(im.naturalHeight * k);
-  cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); return cv.toDataURL('image/png'); }
+  const c = cv.getContext('2d'); if (branco) { c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); } c.drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); return cv; }
+// só a tinta da assinatura: o papel (desenho na tela, imagem ou foto) fica transparente e a sobra em volta sai. null: não há traço
+function soTinta(cv) {
+  const c = cv.getContext('2d'), W = cv.width, im = c.getImageData(0, 0, W, cv.height), d = im.data, luz = i => (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10 | 0, n = new Uint32Array(256);
+  for (let i = 0; i < d.length; i += 4) n[luz(i)]++;
+  let papel = 255; for (let t = n[255]; papel > 60 && t < d.length / 16;) t += n[--papel];   // o tom do papel: o do quarto mais claro da imagem
+  let x0 = W, y0 = cv.height, x1 = -1, y1 = -1;
+  for (let i = 0; i < d.length; i += 4) { const a = Math.max(0, Math.min(1, (papel * 0.8 - luz(i)) / (papel * 0.3))); d[i + 3] = a * 255; if (a < 0.3) continue;
+    const x = i / 4 % W, y = i / 4 / W | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if (x1 < 0) return null; const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext('2d').putImageData(im, -x0, -y0); return o.toDataURL('image/png');
+}
+// assinar com o dedo, a caneta do tablet ou o mouse
+function assinar() {
+  const dl = document.createElement('dialog'); dl.className = 'dlg larga'; dl.innerHTML = `<form method="dialog"><h3>Assinar na tela</h3><p class="muted">Com o dedo, a caneta do tablet ou o mouse.</p>
+    <canvas class="quadro" width="1200" height="480" aria-label="Quadro para assinar"></canvas><p class="msg err" role="alert"></p>
+    <div class="row" style="justify-content:flex-end"><button class="opt" type="button">Limpar</button><button class="opt" value="">Cancelar</button><button class="btn" value="ok">Usar assinatura</button></div></form>`;
+  document.body.appendChild(dl); const cv = dl.querySelector('canvas'), c = cv.getContext('2d', { willReadFrequently: true }), msg = dl.querySelector('.msg'); let id = null, de = null, png = null;
+  const limpar = () => { c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); msg.textContent = ''; }, pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+  const risca = e => { const p = pt(e); c.beginPath(); c.moveTo(...(de || p)); c.lineTo(...p); c.stroke(); de = p; };
+  limpar(); c.strokeStyle = '#111'; c.lineWidth = 8; c.lineCap = c.lineJoin = 'round'; dl.querySelector('[type=button]').onclick = limpar;
+  // um ponteiro por vez: a palma da mão encostada não risca
+  cv.onpointerdown = e => { if (id != null) return; e.preventDefault(); id = e.pointerId; cv.setPointerCapture(id); de = null; msg.textContent = ''; risca(e); };
+  cv.onpointermove = e => { if (e.pointerId === id) for (const q of (e.getCoalescedEvents ? e.getCoalescedEvents() : []).concat(e)) risca(q); };
+  cv.onpointerup = cv.onpointercancel = e => { if (e.pointerId === id) id = null; };
+  dl.querySelector('form').onsubmit = e => { if (!e.submitter || e.submitter.value !== 'ok') return; png = soTinta(cv); if (!png) { e.preventDefault(); msg.textContent = 'Assine no quadro primeiro.'; } };
+  dl.onclose = async () => { dl.remove(); if (!png) return; S.modelo.assinatura = png; await salvarModelo('assinatura'); telaModelo(); };
+  dl.showModal();
+}
 function telaModelo() {
   const C = $('corpo'), m = S.modelo, campo = (k, rot, dica) => `<div class="fld"><label for="m_${k}">${rot}</label><input id="m_${k}" data-m="${k}" value="${esc(m[k] || '')}" placeholder="${esc(dica || '')}"></div>`;
-  const logo = (k, rot) => `<div class="fld"><span class="l">${rot}</span><div class="logo">${m[k] ? `<img src="${m[k]}" alt="${esc(rot)}"><button class="lnk" data-tira="${k}">Tirar</button>` : '<span class="muted">Nenhum</span>'}</div><input type="file" accept="image/png,image/jpeg,image/webp" data-logo="${k}" aria-label="${esc(rot)}"></div>`;
+  const logo = (k, rot, mais = '') => `<div class="fld"><span class="l">${rot}</span><div class="logo">${m[k] ? `<img src="${m[k]}" alt="${esc(rot)}"><button class="lnk" data-tira="${k}">Tirar</button>` : `<span class="muted">${mais ? 'Nenhuma' : 'Nenhum'}</span>`}${mais}</div><input type="file" accept="image/png,image/jpeg,image/webp" data-logo="${k}" aria-label="${esc(rot)}"></div>`;
   C.innerHTML = `<div class="lay"><aside class="card"><h2>Modelo de exportação</h2>
       ${campo('empreendimento', 'Empreendimento', 'Edifício Residencial …')}${campo('endereco', 'Endereço', 'Av. …, nº …')}${campo('empresa', 'Empresa', 'Construtora …')}
-      ${campo('proprietario', 'Proprietário', '')}${campo('responsavel', 'Responsável técnico', 'Nome')}${campo('registro', 'Registro profissional', 'CREA / CAU nº')}${campo('revisao', 'Revisão', 'R00')}
+      ${campo('proprietario', 'Proprietário', '')}${campo('responsavel', 'Responsável técnico', 'Nome')}${campo('registro', 'Registro profissional', 'CREA / CAU nº')}${campo('art', 'Número da ART ou RRT', '')}${campo('revisao', 'Revisão', 'R00')}
+      ${logo('assinatura', 'Assinatura (sai em todas as pranchas)', '<button class="btn ghost" id="mAss">Assinar na tela</button>')}
       ${logo('logoEmpresa', 'Logotipo da empresa (selo, à esquerda)')}${logo('logoEmpreendimento', 'Logotipo do empreendimento (selo, à direita)')}
 </aside>
     <div class="card"><h2>Selo</h2><canvas class="folha" id="mCv" aria-label="Pré-visualização do selo"></canvas></div></div>`;
@@ -1029,10 +1077,13 @@ function telaModelo() {
     const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#fff'; c.fillRect(0, 0, w, 56 * s);
     let d = null; try { if (S.tipo && S.tipo.finais.length) { if (!pavsTipo().includes(+S.pr.pav)) S.pr.pav = pavsTipo()[0]; if (!finalSel()) S.sel = S.tipo.finais[0].final; const f = finalSel(); if (!aptosDe(f).includes(S.pr.apto)) S.pr.apto = aptosDe(f)[0]; d = paramsPrancha().d; } } catch (e) { console.error(e); }
     // o mesmo selo da prancha (apartamento escolhido na aba Prancha); sem planta carregada, um exemplo
-    PR.selo(PR.telaPdf(c, s, prev), [1, 2, 178, 52], Object.assign({}, d || { conteudo: 'Planta baixa arquitetônica', unidade: '401', pavimentos: '4º pavimento', disciplina: 'Arquitetura', data: hoje(), revisao: m.revisao || 'R00', folha: '01/01' }, { empresa: m.empresa, empreendimento: m.empreendimento, endereco: m.endereco, proprietario: m.proprietario, responsavel: m.responsavel, registro: m.registro, logoEmpresa: m.logoEmpresa, logoEmpreendimento: m.logoEmpreendimento, revisao: m.revisao || 'R00', escala: '1:50' })); };
-  let tm = null; C.querySelectorAll('[data-m]').forEach(i => i.oninput = () => { m[i.dataset.m] = i.value; prev(); clearTimeout(tm); tm = setTimeout(salvarModelo, 400); });
-  C.querySelectorAll('[data-logo]').forEach(i => i.onchange = async () => { if (!i.files[0]) return; try { m[i.dataset.logo] = await reduzirImg(i.files[0], 600); await salvarModelo(); telaModelo(); } catch (e) { toast('Não foi possível ler a imagem.'); } });
-  C.querySelectorAll('[data-tira]').forEach(b => b.onclick = async () => { delete m[b.dataset.tira]; await salvarModelo(); telaModelo(); });
+    PR.selo(PR.telaPdf(c, s, prev), [1, 2, 178, 52], Object.assign({}, d || { conteudo: 'Planta baixa arquitetônica', unidade: '401', pavimentos: '4º pavimento', disciplina: 'Arquitetura', data: hoje(), folha: '01/01' }, doSelo(), { escala: '1:50' })); };
+  // sempre em S.modelo, nunca numa cópia: o que chega do banco troca o objeto no meio da digitação
+  C.querySelectorAll('[data-m]').forEach(i => i.oninput = () => { S.modelo[i.dataset.m] = i.value; salvarModelo(i.dataset.m); prev(); });
+  C.querySelectorAll('[data-logo]').forEach(i => i.onchange = async () => { if (!i.files[0]) return; const k = i.dataset.logo, ass = k === 'assinatura';
+    try { const cv = await reduzirImg(i.files[0], ass ? 1200 : 600, ass), png = ass ? soTinta(cv) : cv.toDataURL('image/png'); if (!png) return toast('Não achei traço nessa imagem.'); S.modelo[k] = png; await salvarModelo(k); telaModelo(); } catch (e) { toast('Não foi possível ler a imagem.'); } });
+  C.querySelectorAll('[data-tira]').forEach(b => b.onclick = async () => { delete S.modelo[b.dataset.tira]; await salvarModelo(b.dataset.tira); telaModelo(); });
+  $('mAss').onclick = assinar;
   prev();
 }
 
@@ -1050,7 +1101,7 @@ function telaModelo() {
   NV.n.db.collection('ab2u').onSnapshot(sn => { if (juntarUnis(sn.docs).length) refazer(); });
   NV.n.db.collection('ab2').onSnapshot(async sn => { const t = sn.docs.find(d => d.id === 'tipoA'), m = sn.docs.find(d => d.id === 'modelo'); let mud = false;
     try { mud = await puxarTipo(t && t.data()); } catch (e) { console.warn(e); }
-    if (m && !NV.pend.modelo && JSON.stringify(m.data()) !== JSON.stringify(S.modelo)) { S.modelo = m.data() || {}; DB.gravar('modelo', S.modelo); mud = true; }
+    if (m && receberModelo(m.data())) mud = true;
     if (mud) refazer(); });
 })();
 }

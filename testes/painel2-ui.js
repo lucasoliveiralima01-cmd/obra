@@ -165,11 +165,15 @@ srv.listen(0, async () => {
     await p.click('#cComp'); await tela('2e-editar-pontos'); await p.click('#cComp'); await p.click('#cEdit');
     await p.selectOption('#cCam', 'cotas');
     // prancha
-    await p.getByRole('button', { name: 'Prancha' }).click(); await p.waitForSelector('#pCv');
+    await p.getByRole('button', { name: 'Prancha', exact: true }).click(); await p.waitForSelector('#pCv');
     const esc = await p.textContent('#pMsg'); if (!/1:20$/.test(esc)) falha('escala na A3: ' + esc);
     await p.selectOption('#pFmt', 'a4'); await p.selectOption('#pOri', 'retrato'); const esc4 = await p.textContent('#pMsg'); console.log('escalas automáticas: A3', esc, '· A4 retrato', esc4); if (!/1:50$/.test(esc4)) falha('escala na A4 retrato: ' + esc4);
     await p.selectOption('#pFmt', 'a3'); await p.selectOption('#pOri', 'paisagem'); await tela('3-prancha');
-    const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#pPdf')]);
+    // falta medir: a tela diz quanto e o PDF só sai se a pessoa confirmar
+    const falta = await p.textContent('#pFalta'); if (!/^\d+ de \d+ itens sem medida/.test(falta)) falha('aviso do que falta medir: ' + falta);
+    const pdfDe = async ok => { let q = ''; p.once('dialog', d => { q = d.message(); return ok ? d.accept() : d.dismiss(); }); const [d] = await Promise.all([ok ? p.waitForEvent('download', { timeout: 60000 }) : null, p.click('#pPdf')]); if (!/itens sem medida no \d{3}/.test(q)) falha('o PDF saiu sem perguntar: ' + q); return d; };
+    await pdfDe(false); if (/baixado|Gerando/.test(await p.textContent('#pMsg'))) falha('cancelar devia parar o PDF');
+    const dl = await pdfDe(true);
     if (dl.suggestedFilename() !== 'AsBuilt_ARQ_apto101_A3.pdf') falha('a prancha abre no primeiro apto do final: ' + dl.suggestedFilename()); await dl.saveAs(path.join(SAIDA, 'ab2-apto101.pdf'));
     const pdf = path.join(SAIDA, 'ab2-final01.pdf'); await dl.saveAs(pdf); const tam = fs.statSync(pdf).size; console.log('prancha:', tam, 'bytes'); if (tam < 3000) falha('PDF pequeno demais');
     // prancha do tipo (cotas de projeto) e escala livre
@@ -178,22 +182,33 @@ srv.listen(0, async () => {
     const opts = await p.$$eval('#pApt option', o => o.map(x => x.value)); if (opts.join() !== '201,202') falha('apartamentos do 2º: ' + opts.join());
     await p.selectOption('#pEsc', '35'); if (!/1:35/.test(await p.textContent('#pMsg'))) falha('escala 1:35 não aplicada'); await tela('3b-prancha-201');
     if (await p.$('#pTit')) falha('o campo de título devia ter saído');
-    const [dl2] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#pPdf')]); console.log('prancha do 201:', dl2.suggestedFilename());
+    const dl2 = await pdfDe(true); console.log('prancha do 201:', dl2.suggestedFilename());
     if (dl2.suggestedFilename() !== 'AsBuilt_ARQ_apto201_A3.pdf') falha('nome do PDF do 201: ' + dl2.suggestedFilename()); await p.selectOption('#pEsc', '0'); await p.selectOption('#pPav', '1');
     // prancha da elétrica do apto medido
     await p.selectOption('#pApt', '101'); await p.selectOption('#pDis', 'eletrica'); await tela('3c-prancha-ele');
-    const [dl3] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#pPdf')]); console.log('prancha elétrica:', dl3.suggestedFilename());
+    const dl3 = await pdfDe(true); console.log('prancha elétrica:', dl3.suggestedFilename());
     if (!/^AsBuilt_ELE_apto101_A3\.pdf$/.test(dl3.suggestedFilename())) falha('nome do PDF da elétrica: ' + dl3.suggestedFilename()); await dl3.saveAs(path.join(SAIDA, 'ab2-ele101.pdf'));
     // modelo de exportação: preencher e conferir que ficou salvo depois de recarregar
     await p.getByRole('button', { name: 'Modelo', exact: true }).click(); await p.fill('#m_empreendimento', 'Edifício Teste'); await p.waitForTimeout(600);
     // logotipo no modelo: a pré-visualização da prancha desenha uma vez e para (antes recarregava a imagem sem fim e travava a aba)
-    await p.evaluate(() => new Promise(ok => { const c = document.createElement('canvas'); c.width = 40; c.height = 20; c.getContext('2d').fillRect(0, 0, 40, 20); c.toBlob(b => { const f = new File([b], 'logo.png', { type: 'image/png' }), i = document.querySelector('[data-logo]'), dt = new DataTransfer(); dt.items.add(f); i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); setTimeout(ok, 800); }); }));
-    await p.getByRole('button', { name: 'Prancha' }).click(); await p.waitForSelector('#pCv');
+    await p.evaluate(() => new Promise(ok => { const c = document.createElement('canvas'); c.width = 40; c.height = 20; c.getContext('2d').fillRect(0, 0, 40, 20); c.toBlob(b => { const f = new File([b], 'logo.png', { type: 'image/png' }), i = document.querySelector('[data-logo=logoEmpresa]'), dt = new DataTransfer(); dt.items.add(f); i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); setTimeout(ok, 800); }); }));
+    await p.getByRole('button', { name: 'Prancha', exact: true }).click(); await p.waitForSelector('#pCv');
     const redes = await p.evaluate(() => new Promise(ok => { let n = 0; const c = document.getElementById('pCv'), mo = new MutationObserver(() => n++); mo.observe(c, { attributes: true }); setTimeout(() => ok(n), 1500); }));
     console.log('redesenhos da prancha parada:', redes); if (redes > 2) falha('a pré-visualização não para de redesenhar (' + redes + ' em 1,5 s)');
-    await p.getByRole('button', { name: 'Modelo', exact: true }).click();
-    await p.reload(); await p.getByRole('button', { name: 'Modelo', exact: true }).click();
-    if (await p.inputValue('#m_empreendimento') !== 'Edifício Teste') falha('modelo de exportação não ficou salvo');
+    await p.selectOption('#pFmt', 'a4'); await p.fill('#pNot', 'Medidas em centímetros.\nNota de teste.');
+    await p.getByRole('button', { name: 'Modelo', exact: true }).click(); await p.fill('#m_art', '12345678');
+    // assinatura: desenhada na tela (vazia não entra) ou de uma imagem; o papel some e fica só a tinta
+    const tinta = () => p.evaluate(async () => { const im = document.querySelector('[data-tira=assinatura]').previousElementSibling; await im.decode(); const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext('2d'); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let t = 0, cheio = 0; for (let i = 3; i < d.length; i += 4) { if (d[i] < 20) t++; else if (d[i] > 200) cheio++; } return { w: c.width, h: c.height, limpo: t / (d.length / 4), tinta: cheio }; });
+    await p.click('#mAss'); await p.click('.dlg button[value=ok]'); if (!/Assine/.test(await p.textContent('.dlg .msg'))) falha('assinatura vazia foi aceita');
+    const q = await (await p.$('.quadro')).boundingBox(); await p.mouse.move(q.x + 60, q.y + 120); await p.mouse.down(); await p.mouse.move(q.x + 200, q.y + 60, { steps: 8 }); await p.mouse.move(q.x + 330, q.y + 140, { steps: 8 }); await p.mouse.up(); await tela('3d-assinar');
+    await p.click('.dlg button[value=ok]'); await p.waitForSelector('[data-tira=assinatura]'); const a1 = await tinta(); console.log('assinatura desenhada:', JSON.stringify(a1)); if (await p.$('.dlg') || a1.w < 400 || a1.w > 700 || a1.limpo < 0.8 || a1.tinta < 500) falha('assinatura desenhada: ' + JSON.stringify(a1));
+    await tela('3e-modelo');
+    const foto = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 500; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 800, 0); g.addColorStop(0, '#d8d5cc'); g.addColorStop(1, '#bfbcb4'); x.fillStyle = g; x.fillRect(0, 0, 800, 500); x.strokeStyle = '#1b2f7a'; x.lineWidth = 6; x.beginPath(); x.moveTo(250, 300); x.bezierCurveTo(300, 100, 420, 420, 550, 220); x.stroke(); return c.toDataURL('image/jpeg', 0.9).split(',')[1]; });
+    await p.setInputFiles('[data-logo=assinatura]', { name: 'foto.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(foto, 'base64') }); await p.waitForFunction(w => { const b = document.querySelector('[data-tira=assinatura]'); return b && b.previousElementSibling.naturalWidth && b.previousElementSibling.naturalWidth !== w; }, a1.w);
+    const a2 = await tinta(); console.log('assinatura de foto:', JSON.stringify(a2)); if (Math.abs(a2.w - 306) > 12 || a2.limpo < 0.7) falha('a foto da assinatura devia ficar só com a tinta: ' + JSON.stringify(a2));
+    await p.waitForTimeout(200); await p.reload(); await p.getByRole('button', { name: 'Modelo', exact: true }).click();
+    if (await p.inputValue('#m_empreendimento') !== 'Edifício Teste' || await p.inputValue('#m_art') !== '12345678' || !(await p.$('[data-tira=assinatura]'))) falha('modelo de exportação não ficou salvo');
+    await p.getByRole('button', { name: 'Prancha', exact: true }).click(); if (await p.inputValue('#pFmt') !== 'a4' || !/Nota de teste/.test(await p.inputValue('#pNot'))) falha('a folha e as notas não ficaram guardadas'); await tela('3f-prancha-assinada');
     await p.getByRole('button', { name: 'Base', exact: true }).click(); await p.waitForSelector('[data-fin]');
     if (await p.isChecked('[data-vis="fam:Vaso sanitário"]')) falha('visibilidade do vaso não ficou salva');
     await tela('4-recarregado');

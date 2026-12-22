@@ -67,7 +67,10 @@
      externa): termina no caixilho. Nunca atravessa o vão de uma porta nem um cômodo com nome.
      ja: as cotas que o final já tem. A que mede a mesma coisa fica (com o id, que guarda as medidas feitas) e nenhuma é apagada. */
   function propor(R, P, segs, textos, dentro, esq, portas, pecas, ja) {
-    ja = (ja || []).slice(); const meio = c => [(c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2], numero = c => { const { p1, p2 } = linha(c), t = c.t || 0.5; return [p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t]; }, postas = ja.map(c => { const { p1, p2 } = linha(c); return [numero(c), [...p1, ...p2]]; });
+    // o número é escrito acima da linha: o centro e os cantos dele com a prancha em 1:50 (q: ponto da linha; sg: a linha)
+    const pontosNum = (q, sg, ct) => { const L = Math.hypot(sg[2] - sg[0], sg[3] - sg[1]) || 1, k = sg[2] - sg[0] < -1e-9 || (Math.abs(sg[2] - sg[0]) < 1e-9 && sg[3] < sg[1]) ? -1 / L : 1 / L, u = [(sg[2] - sg[0]) * k, (sg[3] - sg[1]) * k], m = String(valor(ct).proj).length * 0.044;
+      return [[0, 0.115], [-m, 0.06], [m, 0.06], [-m, 0.17], [m, 0.17]].map(([a, b]) => [q[0] + u[0] * a - u[1] * b, q[1] + u[1] * a + u[0] * b]); };
+    ja = (ja || []).slice(); const meio = c => [(c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2], numero = c => { const { p1, p2 } = linha(c), t = c.t || 0.5; return [p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t]; }, postas = ja.map(c => { const { p1, p2 } = linha(c), sg = [...p1, ...p2]; return [pontosNum(numero(c), sg, c)[0], sg]; });
     const igual = (c, n) => { const L = Math.hypot(n.b[0] - n.a[0], n.b[1] - n.a[1]), u = [(n.b[0] - n.a[0]) / L, (n.b[1] - n.a[1]) / L], ao = q => (q[0] - n.a[0]) * u[0] + (q[1] - n.a[1]) * u[1], lado = q => (q[1] - n.a[1]) * u[0] - (q[0] - n.a[0]) * u[1], x = ao(c.a), y = ao(c.b);
       return !c.disc && Math.abs(lado(c.a) - lado(c.b)) < 0.05 && Math.abs(Math.min(x, y)) < 0.05 && Math.abs(Math.max(x, y) - L) < 0.05 && !segs.some(s => cruza(meio(c), meio(n), s)); };
     esq = esq || []; const vaos = (portas || []).map(pts => vaoDaPorta(pts, segs)).filter(Boolean).flat(), ponto = c => { const x = c % R.W; return [R.x0 + (x + 0.5) * R.g, R.y0 + ((c - x) / R.W + 0.5) * R.g]; };
@@ -94,16 +97,17 @@
       const dentroDoComodo = (p, u, t) => { let fora = 0; for (let s = R.g; s < t - R.g; s += R.g / 2) { const c = R.cel(p[0] + u[0] * s, p[1] + u[1] * s); if (c < 0) return false; const ll = R.lab[c]; if (ll >= 0 && ll !== l && !R.regs[ll].fino && (comNome.has(ll) || R.regs[ll].area > 1.5) && (fora += R.g / 2) > 0.25) return false; } return true; };
       const xs = cels.map(c => ponto(c)[0]), ys = cels.map(c => ponto(c)[1]), centro = [xs.reduce((a, b) => a + b) / xs.length, ys.reduce((a, b) => a + b) / ys.length];
       const d = direcao(segs, [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]), n = [-d[1], d[0]];
-      // cada cota vai para o lugar mais livre entre as opções [cota, custo]: número longe (50 cm) dos outros números e dos nomes, e nenhuma linha sobre número
+      // cada cota vai para o lugar mais livre entre as opções [cota, custo]: número longe (50 cm) dos outros números e dos nomes, fora da parede, e nenhuma linha sobre número
       const nums = (textos || []).filter(t => t.k === 'nome' && Math.abs(t.x - centro[0]) < 12 && Math.abs(t.y - centro[1]) < 12).flatMap(t => { const m = Math.max(...t.t.split('\n').map(x => x.length)) * (t.h || 0.1) * 0.35; return [[t.x - m, t.y], [t.x, t.y], [t.x + m, t.y]]; }).concat(postas.map(k => k[0])), linhas = postas.map(k => k[1]), dessa = [];
-      const entra = (ct, tipo) => { const q = numero(ct); ct.amb = ambEm(q); dessa.push({ ct, tipo, ang: Math.atan2(q[0] - centro[0], q[1] - centro[1]) }); return q; };
+      const entra = (ct, tipo) => { const q = numero(ct); ct.amb = ambEm(q); dessa.push({ ct, tipo, ang: Math.atan2(q[0] - centro[0], q[1] - centro[1]) }); };
       const por = (ops, tipo) => { let best = null, bn = -Infinity; const k = ja.findIndex(c => igual(c, ops[0][0])); if (k >= 0) return entra(ja.splice(k, 1)[0], tipo);
         for (const [ct, custo] of ops) { const { p1, p2 } = linha(ct), sg = [...p1, ...p2], mk = k => [(k[0] + k[2]) / 2, (k[1] + k[3]) / 2];
           const coladas = Math.max(0, ...linhas.filter(e => Math.abs((e[2] - e[0]) * (sg[3] - sg[1]) - (e[3] - e[1]) * (sg[2] - sg[0])) < 0.02).map(e => 0.15 - Math.min(distPS(mk(e), sg), distPS(mk(sg), e)))) * 8;   // linha paralela a menos de 15 cm de outra
           for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) { const q = [p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t];
-            const v = Math.min(0.5, ...nums.map(e => Math.hypot(e[0] - q[0], e[1] - q[1]))) * 2 + Math.min(0.2, ...linhas.map(e => distPS(q, e)), ...nums.map(e => distPS(e, sg))) * 3 - custo - Math.abs(t - 0.5) * 0.3 - coladas;
-            if (v > bn) { bn = v; best = [ct, t, sg]; } } }
-        const [ct, t, sg] = best; if (t !== 0.5) ct.t = t; nums.push(entra(ct, tipo)); linhas.push(sg); };
+            const z = pontosNum(q, sg, ct), naParede = z.filter(e => { const c = R.cel(e[0], e[1]); return c < 0 || R.lab[c] !== l; }).length;
+            const v = Math.min(0.5, ...nums.map(e => Math.hypot(e[0] - z[0][0], e[1] - z[0][1]))) * 2 + Math.min(0.2, ...linhas.map(e => distPS(q, e)), ...nums.map(e => distPS(e, sg))) * 3 - custo - Math.abs(t - 0.5) * 0.3 - coladas - naParede * 0.12;
+            if (v > bn) { bn = v; best = [ct, t, sg, z[0]]; } } }
+        const [ct, t, sg, z] = best; if (t !== 0.5) ct.t = t; entra(ct, tipo); nums.push(z); linhas.push(sg); };
       // janela de fachada: saindo do cômodo por uma esquadria (obstáculo da grade) e, logo depois, só área externa: para no caixilho
       const fachada = (p, u, tMax) => { let saiu = false;
         for (let t = R.g; t < Math.min(tMax, 30); t += R.g / 2) { const c = R.cel(p[0] + u[0] * t, p[1] + u[1] * t); if (c < 0) return null; const ll = R.lab[c]; if (ll === l) { saiu = false; continue; } if (ll >= 0) return null;

@@ -48,6 +48,22 @@ test('folha NBR: margens, selo de 178 mm, dobras do A3, escala que cabe', () => 
   const w35 = a3.area[2] * 35 / 1000 - 0.01; assert.strictEqual(F.escalaQueCabe(w35, 2, a3.area), 35);
 });
 
+test('selo: assinatura dentro da caixa dela, ART e folha escritas; sem assinatura, o espaço fica vazio', () => {
+  const pdf = () => { const l = [], im = []; return { l, im, getImageProperties: () => ({ width: 700, height: 240 }), addImage: (s, ...r) => im.push([s, ...r]), text: (t, x, y) => l.push([String(t), x, y]), splitTextToSize: t => [t],
+    ...Object.fromEntries(['setDrawColor', 'setLineWidth', 'setFont', 'setFontSize', 'setTextColor', 'rect', 'line'].map(k => [k, () => {}])) }; };
+  const r = [107, 153, 178, 46], d = { conteudo: 'Planta', unidade: '401', art: 'SI123', folha: '01/01', responsavel: 'Fulano', registro: 'CREA 1' }, a = pdf(), b = pdf();
+  F.selo(a, r, { ...d, assinatura: 'png' }); F.selo(b, r, d); assert.deepStrictEqual(b.im, []);
+  const [, x, y, w, h] = a.im[0]; assert.ok(Math.abs(w / h - 700 / 240) < 1e-6, 'sem deformar'); const rot = a.l.find(t => t[0] === 'ASSINATURA');
+  assert.ok(x >= rot[1] && x + w <= r[0] + r[2] && y >= rot[2] && y + h <= r[1] + r[3], 'dentro da caixa: ' + [x, y, w, h]);
+  for (const t of ['ART / RRT', 'SI123', 'FOLHA', '01/01', 'Fulano · CREA 1']) assert.ok(a.l.some(v => v[0] === t), 'falta no selo: ' + t);
+});
+
+test('texto girado e centralizado: o meio do texto fica no ponto pedido, como na pré-visualização', () => {
+  const v = [], pdf = F.centrarGirado({ text: (...a) => v.push(a), getTextWidth: () => 6 }), o = { align: 'center' };
+  pdf.text('537', 50, 80, { ...o, angle: 90 }); pdf.text('302', 50, 80, { ...o, angle: 0 });
+  assert.ok(Math.abs(v[0][1] - 50) < 1e-9 && v[0][2] === 83 && !v[0][3].align, 'de pé: começa 3 mm abaixo do ponto'); assert.deepStrictEqual(v[1], ['302', 50, 80, { ...o, angle: 0 }], 'deitado: o jsPDF já acerta');
+});
+
 test('laje técnica: linha solta para fora da fachada entra quando o contorno a cobre; cortada pelo contorno, não', () => {
   const b = base(), [f] = B.proporFinais(b), laje = r => r.linhas.flatMap(l => l.segs).filter(s => s[1] > 6.05 || s[3] > 6.05);
   assert.strictEqual(laje(B.recorteFinal(b, f.poly)).length, 0, 'o contorno proposto não chega na laje');

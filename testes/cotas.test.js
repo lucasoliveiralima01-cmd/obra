@@ -27,6 +27,10 @@ test('propor: cada pedaço da área integrada, shaft e parede com porta; as cota
   const R = B.raster(base, 0.05), roda = ja => C.propor(R, P, segs('parede'), base.textos, B.dentro, segs('esquadria'), [arco], [], ja), cs = roda(), cm = c => C.valor(c).proj, de = n => cs.filter(c => c.amb === n).map(cm).sort((a, b) => a - b);
   assert.deepStrictEqual(de('COZINHA'), [200, 250, 570, 600], 'a cozinha tem a profundidade, a parede dela e as larguras que vão até ela'); assert.deepStrictEqual(de('ESTAR'), [20, 30, 300, 350, 480, 500]);
   assert.ok(!cs.some(c => [100, 120].includes(cm(c))), 'nenhuma cota termina na porta: a parede de 300 vai de canto a canto');
+  // o número sai acima da linha (à esquerda, na vertical): em 1:50 ele não encosta na parede nem em outro número
+  const centro = c => { const { p1, p2 } = C.linha(c), t = c.t || 0.5, deitada = Math.abs(p2[0] - p1[0]) > Math.abs(p2[1] - p1[1]); return [p1[0] + (p2[0] - p1[0]) * t - (deitada ? 0 : 0.115), p1[1] + (p2[1] - p1[1]) * t + (deitada ? 0.115 : 0)]; }, zs = cs.map(centro);
+  const daParede = q => Math.min(...segs('parede').map(([x0, y0, x1, y1]) => { const dx = x1 - x0, dy = y1 - y0, t = Math.max(0, Math.min(1, ((q[0] - x0) * dx + (q[1] - y0) * dy) / (dx * dx + dy * dy))); return Math.hypot(q[0] - x0 - dx * t, q[1] - y0 - dy * t); }));
+  zs.forEach((z, i) => { assert.ok(daParede(z) > 0.05, 'número na parede: ' + cm(cs[i])); zs.slice(i + 1).forEach((y, k) => assert.ok(Math.hypot(z[0] - y[0], z[1] - y[1]) > 0.15, 'número sobre número: ' + cm(cs[i]) + ' e ' + cm(cs[i + 1 + k]))); });
   // a medida já feita (mesmas paredes, em outra altura do cômodo) continua com o id; a manual e a do gás também ficam
   const velha = C.nova([3.5, 0.4], [0, 0.4], 0), manual = C.nova([1, 0], [1, 2.2], 0, 'minha'), gas = Object.assign(C.nova([0, 1], [3.5, 1], 0), { disc: 'gas' }), j = roda([velha, manual, gas]);
   assert.strictEqual(j.length, cs.length + 2); for (const c of [velha, manual, gas]) assert.ok(j.some(k => k.id === c.id), 'a cota que já existe fica'); assert.strictEqual(j.find(c => c.id === velha.id).amb, 'ESTAR');

@@ -12,10 +12,12 @@ const srv = http.createServer((q, r) => { const f = path.join(SITE, decodeURICom
 
 // banco falso: registros (coleção/id -> dados) e arquivos (id -> bytes)
 const REG = new Map(), ARQ = new Map(); let nArq = 0;
+// o jsonb do Postgres devolve as chaves noutra ordem (as mais curtas primeiro)
+const jsonb = o => Array.isArray(o) ? o.map(jsonb) : o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).filter(k => o[k] !== undefined).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).map(k => [k, jsonb(o[k])])) : o;
 const banco = (op, a, b, base) => {
   if (op === 'get') return REG.has(a) ? REG.get(a) : null;
   // como no nuvem.js: com base, só grava se ninguém gravou depois (null = só se ainda não existe)
-  if (op === 'set') { const at = REG.get(a); if (base !== undefined && (base === null ? at : !at || at.atualizado !== base)) return { conflito: at || null }; REG.set(a, JSON.parse(JSON.stringify(b))); return null; }
+  if (op === 'set') { const at = REG.get(a); if (base !== undefined && (base === null ? at : !at || at.atualizado !== base)) return { conflito: at || null }; REG.set(a, jsonb(b)); return null; }
   if (op === 'list') return [...REG].filter(([k]) => k.startsWith(a + '/')).map(([k, v]) => [k.slice(a.length + 1), v]);
   if (op === 'up') { const id = 'asbuilt/teste/' + (++nArq); ARQ.set(id, b); return id; }
   if (op === 'del') { ARQ.delete(a); return null; }
@@ -23,7 +25,7 @@ const banco = (op, a, b, base) => {
 };
 // o que o nuvem.js entrega à página (window.NUVEM_PRONTA), com o perfil de cada aparelho
 const falso = (nome, papel) => `(() => {
-  const c = (...a) => window.__banco(...a), docs = l => ({ docs: l.map(([id, d]) => ({ id, data: () => d })) });
+  const c = (...a) => window.__fora ? Promise.reject(new Error('Failed to fetch')) : window.__banco(...a), docs = l => ({ docs: l.map(([id, d]) => ({ id, data: () => d })) });
   const N = { obraId: 'teste', papel: '${papel}', usuario: { email: '${nome}@teste' }, pessoas: { nome: e => String(e).split('@')[0] },
     db: { doc: p => ({ get: async () => { const d = await c('get', p); return { exists: d != null, data: () => d == null ? undefined : d }; },
             set: async (o, opt) => { const r = await c('set', p, o, opt ? opt.base : undefined); if (r) throw Object.assign(new Error('conflito'), { code: 'conflito', atual: r.conflito }); } }),
@@ -72,6 +74,13 @@ srv.listen(0, async () => {
     // a ana troca o modelo (logo/textos) e ele sobe
     REG.delete('ab2/modelo'); await ana.getByRole('button', { name: 'Modelo', exact: true }).click(); const campo = ana.locator('#corpo input[data-m]').first(); await campo.fill('Construtora Teste'); await campo.dispatchEvent('change');
     await espera(() => REG.has('ab2/modelo'), 'o modelo não subiu para o banco');
+    // digitar com uma pausa no meio (o campo sobe e volta do banco): o resto do texto não se perde
+    await ana.click('#m_endereco'); await ana.keyboard.type('Rua Um'); await espera(() => REG.get('ab2/modelo').endereco === 'Rua Um', 'o endereço não subiu'); await ana.waitForTimeout(900);
+    await ana.keyboard.type(', 10'); await espera(() => REG.get('ab2/modelo').endereco === 'Rua Um, 10', 'o texto digitado depois da pausa se perdeu: ' + JSON.stringify(REG.get('ab2/modelo')));
+    // a bia, sem internet, mexe em outro campo com uma cópia antiga: o que a ana escreveu nesse meio-tempo fica
+    await bia.click('[data-aba=modelo]'); await bia.evaluate(() => { window.__fora = true; }); await bia.fill('#m_revisao', 'R01'); await ana.fill('#m_registro', 'CREA 123'); await espera(() => REG.get('ab2/modelo').registro === 'CREA 123', 'o registro não subiu');
+    await bia.evaluate(() => { window.__fora = false; dispatchEvent(new Event('online')); });
+    await espera(() => { const m = REG.get('ab2/modelo'); return m.revisao === 'R01' && m.registro === 'CREA 123' && m.endereco === 'Rua Um, 10'; }, 'um campo do modelo apagou o do outro: ' + JSON.stringify(REG.get('ab2/modelo')));
     // engrenagem: sem exportar/importar (tudo já fica no banco); com as versões anteriores da planta
     await ana.click('#bMais'); const menu = await ana.$$eval('.mo-menu button, [role=menu] button', b => b.map(x => x.textContent.trim())); console.log('engrenagem:', menu.join(' | '));
     if (menu.some(t => /arquivo|Refazer o contorno/.test(t)) || !menu.includes('Trocar a planta (DXF)…') || !menu.includes('Versões anteriores da planta…')) falha('itens da engrenagem: ' + menu.join(' | '));

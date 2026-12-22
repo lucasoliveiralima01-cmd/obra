@@ -35,20 +35,23 @@
       pdf.setFont('helvetica', grande ? 'bold' : 'normal'); pdf.setFontSize(grande ? PT(2.6) : PT(2.1)); pdf.setTextColor(0);
       const linhas = pdf.splitTextToSize(String(val || '—'), cw - 2.4); pdf.text(linhas.slice(0, ch > 11 ? 2 : 1), cx + 1.2, cy + ch - 1.6 - (ch > 11 && linhas.length > 1 ? 3.2 : 0)); };
     const linhaH = (yy) => pdf.line(x, yy, x + w, yy), col = (xx, y0, y1) => pdf.line(xx, y0, xx, y1);
+    // imagem no meio da caixa, do maior tamanho que couber
+    const imagem = (img, bx, by, bw, bh) => { if (!img) return; try { const p = pdf.getImageProperties(img), f = Math.min(bw / p.width, bh / p.height); pdf.addImage(img, bx + (bw - p.width * f) / 2, by + (bh - p.height * f) / 2, p.width * f, p.height * f, undefined, 'FAST'); } catch (e) {} };
     // 1ª faixa: logo da empresa | empreendimento e endereço | logo do empreendimento
-    const h1 = h * 0.34, lw = 38, logo = (img, bx) => { if (!img) return; try { const p = pdf.getImageProperties(img), f = Math.min((lw - 4) / p.width, (h1 - 4) / p.height);
-      pdf.addImage(img, bx + (lw - p.width * f) / 2, y + (h1 - p.height * f) / 2, p.width * f, p.height * f, undefined, 'FAST'); } catch (e) {} };
-    logo(d.logoEmpresa, x); logo(d.logoEmpreendimento, x + w - lw); col(x + lw, y, y + h1); col(x + w - lw, y, y + h1);
+    const h1 = h * 0.34, lw = 38;
+    imagem(d.logoEmpresa, x + 2, y + 2, lw - 4, h1 - 4); imagem(d.logoEmpreendimento, x + w - lw + 2, y + 2, lw - 4, h1 - 4); col(x + lw, y, y + h1); col(x + w - lw, y, y + h1);
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(2.8)); pdf.setTextColor(0); pdf.text(pdf.splitTextToSize(d.empreendimento || 'Empreendimento', w - 2 * lw - 4)[0], x + w / 2, y + h1 / 2 - 0.5, { align: 'center' });
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT(2)); pdf.text(pdf.splitTextToSize([d.endereco, d.empresa].filter(Boolean).join(' · ') || ' ', w - 2 * lw - 4)[0], x + w / 2, y + h1 / 2 + 4.2, { align: 'center' });
     linhaH(y + h1);
     const r2 = (h - h1) / 4; let yy = y + h1;
     campo('Conteúdo', d.conteudo, x, yy, w, r2, true); yy += r2; linhaH(yy);
-    const c4 = [0, 0.3, 0.62, 0.8, 1].map(f => x + w * f);
-    [['Unidade', d.unidade], ['Pavimento', d.pavimentos], ['Disciplina', d.disciplina], ['Escala', d.escala]].forEach((v, i) => { campo(v[0], v[1], c4[i], yy, c4[i + 1] - c4[i], r2); if (i) col(c4[i], yy, yy + r2); }); yy += r2; linhaH(yy);
-    const c3 = [0, 0.62, 0.8, 1].map(f => x + w * f);
-    [['Responsável técnico', [d.responsavel, d.registro].filter(Boolean).join(' · ')], ['Data', d.data], ['Revisão', d.revisao]].forEach((v, i) => { campo(v[0], v[1], c3[i], yy, c3[i + 1] - c3[i], r2); if (i) col(c3[i], yy, yy + r2); }); yy += r2; linhaH(yy);
-    [['Proprietário', d.proprietario], ['Folha', d.folha]].forEach((v, i) => { const a = i ? c3[2] : c3[0], b = i ? c3[3] : c3[2]; campo(v[0], v[1], a, yy, b - a, r2); if (i) col(a, yy, yy + r2); });
+    // campos lado a lado: [rótulo, valor, largura (parte do selo)]
+    const linha = cs => { let cx = x; cs.forEach(([rot, val, f], i) => { if (i) col(cx, yy, yy + r2); campo(rot, val, cx, yy, w * f, r2); cx += w * f; }); };
+    linha([['Unidade', d.unidade, 0.13], ['Pavimento', d.pavimentos, 0.17], ['Disciplina', d.disciplina, 0.17], ['Escala', d.escala, 0.12], ['Data', d.data, 0.16], ['Revisão', d.revisao, 0.12], ['Folha', d.folha, 0.13]]); yy += r2; linhaH(yy);
+    // quem responde; a assinatura ocupa as duas linhas, à direita (sem ela, o espaço fica para assinar à mão)
+    const xa = x + w * 0.62; col(xa, yy, y + h); campo('Assinatura', ' ', xa, yy, x + w - xa, r2); imagem(d.assinatura, xa + 2, yy + 3, x + w - xa - 4, 2 * r2 - 4);
+    linha([['Responsável técnico', [d.responsavel, d.registro].filter(Boolean).join(' · '), 0.62]]); yy += r2; pdf.line(x, yy, xa, yy);
+    linha([['Proprietário', d.proprietario, 0.38], ['ART / RRT', d.art, 0.24]]);
   }
 
   /* ---------------- base do final ----------------
@@ -113,6 +116,12 @@
     return { escala: esc, folha: F };
   }
 
+  // o jsPDF centraliza o texto girado como se estivesse deitado (o número da cota vertical saía meia palavra para o lado, às vezes
+  // dentro da parede): aqui o começo do texto é achado no ângulo dele, e o PDF sai igual à pré-visualização
+  function centrarGirado(pdf) { const text = pdf.text.bind(pdf);
+    pdf.text = (t, x, y, o) => { if (!o || !o.angle || o.align !== 'center') return text(t, x, y, o); const a = o.angle * Math.PI / 180, m = pdf.getTextWidth(t) / 2; return text(t, x - Math.cos(a) * m, y + Math.sin(a) * m, { angle: o.angle }); };
+    return pdf; }
+
   /* imitação da API do jsPDF num canvas (mm → px), só o que a prancha usa */
   const IMGS = new Map();
   function telaPdf(ctx, s, aoCarregar) {
@@ -137,5 +146,5 @@
     };
   }
 
-  root.AB2Prancha = { localizacao, folha, escalaQueCabe, margens, selo, desenharBase, prancha, telaPdf, VIS_PADRAO, FOLHAS, PT };
+  root.AB2Prancha = { localizacao, folha, escalaQueCabe, margens, selo, desenharBase, prancha, centrarGirado, telaPdf, VIS_PADRAO, FOLHAS, PT };
 })(typeof window !== 'undefined' ? window : globalThis);

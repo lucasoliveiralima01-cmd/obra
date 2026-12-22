@@ -98,3 +98,15 @@ test('símbolos de gás e hidráulica: símbolo ou sigla do tipo (não "?"); exa
   assert.deepStrictEqual(AP.legendaNBR(ps).map(i => i.t), ['Ponto de gás (fogão)', 'Terminal de exaustão (chaminé)', 'Grelha de ventilação', 'Esgoto']);
   assert.strictEqual(AP.aparelhoGas({ k: 'gas', h: 128 }), 'aquecedor');
 });
+
+test('gás: cada apartamento com ponto de gás recebe o seu medidor e o seu registro, mesmo no armário do corredor junto de outro', () => {
+  const q = (x0, y0) => [[x0, y0], [x0 + 5, y0], [x0 + 5, y0 + 5], [x0, y0 + 5]], fin = (final, x, y) => ({ final, poly: q(x, y) });
+  // 01 embaixo, 02 em cima à esquerda, 03 em cima à direita; o armário fica encostado no 03, que não tem gás
+  const p = (id, k, x, y, final) => ({ id, k, x, y, final });
+  const t = { finais: [fin('01', 0, 0), fin('02', 0, 7), fin('03', 5.4, 7)], disc: { gas: { pontos: [p(1, 'gas', 1, 4, '01'), p(2, 'gas', 1, 8, '02'),
+    p(3, 'medidor', 5.2, 6.9, '02'), p(4, 'medidor', 5.7, 6.9, '03'), p(5, 'registro-gas', 5.6, 6.9, '03'), p(6, 'registro-gas', 5.2, 6.9, '02'), p(7, 'regulador', 5.6, 6.9, '03')] } } };
+  const dono = () => t.disc.gas.pontos.map(x => x.final).join();
+  D.acertarGas(t); assert.strictEqual(dono(), '01,02,02,01,01,02,02'); D.acertarGas(t); assert.strictEqual(dono(), '01,02,02,01,01,02,02', 'rodar de novo não troca nada');
+  const so = { finais: t.finais, disc: { gas: { pontos: [p(1, 'medidor', 5.7, 6.9, '03')] } } }; D.acertarGas(so); assert.strictEqual(so.disc.gas.pontos[0].final, '03', 'sem ponto de gás na planta: fica como veio');
+  D.acertarGas({ finais: t.finais }); D.acertarGas({});
+});
