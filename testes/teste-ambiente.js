@@ -22,12 +22,14 @@
   EventTarget.prototype.dispatchEvent = function (ev) { if (ev && ev.type === 'click' && ehDownload(this)) { salvar(this); return false; } return disparar.call(this, ev); };
   document.addEventListener('click', ev => { const a = ev.target.closest && ev.target.closest('a[download]'); if (a && ehDownload(a)) { ev.preventDefault(); salvar(a); } }, true);
 
-  // dentro do Claude confirm() é recusado (sempre "não"); no teste, toda confirmação é "sim"
+  // dentro do Claude confirm() é recusado (sempre "não"); no teste, toda confirmação é "sim" e o selo mostra a pergunta que o site faria
   const confirmar = window.confirm.bind(window);
-  window.confirm = m => { if (!dentroDoClaude()) return confirmar(m); console.info('confirmado automaticamente:', m); return true; };
+  window.confirm = m => { if (!dentroDoClaude()) return confirmar(m); dizer('No site aparece esta pergunta (aqui a resposta é sempre sim):\n\n' + m); return true; };
 
-  const selo = () => { const s = document.createElement('div'); s.textContent = 'Ambiente de teste · dados só neste navegador';
-    s.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99999;background:#b45309;color:#fff;font:600 12px/1.2 system-ui,sans-serif;padding:6px 10px;border-radius:6px;pointer-events:none;opacity:.92';
+  const s = document.createElement('div'), NOME = 'Ambiente de teste · dados só neste navegador'; let volta = null;
+  const dizer = t => { s.textContent = t; clearTimeout(volta); volta = setTimeout(() => s.textContent = NOME, 9000); };
+  const selo = () => { s.textContent = NOME;
+    s.style.cssText = 'position:fixed;left:8px;bottom:8px;max-width:min(420px,calc(100vw - 36px));white-space:pre-line;z-index:99999;background:#b45309;color:#fff;font:600 12px/1.2 system-ui,sans-serif;padding:6px 10px;border-radius:6px;pointer-events:none;opacity:.92';
     document.body.appendChild(s); };
   if (document.body) selo(); else document.addEventListener('DOMContentLoaded', selo);
 })();
