@@ -11,11 +11,26 @@ test('propor: medidas face a face dos cômodos do final 01, longe do nome do cô
   const esq = r.linhas.filter(l => l.cat === 'esquadria'), cs = C.propor(B.raster(b, 0.05), f.poly, segs, b.textos, B.dentro, esq.flatMap(l => l.segs), esq.filter(l => l.pts.length >= 6).map(l => l.pts)), cm = c => C.valor(c).proj;
   console.log(cs.map(c => (c.amb || '?') + ' ' + cm(c)).join(' | '));
   const estar = cs.filter(c => c.amb === 'ESTAR'), nome = b.textos.find(t => t.t === 'ESTAR');
-  assert.ok(estar.length >= 1 && estar.every(c => cm(c) > 150 && cm(c) < 400), 'estar medido entre paredes');
+  assert.ok(estar.length >= 2 && estar.every(c => cm(c) < 400), 'estar medido entre paredes');
   // o número da cota fica longe do nome do cômodo (a linha foge dele quando dá; senão, o número anda ao longo dela)
   for (const c of estar) { const { p1, p2 } = C.linha(c), t = c.t || 0.5, q = [p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t];
-    assert.ok(Math.hypot(nome.x - q[0], nome.y - q[1]) > 0.6, 'o número da cota não fica em cima do nome'); }
-  for (const c of cs) assert.ok(cm(c) > 50 && cm(c) < 1000, 'nenhuma cota atravessa porta para o cômodo vizinho: ' + cm(c));
+    assert.ok(Math.hypot(nome.x - q[0], nome.y - q[1]) > 0.4, 'o número da cota não fica em cima do nome'); }
+  for (const c of cs) assert.ok(cm(c) >= 12 && cm(c) < 1000, 'nenhuma cota atravessa porta para o cômodo vizinho: ' + cm(c));
+});
+
+test('propor: cada pedaço da área integrada, shaft e parede com porta; as cotas que já existem ficam', () => {
+  // estar (3,5 x 5) aberto para a cozinha (2,5 x 2), shaft de 30 x 20 no canto e porta no meio da parede do estar
+  const L = (cat, ...pts) => ({ cat, pts }), arco = []; for (let i = 0; i <= 8; i++) arco.push([3.65 + 0.8 * Math.cos(i * Math.PI / 16), 1 + 0.8 * Math.sin(i * Math.PI / 16)]);
+  const base = { bb: [-0.15, -0.15, 6.15, 5.15], linhas: [L('parede', [3.5, 1.8], [3.5, 3], [6, 3], [6, 5], [0, 5], [0, 0], [3.5, 0], [3.5, 1], [3.65, 1], [3.65, -0.15], [-0.15, -0.15], [-0.15, 5.15], [6.15, 5.15], [6.15, 2.85], [3.65, 2.85], [3.65, 1.8], [3.5, 1.8]),
+    L('parede', [0, 4.8], [0.3, 4.8], [0.3, 5]), Object.assign(L('esquadria', ...arco), { peca: 1 }), Object.assign(L('esquadria', [3.65, 1], [4.45, 1]), { peca: 1 })], textos: [{ k: 'nome', t: 'ESTAR', x: 1.7, y: 1.5, h: 0.1 }, { k: 'nome', t: 'COZINHA', x: 5, y: 4.2, h: 0.1 }] };
+  const P = [[-0.15, -0.15], [6.15, -0.15], [6.15, 5.15], [-0.15, 5.15]], segs = c => base.linhas.filter(l => l.cat === c).flatMap(l => l.pts.slice(1).map((q, i) => [...l.pts[i], ...q]));
+  const R = B.raster(base, 0.05), roda = ja => C.propor(R, P, segs('parede'), base.textos, B.dentro, segs('esquadria'), [arco], [], ja), cs = roda(), cm = c => C.valor(c).proj, de = n => cs.filter(c => c.amb === n).map(cm).sort((a, b) => a - b);
+  assert.deepStrictEqual(de('COZINHA'), [200, 250, 570, 600], 'a cozinha tem a profundidade, a parede dela e as larguras que vão até ela'); assert.deepStrictEqual(de('ESTAR'), [20, 30, 300, 350, 480, 500]);
+  assert.ok(!cs.some(c => [100, 120].includes(cm(c))), 'nenhuma cota termina na porta: a parede de 300 vai de canto a canto');
+  // a medida já feita (mesmas paredes, em outra altura do cômodo) continua com o id; a manual e a do gás também ficam
+  const velha = C.nova([3.5, 0.4], [0, 0.4], 0), manual = C.nova([1, 0], [1, 2.2], 0, 'minha'), gas = Object.assign(C.nova([0, 1], [3.5, 1], 0), { disc: 'gas' }), j = roda([velha, manual, gas]);
+  assert.strictEqual(j.length, cs.length + 2); for (const c of [velha, manual, gas]) assert.ok(j.some(k => k.id === c.id), 'a cota que já existe fica'); assert.strictEqual(j.find(c => c.id === velha.id).amb, 'ESTAR');
+  assert.deepStrictEqual(roda(j).map(c => c.id).sort(), j.map(c => c.id).sort(), 'propor de novo não muda nada');
 });
 
 test('valor: projeto em cm; medida diferente sai com o de projeto ao lado; igual não', () => {

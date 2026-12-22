@@ -737,7 +737,14 @@
     else if (ev === 'SIGNED_OUT' && iniciou) location.reload();
   });
 
-  sb.auth.getSession().then(({ data }) => entrou(data.session)).catch(() => tLogin());
+  // sem sinal, o Supabase tenta renovar a sessão por uns 25 s e devolve "sem sessão": a página pedia a senha no meio da obra.
+  // Quem já entrou neste aparelho (acesso guardado) abre com a sessão guardada, na hora sem rede e em 3 s com sinal ruim; ela se
+  // renova sozinha quando a internet volta. Sessão encerrada ou negada pelo servidor já saiu do aparelho: aí pede a senha.
+  const guardada = () => { try { const s = JSON.parse(localStorage.getItem(sb.auth.storageKey));
+    return s && s.user && !precisaSenha && localStorage.getItem('mr_acesso_' + String(s.user.email).toLowerCase()) ? s : null; } catch (e) { return null; } };
+  let abriu = false; const abrir = s => { if (!abriu) { abriu = true; entrou(s); } };
+  if (guardada()) setTimeout(() => abrir(guardada()), navigator.onLine ? 3000 : 0);
+  sb.auth.getSession().then(({ data }) => abrir(data.session || guardada()), () => abrir(guardada()));
 
   function mostrarFalha(t) {
     const d = document.createElement('div');

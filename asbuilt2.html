@@ -177,9 +177,9 @@ async function subir() {
     if (P.modelo) { const v = P.modelo; await n.db.doc('ab2/modelo').set(S.modelo || {}); if (P.modelo === v) P.modelo = 0; }
     if (P.tipo) { const v = P.tipo; if (S.tipo) await umPorVez(subirTipo); if (P.tipo === v) P.tipo = 0; }
     NV.semRede = false; sinc(falta() ? 'salvando…' : 'salvo ✓');
-  } catch (e) { console.warn('Falha ao subir', e); const neg = e.code === 'permission_denied'; espera = neg ? 0 : 30000; sinc(neg ? 'sem permissão' : 'sem internet · no aparelho');
+  } catch (e) { console.warn('Falha ao subir', e); const neg = e.code === 'permission_denied'; espera = neg ? 300000 : 30000; sinc(neg ? 'sem permissão' : 'sem internet · no aparelho');
     if (neg) toast('Sem permissão para salvar no banco.'); else if (!NV.semRede) toast('Sem conexão com o banco: fica guardado neste aparelho e sobe quando a internet voltar.'); NV.semRede = !neg;
-  } finally { NV.subindo = false; DB.gravar('pend', P); if (espera && falta()) NV.t = setTimeout(subir, espera); }   // o que mudou enquanto subia, ou não subiu, vai na próxima
+  } finally { NV.subindo = false; DB.gravar('pend', P); if (falta()) NV.t = setTimeout(subir, espera); }   // o que mudou enquanto subia, ou não subiu, vai na próxima
 }
 /* medições */
 async function subirUni(a) { const doc = NV.n.db.doc('ab2u/' + a); let r = (await doc.get()).data();
@@ -607,7 +607,9 @@ function telaEditor() {
   const tam = k => { const f = finalSel(), r = rotuloDe(f); guardar(); f.rotulo = { x: r.x, y: r.y, s: Math.max(0.4, Math.min(3, Math.round(r.s * k * 100) / 100)) }; salvarLogo(); if (ED.ferr !== 'titulo') ferramenta('titulo'); desenharEd(); previaLocal(); };
   $('edTmenos').onclick = () => tam(1 / 1.2); $('edTmais').onclick = () => tam(1.2);
   ligarLado(C, t);
-  $('edPropor').onclick = () => { const f = finalSel(), nA = cotasArq(f).length; if (nA && !confirm('Trocar as ' + nA + ' cota(s) deste final pelas propostas? (as medidas já feitas nelas ficam sem cota)')) return; guardar(); const novas = proporCotas(f); f.cotas = (f.cotas || []).filter(c => c.disc).concat(novas); salvarLogo(); desenharEd(); toast(novas.length + ' cota(s) proposta(s). Confira e ajuste.'); };
+  $('edPropor').onclick = () => { const fs = S.tipo.finais, todos = fs.length > 1 && confirm('Acrescentar as cotas que faltam em todos os ' + fs.length + ' finais? (Cancelar: só no final ' + S.sel + ')\n\nNada é apagado: as cotas que já existem ficam, com as medidas feitas.');
+    guardar(); let n = 0; for (const f of todos ? fs : [finalSel()]) { const antes = (f.cotas || []).length; f.cotas = proporCotas(f); n += f.cotas.length - antes; }
+    salvarLogo(); desenharEd(); toast(n ? n + ' cota(s) acrescentada(s). Confira e apague as que não quiser medir.' : 'Nada a acrescentar: as cotas propostas já estão no desenho.', 7000); };
   $('edDel').onclick = apagarSel;
   $('edRaioOk').onclick = () => { const t = (finalSel().gas || []).find(x => ED.sel.has(x.id)), v = +String($('edRaioV').value).replace(',', '.'); if (!t) return; if (!(v >= 0 && v <= 300)) return toast('Raio em cm, de 0 (quina, com joelho) a 300.'); guardar(); t.r = v / 100; delete t.rs; salvarLogo(); desenharEd(); infoEd(); };
   C.querySelectorAll('[data-pasta]').forEach(b => b.onclick = () => { const k = b.dataset.pasta; ED.pastas = Object.assign(ED.pastas || {}, { [k]: !pastaAberta(k) }); mostrarPastas(); });
@@ -624,10 +626,10 @@ function trazerAreaNova(f, polyAntes) { const d = f.desenho; if (!d) return; if 
   const n = ED_.incorporar(d, S.tipo.base, f.poly, B.cortarSeg, B.dentro); ED_.juntarSobrepostas(d); if (n) toast(n + ' item(ns) do DXF entraram na área nova do contorno (editáveis).'); }
 function apagarCanto(i) { const P0 = finalSel().poly; if (i == null || i < 0 || i >= P0.length) return toast('Clique num canto do contorno para selecionar (ou use o botão direito nele).'); if (P0.length <= 3) return toast('O contorno precisa de pelo menos 3 cantos.');
   if (ED.ferr !== 'contorno') ferramenta('contorno'); guardar(); P0.splice(i, 1); ED.vSel = null; RECS.delete(S.sel); salvarLogo(); desenharEd(); }
-// cotas propostas para um final, medidas no desenho atual (editado ou automático)
+// cotas do final com as propostas que faltam, medidas no desenho atual (editado ou automático); as que já existem ficam
 let RASTER = null; const raster = () => RASTER && RASTER.base === S.tipo.base ? RASTER.R : (RASTER = { base: S.tipo.base, R: B.raster(S.tipo.base, 0.05) }).R;
 function proporCotas(f) { const rec = recorte(f), segs = rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs), esq = rec.linhas.filter(l => l.cat === 'esquadria').flatMap(l => l.segs), portas = S.tipo.base.linhas.filter(l => l.cat === 'esquadria' && l.pts.length >= 6 && l.pts.some(q => B.dentro(q[0], q[1], f.poly))).map(l => l.pts);   // arcos das portas: do DXF (o desenho editado guarda trechos soltos)
-  return CT_.propor(raster(), f.poly, segs, S.tipo.base.textos, B.dentro, esq, portas); }
+  return CT_.propor(raster(), f.poly, segs, S.tipo.base.textos, B.dentro, esq, portas, S.tipo.base.pecas, f.cotas); }
 const cotasDe = f => f.cotas || (f.cotas = proporCotas(f));   // primeira vez: propõe
 // f.cotas guarda as da arquitetura (sem disc) e as de uma disciplina (disc: 'gas' = cota da tubulação de gás, medida em cada apartamento)
 const cotasArq = f => cotasDe(f).filter(c => !c.disc), cotasDisc = (f, k) => (f.cotas || []).filter(c => c.disc === k);
@@ -890,9 +892,9 @@ function telaCampo() {
 function acharItem(f, w, tol) { if (camadaOk() === 'cotas') return acharCota(f, w, tol); let best = null, bd = tol * 1.5;
   for (const it of itensCampo(f, uniSel())) { const d = it.ponto ? Math.hypot(it.ponto.x - w[0], it.ponto.y - w[1]) : ED_.distSeg(w, it.geo[0], it.geo[1]); if (d < bd) { bd = d; best = it; } } return best; }
 // 5 cm ou mais de diferença do projeto: confirma antes de gravar (dedo errado, cota errada ou metro no lugar de centímetro)
-function conferir(ct, n) { const dif = v => Math.round((v - ct.proj) * 10) / 10, m = Math.round(n * 1000) / 10; if (Math.abs(dif(n)) < 5) return n;
-  if (n < 20 && Math.abs(dif(m)) < 0.3 * ct.proj && confirm('Você digitou ' + CT_.fmt(n) + '. A medida é em centímetros: gravar ' + CT_.fmt(m) + ' cm?')) return conferir(ct, m);
-  return confirm(ct.nome + ': ' + CT_.fmt(n) + ' cm é ' + CT_.fmt(Math.abs(dif(n))) + ' cm a ' + (dif(n) > 0 ? 'mais' : 'menos') + ' que o projeto (' + ct.proj + ' cm).\n\nA medida está certa?') ? n : null; }
+function conferir(ct, n) { const dif = v => Math.round((v - ct.proj) * 10) / 10, c = Math.round(n * 10) / 10, m = Math.round(n * 1000) / 10; if (Math.abs(dif(n)) < 5) return c;
+  if (n < 20 && Math.abs(dif(m)) < 0.3 * ct.proj && confirm('Você digitou ' + String(n).replace('.', ',') + '. A medida é em centímetros: gravar ' + CT_.fmt(m) + ' cm?')) return conferir(ct, m);
+  return confirm(ct.nome + ': ' + CT_.fmt(n) + ' cm é ' + CT_.fmt(Math.abs(dif(n))) + ' cm a ' + (dif(n) > 0 ? 'mais' : 'menos') + ' que o projeto (' + ct.proj + ' cm).\n\nA medida está certa?') ? c : null; }
 /* um quadro só: o item escolhido (medida e, com Editar posições, a posição), o progresso e a lista */
 function painelCota() {
   const el = $('cCota'), f = finalSel(), u = uniSel(); if (!el || !f || !u) return; const cs = itensCampo(f, u), ct = cs.find(c => c.id === S.cotaSel), med = cs.filter(c => c.proj != null), feitas = med.filter(c => c.real != null).length, cot = camadaOk() === 'cotas';
@@ -914,7 +916,7 @@ function painelCota() {
     const x = Math.round((n - ct.proj) * 10) / 10; d.textContent = Math.abs(x) < 0.5 ? 'Igual ao projeto' : (x > 0 ? '+' : '−') + CT_.fmt(Math.abs(x)) + ' cm do projeto'; d.className = 'mdif ' + (Math.abs(x) < 0.5 ? 'ok' : 'dif'); };
   const gravar = val => { anotar(ct.k, val); salvarUnis();
     if (val != null) { const novos = itensCampo(f, u).filter(c => c.proj != null), j = novos.findIndex(c => c.id === ct.id), prox = novos.slice(j + 1).concat(novos.slice(0, j)).find(c => c.real == null); if (prox) return irPara(prox.id); S.cotaSel = null; S.view = null; toast('Tudo medido no apto ' + S.apto + '.'); } painelCota(); desenhar(); };
-  $('cOk').onclick = () => { const n = ler(); if (n == null) return toast('Digite a medida ou toque em “= projeto”.'); if (!(n > 0 && n < 10000)) return toast('Digite a medida em centímetros.'); const v = conferir(ct, Math.round(n * 10) / 10); if (v != null) gravar(v); else $('cVal').select(); };
+  $('cOk').onclick = () => { const n = ler(); if (n == null) return toast('Digite a medida ou toque em “= projeto”.'); if (!(n > 0 && n < 10000)) return toast('Digite a medida em centímetros.'); const v = conferir(ct, n); if (v != null) gravar(v); else $('cVal').select(); };
   $('cIgual').onclick = () => gravar(ct.proj); if ($('cLimpa')) $('cLimpa').onclick = () => gravar(null);
   $('cAnt').onclick = () => irPara(med[im - 1].id);
   el.querySelectorAll('[data-pass]').forEach(b => b.onclick = () => { const n = ler(); $('cVal').value = CT_.fmt((n == null ? ct.proj : n) + +b.dataset.pass); dif(); });

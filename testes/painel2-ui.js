@@ -122,13 +122,16 @@ srv.listen(0, async () => {
       const mov = hor ? [c1.a[0] - c0.a[0], c1.a[1] - c0.a[1]] : [c1.a[0] - c0.a[0], c1.a[1] - c0.a[1]];
       console.log('cota arrastada:', JSON.stringify(c0.a), '→', JSON.stringify(c1.a));
       if (!c1 || Math.abs(L(c1) - L(c0)) > 1e-6 || (hor ? Math.abs(mov[0]) > 1e-6 || !(Math.abs(mov[1]) > 0.05) : Math.abs(mov[1]) > 1e-6 || !(Math.abs(mov[0]) > 0.05))) falha('arrastar a cota: devia ir só para o lado, com a mesma medida');
-      await p.keyboard.press('Control+z'); await p.waitForTimeout(600); const c2 = (await lerC()).find(c => c.id === c0.id); if (JSON.stringify(c2.a) !== JSON.stringify(c0.a)) falha('Ctrl+Z não voltou a cota'); }
+      await p.keyboard.press('Control+z'); await p.waitForTimeout(600); const c2 = (await lerC()).find(c => c.id === c0.id); if (JSON.stringify(c2.a) !== JSON.stringify(c0.a)) falha('Ctrl+Z não voltou a cota');
+      // Propor cotas: só acrescenta. A cota apagada volta, as outras ficam com o mesmo id (é o que guarda as medidas)
+      const [cx2, cy2] = await telaEd(m[0], m[1]); await p.mouse.click(cx2, cy2); await p.keyboard.press('Delete'); await p.waitForTimeout(600); const c3 = await lerC(); await p.click('#edPropor'); await p.waitForTimeout(700); const c4 = await lerC();
+      console.log('propor cotas:', c2 && c3.length, '→', c4.length); if (c3.some(c => c.id === c0.id) || !(c4.length > c3.length) || !c4.some(c => Math.abs(L(c) - L(c0)) < 0.02) || !c3.every(c => c4.some(k => k.id === c.id))) falha('Propor cotas devia só acrescentar a que falta'); }
     // medições: o apto 101 abre na primeira cota. 5 cm ou mais do projeto pede confirmação (Cancelar não grava); metro no lugar de cm é corrigido
     await p.getByRole('button', { name: 'Medições' }).click(); await p.waitForSelector('#cVal');
     const prog = await p.textContent('.prog'), nC = +(prog.match(/de (\d+) medidas/) || [])[1]; console.log('medições:', prog); if (!(nC >= 2)) falha('poucas cotas propostas: ' + prog);
     const pede = async (v, ok) => { let m = ''; p.once('dialog', d => { m = d.message(); return ok ? d.accept() : d.dismiss(); }); await p.fill('#cVal', v); await p.press('#cVal', 'Enter'); await p.waitForTimeout(150); return m; };
     const m1 = await pede('247', false); if (!/cm a (mais|menos) que o projeto/.test(m1) || !/^0 de/.test((await p.textContent('.prog')).trim())) falha('5 cm de diferença: devia perguntar e não gravar ao cancelar: ' + m1); await pede('247', true);
-    const pj = +(await p.getAttribute('#cVal', 'placeholder')), m2 = await pede((pj / 100).toFixed(2).replace('.', ','), true); if (!m2.includes('gravar ' + pj + ' cm')) falha('medida em metros: ' + m2); await p.waitForTimeout(400);
+    const pj = +(await p.getAttribute('#cVal', 'placeholder')), m2 = await pede((pj / 100).toFixed(2).replace('.', ','), true); if (!m2.includes('gravar ' + pj + ' cm')) falha('medida em metros: ' + m2 + ' (projeto ' + pj + ')'); await p.waitForTimeout(400);
     const uni = await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('unidadesA'); g.onsuccess = () => ok(g.result); }; }));
     const med = Object.values((uni && uni[await p.inputValue('#cApt')] || {}).medidas || {}); console.log('medidas salvas:', JSON.stringify(med));
     if (med.length !== 2 || !med.includes(247) || !med.includes(pj)) falha('medidas não ficaram salvas');
