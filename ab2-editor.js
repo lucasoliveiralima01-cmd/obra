@@ -138,6 +138,22 @@
     }
     return o;
   }
+  // conexões da tubulação: ponta de tubo onde se encontram 3 ou mais direções (T; 4 = cruzeta). dirs: para onde sai cada braço.
+  // quinas: { id do tubo: [vértices em cima da conexão] }, que não fazem curva (quem vira ali é a peça)
+  function conexoes(tubos, tol) {
+    tol = tol || 0.03; const tes = [], quinas = {}, uni = (A, B) => { const L = dist(A, B) || 1; return [(B[0] - A[0]) / L, (B[1] - A[1]) / L]; };
+    const ts = (tubos || []).filter(t => t.pts.length > 1);
+    for (const t0 of ts) for (const p of [t0.pts[0], t0.pts[t0.pts.length - 1]]) {
+      if (tes.some(k => dist(k.p, p) < tol)) continue;
+      const dirs = [], qs = [], poe = d => { if (!dirs.some(e => e[0] * d[0] + e[1] * d[1] > 0.97)) dirs.push(d); };
+      for (const t of ts) { const P = t.pts, v = P.findIndex(q => dist(q, p) < tol);
+        if (v >= 0) { if (v > 0) poe(uni(P[v], P[v - 1])); if (v + 1 < P.length) poe(uni(P[v], P[v + 1])); if (v > 0 && v + 1 < P.length) qs.push([t.id, v]); continue; }
+        for (let i = 1; i < P.length; i++) if (distSeg(p, P[i - 1], P[i]) < tol) { const u = uni(P[i - 1], P[i]); poe(u); poe([-u[0], -u[1]]); break; } }
+      if (dirs.length < 3) continue;
+      tes.push({ p: p.slice(), dirs }); for (const [id, v] of qs) (quinas[id] || (quinas[id] = [])).push(v);
+    }
+    return { tes, quinas };
+  }
   function curvar(pts, r, n, rs) {
     n = n || 10; if (pts.length < 3) return pts.map(p => p.slice());
     const cs = new Map(tangentes(pts, r, rs).map(k => [k.i, k])), o = [pts[0].slice()];
@@ -198,5 +214,5 @@
       ...d.textos.filter(t => den(t.x, t.y)).map(t => t.id), ...(d.cheios || []).filter(c => c.pts.some(v => den(...v))).map(c => c.id)];
   }
 
-  root.AB2Editor = { curvar, tangentes, juntarSobrepostas, congelar, paraRecorte, recortarDesenho, limparContorno, incorporar, encaixe, pontoDigitado, orto, linha, aparar, estender, comprimento, mover, apagar, achar, naJanela, cruza, dist, distSeg };
+  root.AB2Editor = { curvar, tangentes, conexoes, juntarSobrepostas, congelar, paraRecorte, recortarDesenho, limparContorno, incorporar, encaixe, pontoDigitado, orto, linha, aparar, estender, comprimento, mover, apagar, achar, naJanela, cruza, dist, distSeg };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -120,3 +120,14 @@ test('curvas do tubo: raio por quina e onde cada curva começa e termina', () =>
   assert.ok(Math.abs(k[1].T1[1] - 1.7) < 1e-9, 'quina 2 com o raio do tubo (30 cm)');
   const o = E.curvar(pts, 0.3, 4, [null, 0.5]); assert.deepStrictEqual(o[1], [1.5, 0]);
 });
+
+test('conexões do gás: T na derivação, na quina e com o tronco em dois pedaços; quina simples e cruzamento sem ponta não são T', () => {
+  const T = (id, ...pts) => ({ id, pts }), n = ts => E.conexoes(ts).tes.length;
+  const k = E.conexoes([T('a', [0, 0], [5, 0]), T('b', [2, 0.001], [2, 1])]);
+  assert.strictEqual(k.tes.length, 1); assert.strictEqual(k.tes[0].dirs.length, 3); assert.deepStrictEqual(k.quinas, {});
+  assert.deepStrictEqual(E.conexoes([T('a', [0, 0], [2, 0], [2, 2]), T('b', [2, 0], [4, 0])]).quinas, { a: [1] }, 'T em cima da quina: ali não há curva');
+  assert.strictEqual(n([T('a', [0, 0], [2, 0]), T('b', [2, 0], [4, 0]), T('c', [2, 0], [2, 1])]), 1, 'três pontas juntas: um T só');
+  assert.strictEqual(E.conexoes([T('a', [0, 0], [4, 0]), T('b', [2, 0], [2, 1]), T('c', [2, 0], [2, -1])]).tes[0].dirs.length, 4, 'cruzeta');
+  assert.strictEqual(n([T('a', [0, 0], [2, 0]), T('b', [2, 0], [2, 1])]), 0, 'emenda em quina');
+  assert.strictEqual(n([T('a', [0, 0], [4, 0]), T('b', [2, -1], [2, 1])]), 0, 'tubos que só se cruzam');
+});

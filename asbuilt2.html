@@ -417,10 +417,21 @@ function desenhar() {
 const COR_DISC = { eletrica: [214, 150, 0], gas: [196, 70, 190], hidraulica: [30, 160, 205], clima: [20, 160, 130] };
 // tubulação de gás (f.gas: trechos [[x,y]…]) em amarelo, a cor das tubulações de gás natural (NR 26 / NBR 6493)
 const COR_TUBO = '#e8b500', COR_TUBO_PDF = [222, 170, 0], RAIO_TUBO = 0.3;   // raio das curvas do tubo (m), se o trecho não tiver o seu
-const ptsTubo = t => ED_.curvar(t.pts, t.r != null ? t.r : RAIO_TUBO, 10, t.rs);   // t.rs: raio próprio de uma quina (arrastando o começo/fim da curva)
+// raio de cada quina: t.rs é o próprio (arrastando o começo/fim da curva); em cima de um T não há curva
+const rsTubo = (t, f) => { const q = ED_.conexoes(f.gas).quinas[t.id]; if (!q) return t.rs; const rs = (t.rs || []).slice(); for (const i of q) rs[i] = 0; return rs; };
+const ptsTubo = (t, f) => ED_.curvar(t.pts, t.r != null ? t.r : RAIO_TUBO, 10, rsTubo(t, f));
+// ponta de tubo num ponto de gás: ali o tubo sobe na parede (joelho)
+const joelhos = f => { const g = S.tipo.disc && S.tipo.disc.gas, ps = g ? g.pontos.filter(q => q.final === f.final && q.k === 'gas') : [], o = [];
+  for (const t of f.gas || []) if (t.pts.length > 1) for (const p of [t.pts[0], t.pts[t.pts.length - 1]]) if (ps.some(q => Math.hypot(q.x - p[0], q.y - p[1]) < 0.05)) o.push(p); return o; };
+// peças da tubulação (API do jsPDF; u: tamanho): o T com um braço por direção e a luva na ponta de cada um; o joelho que sobe, círculo com ponto
+function desenharT(pdf, x, y, dirs, u) { const ret = (d, a, b, h, st) => { const q = [[a, -h], [b, -h], [b, h], [a, h]].map(([s, l]) => [x + (d[0] * s - d[1] * l) * u, y - (d[1] * s + d[0] * l) * u]); pdf.lines(q.slice(1).map((v, i) => [v[0] - q[i][0], v[1] - q[i][1]]), q[0][0], q[0][1], [1, 1], st, true); };
+  pdf.setDrawColor(70, 50, 0); pdf.setFillColor(...COR_TUBO_PDF); pdf.setLineWidth(0.15 * u); for (const d of dirs) ret(d, -0.6, 1.6, 0.6, 'FD'); for (const d of dirs) ret(d, -0.5, 1.6, 0.5, 'F'); for (const d of dirs) ret(d, 1.4, 2.1, 0.9, 'FD'); }
+function desenharJoelho(pdf, x, y, u) { pdf.setDrawColor(70, 50, 0); pdf.setFillColor(...COR_TUBO_PDF); pdf.setLineWidth(0.15 * u); pdf.circle(x, y, 0.95 * u, 'FD'); pdf.setFillColor(70, 50, 0); pdf.circle(x, y, 0.3 * u, 'F'); }
+function desenharPecas(pdf, X, Y, f, u) { for (const k of ED_.conexoes(f.gas).tes) desenharT(pdf, X(k.p[0]), Y(k.p[1]), k.dirs, u); for (const p of joelhos(f)) desenharJoelho(pdf, X(p[0]), Y(p[1]), u); }
 function desenharTubos(c, f) { for (const t of (f && f.gas) || []) { if (t.pts.length < 2) continue; const sel = S.aba === 'base' && ED.sel.has(t.id);
-  c.strokeStyle = sel ? tok('--sel') : COR_TUBO; c.lineWidth = sel ? 4 : 3; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath(); ptsTubo(t).forEach((q, i) => i ? c.lineTo(SX(q[0]), SY(q[1])) : c.moveTo(SX(q[0]), SY(q[1]))); c.stroke(); } }
-function desenharTubosPdf(pdf, X, Y, f) { pdf.setDrawColor(...COR_TUBO_PDF); pdf.setLineWidth(0.5); for (const t of (f && f.gas) || []) { const q = ptsTubo(t); for (let i = 1; i < q.length; i++) pdf.line(X(q[i - 1][0]), Y(q[i - 1][1]), X(q[i][0]), Y(q[i][1])); } }
+  c.strokeStyle = sel ? tok('--sel') : COR_TUBO; c.lineWidth = sel ? 4 : 3; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath(); ptsTubo(t, f).forEach((q, i) => i ? c.lineTo(SX(q[0]), SY(q[1])) : c.moveTo(SX(q[0]), SY(q[1]))); c.stroke(); }
+  if (f && f.gas) { c.save(); desenharPecas(PR.telaPdf(c, 1), SX, SY, f, Math.max(3.5, Math.min(9, S.view.s * 0.035))); c.restore(); } }
+function desenharTubosPdf(pdf, X, Y, f) { pdf.setDrawColor(...COR_TUBO_PDF); pdf.setLineWidth(0.5); for (const t of (f && f.gas) || []) { const q = ptsTubo(t, f); for (let i = 1; i < q.length; i++) pdf.line(X(q[i - 1][0]), Y(q[i - 1][1]), X(q[i][0]), Y(q[i][1])); } desenharPecas(pdf, X, Y, f, 0.9); }
 function desenharDiscTela(c, f, todo, uni, selId, so) {
   const t = S.tipo; if (!t || !t.disc) return; const tp = PR.telaPdf(c, 1, () => {}), kk = Math.max(0.7, Math.min(6, S.view.s * 0.05)), PTt = mm => mm * 1.3 / 0.3528;
   for (const k of Object.keys(t.disc)) { if (so ? so !== k : !(t.vis.disc || {})[k]) continue;
@@ -650,13 +661,14 @@ function ligarEditor() {
       // tubo selecionado: quina/ponta (move o ponto) ou começo/fim de curva (muda o raio daquela curva)
       for (const t of finalSel().gas || []) if (ED.sel.has(t.id)) {
         const i = t.pts.findIndex(v => Math.hypot(SX(v[0]) - x, SY(v[1]) - y) < 10); if (i >= 0) { guardar(); ED.arrT = { t, i }; return; }
-        const k = ED_.tangentes(t.pts, t.r != null ? t.r : RAIO_TUBO, t.rs).find(k => [k.T1, k.T2].some(v => Math.hypot(SX(v[0]) - x, SY(v[1]) - y) < 9));
+        const k = ED_.tangentes(t.pts, t.r != null ? t.r : RAIO_TUBO, rsTubo(t, finalSel())).find(k => [k.T1, k.T2].some(v => Math.hypot(SX(v[0]) - x, SY(v[1]) - y) < 9));
         if (k) { guardar(); ED.arrT = { t, k, lado: Math.hypot(SX(k.T1[0]) - x, SY(k.T1[1]) - y) < 9 ? 1 : 2 }; return; } }
       // ponta de linha selecionada: arrastar
       for (const l of d.linhas) if (ED.sel.has(l.id)) for (const k of ['a', 'b']) if (Math.hypot(SX(l[k][0]) - x, SY(l[k][1]) - y) < 10) { guardar(); ED.arr = { l, k }; ED.pts = [l[k === 'a' ? 'b' : 'a']]; return; }
       // cota: arrastar leva a cota inteira para o lado (só no sentido perpendicular a ela; a medida não muda), para o número não cair em cima de nada
       const tH = acharTubo(finalSel(), w, tol), hL = tH && ED_.achar(d, w, tol, fora); if (tH && (!hL || tH.dd <= hL.dd)) {   // tubo por cima das linhas: vence o mais perto do clique
-        if (!e.shiftKey) ED.sel.clear(); ED.sel.add(tH.id); if (!e.shiftKey) { guardar(); ED.arrS = { t: tH.t, i: tH.i, w0: w, a0: tH.t.pts[tH.i - 1].slice(), b0: tH.t.pts[tH.i].slice(), moveu: false }; } desenharEd(); infoEd(); return; }
+        if (!e.shiftKey) ED.sel.clear(); ED.sel.add(tH.id); if (!e.shiftKey) { guardar(); ED.arrS = { t: tH.t, i: tH.i, w0: w, a0: tH.t.pts[tH.i - 1].slice(), b0: tH.t.pts[tH.i].slice(), moveu: false };
+          ED.arrS.presas = (finalSel().gas || []).filter(o => o !== tH.t).flatMap(o => [0, o.pts.length - 1].map(j => ({ o, j, p0: o.pts[j].slice() }))).filter(q => ED_.distSeg(q.p0, ED.arrS.a0, ED.arrS.b0) < 0.03); } desenharEd(); infoEd(); return; }
       const cH = !e.shiftKey && acharCota(finalSel(), w, tol); if (cH && !ED_.achar(d, w, tol * 0.6, fora)) { guardar(); ED.sel.clear(); ED.sel.add(cH.id); ED.arrC = { c: cH, w0: w, a0: cH.a.slice(), b0: cH.b.slice(), moveu: false }; desenharEd(); infoEd(); return; }
       const h = ED_.achar(d, w, tol, fora) || (c => c && { id: c.id })(acharCota(finalSel(), w, tol)); if (h) { if (!e.shiftKey) ED.sel.clear(); ED.sel.has(h.id) && e.shiftKey ? ED.sel.delete(h.id) : ED.sel.add(h.id); desenharEd(); infoEd(); return; }
       if (!e.shiftKey) ED.sel.clear(); ED.jan = { a: w, b: w, x, y }; desenharEd(); infoEd(); return; }
@@ -680,7 +692,8 @@ function ligarEditor() {
     if (ED.jan) { ED.jan.b = [WX(x), WY(y)]; desenharEd(); return; }
     // trecho do tubo arrastado: vai inteiro para o lado (perpendicular a ele, continua alinhado); os trechos vizinhos acompanham
     if (ED.arrS) { const k = ED.arrS, dx = k.b0[0] - k.a0[0], dy = k.b0[1] - k.a0[1], L = Math.hypot(dx, dy) || 1, n = [-dy / L, dx / L], dd = (WX(x) - k.w0[0]) * n[0] + (WY(y) - k.w0[1]) * n[1], r = v => Math.round(v * 1e4) / 1e4;
-      k.t.pts[k.i - 1] = [r(k.a0[0] + n[0] * dd), r(k.a0[1] + n[1] * dd)]; k.t.pts[k.i] = [r(k.b0[0] + n[0] * dd), r(k.b0[1] + n[1] * dd)]; if (Math.abs(dd) > 0.005) k.moveu = true; desenharEd(); return; }
+      k.t.pts[k.i - 1] = [r(k.a0[0] + n[0] * dd), r(k.a0[1] + n[1] * dd)]; k.t.pts[k.i] = [r(k.b0[0] + n[0] * dd), r(k.b0[1] + n[1] * dd)]; for (const q of k.presas) q.o.pts[q.j] = [r(q.p0[0] + n[0] * dd), r(q.p0[1] + n[1] * dd)];   // derivações presas no trecho vão junto
+      if (Math.abs(dd) > 0.005) k.moveu = true; desenharEd(); return; }
     if (ED.arrT) { const a = ED.arrT, w = [WX(x), WY(y)], r = v => Math.round(v * 1e4) / 1e4;
       if (a.k) { const k = a.k, dd = a.lado === 1 ? (k.B[0] - w[0]) * k.u1[0] + (k.B[1] - w[1]) * k.u1[1] : (w[0] - k.B[0]) * k.u2[0] + (w[1] - k.B[1]) * k.u2[1];   // quanto a curva começa antes da quina
         (a.t.rs || (a.t.rs = []))[k.i] = r(Math.max(0, dd) / Math.tan(k.th / 2)); }
@@ -760,7 +773,7 @@ function desenharEd() {
   for (const l of d.linhas) if (ED.sel.has(l.id)) for (const v of [l.a, l.b]) { c.beginPath(); c.rect(SX(v[0]) - 5, SY(v[1]) - 5, 10, 10); c.fill(); c.stroke(); }
   // tubo selecionado: quadrado nas pontas e quinas (mover), círculo onde cada curva começa e termina (raio daquela curva)
   for (const t of finalSel().gas || []) if (ED.sel.has(t.id)) { for (const v of t.pts) { c.beginPath(); c.rect(SX(v[0]) - 5, SY(v[1]) - 5, 10, 10); c.fill(); c.stroke(); }
-    for (const k of ED_.tangentes(t.pts, t.r != null ? t.r : RAIO_TUBO, t.rs)) for (const v of [k.T1, k.T2]) { c.beginPath(); c.arc(SX(v[0]), SY(v[1]), 4.5, 0, 7); c.fill(); c.stroke(); } }
+    for (const k of ED_.tangentes(t.pts, t.r != null ? t.r : RAIO_TUBO, rsTubo(t, finalSel()))) for (const v of [k.T1, k.T2]) { c.beginPath(); c.arc(SX(v[0]), SY(v[1]), 4.5, 0, 7); c.fill(); c.stroke(); } }
   // prévia do comando
   const de = ED.pts[ED.pts.length - 1], cu = ED.cursor;
   if (de && cu && (ED.ferr === 'linha' || ED.ferr === 'tubo' || ED.arr)) { c.strokeStyle = tok('--accent'); c.setLineDash([6, 4]); c.lineWidth = 1.5; c.beginPath(); c.moveTo(SX(de[0]), SY(de[1])); c.lineTo(SX(cu[0]), SY(cu[1])); c.stroke(); c.setLineDash([]);
@@ -910,7 +923,7 @@ function paramsPrancha() {
   let camada = { desenhar: (pdf, X, Y) => cs.forEach(c => CT_.desenharPdf(pdf, X, Y, c, uni, PR.PT)) };
   if (dk) { const pts = ap ? pontosDe(dk, f, uni) : S.tipo.disc[dk].pontos.filter(q => q.final === f.final);
     const tubos = dk === 'gas' && (f.gas || []).some(t => t.pts.length > 1);
-    camada = { opacidadeBase: 0.4, desenhar: (pdf, X, Y, k) => { if (tubos) desenharTubosPdf(pdf, X, Y, f); for (const c of cotasDisc(f, dk)) CT_.desenharPdf(pdf, X, Y, c, uni, PR.PT); DI_.desenharPontos(pdf, X, Y, pts, uni, AP_, Math.max(0.55, Math.min(1.1, k / 22)), PR.PT); }, legenda: (pdf, x, y, w, h) => DI_.desenharLegenda(pdf, x, y, w, pts, AP_, PR.PT, '', h, tubos ? [{ cor: COR_TUBO_PDF, nome: 'Tubulação de gás' }] : []) }; }
+    camada = { opacidadeBase: 0.4, desenhar: (pdf, X, Y, k) => { if (tubos) desenharTubosPdf(pdf, X, Y, f); for (const c of cotasDisc(f, dk)) CT_.desenharPdf(pdf, X, Y, c, uni, PR.PT); DI_.desenharPontos(pdf, X, Y, pts, uni, AP_, Math.max(0.55, Math.min(1.1, k / 22)), PR.PT); }, legenda: (pdf, x, y, w, h) => DI_.desenharLegenda(pdf, x, y, w, pts, AP_, PR.PT, '', h, tubos ? [{ cor: COR_TUBO_PDF, nome: 'Tubulação de gás' }].concat(ED_.conexoes(f.gas).tes.length ? [{ nome: 'Conexão em T', desenho: (d, a, b) => desenharT(d, a + 4, b - 0.6, [[1, 0], [-1, 0], [0, -1]], 0.75) }] : [], joelhos(f).length ? [{ nome: 'Joelho (o tubo sobe na parede)', desenho: (d, a, b) => desenharJoelho(d, a + 4, b, 0.9) }] : []) : []) }; }
   return Object.assign({ formato: p.formato, orient: p.orient, escala: +p.escala || 0, recorte: recorte(f), vis: S.tipo.vis, chave: { linhas: segsBase(), finais: S.tipo.finais, sel: f.final },
     notas,
     d: { empresa: m.empresa, empreendimento: m.empreendimento, endereco: m.endereco, proprietario: m.proprietario, responsavel: m.responsavel, registro: m.registro, logoEmpresa: m.logoEmpresa, logoEmpreendimento: m.logoEmpreendimento,
