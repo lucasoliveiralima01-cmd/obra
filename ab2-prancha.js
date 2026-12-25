@@ -105,9 +105,23 @@
   function desenharTextos(pdf, ts, paredes, cor) {
     for (const t of ts) for (const l of t.ls) { limparAtras(pdf, l, paredes); pdf.setFont('helvetica', t.nome ? 'bold' : 'normal'); pdf.setFontSize(PT(t.alt)); pdf.setTextColor(cor != null ? cor : t.nome ? 30 : 90); pdf.text(l.s, l.x, l.y, { align: 'center', angle: l.a }); } }
 
+  /* localização de um pavimento: só os finais que existem nele e a parte comum que os cerca (a torre encurta em cima: o corredor
+     dos finais que não existem não sobra). dentro: AB2Base.dentro. Sem pavimento, ou com todos os finais: a planta toda */
+  function chavePav(linhas, finais, pav, dentro) {
+    const tem = finais.filter(f => pav && f.pavs.includes(+pav) && f.poly.length > 2); if (!tem.length || tem.length === finais.length) return { linhas, finais };
+    const pts = tem.flatMap(f => f.poly), bb = [Math.min(...pts.map(q => q[0])), Math.min(...pts.map(q => q[1])), Math.max(...pts.map(q => q[0])), Math.max(...pts.map(q => q[1]))], nao = finais.filter(f => !tem.includes(f) && f.poly.length > 2), out = [];
+    // com 3 cm de folga: a face da parede fica em cima do contorno
+    const em = (x, y, F) => F.some(f => [[0, 0], [0.03, 0], [-0.03, 0], [0, 0.03], [0, -0.03]].some(([a, b]) => dentro(x + a, y + b, f.poly)));
+    for (const [x0, y0, x1, y1] of linhas) { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.1), P = i => [x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n]; let ini = -1;
+      for (let i = 0; i <= n; i++) { const [x, y] = P(i + 0.5), v = i < n && x >= bb[0] - 0.03 && x <= bb[2] + 0.03 && y >= bb[1] - 0.03 && y <= bb[3] + 0.03 && (em(x, y, tem) || !em(x, y, nao)); if (v && ini < 0) ini = i; if (!v && ini >= 0) { out.push([...P(ini), ...P(i)]); ini = -1; } } }
+    return { linhas: out, finais: tem };
+  }
+  // meio do contorno (centro de área), para o número do final
+  function meio(P) { let a = 0, x = 0, y = 0; P.forEach((p, i) => { const q = P[(i + 1) % P.length], k = p[0] * q[1] - q[0] * p[1]; a += k; x += (p[0] + q[0]) * k; y += (p[1] + q[1]) * k; }); return Math.abs(a) > 1e-9 ? [x / (3 * a), y / (3 * a)] : P[0] || [0, 0]; }
+
   /* prancha de um final. p = { formato, orient, recorte, vis, titulo, escala?, notas: [texto], d: dados do selo } */
   /* planta de localização (sem escala): o pavimento em traço fino, os finais com o número e o da prancha em destaque.
-     chave = { linhas: [[x1, y1, x2, y2]] (paredes e pilares do pavimento), finais: [{ final, poly }], sel } */
+     chave = { linhas: [[x1, y1, x2, y2]] (paredes e pilares do pavimento), finais: [{ final, poly }], sel, tam } */
   function localizacao(pdf, box, chave, moldura) {
     const [bx, by, bw, bh] = box, pts = chave.finais.flatMap(f => f.poly).concat(chave.linhas.flatMap(l => [[l[0], l[1]], [l[2], l[3]]]));
     if (!pts.length) return;
@@ -122,9 +136,9 @@
     pdf.setDrawColor(150); pdf.setLineWidth(0.08); for (const l of chave.linhas) pdf.line(X(l[0]), Y(l[1]), X(l[2]), Y(l[3]));
     pdf.setDrawColor(120); pdf.setLineWidth(0.12); for (const g of chave.finais) if (g !== sel && g.poly.length > 2) poli(g.poly, 'S');
     if (sel && sel.poly.length > 2) { pdf.setDrawColor(0); pdf.setLineWidth(0.45); poli(sel.poly, 'S'); }
-    // número de cada final: onde o usuário pôs (g.rotulo, com o tamanho s), senão no meio do contorno
-    for (const g of chave.finais) { if (g.poly.length < 3) continue; const r = g.rotulo, cx = r ? r.x : g.poly.reduce((a, v) => a + v[0], 0) / g.poly.length, cy = r ? r.y : g.poly.reduce((a, v) => a + v[1], 0) / g.poly.length;
-      pdf.setFont('helvetica', g === sel ? 'bold' : 'normal'); pdf.setFontSize(PT((g === sel ? 2 : 1.6) * (r && r.s || 1))); pdf.setTextColor(g === sel ? 0 : 90); pdf.text(g.final, X(cx), Y(cy) + 0.6, { align: 'center' }); }
+    // número de cada final: onde o usuário pôs (g.rotulo), senão no meio do contorno; todos do mesmo tamanho (chave.tam: 1 = 2,5 mm)
+    for (const g of chave.finais) { if (g.poly.length < 3) continue; const r = g.rotulo, m = meio(g.poly), alt = 2.5 * (chave.tam || 1);
+      pdf.setFont('helvetica', g === sel ? 'bold' : 'normal'); pdf.setFontSize(PT(alt)); pdf.setTextColor(g === sel ? 0 : 90); pdf.text(g.final, X(r ? r.x : m[0]), Y(r ? r.y : m[1]) + alt / 2, { align: 'center' }); }
   }
   function prancha(pdf, p) {
     const F = folha(p.formato, p.orient), rec = p.recorte, bw = rec.bb[2] - rec.bb[0], bh = rec.bb[3] - rec.bb[1];
@@ -176,5 +190,5 @@
     };
   }
 
-  root.AB2Prancha = { localizacao, folha, escalaQueCabe, margens, selo, desenharBase, prancha, MIN, PT_MIN, centrarGirado, telaPdf, VIS_PADRAO, FOLHAS, PT };
+  root.AB2Prancha = { chavePav, meio, localizacao, folha, escalaQueCabe, margens, selo, desenharBase, prancha, MIN, PT_MIN, centrarGirado, telaPdf, VIS_PADRAO, FOLHAS, PT };
 })(typeof window !== 'undefined' ? window : globalThis);

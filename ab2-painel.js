@@ -13,12 +13,16 @@
     const conf = fs.filter(f => conferido(f, unis)).length, cot = fs.filter(f => f.cotas).length, vazio = SELO.filter(([k]) => !String((m || {})[k] || '').trim()).map(x => x[1]);
     return [
       { k: 'dxf', nome: 'Planta (DXF)', feito: !!t, nota: t ? fs.length + ' finais' : '' },
+      { k: 'pavs', nome: 'Pavimentos de cada final', feito: !!(t || {}).pavsOk || !!(t || {}).pavRef, nota: 'a planta traz só os dos títulos; complete os outros' },
       { k: 'ref', nome: 'Estrutura (IFC)', feito: !!(t || {}).ref, nota: (t || {}).ref ? t.ref.ok + ' de ' + t.ref.total + ' pilares' : 'dá a posição das instalações' },
       { k: 'disc', nome: 'Instalações (IFC)', feito: tem.length > 0, nota: tem.length + ' de ' + ks.length + (sem.length && tem.length ? ', sem ' + sem.join(' e ') : '') },
       { k: 'contorno', nome: 'Conferir os contornos', feito: fs.length > 0 && conf === fs.length, nota: conf + ' de ' + fs.length },
       { k: 'cotas', nome: 'Propor as cotas', feito: fs.length > 0 && cot === fs.length, nota: cot + ' de ' + fs.length + ' finais' },
       { k: 'selo', nome: 'Preencher o selo', feito: !vazio.length, nota: vazio.length ? 'falta ' + vazio.join(', ') : '' }];
   }
+
+  // pavimentos digitados numa linha (final i, do/ao): vale também para os finais de baixo que tinham o mesmo valor. linhas: [[de, ate], …]
+  function descer(linhas, i, col, valor) { const era = linhas[i][col]; for (let j = i; j < linhas.length && linhas[j][col] === era; j++) linhas[j][col] = valor; return linhas; }
 
   // última medida que ainda vale no apartamento: [quando, quem] ou null
   function ultima(u) {
@@ -43,5 +47,5 @@
     return veio + (ext === 'dxf' ? 'Abra o projeto no AutoCAD, use Salvar como e escolha DXF.' : 'Peça ao projetista o modelo em IFC, ou exporte em IFC no programa do projeto.');
   }
 
-  root.AB2Painel = { passos, conferido, ultima, quadro, arquivoErrado };
+  root.AB2Painel = { passos, descer, conferido, ultima, quadro, arquivoErrado };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -131,3 +131,24 @@ test('conexões do gás: T na derivação, na quina e com o tronco em dois peda�
   assert.strictEqual(n([T('a', [0, 0], [2, 0]), T('b', [2, 0], [2, 1])]), 0, 'emenda em quina');
   assert.strictEqual(n([T('a', [0, 0], [4, 0]), T('b', [2, -1], [2, 1])]), 0, 'tubos que só se cruzam');
 });
+
+test('parede de divisa: o que muda num final muda no vizinho; ajuste à mão do vizinho fica; a fachada, que só encosta, não anda', () => {
+  const L = (id, a, b, x) => Object.assign({ id, cat: 'parede', a, b }, x), eu = { linhas: [L('d', [5, 0], [5, 4]), L('f', [0, 4], [5, 4])] };
+  const viz = () => ({ linhas: [L('v1', [5, 4], [5, 1]), L('v2', [4.8, 4], [9, 4]), L('v3', [5, 0], [5, 1])] }), r = E.retratar(eu);
+  eu.linhas[0].a = [5.1, 0]; eu.linhas[0].b = [5.1, 4]; eu.linhas[1].a = [0, 4.1]; eu.linhas[1].b = [5, 4.1];
+  const v = viz(); assert.deepStrictEqual(E.refletir(r, eu, v), { n: 2, conflitos: 0 }); assert.deepStrictEqual(v.linhas.map(l => [l.a, l.b]), [[[5.1, 4], [5.1, 1]], [[4.8, 4], [9, 4]], [[5.1, 0], [5.1, 1]]]);
+  const w = viz(); w.linhas[0].livre = 1; assert.deepStrictEqual(E.refletir(r, eu, w), { n: 1, conflitos: 1 }); assert.deepStrictEqual(w.linhas[0].a, [5, 4], 'o ajuste do vizinho ficou');
+  const e2 = { linhas: [L('d', [5, 0], [5, 3.5])] }, v2 = viz(); E.refletir(E.retratar({ linhas: [L('d', [5, 0], [5, 4])] }), e2, v2); assert.deepStrictEqual(v2.linhas[0].a, [5, 3.5], 'ponta encurtada: a mesma ponta anda');
+});
+
+test('ajuste de um pavimento: guarda só o que difere e não muda o desenho de todos', () => {
+  const d = des(), n = E.comAjuste(d, null); n.linhas[0].b = [3, 0]; n.linhas.splice(2, 1); n.linhas.push({ id: 'x', cat: 'parede', a: [0, 1], b: [1, 1] });
+  const dif = E.ajusteDe(d, n); assert.deepStrictEqual(dif.tira.sort(), ['h', 's']); assert.strictEqual(dif.poe.linhas.length, 2); assert.deepStrictEqual(d.linhas[0].b, [4, 0]);
+  const o = l => l.slice().sort((a, b) => a.id < b.id ? -1 : 1); assert.deepStrictEqual(o(E.comAjuste(d, dif).linhas), o(n.linhas)); assert.strictEqual(E.ajusteDe(d, E.comAjuste(d, null)), null, 'igual: nada a guardar');
+});
+
+test('pilar do pavimento: troca o contorno e o preenchimento; pilar que alguém tirou não volta', () => {
+  const q = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]], P = q(1, 1, 1.2, 1.6), d = des(); d.cheios = [{ id: 'c', pts: P }]; P.slice(1).forEach((v, i) => d.linhas.push({ id: 'k' + i, cat: 'pilar', a: P[i], b: v }));
+  const o = E.trocarPilares(d, [{ de: [1, 1, 1.2, 1.6], para: [1, 0.7, 1.2, 1.6] }], p => p), pil = o.linhas.filter(l => l.cat === 'pilar'); assert.strictEqual(pil.length, 4); assert.strictEqual(Math.min(...pil.map(l => l.a[1])), 0.7); assert.strictEqual(o.cheios.length, 1); assert.strictEqual(d.cheios[0].pts[0][1], 1);
+  d.cheios = []; assert.strictEqual(E.trocarPilares(d, [{ de: [1, 1, 1.2, 1.6], para: [1, 0.7, 1.2, 1.6] }], p => p).cheios.length, 0);
+});

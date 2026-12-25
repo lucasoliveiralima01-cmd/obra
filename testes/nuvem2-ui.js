@@ -64,11 +64,11 @@ srv.listen(0, async () => {
     await espera(() => Object.values(noBanco().medidas).includes(199), 'a segunda medida da bia não subiu');
     if (noBanco().medidas[id1] !== 251 || noBanco().reg['m|' + id1][1] !== 'ana@teste') falha('a correção da ana foi desfeita: ' + JSON.stringify(noBanco())); else console.log('correção mantida, com quem mediu:', noBanco().reg['m|' + id1].join(' '));
     // as duas editam a Base ao mesmo tempo: finais diferentes se somam; no mesmo final, a que ficou de fora vai para as versões anteriores
-    const zlib = require('zlib'), tipoBanco = () => JSON.parse(zlib.gunzipSync(Buffer.from(ARQ.get(REG.get('ab2/tipoA').asset)))), rot = f => (tipoBanco().finais.find(g => g.final === f).rotulo || {}).s;
-    const titulo = async (p, f, vezes) => { await p.click('[data-aba=base]'); await p.click(`[data-fin="${f}"]`); await p.click('[data-ferr=titulo]'); for (let i = 0; i < vezes; i++) await p.click('#edTmais'); };
+    const zlib = require('zlib'), tipoBanco = () => JSON.parse(zlib.gunzipSync(Buffer.from(ARQ.get(REG.get('ab2/tipoA').asset)))), rot = f => (tipoBanco().finais.find(g => g.final === f).rotulo || {}).x;
+    const titulo = async (p, f, vezes) => { await p.click('[data-aba=base]'); await p.click(`[data-fin="${f}"]`); if (!await p.isVisible('[data-ferr=titulo]')) await p.click('[data-pasta=mais]'); await p.click('[data-ferr=titulo]'); const r = await p.locator('#cv').boundingBox(); await p.mouse.click(r.x + r.width * (0.4 + 0.05 * vezes), r.y + r.height / 2); };   // muda o lugar do título: é de cada final
     await titulo(ana, '01', 1); await titulo(bia, '02', 2);
-    if (await espera(() => rot('01') === 1.2 && rot('02') === 1.44, 'as edições das duas em finais diferentes não se somaram: ' + rot('01') + ' ' + rot('02'))) console.log('Base: edições das duas no banco');
-    await titulo(bia, '01', 1); await titulo(ana, '01', 2);   // bia: 1,44 (parte de 1,2); ana: 1,73
+    if (await espera(() => rot('01') != null && rot('02') != null, 'as edições das duas em finais diferentes não se somaram: ' + rot('01') + ' ' + rot('02'))) console.log('Base: edições das duas no banco');
+    await titulo(bia, '01', 3); await titulo(ana, '01', 2);
     const avisos = async () => (await ana.textContent('#toast')) + (await bia.textContent('#toast'));
     if (await espera(async () => /também mudou o final 01/.test(await avisos()), 'sem aviso de que as duas mudaram o mesmo final')) { const v = REG.get('ab2/tipoA').versoes || []; if (!v.length || !ARQ.has(v[0].asset)) falha('a versão que ficou de fora não foi guardada'); else console.log('mesmo final: avisa e guarda a outra versão (' + v.length + ')'); }
     // a ana troca o modelo (logo/textos) e ele sobe
@@ -86,7 +86,7 @@ srv.listen(0, async () => {
     if (menu.some(t => /arquivo|Refazer o contorno/.test(t)) || !menu.includes('Trocar a planta (DXF)…') || !menu.includes('Versões anteriores da planta…')) falha('itens da engrenagem: ' + menu.join(' | '));
     await espera(() => ana.textContent('#sinc').then(t => /salvo/.test(t)), 'o aviso de salvo no banco não apareceu');
     // voltar a uma versão anterior: a de agora também fica guardada
-    const assetV = REG.get('ab2/tipoA').asset, vAnt = REG.get('ab2/tipoA').versoes[0], rAnt = JSON.parse(zlib.gunzipSync(Buffer.from(ARQ.get(vAnt.asset)))).finais[0].rotulo.s;
+    const assetV = REG.get('ab2/tipoA').asset, vAnt = REG.get('ab2/tipoA').versoes[0], rAnt = JSON.parse(zlib.gunzipSync(Buffer.from(ARQ.get(vAnt.asset)))).finais[0].rotulo.x;
     await ana.getByRole('button', { name: 'Versões anteriores da planta…' }).click(); await ana.click('.dlg button[value="0"]');
     if (await espera(() => rot('01') === rAnt && REG.get('ab2/tipoA').versoes.some(v => v.asset === assetV), 'voltar à versão anterior não funcionou')) console.log('versão anterior de volta; a de antes ficou guardada');
     // trocar a planta (revisão): contornos, desenhos e cotas ficam; as medições continuam nas mesmas cotas

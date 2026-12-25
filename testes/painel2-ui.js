@@ -48,10 +48,10 @@ srv.listen(0, async () => {
       await p.click('#edAlin'); const [vx0, vy0] = await telaEd(0.5, 0.5); await p.mouse.click(vx0, vy0); }
     await p.click('#edUndo'); await p.click('#edUndo'); await p.waitForTimeout(300); await p.click('[data-ferr="sel"]'); if ((await ler01()).length !== antesA) falha('desfazer não tirou as duas linhas do teste do Alinhar');
     // título do final para a localização: ferramenta Título, clique na planta, A+ duas vezes
-    await p.click('[data-ferr="titulo"]'); const cvT = await (await p.$('#cv')).boundingBox(); await p.mouse.click(cvT.x + cvT.width / 2 - 30, cvT.y + cvT.height / 2 + 10);
+    await p.click('[data-pasta=mais]'); await p.click('[data-ferr="titulo"]'); const cvT = await (await p.$('#cv')).boundingBox(); await p.mouse.click(cvT.x + cvT.width / 2 - 30, cvT.y + cvT.height / 2 + 10);
     await p.click('#edTmais'); await p.click('#edTmais'); await p.waitForTimeout(400);
-    const rot = await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais[0].rotulo); }; }));
-    console.log('título do 01:', JSON.stringify(rot)); if (!rot || !(rot.s > 1.4)) falha('o título do final não ficou salvo');
+    const rot = await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok([g.result.finais[0].rotulo, g.result.rotTam]); }; }));
+    console.log('título do 01:', JSON.stringify(rot)); if (!rot[0] || !(rot[1] > 1.4)) falha('o lugar do título e o tamanho (o mesmo de todos os finais) não ficaram salvos');
     await p.click('#edUndo'); await p.waitForTimeout(300); await p.click('[data-ferr="sel"]');
     // contorno com o desenho congelado (era o botão "sem efeito"): ferramenta Contorno, arrastar o 1º canto 40 px
     await p.click('[data-ferr="contorno"]');
@@ -71,6 +71,25 @@ srv.listen(0, async () => {
     if (F3.poly.length !== n0 - 2) falha('botão direito no canto não apagou');
     if (await p.$('#edLimpar') || await p.$('#edVDel')) falha('Limpar cantos e Apagar canto deviam ter saído da barra');
     await tela('2b-editor');
+    // refazer o recorte: volta o contorno reto e fechado, guarda as cotas; Desfazer traz o de antes
+    const F4 = await lerTudo(); p.once('dialog', d => d.accept()); if (!await p.isVisible('#edRefaz')) await p.click('[data-pasta=mais]'); await p.click('#edRefaz'); await p.waitForTimeout(500); const F5 = await lerTudo();
+    if (F5.poly.length !== F0.poly.length || !F5.exato || JSON.stringify(F5.cotas) !== JSON.stringify(F4.cotas)) falha('refazer o recorte: contorno ou cotas');
+    await p.click('#edUndo'); await p.waitForTimeout(500); const F6 = await lerTudo(); if (JSON.stringify([F6.poly, F6.desenho]) !== JSON.stringify([F4.poly, F4.desenho])) falha('desfazer não trouxe o recorte de antes');
+    await p.click('#edRedo'); await p.waitForTimeout(500);
+    // parede de divisa: a face de dentro (x 4,92) puxada 5 cm no 01 anda também no 02, e desfazer volta nos dois
+    const todosF = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais); }; }));
+    const face = f => (f.desenho || { linhas: [] }).linhas.filter(l => l.cat === 'parede' && Math.abs(l.a[0] - l.b[0]) < 1e-6 && Math.abs(l.a[1] - l.b[1]) > 1 && l.a[0] > 4.8 && l.a[0] < 5).map(l => l.a[0]);
+    const [dx0, dy0] = await telaEd(4.92, 4.3); await p.click('[data-ferr="sel"]'); await p.mouse.click(dx0, dy0); await p.click('[data-ferr="mover"]'); const [mx1, my1] = await telaEd(2, 4.6), [mx2, my2] = await telaEd(1, 4.6); await p.mouse.click(mx1, my1); await p.mouse.move(mx2, my2); await p.fill('#edVal', '@-5;0'); await p.press('#edVal', 'Enter'); await p.waitForTimeout(600);
+    let fsD = await todosF(); console.log('divisa puxada 5 cm: 01', face(fsD[0]), '02', face(fsD[1])); if (![0, 1].every(i => face(fsD[i]).some(x => Math.abs(x - 4.87) < 0.003))) falha('a divisa não andou nos dois finais');
+    await p.click('#edUndo'); await p.waitForTimeout(600); fsD = await todosF(); if (![0, 1].every(i => face(fsD[i]).every(x => Math.abs(x - 4.92) < 0.003))) falha('desfazer não voltou a divisa nos dois finais');
+    // ajuste só do 2º pavimento: uma linha a mais só nele; o desenho de todos não muda
+    const antesP = JSON.stringify((await todosF())[0].desenho); await p.selectOption('#edPav', '2'); await p.click('[data-ferr="linha"]'); const [lx, ly] = await telaEd(1.2, 4.6); await p.mouse.click(lx, ly); await p.fill('#edVal', '@50;0'); await p.press('#edVal', 'Enter'); await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+    let f1 = (await todosF())[0]; if (JSON.stringify(f1.desenho) !== antesP) falha('o ajuste do 2º pavimento mudou o desenho de todos'); if (!f1.pav || !f1.pav[2] || f1.pav[2].poe.linhas.length !== 1 || f1.pav[1]) falha('o ajuste do 2º não ficou guardado só nele: ' + JSON.stringify(f1.pav));
+    await p.click('#edUndo'); await p.waitForTimeout(500); f1 = (await todosF())[0]; if (f1.pav) falha('desfazer não tirou o ajuste do pavimento'); await p.selectOption('#edPav', '');
+    // nome do cômodo
+    if (!await p.isVisible('[data-ferr="nome"]')) await p.click('[data-pasta=mais]'); p.once('dialog', d => d.accept('Copa')); await p.click('[data-ferr="nome"]'); const [cnx, cny] = await telaEd(1, 5.2); await p.mouse.click(cnx, cny); await p.waitForTimeout(500); if (!(await todosF())[0].desenho.textos.some(t => t.t === 'COPA' && t.mao)) falha('o nome do cômodo não entrou');
+    // pavimentos: o 02 só no 1º e no 2º
+    await p.click('#dPavs > summary'); await p.selectOption('#pvF0', { index: 1 }); await p.selectOption('#pvF1', { index: 1 }); await p.fill('#pvP0', '1'); await p.fill('#pvP1', '2'); await p.click('#pvOk'); await p.waitForTimeout(400); if (JSON.stringify((await todosF()).map(f => f.pavs)) !== '[[1,2,3],[1,2]]') falha('pavimentos do 02'); await p.click('[data-ferr="sel"]');
     // desfazer não passa de um final para outro: abrir o 02 e dar Ctrl+Z não pode mudar o 02
     await p.click('[data-fin="02"]'); await p.waitForSelector('#edCmd'); await p.waitForTimeout(400);
     const ler02 = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(JSON.stringify(g.result.finais[1].desenho)); }; }));
@@ -232,14 +251,18 @@ srv.listen(0, async () => {
     await tela('4-recarregado');
     // próximo passo: contorno (um clique por final), depois o selo, e some; arquivo de outro tipo diz o que fazer
     { const passo = () => p.evaluate(() => document.getElementById('passos').hidden ? '' : document.getElementById('passoT').textContent.trim()); console.log(await passo());
+      const pavs = () => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais.map(f => f.pavs.join())); }; })), pv0 = await pavs();
+      { await p.click('#passosD summary'); await p.click('[data-passo=pavs]'); await p.fill('#pv0_1', '0'); await p.click('#pvSalva'); if (!/último pavimento/.test(await p.textContent('#pvErro'))) falha('pavimento errado devia avisar'); await p.fill('#pv0_1', String(+pv0[0].split(',').pop() + 1)); await p.click('#pvSalva'); await p.waitForSelector('.pavs', { state: 'detached' }); await p.waitForTimeout(500); const pv1 = await pavs(); console.log('pavimentos:', pv0.join(' | '), '→', pv1.join(' | ')); if (pv1[0] !== pv0[0] + ',' + (+pv0[0].split(',').pop() + 1)) falha('o passo dos pavimentos não gravou'); }
       await p.setInputFiles('[data-dfile="gas"]', { name: 'gas.rvt', mimeType: 'x', buffer: Buffer.from('x') }); if (!/RVT.*IFC/.test(await p.textContent('#mDisc'))) falha('arquivo de outro tipo: ' + await p.textContent('#mDisc'));
-      await p.click('#passoT'); await p.click('[data-passo=contorno]'); await p.click('[data-ferr=sel]');
+      await p.click('#passosD summary'); if ((await p.$$('[data-passo]')).length !== 7) falha('a lista devia ter os 7 passos'); await p.click('[data-passo=contorno]'); await p.click('.ctos [data-ct].nc'); if (await p.$('.ctos') || await p.getAttribute('[data-ferr=contorno]', 'aria-pressed') !== 'true') falha('clicar num contorno devia abrir o editor dele'); await p.click('[data-ferr=sel]');
       // a cota que a pessoa apagou não volta ao conferir o contorno
       const doFinal = x => p.evaluate(x => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais.find(f => f.final === x).cotas); }; }), x), fin = await p.$eval('[data-fin][aria-pressed=true]', b => b.dataset.fin), nC = (await doFinal(fin)).length; let nD = nC;
       for (const c of await doFinal(fin)) { const d = [c.b[0] - c.a[0], c.b[1] - c.a[1]], l = Math.hypot(...d), q = await telaEd((c.a[0] + c.b[0]) / 2 - d[1] / l * c.off, (c.a[1] + c.b[1]) / 2 + d[0] / l * c.off); await p.mouse.click(...q); await p.keyboard.press('Delete'); await p.waitForTimeout(500); nD = (await doFinal(fin)).length; if (nD < nC) break; }
       await p.click('#edConf'); await p.waitForTimeout(500); const nE = (await doFinal(fin)).length; console.log('conferir contorno, cotas:', nC, nD, nE); if (nD >= nC || nE !== nD) falha('conferir o contorno trouxe de volta a cota apagada');
-      for (let i = 0; i < 9 && await p.$('#edConf'); i++) { await p.click('#edConf'); await p.waitForTimeout(150); } if (await p.$('.fin.nc') || !/selo/.test(await passo())) falha('depois dos contornos vem o selo: ' + await passo());
-      await p.click('#passoT'); await p.click('[data-passo=selo]'); if (await p.evaluate(() => document.activeElement.id) !== 'm_responsavel') falha('o passo do selo devia ir ao primeiro campo vazio');
+      // todos de uma vez, no botão do próximo passo (a planta volta a não ter nenhum conferido)
+      await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const t = q.result.transaction('kv', 'readwrite'), o = t.objectStore('kv'), g = o.get('tipoA'); g.onsuccess = () => { for (const f of g.result.finais) { delete f.ctOk; if (f.desenho) f.desenho.areas = f.desenho.areas.slice(0, 1); } o.put(g.result, 'tipoA'); }; t.oncomplete = ok; }; })); await p.reload(); await p.waitForSelector('#edCmd');
+      const nc = (await p.$$('.fin.nc')).length; await p.click('#passoT'); if (nc < 1 || (await p.$$('.ctos .nc')).length !== nc) falha('a visão devia mostrar os ' + nc + ' por conferir'); await p.click('#ctTodos'); await p.waitForSelector('.ctos', { state: 'detached' }); await p.waitForTimeout(300); if (await p.$('.fin.nc') || !/selo/.test(await passo())) falha('depois dos contornos vem o selo: ' + await passo());
+      await p.click('#passoT'); if (await p.evaluate(() => document.activeElement.id) !== 'm_responsavel') falha('o passo do selo devia ir ao primeiro campo vazio');
       await p.keyboard.type('Fulano'); await p.click('[data-aba=base]'); await p.click('[data-aba=modelo]'); if (await p.inputValue('#m_responsavel') !== 'Fulano') falha('o campo do selo se perdeu ao trocar de aba');
       await p.fill('#m_registro', 'CREA 1'); await p.reload(); await p.waitForSelector('#edCmd'); if (await passo() !== '') falha('com tudo feito o próximo passo some: ' + await passo()); await p.click('[data-aba=modelo]'); if (await p.inputValue('#m_registro') !== 'CREA 1') falha('o campo digitado logo antes de recarregar se perdeu'); }
     // quadro do que já foi medido: mesma conta da Prancha; clicar abre as Medições ou a Prancha daquele apartamento

@@ -79,6 +79,28 @@
   // o que o número encontra ali: parede, outro número ou nome (não pode); linha de cota, porta ou louça (melhor não)
   function custoNum(q, m) { let v = 0; const conta = (ls, peso, max) => { let n = 0; for (const s of ls) if (bate(q, s) && ++n >= max) break; v += n * peso; };
     conta(m.paredes, 8, 2); conta(m.nums, 8, 2); conta(m.nomes, 8, 1); conta(m.linhas, 4, 2); if (m.pecas) conta(m.pecas, 0.5, 3); return v; }
+  const pontoDe = (R, c) => { const x = c % R.W; return [R.x0 + (x + 0.5) * R.g, R.y0 + ((c - x) / R.W + 0.5) * R.g]; };
+  const ehDoFinal = (R, cels, P, dentro) => cels.filter((c, i) => i % 7 === 0 && dentro(...pontoDe(R, c), P)).length >= 0.6 * cels.length / 7;
+  // nomes de cada cômodo (região da grade): Map região → [[célula do texto, nome]]
+  function nomesDosComodos(R, P, textos, pecas, dentro) { const ponto = c => pontoDe(R, c), doFinal = cels => ehDoFinal(R, cels, P, dentro);
+    const comodo = l => !R.regs[l].fora && !R.regs[l].fino && R.regs[l].area >= 1;
+    if (!R.cels) { R.cels = new Map(); for (let c = 0; c < R.lab.length; c++) { const l = R.lab[c]; if (l >= 0 && comodo(l)) (R.cels.get(l) || R.cels.set(l, []).get(l)).push(c); } }   // uma vez por planta: os 12 finais usam a mesma grade
+    // nome de cada pedaço: o texto pode cair em cima da porta (obstáculo da grade): vale o cômodo mais perto, primeiro os que não têm nome
+    const nomes = new Map(), poe = (l, c, t) => (nomes.get(l) || nomes.set(l, []).get(l)).push([c, t.t.replace(/\s*\n\s*/g, ' ')]), soltos = [];
+    for (const t of textos || []) { if (t.k !== 'nome') continue; const c = R.cel(t.x, t.y); if (c >= 0 && R.lab[c] >= 0) poe(R.lab[c], c, t); else soltos.push(t); }
+    for (const t of soltos) { let best = null, bd = Infinity; for (const [l, cels] of R.cels) for (const c of cels) { const q = ponto(c), dd = Math.hypot(q[0] - t.x, q[1] - t.y) + (nomes.has(l) ? 0.8 : 0); if (dd < 0.8 && dd < bd) { bd = dd; best = [l, c]; } } if (best) poe(best[0], best[1], t); }
+    for (const p of pecas || []) { const q = p.linhas.flat(), [x0, y0, x1, y1] = [Math.min(...q.map(v => v[0])), Math.min(...q.map(v => v[1])), Math.max(...q.map(v => v[0])), Math.max(...q.map(v => v[1]))], c = R.cel((x0 + x1) / 2, (y0 + y1) / 2), l = c < 0 ? -1 : R.lab[c], lado = [x1 - x0, y1 - y0].sort((a, b) => a - b);
+      const t = /vaso/i.test(p.fam) ? 'BANHO' : lado[0] > 1.2 && lado[0] < 2.1 && lado[1] > 1.8 && lado[1] < 2.3 ? 'DORMITÓRIO' : ''; if (t && l >= 0 && !nomes.has(l)) poe(l, c, { t }); }
+    // nome repetido no apartamento (dois banhos): "BANHO 1", "BANHO 2", de cima para baixo e da esquerda para a direita
+    const porNome = new Map(); for (const [l, cels] of R.cels) if (nomes.has(l) && doFinal(cels)) for (const n of nomes.get(l)) (porNome.get(n[1]) || porNome.set(n[1], []).get(n[1])).push(n);
+    for (const ns of porNome.values()) if (ns.length > 1) ns.sort((a, b) => { const p = ponto(a[0]), q = ponto(b[0]); return Math.abs(p[1] - q[1]) > 0.5 ? q[1] - p[1] : p[0] - q[0]; }).forEach((n, i) => { n[1] += ' ' + (i + 1); });
+    return nomes; }
+  // o nome do cômodo mudou: cada cota passa a dizer o de onde ela está (o id e a medida ficam). Cota sem cômodo e de instalação não mudam
+  function renomear(cotas, R, P, textos, pecas, dentro) { const nomes = nomesDosComodos(R, P, textos, pecas, dentro);
+    for (const c of cotas) { if (c.disc || !c.amb) continue; const { p1, p2 } = linha(c), q = [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2]; let l = -1, bd = 0.6;
+      for (let y = -12; y <= 12; y++) for (let x = -12; x <= 12; x++) { const k = R.cel(q[0] + x * R.g, q[1] + y * R.g), d = Math.hypot(x, y) * R.g; if (k >= 0 && d < bd && nomes.has(R.lab[k])) { bd = d; l = R.lab[k]; } }
+      const ns = nomes.get(l); if (ns && !ns.some(n => n[1] === c.amb)) c.amb = ns.map(n => [Math.hypot(...pontoDe(R, n[0]).map((v, i) => v - q[i])), n[1]]).sort((a, b) => a[0] - b[0])[0][1]; }
+    return cotas; }
   /* esq: linhas de esquadria do final (trechos [x0,y0,x1,y1]); portas: as polilinhas dos arcos de giro; pecas: os móveis (dão nome ao
      cômodo sem nome no projeto). A cota termina em parede ou pilar; a única exceção é janela de FACHADA (do outro lado só há área
      externa): termina no caixilho. Nunca atravessa o vão de uma porta nem um cômodo com nome.
@@ -90,19 +112,9 @@
     const posta = (c, t) => { const { p1, p2 } = linha(c), sg = [...p1, ...p2]; return { sg, cx: caixa(caixaNum(sg, t || c.t || 0.5, larguraNum(valor(c).proj), K)) }; }; for (const c of ja) if (!arrumar || c.disc || c.mao) postas.push(posta(c));
     const igual = (c, n) => { const L = Math.hypot(n.b[0] - n.a[0], n.b[1] - n.a[1]), u = [(n.b[0] - n.a[0]) / L, (n.b[1] - n.a[1]) / L], ao = q => (q[0] - n.a[0]) * u[0] + (q[1] - n.a[1]) * u[1], lado = q => (q[1] - n.a[1]) * u[0] - (q[0] - n.a[0]) * u[1], x = ao(c.a), y = ao(c.b);
       return !c.disc && Math.abs(lado(c.a) - lado(c.b)) < 0.05 && Math.abs(Math.min(x, y)) < 0.05 && Math.abs(Math.max(x, y) - L) < 0.05 && !segs.some(s => cruza(meio(c), meio(n), s)); };
-    esq = esq || []; const vaos = (portas || []).map(pts => vaoDaPorta(pts, segs)).filter(Boolean).flat(), ponto = c => { const x = c % R.W; return [R.x0 + (x + 0.5) * R.g, R.y0 + ((c - x) / R.W + 0.5) * R.g]; };
-    const comodo = l => !R.regs[l].fora && !R.regs[l].fino && R.regs[l].area >= 1;
-    if (!R.cels) { R.cels = new Map(); for (let c = 0; c < R.lab.length; c++) { const l = R.lab[c]; if (l >= 0 && comodo(l)) (R.cels.get(l) || R.cels.set(l, []).get(l)).push(c); } }   // uma vez por planta: os 12 finais usam a mesma grade
-    // nome de cada pedaço: o texto pode cair em cima da porta (obstáculo da grade): vale o cômodo mais perto, primeiro os que não têm nome
-    const nomes = new Map(), poe = (l, c, t) => (nomes.get(l) || nomes.set(l, []).get(l)).push([c, t.t.replace(/\s*\n\s*/g, ' ')]), soltos = [];
-    for (const t of textos || []) { if (t.k !== 'nome') continue; const c = R.cel(t.x, t.y); if (c >= 0 && R.lab[c] >= 0) poe(R.lab[c], c, t); else soltos.push(t); }
-    for (const t of soltos) { let best = null, bd = Infinity; for (const [l, cels] of R.cels) for (const c of cels) { const q = ponto(c), dd = Math.hypot(q[0] - t.x, q[1] - t.y) + (nomes.has(l) ? 0.8 : 0); if (dd < 0.8 && dd < bd) { bd = dd; best = [l, c]; } } if (best) poe(best[0], best[1], t); }
-    for (const p of pecas || []) { const q = p.linhas.flat(), [x0, y0, x1, y1] = [Math.min(...q.map(v => v[0])), Math.min(...q.map(v => v[1])), Math.max(...q.map(v => v[0])), Math.max(...q.map(v => v[1]))], c = R.cel((x0 + x1) / 2, (y0 + y1) / 2), l = c < 0 ? -1 : R.lab[c], lado = [x1 - x0, y1 - y0].sort((a, b) => a - b);
-      const t = /vaso/i.test(p.fam) ? 'BANHO' : lado[0] > 1.2 && lado[0] < 2.1 && lado[1] > 1.8 && lado[1] < 2.3 ? 'DORMITÓRIO' : ''; if (t && l >= 0 && !nomes.has(l)) poe(l, c, { t }); }
-    const comNome = new Set(nomes.keys()), cotas = [], escolher = [], doComodo = [], doFinal = cels => cels.filter((c, i) => i % 7 === 0 && dentro(...ponto(c), P)).length >= 0.6 * cels.length / 7;
-    // nome repetido no apartamento (dois banhos): "BANHO 1", "BANHO 2", de cima para baixo e da esquerda para a direita
-    const porNome = new Map(); for (const [l, cels] of R.cels) if (nomes.has(l) && doFinal(cels)) for (const n of nomes.get(l)) (porNome.get(n[1]) || porNome.set(n[1], []).get(n[1])).push(n);
-    for (const ns of porNome.values()) if (ns.length > 1) ns.sort((a, b) => { const p = ponto(a[0]), q = ponto(b[0]); return Math.abs(p[1] - q[1]) > 0.5 ? q[1] - p[1] : p[0] - q[0]; }).forEach((n, i) => { n[1] += ' ' + (i + 1); });
+    esq = esq || []; const vaos = (portas || []).map(pts => vaoDaPorta(pts, segs)).filter(Boolean).flat(), ponto = c => pontoDe(R, c);
+    const nomes = nomesDosComodos(R, P, textos, pecas, dentro);
+    const comNome = new Set(nomes.keys()), cotas = [], escolher = [], doComodo = [], doFinal = cels => ehDoFinal(R, cels, P, dentro);
     for (const [l, cels] of R.cels) {
       if (!doFinal(cels)) continue;
       // ponto mais longe da borda do cômodo (camadas de fora para dentro) e o pedaço de cada célula: o nome mais perto, andando por dentro
@@ -198,7 +210,7 @@
     for (const { lugar: { ct, t }, velha, tipo, entra } of escolher) { if (t !== 0.5) ct.t = Math.round(t * 1000) / 1000; if (velha) { delete velha.t; const { a, b, off } = ct; Object.assign(velha, { a, b, off }, ct.t ? { t: ct.t } : {}); } entra(velha || ct, tipo); }
     // na ordem de medir: pedaço por pedaço, primeiro as de parede a parede, depois os trechos em volta do cômodo
     for (const dessa of doComodo) { const ordem = [...new Set(dessa.map(q => q.ct.amb))]; cotas.push(...dessa.sort((a, b) => ordem.indexOf(a.ct.amb) - ordem.indexOf(b.ct.amb) || a.tipo - b.tipo || (a.tipo ? a.ang - b.ang : 0)).map(q => q.ct)); }
-    return cotas.concat(ja);
+    return cotas.concat(renomear(ja, R, P, textos, pecas, dentro));
   }
   const nova = (a, b, off, amb) => ({ id: novoId(), a: [r4(a[0]), r4(a[1])], b: [r4(b[0]), r4(b[1])], off: r4(off || 0), amb: amb || '' });
   // afastamento da linha de cota até o ponto p (com sinal, na normal da cota)
@@ -254,5 +266,5 @@
     const m = (a.em || '') > (b.em || '') ? a : b; o.em = m.em || ''; o.por = m.por || ''; return o; }
   const mesmas = (a, b) => [...new Set([...itens(a), ...itens(b)])].every(k => JSON.stringify([doItem(a, k), (a.reg || {})[k]]) === JSON.stringify([doItem(b, k), (b.reg || {})[k]]));
 
-  root.AB2Cotas = { propor, vaoDaPorta, nova, afastamento, linha, valor, desenharPdf, bate, raio, fmt, gravar, juntar, mesmas };
+  root.AB2Cotas = { renomear, propor, vaoDaPorta, nova, afastamento, linha, valor, desenharPdf, bate, raio, fmt, gravar, juntar, mesmas };
 })(typeof window !== 'undefined' ? window : globalThis);

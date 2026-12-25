@@ -77,3 +77,9 @@ test('prancha (vai ao cliente): só o valor medido, preto, sem o de projeto entr
   CT.desenharPdf(pdf, I, I, c, { medidas: {} });
   assert.deepStrictEqual(txt, ['247', '220']); assert.ok(cores.every(k => k.join() === '25,25,25'), 'tudo preto');
 });
+
+test('nome do cômodo trocado: a cota passa a dizer o nome novo, com o mesmo id; a de instalação não muda', () => {
+  const L = (...pts) => ({ cat: 'parede', pts }), nome = (t, x) => ({ k: 'nome', t, x, y: 1.5, h: 0.1 }), base = { bb: [0, 0, 6, 3], linhas: [L([0, 0], [6, 0], [6, 3], [0, 3], [0, 0]), L([3, 0], [3, 3])], textos: [] }, cs = [C.nova([0, 1], [3, 1], 0, 'BANHO 1'), C.nova([3, 1], [6, 1], 0, 'BANHO 2'), Object.assign(C.nova([3, 2], [6, 2], 0, 'BANHO 2'), { disc: 'gas' })], ids = cs.map(c => c.id);
+  C.renomear(cs, B.raster(base, 0.05), [[0, 0], [6, 0], [6, 3], [0, 3]], [nome('BANHO\nSUÍTE', 1.5), nome('BANHO\nSOCIAL', 4.5)], [], B.dentro);
+  assert.deepStrictEqual(cs.map(c => c.amb), ['BANHO SUÍTE', 'BANHO SOCIAL', 'BANHO 2']); assert.deepStrictEqual(cs.map(c => c.id), ids);
+});
