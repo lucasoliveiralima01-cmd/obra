@@ -141,7 +141,7 @@
       const perto = s => { const m = 0.6; return Math.max(s[0], s[2]) > cx0 - m && Math.min(s[0], s[2]) < cx1 + m && Math.max(s[1], s[3]) > cy0 - m && Math.min(s[1], s[3]) < cy1 + m; }, [cx0, cx1, cy0, cy1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
       const paredes = segs.filter(perto), louca = (pecas || []).flatMap(p => p.linhas.flatMap(q => q.slice(1).map((v, i) => [...q[i], ...v]))).filter(perto), portasP = [...vaos, ...(portas || []).flatMap(q => q.slice(1).map((v, i) => [...q[i], ...v]))].filter(perto);
       const meus = (textos || []).filter(t => t.k === 'nome' && perto([t.x, t.y, t.x, t.y])), centros = meus.map(t => [t.x, t.y]), nomesP = meus.flatMap(t => { const ls = t.t.split('\n'), w = Math.max(...ls.map(x => x.length)) * 2.95 / K; return caixa({ c: [t.x, t.y], u: [Math.cos(t.rot || 0), Math.sin(t.rot || 0)], hw: w / 2 + 0.1, hh: ls.length * 4.5 / K / 2 + 0.1 }); });
-      const dessa = [], entra = (ct, tipo, g) => { const q = numero(ct); ct.amb = ambEm(q); if (g !== 'x') ct.g = g; else delete ct.g; dessa.push({ ct, tipo, ang: Math.atan2(q[0] - centro[0], q[1] - centro[1]) }); };
+      let todas = []; const dessa = [], entra = (ct, tipo, g) => { const q = numero(ct); ct.amb = ambEm(q); if (g !== 'x') ct.g = g; else delete ct.g; dessa.push({ ct, tipo, ang: Math.atan2(q[0] - centro[0], q[1] - centro[1]) }); };
       const custoLinha = (sg, outras) => { const L = Math.hypot(sg[2] - sg[0], sg[3] - sg[1]) || 1, u = [(sg[2] - sg[0]) / L, (sg[3] - sg[1]) / L]; let v = 0, cadeia = 0;
         for (const o of outras) { const e = o.sg, a = (e[0] - sg[0]) * u[0] + (e[1] - sg[1]) * u[1], b = (e[2] - sg[0]) * u[0] + (e[3] - sg[1]) * u[1], da = (e[1] - sg[1]) * u[0] - (e[0] - sg[0]) * u[1], db = (e[3] - sg[1]) * u[0] - (e[2] - sg[0]) * u[1];
           if (o.cx.some(c => cruza([sg[0], sg[1]], [sg[2], sg[3]], c))) v += 4;
@@ -164,7 +164,13 @@
             const cx = caixa(q), c = R.cel(q.c[0], q.c[1]), v = v1 + custoNum(q, { paredes, nums, nomes: nomesP, linhas, pecas: louca }) + (portasP.some(s => bate(q, s)) ? 2 : 0) + centros.reduce((a, e) => a + Math.max(0, 0.5 - Math.hypot(e[0] - q.c[0], e[1] - q.c[1])) * 6, 0) + (c < 0 || R.lab[c] !== l ? 1 : 0);
             if (v < bn) { bn = v; best = { ct, t, sg, cx }; } } }
         return best; };
-      const por = ([, ops, tipo], g) => { const k = ja.findIndex(c => igual(c, ops[0][0])), velha = k >= 0 && ja.splice(k, 1)[0];
+      /* a parede andou e a cota antiga não: a mesma medida com uma ponta só fora do lugar (até 60 cm). A nova toma o lugar dela, nunca duas na
+         mesma linha. A posta à mão só entra nisso se a ponta não está mais em parede nenhuma */
+      const velhaDe = n => { let k = -1, bd = 0.6; const L = Math.hypot(n.b[0] - n.a[0], n.b[1] - n.a[1]), u = [(n.b[0] - n.a[0]) / L, (n.b[1] - n.a[1]) / L], ao = q => (q[0] - n.a[0]) * u[0] + (q[1] - n.a[1]) * u[1], lado = q => (q[1] - n.a[1]) * u[0] - (q[0] - n.a[0]) * u[1];
+        ja.forEach((c, i) => { if (c.disc || Math.abs(lado(c.a) - lado(c.b)) > 0.05) return; const x = Math.min(ao(c.a), ao(c.b)), y = Math.max(ao(c.a), ao(c.b)), dif = Math.max(Math.abs(x), Math.abs(y - L)); if (dif >= bd || Math.min(Math.abs(x), Math.abs(y - L)) > 0.05 || Math.min(L, y) - Math.max(0, x) < 0.5 * Math.max(L, y - x)) return;
+          const solta = [c.a, c.b].some(e => !paredes.concat(esq).some(s => { const dx = s[2] - s[0], dy = s[3] - s[1], t = Math.max(0, Math.min(1, ((e[0] - s[0]) * dx + (e[1] - s[1]) * dy) / (dx * dx + dy * dy || 1e-9))); return Math.hypot(e[0] - s[0] - t * dx, e[1] - s[1] - t * dy) < 0.004; }));
+          if ((c.mao && !solta) || todas.some(([t, trecho]) => igual(c, t) && (!trecho || Math.abs(lado(c.a) - lado(t.a)) < 0.65)) || segs.some(s => cruza(meio(c), meio(n), s) && !solta)) return; bd = dif; k = i; }); return k; };
+      const por = ([, ops, tipo], g) => { let k = ja.findIndex(c => igual(c, ops[0][0])); if (k < 0 && g !== 'x') k = velhaDe(ops[0][0]); const velha = k >= 0 && ja.splice(k, 1)[0];
         if (o.classes) { if (velha) o.classes.set(velha.id, g); return; }
         if (g === 'x') { if (velha && (!arrumar || velha.mao || (o.medidas && o.medidas.has(velha.id)))) { if (arrumar && !velha.mao) postas.push(posta(velha)); entra(velha, tipo, g); } return; }
         if (velha && (!arrumar || velha.mao)) return entra(velha, tipo, g); const it = { ops, tipo, livre, velha, melhor, entra, g }; it.lugar = melhor(it, postas); postas.push(it.lugar); escolher.push(it); };
@@ -228,6 +234,7 @@
       if (entrase) for (const amb of new Set((nomes.get(l) || []).map(x => x[1]))) [d, n].forEach((u, e) => { if (grupos.has(e + amb)) return; const ks = por1.filter(k => k[1].length && k[3].sh == null && k[3].L > 1 && Math.abs(k[3].u[0] * u[0] + k[3].u[1] * u[1]) > 0.99 && ambEm(numero(k[1][0][0])) === amb); if (ks.length) classe.set(ks.reduce((a, b) => b[3].L > a[3].L ? b : a), 'p'); });
       // shafts: largura e profundidade, uma vez cada
       if (entrase) for (const k of por1) if (k[1].length && k[3].sh != null && !doShaft.has(k[3].sh)) { doShaft.add(k[3].sh); classe.set(k, 's'); }
+      todas = por1.concat(por0).filter(k => k[1].length).map(k => [k[1][0][0], k[2]]);
       const ordem = k => 'psx'.indexOf(classe.get(k) || 'x');
       for (const k of por1.concat(por0).filter(k => k[1].length).sort((a, b) => (antigas ? ordem(a) - ordem(b) : 0) || a[0] - b[0])) por(k, classe.get(k) || 'x');
       doComodo.push(dessa);
@@ -239,6 +246,23 @@
     for (const dessa of doComodo) { const ordem = [...new Set(dessa.map(q => q.ct.amb))]; cotas.push(...dessa.sort((a, b) => ordem.indexOf(a.ct.amb) - ordem.indexOf(b.ct.amb) || a.tipo - b.tipo || (a.tipo ? a.ang - b.ang : 0)).map(q => q.ct)); }
     return cotas.concat(renomear(ja, R, P, textos, pecas, dentro));
   }
+  /* parede movida no desenho: a ponta da cota que estava na face vai com ela (mesmo id, a medida feita continua). antes: AB2Editor.retratar
+     de antes da mudança; d: o desenho agora. Muda as próprias cotas; devolve { n: quantas andaram, duvida: as que tinham mais de uma face na ponta }. */
+  function acompanhar(antes, d, cotas) { const r = { n: 0, duvida: [] }, T = 0.006, E = globalThis.AB2Editor, fixa = (a, b) => E.dist(a, b) < 5e-4;
+    const ls = d.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar' || l.cat === 'esquadria').map(l => { const o = antes.l.get(l.id) || l, L = E.dist(o.a, o.b) || 1; return { o, l, L, u: [(o.b[0] - o.a[0]) / L, (o.b[1] - o.a[1]) / L], foi: !fixa(o.a, l.a) || !fixa(o.b, l.b) }; });
+    if (antes.ger !== d.ger || !ls.some(x => x.foi)) return r;
+    for (const c of cotas) { const L = E.dist(c.a, c.b), u = [(c.b[0] - c.a[0]) / L, (c.b[1] - c.a[1]) / L]; if (!(L > 0.01)) continue; let duvida = false;
+      // quanto a ponta p anda na direção da cota: até a nova posição da face em que ela estava
+      const anda = p => { const s = [], na = ls.filter(x => Math.abs(u[0] * x.u[1] - u[1] * x.u[0]) > 0.3 && E.distSeg(p, x.o.a, x.o.b) < T); if (!na.some(x => x.foi)) return 0; const meio = na.filter(x => E.dist(p, x.o.a) > 0.01 && E.dist(p, x.o.b) > 0.01);
+        for (const x of meio.length ? meio : na) { if (!x.foi) { s.push(0); continue; } const v = [x.l.b[0] - x.l.a[0], x.l.b[1] - x.l.a[1]], den = u[0] * v[1] - u[1] * v[0]; if (Math.abs(den) > 0.1 * Math.hypot(...v)) s.push(((x.l.a[0] - p[0]) * v[1] - (x.l.a[1] - p[1]) * v[0]) / den); }
+        if (!s.length || s.some(v => Math.abs(v - s[0]) > 0.002)) { duvida = true; return 0; } return s[0]; };
+      // cota de um trecho (shaft): as duas pontas na mesma face, que andou para o lado
+      const rente = ls.filter(x => Math.abs(u[0] * x.u[1] - u[1] * x.u[0]) < 0.01 && E.distSeg(c.a, x.o.a, x.o.b) < T && E.distSeg(c.b, x.o.a, x.o.b) < T), lado = rente.map(x => x.foi ? (x.l.a[1] - x.o.a[1]) * u[0] - (x.l.a[0] - x.o.a[0]) * u[1] : 0), k = lado.length && lado.every(v => Math.abs(v - lado[0]) < 0.002) ? lado[0] : 0;
+      const sa = anda(c.a), sb = anda(c.b), nl = L + sb - sa; if (duvida || nl < 0.05) { r.duvida.push(c); continue; } if (Math.abs(sa) + Math.abs(sb) + Math.abs(k) < 5e-4) continue;
+      const vai = (p, s) => [r4(p[0] + u[0] * s - u[1] * k), r4(p[1] + u[1] * s + u[0] * k)]; c.a = vai(c.a, sa); c.b = vai(c.b, sb); r.n++; }
+    return r; }
+  // cotas com ponta fora de qualquer linha do desenho
+  const soltas = (d, cotas) => cotas.filter(c => !c.disc && [c.a, c.b].some(p => !d.linhas.some(l => globalThis.AB2Editor.distSeg(p, l.a, l.b) < 0.015)));
   /* a cota sai na prancha e na fila? Completa: principais e shafts; Principais: só as principais. A que tem medida, a posta à mão e a
      que não se sabe de onde veio saem sempre. classes: o tipo das antigas, sem marca (propor com o.classes) */
   const sai = (c, so, medidas, classes) => { const g = c.g || (classes && classes.get(c.id)), m = medidas && medidas[c.id]; return !!(c.disc || c.mao || (m != null && m !== '') || !g || g === 'p' || (g === 's' && !so)); };
@@ -296,5 +320,5 @@
     const m = (a.em || '') > (b.em || '') ? a : b; o.em = m.em || ''; o.por = m.por || ''; return o; }
   const mesmas = (a, b) => [...new Set([...itens(a), ...itens(b)])].every(k => JSON.stringify([doItem(a, k), (a.reg || {})[k]]) === JSON.stringify([doItem(b, k), (b.reg || {})[k]]));
 
-  root.AB2Cotas = { sai, renomear, propor, vaoDaPorta, nova, afastamento, linha, valor, desenharPdf, bate, raio, fmt, gravar, juntar, mesmas };
+  root.AB2Cotas = { acompanhar, soltas, sai, renomear, propor, vaoDaPorta, nova, afastamento, linha, valor, desenharPdf, bate, raio, fmt, gravar, juntar, mesmas };
 })(typeof window !== 'undefined' ? window : globalThis);

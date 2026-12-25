@@ -1,7 +1,7 @@
 /* Testes das cotas dos cômodos (As-built 2). Rodar: node --test testes/*.test.js */
 'use strict';
 const test = require('node:test'), assert = require('node:assert');
-require('../dxf-leitor.js'); require('../ab2-base.js'); require('../ab2-cotas.js');
+require('../dxf-leitor.js'); require('../ab2-base.js'); require('../ab2-cotas.js'); require('../ab2-editor.js');
 const B = globalThis.AB2Base, C = globalThis.AB2Cotas, G = require('./gerar-dxf.js');
 
 test('propor: medidas face a face dos cômodos do final 01, longe do nome do cômodo', () => {
@@ -101,4 +101,21 @@ test('propor: nada dentro da parede dupla, pilar não é cotado; o Arrumar tira 
 
 test('meio centímetro arredonda igual, mesmo com o ruído das coordenadas', () => {
   for (const L of [5.365, 5.36495, 5.36505]) assert.strictEqual(C.valor(C.nova([0, 0], [L, 0], 0)).proj, 537); assert.strictEqual(C.valor(C.nova([0, 0], [5.364, 0], 0)).proj, 536);
+});
+
+test('parede movida: a ponta da cota vai com a face, com o mesmo id; Arrumar em planta antiga troca a velha, sem dobrar', () => {
+  // dois quartos de 3 x 3 e uma parede de 10 cm entre eles, em x = 3
+  const E = globalThis.AB2Editor, seg = (id, ...v) => ({ id, cat: 'parede', a: [v[0], v[1]], b: [v[2], v[3]] }), d = { ger: 1, linhas: [seg('e', 0, 0, 0, 3), seg('f1', 3, 0, 3, 3), seg('f2', 3.1, 0, 3.1, 3), seg('dd', 6.1, 0, 6.1, 3), seg('b1', 0, 0, 3, 0), seg('b2', 3.1, 0, 6.1, 0), seg('c1', 0, 3, 3, 3), seg('c2', 3.1, 3, 6.1, 3)], pecas: [], textos: [], cheios: [] };
+  const esq = C.nova([0, 1], [3, 1], 0), dir = C.nova([6.1, 1], [3.1, 1], 0), alta = C.nova([1, 0], [1, 3], 0), cm = c => C.valor(c).proj, cs = [esq, dir, alta], velhas = JSON.parse(JSON.stringify(cs)), antes = E.retratar(d);
+  E.mover(d, ['f1', 'f2'], 0.1, 0); const r = C.acompanhar(antes, d, cs);
+  assert.deepStrictEqual(cs.map(cm), [310, 290, 300]); assert.deepStrictEqual(cs.map(c => c.id), velhas.map(c => c.id)); assert.strictEqual(r.n, 2); assert.strictEqual(r.duvida.length, 0);
+  assert.strictEqual(C.valor(esq, { medidas: { [esq.id]: 309 } }).real, 309, 'a medida feita continua'); assert.strictEqual(C.soltas(d, cs).length, 0);
+  // chapa do shaft (as duas pontas na mesma face) anda para o lado; linha partida em que só um pedaço andou: dúvida, não chuta
+  const s = { ger: 1, pecas: [], textos: [], linhas: [seg('x', 0, 0, 1, 0), seg('y', 1, 0, 1, 2), seg('y2', 1, 2, 1, 4)] }, sh = C.nova([0, 0], [1, 0], 0.25), z = C.nova([0, 2], [1, 2], 0), as = E.retratar(s); E.mover(s, ['x'], 0, 0.05); E.mover(s, ['y'], 0.2, 0);
+  const q = C.acompanhar(as, s, [sh, z]); assert.deepStrictEqual([sh.a, sh.b], [[0, 0.05], [1.2, 0.05]]); assert.deepStrictEqual(q.duvida, [z]);
+  // planta gravada antes disso: as cotas ficaram nas faces velhas
+  const base = { bb: [-0.1, -0.1, 6.2, 3.1], linhas: d.linhas.map(l => ({ cat: 'parede', pts: [l.a, l.b] })).concat({ cat: 'parede', pts: [[-0.1, -0.1], [6.2, -0.1], [6.2, 3.1], [-0.1, 3.1], [-0.1, -0.1]] }), textos: [{ k: 'nome', t: 'SUÍTE', x: 1.5, y: 1.5, h: 0.1 }, { k: 'nome', t: 'ESTAR', x: 4.6, y: 1.5, h: 0.1 }] }, segs = base.linhas.flatMap(l => l.pts.slice(1).map((v, i) => [...l.pts[i], ...v]));
+  const roda = (ja, arr) => C.propor(B.raster(base, 0.05), [[-0.1, -0.1], [6.2, -0.1], [6.2, 3.1], [-0.1, 3.1]], segs, base.textos, B.dentro, [], [], [], ja, arr, { medidas: new Set([velhas[0].id]) }), nv = roda(JSON.parse(JSON.stringify(velhas)), true);
+  assert.deepStrictEqual(nv.map(cm).sort(), [290, 300, 300, 310]); assert.deepStrictEqual(velhas.map(v => cm(nv.find(c => c.id === v.id))), [310, 290, 300], 'a mesma cota (e a medida dela) na face nova');
+  assert.strictEqual(roda(JSON.parse(JSON.stringify(velhas))).length, 4, 'Propor também não dobra');
 });
