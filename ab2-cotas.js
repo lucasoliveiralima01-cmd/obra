@@ -83,11 +83,11 @@
      cômodo sem nome no projeto). A cota termina em parede ou pilar; a única exceção é janela de FACHADA (do outro lado só há área
      externa): termina no caixilho. Nunca atravessa o vão de uma porta nem um cômodo com nome.
      ja: as cotas que o final já tem. A que mede a mesma coisa fica (com o id, que guarda as medidas feitas) e nenhuma é apagada.
-     arrumar: essas mudam só de lugar (o id e a medida ficam); as que a pessoa criou, sem proposta igual, não mudam. */
+     arrumar: essas mudam só de lugar (o id e a medida ficam); as que a pessoa criou, arrastou ou moveu (mao) nunca mudam. */
   function propor(R, P, segs, textos, dentro, esq, portas, pecas, ja, arrumar) {
     // lugar das cotas: calculado em 1:50 (nas escalas maiores sobra espaço)
     const K = 20, postas = []; ja = (ja || []).slice(); const meio = c => [(c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2], numero = c => { const { p1, p2 } = linha(c), t = c.t || 0.5; return [p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t]; };
-    const posta = (c, t) => { const { p1, p2 } = linha(c), sg = [...p1, ...p2]; return { sg, cx: caixa(caixaNum(sg, t || c.t || 0.5, larguraNum(valor(c).proj), K)) }; }; for (const c of ja) if (!arrumar || c.disc) postas.push(posta(c));
+    const posta = (c, t) => { const { p1, p2 } = linha(c), sg = [...p1, ...p2]; return { sg, cx: caixa(caixaNum(sg, t || c.t || 0.5, larguraNum(valor(c).proj), K)) }; }; for (const c of ja) if (!arrumar || c.disc || c.mao) postas.push(posta(c));
     const igual = (c, n) => { const L = Math.hypot(n.b[0] - n.a[0], n.b[1] - n.a[1]), u = [(n.b[0] - n.a[0]) / L, (n.b[1] - n.a[1]) / L], ao = q => (q[0] - n.a[0]) * u[0] + (q[1] - n.a[1]) * u[1], lado = q => (q[1] - n.a[1]) * u[0] - (q[0] - n.a[0]) * u[1], x = ao(c.a), y = ao(c.b);
       return !c.disc && Math.abs(lado(c.a) - lado(c.b)) < 0.05 && Math.abs(Math.min(x, y)) < 0.05 && Math.abs(Math.max(x, y) - L) < 0.05 && !segs.some(s => cruza(meio(c), meio(n), s)); };
     esq = esq || []; const vaos = (portas || []).map(pts => vaoDaPorta(pts, segs)).filter(Boolean).flat(), ponto = c => { const x = c % R.W; return [R.x0 + (x + 0.5) * R.g, R.y0 + ((c - x) / R.W + 0.5) * R.g]; };
@@ -143,7 +143,7 @@
             const cx = caixa(q), c = R.cel(q.c[0], q.c[1]), v = v1 + custoNum(q, { paredes, nums, nomes: nomesP, linhas, pecas: louca }) + (portasP.some(s => bate(q, s)) ? 2 : 0) + centros.reduce((a, e) => a + Math.max(0, 0.5 - Math.hypot(e[0] - q.c[0], e[1] - q.c[1])) * 6, 0) + (c < 0 || R.lab[c] !== l ? 1 : 0);
             if (v < bn) { bn = v; best = { ct, t, sg, cx }; } } }
         return best; };
-      const por = (ops, tipo, livre) => { const k = ja.findIndex(c => igual(c, ops[0][0])), velha = k >= 0 && ja.splice(k, 1)[0]; if (velha && !arrumar) return entra(velha, tipo); const it = { ops, tipo, livre, velha, melhor, entra }; it.lugar = melhor(it, postas); postas.push(it.lugar); escolher.push(it); };
+      const por = (ops, tipo, livre) => { const k = ja.findIndex(c => igual(c, ops[0][0])), velha = k >= 0 && ja.splice(k, 1)[0]; if (velha && (!arrumar || velha.mao)) return entra(velha, tipo); const it = { ops, tipo, livre, velha, melhor, entra }; it.lugar = melhor(it, postas); postas.push(it.lugar); escolher.push(it); };
       // janela de fachada: saindo do cômodo por uma esquadria (obstáculo da grade) e, logo depois, só área externa: para no caixilho
       const fachada = (p, u, tMax) => { let saiu = false;
         for (let t = R.g; t < Math.min(tMax, 30); t += R.g / 2) { const c = R.cel(p[0] + u[0] * t, p[1] + u[1] * t); if (c < 0) return null; const ll = R.lab[c]; if (ll === l) { saiu = false; continue; } if (ll >= 0) return null;

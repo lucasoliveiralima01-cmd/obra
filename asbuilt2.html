@@ -135,6 +135,11 @@ html{scrollbar-gutter:stable}
 const $ = id => document.getElementById(id);
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const toast = (t, ms) => { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms || 3800); };
+const pl = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
+// janela com botões [[valor, texto]…], o último em destaque. Devolve o valor escolhido; '' = cancelou
+const perguntar = (titulo, texto, ops) => new Promise(ok => { const dl = document.createElement('dialog'); dl.className = 'dlg'; dl.innerHTML = `<form method="dialog"><h3>${esc(titulo)}</h3><p style="white-space:pre-line">${esc(texto)}</p>
+  <div class="row" style="justify-content:flex-end"><button class="opt" value="">Cancelar</button>${ops.map(([v, r], i) => `<button class="${i === ops.length - 1 ? 'btn' : 'opt'}" value="${v}">${esc(r)}</button>`).join('')}</div></form>`;
+  document.body.appendChild(dl); dl.onclose = () => { dl.remove(); ok(dl.returnValue); }; dl.showModal(); });
 const tok = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const B = window.AB2Base, PR = window.AB2Prancha, ED_ = window.AB2Editor, CT_ = window.AB2Cotas, DI_ = window.AB2Disc, AP_ = window.AsBuiltPrancha;
 // leitores de DXF e IFC: só quem importa arquivos (Engenharia, no computador) precisa; o celular não baixa nem interpreta esse código
@@ -252,7 +257,7 @@ const RECS = new Map();
 const recorte = f => { if (f.desenho) return ED_.recortarDesenho(f.desenho, f.poly, B.cortarSeg, B.dentro);   // congelado: o contorno diz a área que aparece
   const k = JSON.stringify(f.poly), c = RECS.get(f.final); if (c && c.k === k) return c.r; const r = B.recorteFinal(S.tipo.base, f.poly); RECS.set(f.final, { k, r }); return r; };
 
-function abas() { document.querySelectorAll('[data-aba]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.aba === S.aba); b.onclick = () => { S.aba = b.dataset.aba; S.editar = false; abas(); tela(); }; }); }
+function abas() { document.querySelectorAll('[data-aba]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.aba === S.aba); b.onclick = () => { if (S.aba === 'base' || b.dataset.aba === 'base') S.view = null; S.aba = b.dataset.aba; S.editar = false; abas(); tela(); }; }); }
 function tela() { ({ base: telaBase, campo: telaCampo, prancha: telaPrancha, modelo: telaModelo })[S.aba](); }
 
 /* ======================= base do tipo ======================= */
@@ -268,7 +273,7 @@ async function carregarDxf(arq, manter) {
       t.base = base; t.arquivo = arq.name; t.vis.fam = Object.assign(fam, t.vis.fam); t.finais.push(...novos); t.finais.sort((a, b) => a.final.localeCompare(b.final));
       RECS.clear(); RASTER = null; SEGS = null; await salvarTipo(); tela();
       return toast('Planta trocada por ' + arq.name + '. Os desenhos e as medições ficaram' + (novos.length ? '; finais novos: ' + novos.map(f => f.final).join(', ') : '') + '.'); }
-    S.tipo = { nome: 'Tipo A', arquivo: arq.name, base, finais, vis: { cat: Object.assign({}, PR.VIS_PADRAO.cat), fam, txt: Object.assign({}, PR.VIS_PADRAO.txt) } };
+    S.tipo = { nome: 'Tipo A', mao: 1, arquivo: arq.name, base, finais, vis: { cat: Object.assign({}, PR.VIS_PADRAO.cat), fam, txt: Object.assign({}, PR.VIS_PADRAO.txt) } };
     S.sel = finais[0] ? finais[0].final : null; S.view = null; RECS.clear(); await salvarTipo();
     toast(finais.length ? finais.length + ' finais encontrados. Confira o contorno de cada um.' : 'Base carregada. Não achei os títulos dos apartamentos ("APTOS 402 a 702"): crie os finais.');
     tela();
@@ -561,12 +566,13 @@ const rotuloDe = f => f.rotulo || { x: f.poly.reduce((a, v) => a + v[0], 0) / (f
 // a cada edição: linhas sobrepostas (repetidas na mesma reta) viram uma só
 let tSalvar = null; const salvarLogo = () => { clearTimeout(tSalvar); tSalvar = setTimeout(() => { const f = finalSel(); if (f && f.desenho && ED_.juntarSobrepostas(f.desenho) && S.aba === 'base') desenharEd(); salvarTipo(); }, 300); };
 const foto = () => JSON.stringify({ d: finalSel().desenho, p: finalSel().poly, c: finalSel().cotas || [], r: finalSel().rotulo || null, g: finalSel().gas || [] });
-const guardar = () => { ED.hist.push(foto()); if (ED.hist.length > 60) ED.hist.shift(); ED.futuro = []; };
+const guardar = () => { ED.hist.push(foto()); if (ED.hist.length > 60) ED.hist.shift(); ED.futAntes = ED.futuro; ED.futuro = []; };
+const descartar = () => { ED.hist.pop(); ED.futuro = ED.futAntes; };   // guardou e nada mudou (um clique sem arrastar): o Refazer continua valendo
 function desfazer(volta) { const f = finalSel(), de = volta ? ED.futuro : ED.hist, para = volta ? ED.hist : ED.futuro; if (!de.length) return toast(volta ? 'Nada para refazer.' : 'Nada para desfazer.');
   para.push(foto()); const o = JSON.parse(de.pop()); f.desenho = o.d; f.poly = o.p; f.cotas = o.c || []; f.gas = o.g || []; ED.tuboId = null; ED.pts = []; if (o.r) f.rotulo = o.r; else delete f.rotulo; previaLocal(); ED.sel.clear(); salvarLogo(); desenharEd(); infoEd(); }
 const PEDE = { selTubo: 'Tubo: arraste o trecho para levá-lo para o lado (continua alinhado); quadrados movem pontas e quinas; círculos mudam aquela curva; Mover leva o tubo inteiro; Delete apaga.', cotag: () => (ED.pts.length === 0 ? 'Cota do tubo: clique no tubo de gás' : ED.pts.length === 1 ? 'Cota do tubo: clique na parede (ou no ponto) de referência' : 'Cota do tubo: clique onde fica a linha da cota (ou Enter)') + '; cada apartamento mede o seu valor nas Medições.', tubo: () => ED.pts.length ? 'Tubo de gás: próximo ponto (encaixa nos pontos de gás e nos outros tubos); Enter termina o trecho, Esc sai.' : 'Tubo de gás: clique onde a tubulação entra (porta) e siga até cada ponto; para uma derivação, comece em cima de um tubo já desenhado.', sel: 'Clique numa linha (Shift soma) ou arraste uma janela. Arraste a ponta de uma linha selecionada para mover; arraste uma cota para afastá-la para o lado.', linha: () => ED.pts.length ? 'Próximo ponto: clique, ou digite o comprimento em cm (250, 250<45, @30;-12) e Enter. Esc termina.' : 'Primeiro ponto da linha.',
-  aparar: 'Clique no trecho da linha a tirar (entre dois cruzamentos).', estender: 'Clique perto da ponta da linha a estender até a próxima.', mover: () => !ED.sel.size ? 'Selecione primeiro o que vai mover.' : ED.pts.length ? 'Ponto de destino (ou digite a distância).' : 'Ponto base.',
-  copiar: () => !ED.sel.size ? 'Selecione primeiro o que vai copiar.' : ED.pts.length ? 'Ponto de destino (ou digite a distância).' : 'Ponto base.',
+  aparar: 'Clique no trecho da linha a tirar (entre dois cruzamentos).', estender: 'Clique perto da ponta da linha a estender até a próxima.', mover: () => !ED.sel.size ? 'Clique no que vai mover.' : ED.pts.length ? 'Ponto de destino (ou digite a distância).' : 'Ponto base.',
+  copiar: () => !ED.sel.size ? 'Clique no que vai copiar.' : ED.pts.length ? 'Ponto de destino (ou digite a distância).' : 'Ponto base.',
   cota: () => ['Cota: clique a primeira face (encaixa nas linhas).', 'Clique a segunda face.', 'Clique onde fica a linha da cota (ou Enter: na própria medida).'][ED.pts.length] || '',
   alinhar: 'Alinhar: clique numa linha (do desenho ou do fundo) para o Orto seguir a direção dela e a perpendicular. Clique num espaço vazio para voltar ao horizontal/vertical.',
   titulo: 'Título do final na planta de localização: clique onde o número deve ficar. A− e A+ mudam o tamanho.',
@@ -577,7 +583,8 @@ function fecharTubo() { if (!ED.tuboId) return; const f = finalSel(); if (f && f
 const pastaAberta = k => ED.pastas && k in ED.pastas ? ED.pastas[k] : !!(S.tipo && S.tipo.vis.disc && S.tipo.vis.disc[k] && S.tipo.disc && S.tipo.disc[k]);
 function mostrarPastas() { document.querySelectorAll('[data-pasta]').forEach(b => { const ab = pastaAberta(b.dataset.pasta); b.setAttribute('aria-expanded', ab); const c = document.querySelector(`[data-pastac="${b.dataset.pasta}"]`); if (c) c.hidden = !ab; }); }
 function ferramenta(f) { fecharTubo(); ['edTmenos', 'edTmais'].forEach(id => { const b = $(id); if (b) b.hidden = f !== 'titulo'; }); if (f === 'alinhar' && ED.ferr !== 'alinhar') ED.antes = ED.ferr === 'sel' ? 'linha' : ED.ferr; ED.ferr = f; ED.vSel = null; ED.pts = []; ED.buf = ''; ED.jan = null; document.querySelectorAll('[data-ferr]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ferr === f)); infoEd(); desenharEd(); }
-function infoEd() { const p = ED.ferr === 'sel' && (finalSel().gas || []).some(t => ED.sel.has(t.id)) ? PEDE.selTubo : PEDE[ED.ferr], t = typeof p === 'function' ? p() : p, el = $('edCmd'); if (el) { el.textContent = (ED.buf ? '› ' + ED.buf + '   ' : '') + t; el.title = t; }
+function infoEd() { const F = finalSel(), D = desenhoSel(), ha = id => [D.linhas, D.pecas, D.textos, D.cheios || [], F.cotas || [], F.gas || []].some(l => l.some(q => q.id === id)); for (const id of ED.sel) if (!ha(id)) ED.sel.delete(id);   // o que o aparar cortou sai da seleção
+  const p = ED.ferr === 'sel' && (finalSel().gas || []).some(t => ED.sel.has(t.id)) ? PEDE.selTubo : PEDE[ED.ferr], t = typeof p === 'function' ? p() : p, el = $('edCmd'); if (el) { el.textContent = (ED.buf ? '› ' + ED.buf + '   ' : '') + t; el.title = t; }
   const um = ED.sel.size === 1 && desenhoSel().linhas.find(l => ED.sel.has(l.id)), cp = $('edComp'); if (cp) { cp.hidden = !um; if (um) { $('edCompV').value = Math.round(ED_.dist(um.a, um.b) * 1000) / 10; $('edCompAng').textContent = 'Ângulo ' + angTxt(Math.atan2(um.b[1] - um.a[1], um.b[0] - um.a[0])); } }
   const ga = $('edAng'); if (ga) ga.textContent = ED.refAng ? angTxt(ED.refAng) : '';
   const n = $('edSelN'); if (n) n.textContent = ED.sel.size ? ED.sel.size + ' selecionado(s)' : '';
@@ -585,6 +592,7 @@ function infoEd() { const p = ED.ferr === 'sel' && (finalSel().gas || []).some(t
   const vl = $('edValL'); if (vl) vl.hidden = !['linha', 'mover', 'copiar'].includes(ED.ferr); }   // medida digitada: só nessas (no teclado do computador dá para digitar direto)
 function telaEditor() {
   const C = $('corpo'), f = finalSel();
+  if (ED.final !== f || ED.tipo !== S.tipo) S.view = null;   // o mesmo final (painel Camadas, IFC importado) continua no zoom em que estava
   // o desfazer é de um final só: outro final (ou outro DXF) começa com o histórico e a seleção vazios
   if (ED.final !== f || ED.tipo !== S.tipo) { ED.hist = []; ED.futuro = []; ED.sel.clear(); ED.vSel = null; ED.final = f; ED.tipo = S.tipo; }
   const bt = (id, k, rot, at, extra) => `<button class="tb" ${id} title="${esc(rot + (at ? ' (' + at + ')' : ''))}" ${extra || ''}>${ico(k)}<span>${rot}</span></button>`;
@@ -616,21 +624,21 @@ function telaEditor() {
   const tam = k => { const f = finalSel(), r = rotuloDe(f); guardar(); f.rotulo = { x: r.x, y: r.y, s: Math.max(0.4, Math.min(3, Math.round(r.s * k * 100) / 100)) }; salvarLogo(); if (ED.ferr !== 'titulo') ferramenta('titulo'); desenharEd(); previaLocal(); };
   $('edTmenos').onclick = () => tam(1 / 1.2); $('edTmais').onclick = () => tam(1.2);
   ligarLado(C, t);
-  $('edPropor').onclick = () => { const fs = S.tipo.finais, todos = fs.length > 1 && confirm('Acrescentar as cotas que faltam em todos os ' + fs.length + ' finais? (Cancelar: só no final ' + S.sel + ')\n\nNada é apagado: as cotas que já existem ficam, com as medidas feitas.');
-    guardar(); let n = 0; for (const f of todos ? fs : [finalSel()]) { const antes = (f.cotas || []).length; f.cotas = proporCotas(f); n += f.cotas.length - antes; }
-    salvarLogo(); desenharEd(); toast(n ? n + ' cota(s) acrescentada(s). Confira e apague as que não quiser medir.' : 'Nada a acrescentar: as cotas propostas já estão no desenho.', 7000); };
-  $('edArrumar').onclick = () => { if (!confirm('Arrumar as cotas do final ' + S.sel + '?\n\nAs cotas propostas pelo sistema mudam de lugar para ficar alinhadas e com o número livre, e as que faltam entram. As medidas feitas ficam. As que você criou à mão não mudam. Dá para desfazer.')) return;
-    guardar(); const f = finalSel(); f.cotas = proporCotas(f, true); salvarLogo(); desenharEd(); toast('Cotas do final ' + S.sel + ' arrumadas. Confira na prancha.'); };
+  $('edPropor').onclick = pedirCotas;
+  // S.tipo.mao: planta carregada já com a marca de cota posta à mão. Nas de antes não dá para saber quais foram arrastadas
+  $('edArrumar').onclick = async () => { if (!await perguntar('Arrumar as cotas do final ' + S.sel, 'As cotas propostas pelo sistema mudam de lugar para ficar alinhadas e com o número livre. As que faltam entram. As que você criou, arrastou ou moveu ficam onde estão, e as medidas também.' + (S.tipo.mao ? '' : '\n\nAtenção: esta planta é de antes de o sistema marcar as cotas arrastadas. As que foram arrastadas naquela época vão voltar para o lugar automático. Para manter uma delas, cancele e arraste-a um pouco: daí em diante ela não sai mais do lugar.') + '\n\nCtrl+Z desfaz.', [['ok', 'Arrumar']])) return;
+    guardar(); const f = finalSel(), onde = c => JSON.stringify([c.a, c.b, c.off]), antes = new Map((f.cotas || []).map(c => [c.id, onde(c)])); f.cotas = proporCotas(f, true); salvarLogo(); desenharEd(); infoEd();
+    const n = f.cotas.filter(c => antes.has(c.id) && antes.get(c.id) !== onde(c)).length, fica = f.cotas.filter(c => c.mao).length; toast((n ? pl(n, 'cota mudou', 'cotas mudaram') + ' de lugar' : 'As cotas já estavam no lugar') + (fica ? '; ' + pl(fica, 'posta à mão ficou', 'postas à mão ficaram') + ' como ' + (fica > 1 ? 'estavam' : 'estava') : '') + '. Ctrl+Z desfaz.', 7000); };
   $('edDel').onclick = apagarSel;
   $('edRaioOk').onclick = () => { const t = (finalSel().gas || []).find(x => ED.sel.has(x.id)), v = +String($('edRaioV').value).replace(',', '.'); if (!t) return; if (!(v >= 0 && v <= 300)) return toast('Raio em cm, de 0 (quina, com joelho) a 300.'); guardar(); t.r = v / 100; delete t.rs; salvarLogo(); desenharEd(); infoEd(); };
   C.querySelectorAll('[data-pasta]').forEach(b => b.onclick = () => { const k = b.dataset.pasta; ED.pastas = Object.assign(ED.pastas || {}, { [k]: !pastaAberta(k) }); mostrarPastas(); });
   $('edUndo').onclick = () => desfazer(false); $('edRedo').onclick = () => desfazer(true);
-  $('edOrto').onclick = () => { ED.orto = !ED.orto; $('edOrto').setAttribute('aria-pressed', ED.orto); }; $('edCat').onchange = () => { ED.cat = $('edCat').value; };
+  $('edOrto').onclick = () => { ED.orto = !ED.orto; $('edOrto').setAttribute('aria-pressed', ED.orto); }; $('edCat').onchange = () => { ED.cat = $('edCat').value; $('edCat').blur(); };   // blur: os atalhos voltam a valer
   $('edCompOk').onclick = () => { const id = [...ED.sel][0]; guardar(); if (ED_.comprimento(desenhoSel(), id, +String($('edCompV').value).replace(',', '.'))) { salvarLogo(); desenharEd(); infoEd(); } };
-  $('edSelCat').onchange = () => { guardar(); desenhoSel().linhas.forEach(l => { if (ED.sel.has(l.id)) l.cat = $('edSelCat').value; }); salvarLogo(); desenharEd(); };
+  $('edSelCat').onchange = () => { guardar(); desenhoSel().linhas.forEach(l => { if (ED.sel.has(l.id)) l.cat = $('edSelCat').value; }); $('edSelCat').blur(); salvarLogo(); desenharEd(); };
   $('edVal').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); digitado($('edVal').value); $('edVal').value = ''; } };
   $('bFit').onclick = () => { S.view = null; desenharEd(); };
-  ligarEditor(); S.view = null; desenharEd(); infoEd();
+  ligarEditor(); desenharEd(); infoEd();
 }
 // contorno mudou num desenho editado: o que o DXF tem na área nova entra no desenho (antes, a área que já estava conta como trazida)
 function trazerAreaNova(f, polyAntes) { const d = f.desenho; if (!d) return; if (!d.areas) d.areas = [polyAntes || f.poly].map(P => P.map(v => v.slice()));
@@ -642,6 +650,10 @@ let RASTER = null; const raster = () => RASTER && RASTER.base === S.tipo.base ? 
 function proporCotas(f, arrumar) { const rec = recorte(f), segs = rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs), esq = rec.linhas.filter(l => l.cat === 'esquadria').flatMap(l => l.segs), portas = S.tipo.base.linhas.filter(l => l.cat === 'esquadria' && l.pts.length >= 6 && l.pts.some(q => B.dentro(q[0], q[1], f.poly))).map(l => l.pts);   // arcos das portas: do DXF (o desenho editado guarda trechos soltos)
   return CT_.propor(raster(), f.poly, segs, S.tipo.base.textos, B.dentro, esq, portas, S.tipo.base.pecas, f.cotas, arrumar); }
 const cotasDe = f => f.cotas || (f.cotas = proporCotas(f));   // primeira vez: propõe
+// Propor cotas: só acrescenta as que faltam, neste final ou em todos
+async function pedirCotas() { const fs = S.tipo.finais, q = fs.length < 2 ? 'um' : await perguntar('Propor cotas', 'Entram só as cotas que faltam. As que já existem ficam no lugar, com as medidas feitas.', [['um', 'Só no final ' + S.sel], ['todos', 'Nos ' + fs.length + ' finais']]); if (!q) return;
+  guardar(); let n = 0; for (const f of q === 'todos' ? fs : [finalSel()]) { const antes = (f.cotas || []).length; f.cotas = proporCotas(f); n += f.cotas.length - antes; }
+  await salvarTipo(); desenharEd(); toast(n ? pl(n, 'cota acrescentada', 'cotas acrescentadas') + '. Confira e apague as que não quiser medir.' : 'Nada a acrescentar: as cotas propostas já estão no desenho.', 7000); }
 // f.cotas guarda as da arquitetura (sem disc) e as de uma disciplina (disc: 'gas' = cota da tubulação de gás, medida em cada apartamento)
 const cotasArq = f => cotasDe(f).filter(c => !c.disc), cotasDisc = (f, k) => (f.cotas || []).filter(c => c.disc === k);
 function acharCota(f, w, tol) { let best = null, bd = tol; for (const c of f.cotas || []) { const { p1, p2 } = CT_.linha(c), dd = ED_.distSeg(w, p1, p2); if (dd < bd) { bd = dd; best = c; } } return best; }
@@ -665,7 +677,7 @@ function desenharCotasTela(c2, cotas, uni, ehSel) {
 function apagarSel() { if (!ED.sel.size) return toast('Nada selecionado.'); guardar(); ED_.apagar(desenhoSel(), [...ED.sel]); const f = finalSel(); if (f.cotas) f.cotas = f.cotas.filter(c => !ED.sel.has(c.id)); if (f.gas) f.gas = f.gas.filter(t => !ED.sel.has(t.id)); ED.sel.clear(); salvarLogo(); desenharEd(); infoEd(); }
 // valor digitado (teclado ou campo): comando (L, TR…) ou ponto/distância
 function digitado(v) {
-  v = String(v || '').trim(); if (!v && (ED.ferr === 'cota' || ED.ferr === 'cotag') && ED.pts.length === 2) { const f = finalSel(), nc = CT_.nova(ED.pts[0], ED.pts[1], 0); if (ED.ferr === 'cotag') nc.disc = 'gas'; guardar(); (f.cotas || (f.cotas = [])).push(nc); ED.pts = []; salvarLogo(); desenharEd(); infoEd(); return; }
+  v = String(v || '').trim(); if (!v && (ED.ferr === 'cota' || ED.ferr === 'cotag') && ED.pts.length === 2) { const f = finalSel(), nc = CT_.nova(ED.pts[0], ED.pts[1], 0); if (ED.ferr === 'cotag') nc.disc = 'gas'; nc.mao = 1; guardar(); (f.cotas || (f.cotas = [])).push(nc); ED.pts = []; salvarLogo(); desenharEd(); infoEd(); return; }
   if (!v) { if (ED.ferr === 'linha' || ED.ferr === 'mover' || ED.ferr === 'copiar' || ED.ferr === 'tubo') ferramenta(ED.ferr === 'linha' || ED.ferr === 'tubo' ? ED.ferr : 'sel'); return; }
   const cmd = ATALHOS[v.toUpperCase()]; if (cmd) return ferramenta(cmd); if (v.toUpperCase() === 'E') return apagarSel(); if (v.toUpperCase() === 'U') return desfazer(false);
   const de = ED.pts[ED.pts.length - 1]; if (!de) return toast('Clique o primeiro ponto antes de digitar a distância.');
@@ -677,16 +689,16 @@ function clique(p) {
   if (ED.ferr === 'titulo') { const f = finalSel(); guardar(); f.rotulo = { x: Math.round(p[0] * 1000) / 1000, y: Math.round(p[1] * 1000) / 1000, s: (f.rotulo || {}).s || 1 }; salvarLogo(); desenharEd(); previaLocal(); return; }
   const d = desenhoSel();
   if (ED.ferr === 'cota' || ED.ferr === 'cotag') { if (ED.pts.length < 2) { const q = ED.pts.length === 1 && ED.orto ? ortoED(ED.pts[0], p) : p; ED.pts.push(q); }
-    else { const f = finalSel(), c = CT_.nova(ED.pts[0], ED.pts[1], 0); c.off = CT_.afastamento(c, p); if (ED.ferr === 'cotag') c.disc = 'gas'; guardar(); (f.cotas || (f.cotas = [])).push(c); salvarLogo(); ED.pts = []; }
+    else { const f = finalSel(), c = CT_.nova(ED.pts[0], ED.pts[1], 0); c.off = CT_.afastamento(c, p); c.mao = 1; if (ED.ferr === 'cotag') c.disc = 'gas'; guardar(); (f.cotas || (f.cotas = [])).push(c); salvarLogo(); ED.pts = []; }
     desenharEd(); infoEd(); return; }
   if (ED.ferr === 'tubo') { const f = finalSel(), r = v => Math.round(v * 1e4) / 1e4; f.gas = f.gas || []; guardar(); let t = ED.tuboId && f.gas.find(x => x.id === ED.tuboId);
     if (!t) { t = { id: 'g' + Date.now().toString(36), pts: [] }; f.gas.push(t); ED.tuboId = t.id; }
     t.pts.push([r(p[0]), r(p[1])]); ED.pts.push(p); salvarLogo(); desenharEd(); infoEd(); return; }
-  if (ED.ferr === 'linha') { if (ED.pts.length) { guardar(); const nl = ED_.linha(d, ED.pts[ED.pts.length - 1], p, ED.cat); if (nl) nl.livre = 1; salvarLogo(); } ED.pts.push(p); }
-  else if (ED.ferr === 'mover' || ED.ferr === 'copiar') { if (!ED.sel.size) return toast('Selecione primeiro.'); if (!ED.pts.length) ED.pts.push(p);
+  if (ED.ferr === 'linha') { if (ED.pts.length) { guardar(); const nl = ED_.linha(d, ED.pts[ED.pts.length - 1], p, ED.cat); if (nl) nl.livre = 1; else descartar(); salvarLogo(); } ED.pts.push(p); }
+  else if (ED.ferr === 'mover' || ED.ferr === 'copiar') { if (!ED.pts.length) ED.pts.push(p);
     else { guardar(); const b = ED.pts[0], dx = p[0] - b[0], dy = p[1] - b[1], f = finalSel(), novos = ED_.mover(d, [...ED.sel], dx, dy, ED.ferr === 'copiar');
       for (const t of (f.gas || []).slice()) if (ED.sel.has(t.id)) { const n = ED.ferr === 'copiar' ? Object.assign({}, t, { id: 'g' + Date.now().toString(36) + novos.length }) : t; n.pts = t.pts.map(q => [q[0] + dx, q[1] + dy]); if (n !== t) { f.gas.push(n); novos.push(n.id); } }
-      for (const c of (f.cotas || []).slice()) if (ED.sel.has(c.id)) { const n = ED.ferr === 'copiar' ? CT_.nova(c.a, c.b, c.off, c.amb) : c; n.a = [c.a[0] + dx, c.a[1] + dy]; n.b = [c.b[0] + dx, c.b[1] + dy]; if (n !== c) { f.cotas.push(n); novos.push(n.id); } } if (ED.ferr === 'copiar') ED.sel = new Set(novos); salvarLogo(); ED.pts = []; if (ED.ferr === 'mover') ferramenta('sel'); } }
+      for (const c of (f.cotas || []).slice()) if (ED.sel.has(c.id)) { const n = ED.ferr === 'copiar' ? CT_.nova(c.a, c.b, c.off, c.amb) : c; n.a = [c.a[0] + dx, c.a[1] + dy]; n.b = [c.b[0] + dx, c.b[1] + dy]; n.mao = 1; if (n !== c) { f.cotas.push(n); novos.push(n.id); } } if (ED.ferr === 'copiar') ED.sel = new Set(novos); salvarLogo(); ED.pts = []; if (ED.ferr === 'mover') ferramenta('sel'); } }
   desenharEd(); infoEd();
 }
 function pontoTela(e) { const r = $('cv').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
@@ -707,7 +719,7 @@ function ligarEditor() {
   const cv = $('cv'), P = new Map(); let pan = null, pin = null;
   cv.oncontextmenu = e => e.preventDefault();
   cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); const [x, y] = pontoTela(e); P.set(e.pointerId, [x, y]);
-    if (P.size === 2) { const [a, b] = [...P.values()]; pin = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: S.view.s }; ED.jan = null; ED.arr = null; return; }
+    if (P.size === 2) { const [a, b] = [...P.values()]; pin = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: S.view.s }; ED.jan = null; if (ED.arr) { ED.arr = null; ED.pts = []; salvarLogo(); } return; }
     if (ED.ferr === 'contorno' && e.button === 2) { const i = finalSel().poly.findIndex(q => Math.hypot(SX(q[0]) - x, SY(q[1]) - y) < 14); if (i >= 0) return apagarCanto(i); }
     if (e.button === 1 || e.button === 2) { pan = { x, y, cx: S.view.cx, cy: S.view.cy }; return; }
     const d = desenhoSel(), w = [WX(x), WY(y)], tol = 10 / S.view.s, P1 = finalSel().poly;
@@ -719,7 +731,7 @@ function ligarEditor() {
         const k = ED_.tangentes(t.pts, t.r != null ? t.r : RAIO_TUBO, rsTubo(t, finalSel())).find(k => [k.T1, k.T2].some(v => Math.hypot(SX(v[0]) - x, SY(v[1]) - y) < 9));
         if (k) { guardar(); ED.arrT = { t, k, lado: Math.hypot(SX(k.T1[0]) - x, SY(k.T1[1]) - y) < 9 ? 1 : 2 }; return; } }
       // ponta de linha selecionada: arrastar
-      for (const l of d.linhas) if (ED.sel.has(l.id)) for (const k of ['a', 'b']) if (Math.hypot(SX(l[k][0]) - x, SY(l[k][1]) - y) < 10) { guardar(); ED.arr = { l, k }; ED.pts = [l[k === 'a' ? 'b' : 'a']]; return; }
+      for (const l of d.linhas) if (ED.sel.has(l.id)) for (const k of ['a', 'b']) if (Math.hypot(SX(l[k][0]) - x, SY(l[k][1]) - y) < 10) { guardar(); ED.arr = { l, k, x, y, moveu: false }; ED.pts = [l[k === 'a' ? 'b' : 'a']]; return; }
       // cota: arrastar leva a cota inteira para o lado (só no sentido perpendicular a ela; a medida não muda), para o número não cair em cima de nada
       const tH = acharTubo(finalSel(), w, tol), hL = tH && ED_.achar(d, w, tol, fora); if (tH && (!hL || tH.dd <= hL.dd)) {   // tubo por cima das linhas: vence o mais perto do clique
         if (!e.shiftKey) ED.sel.clear(); ED.sel.add(tH.id); if (!e.shiftKey) { guardar(); ED.arrS = { t: tH.t, i: tH.i, w0: w, a0: tH.t.pts[tH.i - 1].slice(), b0: tH.t.pts[tH.i].slice(), moveu: false };
@@ -728,7 +740,7 @@ function ligarEditor() {
       const h = ED_.achar(d, w, tol, fora) || (c => c && { id: c.id })(acharCota(finalSel(), w, tol)); if (h) { if (!e.shiftKey) ED.sel.clear(); ED.sel.has(h.id) && e.shiftKey ? ED.sel.delete(h.id) : ED.sel.add(h.id); desenharEd(); infoEd(); return; }
       if (!e.shiftKey) ED.sel.clear(); ED.jan = { a: w, b: w, x, y }; desenharEd(); infoEd(); return; }
     if (ED.ferr === 'aparar' || ED.ferr === 'estender') { const h = ED_.achar({ linhas: d.linhas, pecas: [], textos: [] }, w, tol, fora); if (!h) return toast('Clique numa linha.');
-      guardar(); const ok = ED.ferr === 'aparar' ? ED_.aparar(d, h.id, w) : ED_.estender(d, h.id, w); if (!ok) { ED.hist.pop(); toast(ED.ferr === 'estender' ? 'Nenhuma linha à frente para estender até ela.' : 'Nada a aparar.'); } else salvarLogo(); desenharEd(); return; }
+      guardar(); const ok = ED.ferr === 'aparar' ? ED_.aparar(d, h.id, w) : ED_.estender(d, h.id, w); if (!ok) { descartar(); toast(ED.ferr === 'estender' ? 'Nenhuma linha à frente para estender até ela.' : 'Nada a aparar.'); } else salvarLogo(); desenharEd(); return; }
     if (ED.ferr === 'contorno') { const P0 = finalSel().poly;
       for (let i = 0; i < P0.length; i++) if (Math.hypot(SX(P0[i][0]) - x, SY(P0[i][1]) - y) < 14) { guardar(); ED.polyAntes = P0.map(v => v.slice()); ED.arrP = i; ED.arrP0 = [x, y]; ED.vSel = i; desenharEd(); return; }
       ED.vSel = null;
@@ -740,6 +752,7 @@ function ligarEditor() {
     if (ED.ferr === 'alinhar') { let best = null, bd = tol; for (const sg of desenhoSel().linhas.concat(fundo())) { const dd = ED_.distSeg(w, sg.a, sg.b); if (dd < bd) { bd = dd; best = sg; } }
       ED.refAng = best ? Math.atan2(best.b[1] - best.a[1], best.b[0] - best.a[0]) : 0; ED.orto = true; ferramenta(ED.antes || 'linha'); infoEd();
       return toast(best ? 'Orto alinhado à linha: ' + angTxt(ED.refAng) + ' (e a perpendicular).' : 'Orto de volta ao horizontal/vertical.'); }
+    if ((ED.ferr === 'mover' || ED.ferr === 'copiar') && !ED.sel.size) { const h = acharTubo(finalSel(), w, tol) || ED_.achar(d, w, tol, fora) || acharCota(finalSel(), w, tol); if (!h) return toast('Clique no que vai ' + ED.ferr + '.'); ED.sel.add(h.id); desenharEd(); infoEd(); return; }
     clique(pontoMundo(x, y)); };
   cv.onpointermove = e => { const [x, y] = pontoTela(e); if (P.has(e.pointerId)) P.set(e.pointerId, [x, y]);
     if (pin && P.size === 2) { const [a, b] = [...P.values()]; S.view.s = Math.max(2, Math.min(4000, pin.s * Math.hypot(a[0] - b[0], a[1] - b[1]) / pin.d)); desenharEd(); return; }
@@ -757,14 +770,16 @@ function ligarEditor() {
       desenharEd(); return; }
     if (ED.arrC) { const k = ED.arrC, dx = k.b0[0] - k.a0[0], dy = k.b0[1] - k.a0[1], L = Math.hypot(dx, dy) || 1, n = [-dy / L, dx / L], dd = (WX(x) - k.w0[0]) * n[0] + (WY(y) - k.w0[1]) * n[1], r = v => Math.round(v * 1e4) / 1e4;
       k.c.a = [r(k.a0[0] + n[0] * dd), r(k.a0[1] + n[1] * dd)]; k.c.b = [r(k.b0[0] + n[0] * dd), r(k.b0[1] + n[1] * dd)]; if (Math.abs(dd) > 0.005) k.moveu = true; desenharEd(); return; }
+    if (ED.arr && !ED.arr.moveu && Math.hypot(x - ED.arr.x, y - ED.arr.y) < 4) return;   // tremida no clique: ainda não é arrastar
+    if (ED.arr) ED.arr.moveu = true;
     ED.cursor = pontoMundo(x, y); if (ED.arrP != null) { finalSel().poly[ED.arrP] = ED.cursor.map(v => Math.round(v * 1e4) / 1e4); desenharEd(); return; } if (ED.arr) { ED.arr.l[ED.arr.k] = ED.cursor.map(v => Math.round(v * 1e4) / 1e4); ED.arr.l.livre = 1; } desenharEd(); };
   const fim = e => { P.delete(e.pointerId); if (P.size < 2) pin = null; if (!P.size) pan = null;
-    if (ED.arr) { ED.arr = null; ED.pts = []; salvarLogo(); infoEd(); }
+    if (ED.arr) { const m = ED.arr.moveu; ED.arr = null; ED.pts = []; ED.snap = null; if (m) salvarLogo(); else descartar(); desenharEd(); infoEd(); }
     if (ED.arrT) { ED.arrT = null; ED.snap = null; salvarLogo(); infoEd(); desenharEd(); }
-    if (ED.arrS) { const k = ED.arrS; ED.arrS = null; if (k.moveu) salvarLogo(); else ED.hist.pop(); infoEd(); }
-    if (ED.arrC) { const k = ED.arrC; ED.arrC = null; if (k.moveu) salvarLogo(); else ED.hist.pop(); infoEd(); }
+    if (ED.arrS) { const k = ED.arrS; ED.arrS = null; if (k.moveu) salvarLogo(); else descartar(); infoEd(); }
+    if (ED.arrC) { const k = ED.arrC; ED.arrC = null; if (k.moveu) { k.c.mao = 1; salvarLogo(); } else descartar(); infoEd(); }   // mao: posta à mão, o Arrumar não mexe
     if (ED.arrP != null) { const P0 = finalSel().poly, i = ED.arrP, [x, y] = pontoTela(e); ED.arrP = null;
-      if (ED.arrP0 && Math.hypot(x - ED.arrP0[0], y - ED.arrP0[1]) < 4) { ED.hist.pop(); desenharEd(); infoEd(); return; }   // só um clique: canto selecionado
+      if (ED.arrP0 && Math.hypot(x - ED.arrP0[0], y - ED.arrP0[1]) < 4) { descartar(); desenharEd(); infoEd(); return; }   // só um clique: canto selecionado
       // solto em cima do canto vizinho: junta os dois
       const viz = [P0[(i - 1 + P0.length) % P0.length], P0[(i + 1) % P0.length]]; if (P0.length > 3 && viz.some(q => Math.hypot(SX(q[0]) - SX(P0[i][0]), SY(q[1]) - SY(P0[i][1])) < 10)) { P0.splice(i, 1); ED.vSel = null; toast('Cantos juntados.'); }
       trazerAreaNova(finalSel(), ED.polyAntes); RECS.delete(S.sel); salvarLogo(); desenharEd(); }
@@ -772,12 +787,14 @@ function ligarEditor() {
   cv.onpointerup = fim; cv.onpointercancel = fim;
   cv.ondblclick = e => { if (ED.ferr !== 'contorno') return; const P0 = finalSel().poly; if (P0.length <= 3) return; const [x, y] = pontoTela(e);
     const i = P0.findIndex(q => Math.hypot(SX(q[0]) - x, SY(q[1]) - y) < 14); if (i < 0) return; guardar(); P0.splice(i, 1); salvarLogo(); desenharEd(); };
-  cv.onwheel = e => { e.preventDefault(); const [x, y] = pontoTela(e), wx = WX(x), wy = WY(y); S.view.s = Math.max(2, Math.min(4000, S.view.s * Math.exp(-e.deltaY * 0.0015))); S.view.cx = wx - (x - CV.clientWidth / 2) / S.view.s; S.view.cy = wy + (y - CV.clientHeight / 2) / S.view.s; desenharEd(); };
+  cv.onwheel = e => { e.preventDefault(); const [x, y] = pontoTela(e), wx = WX(x), wy = WY(y); S.view.s = Math.max(2, Math.min(4000, S.view.s * Math.exp(-e.deltaY * (e.deltaMode ? 33 : 1) * 0.0015))); S.view.cx = wx - (x - CV.clientWidth / 2) / S.view.s; S.view.cy = wy + (y - CV.clientHeight / 2) / S.view.s; desenharEd(); };
 }
 // teclado: atalhos como no AutoCAD (letras + Enter/Espaço), números para distância, Esc, Delete, Ctrl+Z/Y, F8
 document.addEventListener('keydown', e => {
   const ae = document.activeElement; if (S.aba !== 'base' || !S.tipo || (ae && (/SELECT|TEXTAREA/.test(ae.tagName) || (ae.tagName === 'INPUT' && !/checkbox|radio|file/.test(ae.type))))) return;   // atalhos não roubam digitação de campos de texto
-  if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) { e.preventDefault(); return desfazer(e.key.toLowerCase() === 'y'); }
+  if (document.querySelector('dialog[open]') || (/^(Enter| )$/.test(e.key) && !ED.buf && ae && ae !== document.body && ae.matches(':focus-visible'))) return;   // janela aberta, ou botão escolhido com Tab: a tecla é dele
+  if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) { e.preventDefault(); return desfazer(e.shiftKey || e.key.toLowerCase() === 'y'); }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'F8') { e.preventDefault(); ED.orto = !ED.orto; $('edOrto').setAttribute('aria-pressed', ED.orto); return; }
   if (e.key === 'Escape') { ED.buf = ''; if (ED.pts.length || ED.ferr !== 'sel') ferramenta('sel'); else { ED.sel.clear(); desenharEd(); infoEd(); } return; }
   if (e.key === 'Delete' || (e.key === 'Backspace' && !ED.buf)) { e.preventDefault(); return ED.ferr === 'contorno' && ED.vSel != null ? apagarCanto(ED.vSel) : apagarSel(); }
