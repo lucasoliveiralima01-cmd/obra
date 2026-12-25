@@ -156,15 +156,28 @@ test('nome do cômodo sai de cima do tubo, sem atravessar parede', () => {
   assert.ok(nome(false) < 3, 'sem tubo, fica no lugar: ' + nome(false)); assert.ok(nome(true) > 3 && nome(true) < 36, 'com o tubo, sai de cima: ' + nome(true));
 });
 
-test('LAJE TÉCNICA: gira ou quebra para caber fora da máquina e não sai da laje; sem lugar, não sai na folha', () => {
+test('LAJE TÉCNICA: gira ou quebra para caber fora da máquina e fica na laje; sem lugar nela, sai encostada do lado de fora, com fio', () => {
   // laje de 3 x 1 m embaixo da sala; a máquina ocupa o meio e a parte direita
-  const nome = maqs => { let fs = 0; const r = [], pdf = new Proxy({ setFontSize: v => { fs = v; }, getTextWidth: t => t.length * fs * 0.2, splitTextToSize: t => [t], text: (t, x, y, o) => { if (/LAJE|TÉCNICA/.test(t)) r.push([t, x, y, (o || {}).angle || 0]); } }, { get: (o, k) => o[k] || (() => pdf) }); let ref;
+  const nome = maqs => { let fs = 0; const r = [], fios = [], pdf = new Proxy({ line: (...l) => fios.push(l), setFontSize: v => { fs = v; }, getTextWidth: t => t.length * fs * 0.2, splitTextToSize: t => [t], text: (t, x, y, o) => { if (/LAJE|TÉCNICA/.test(t)) r.push([t, x, y, (o || {}).angle || 0]); } }, { get: (o, k) => o[k] || (() => pdf) }); let ref;
     const rec = { bb: [0, -1, 9, 6], pecas: [], textos: [{ k: 'nome', t: 'LAJE TÉCNICA', x: 1.5, y: -0.5, h: 0.1, rot: 0 }], linhas: [{ cat: 'parede', segs: [[0, 0, 9, 0], [9, 0, 9, 6], [9, 6, 0, 6], [0, 6, 0, 0]], pts: [] }, { cat: 'esquadria', segs: [[0, 0, 0, -1], [0, -1, 3, -1], [3, -1, 3, 0]], pts: [] }] };
-    F.prancha(pdf, { formato: 'a3', orient: 'paisagem', recorte: rec, d: {}, obstaculos: (X, Y) => { ref = [X(0), Y(0), X(3), Y(-1)]; return { segs: [], caixas: maqs.map(m => [X(m[0]), Y(m[3]), X(m[2]), Y(m[1])]) }; } }); return { r, ref }; };
+    F.prancha(pdf, { formato: 'a3', orient: 'paisagem', recorte: rec, d: {}, obstaculos: (X, Y) => { ref = [X(0), Y(0), X(3), Y(-1)]; return { segs: [], caixas: maqs.map(m => [X(m[0]), Y(m[3]), X(m[2]), Y(m[1])]) }; } }); return { r, ref, fios }; };
   assert.strictEqual(nome([]).r.length, 1); const { r, ref } = nome([[0.8, -0.9, 3, -0.1]]); assert.ok(r.length && r.every(t => t[1] > ref[0] && t[1] < ref[0] + (ref[2] - ref[0]) * 0.27 && t[2] > ref[1] && t[2] < ref[3]), JSON.stringify([r, ref]));
-  assert.strictEqual(nome([[0.1, -0.9, 2.9, -0.1]]).r.length, 0);
+  const c = nome([[0.1, -0.9, 2.9, -0.1]]), [x0, y0, x1, y1] = c.ref, dentro = (x, y) => x > x0 && x < x1 && y > y0 && y < y1; assert.ok(c.r.length && c.r.every(t => !dentro(t[1], t[2])), 'o nome nunca some: ' + JSON.stringify(c.r));
+  assert.ok(c.fios.some(([a, b, d, e]) => !dentro(a, b) && dentro(d, e) && Math.hypot(a - d, b - e) < 8), 'fio curto do nome até a laje');
 });
 
 test('número da cota: anda na linha para sair de cima da louça', () => {
   const C = globalThis.AB2Cotas, ts = [], pdf = new Proxy({}, { get: (o, k) => k === 'text' ? (t, x) => ts.push(x) : () => {} }), c = C.nova([0, 0], [60, 0], 0); C.desenharPdf(pdf, v => v, v => v, c, null, null, { pecas: [[12, -8, 48, 8]] }); assert.ok(ts[0] < 9 || ts[0] > 51, 'x = ' + ts[0]);
+});
+
+test('nome e número da cota: o nome deixa lugar para o número, e o número não sai sobre o nome', () => {
+  const C = globalThis.AB2Cotas, Y = v => 100 - v, X = v => v, cota = C.nova([0, 0], [12, 0], 0), l = C.lugaresNum(X, Y, [cota], null, []); assert.ok(l.length === 1 && l[0].length);
+  assert.ok(C.lugaresNum(X, Y, [cota], null, [[0, 97.75, 12, 97.75]])[0].length < l[0].length, 'em cima de parede não conta como lugar');
+  // número com duas saídas: em cima do nome ou de duas paredes
+  const ts = [], pdf = new Proxy({}, { get: (o, k) => k === 'text' ? (t, x) => ts.push(x) : () => {} }), nome = { c: [30, -2.25], u: [1, 0], hw: 20, hh: 1.5 };
+  C.desenharPdf(pdf, X, v => -v, C.nova([0, 0], [60, 0], 0), null, null, { caixas: [nome], paredes: [[0, -2, 9, -2], [51, -2, 60, -2], [0, -2.5, 9, -2.5], [51, -2.5, 60, -2.5]] }); assert.ok(ts[0] < 10 || ts[0] > 50, 'x = ' + ts[0]);
+  // na prancha: a linha da cota passa longe do nome, mas o número só cabe onde ele está
+  const onde = numeros => { let p; const q = new Proxy({ getTextWidth: t => t.length, splitTextToSize: t => [t], text: (t, x, y) => { if (t === 'BANHO') p = [x, y]; } }, { get: (o, k) => o[k] || (() => q) }); let ref;
+    F.prancha(q, { formato: 'a3', orient: 'paisagem', d: {}, recorte: { bb: [0, 0, 9, 6], pecas: [], textos: [{ k: 'nome', t: 'BANHO', x: 4.5, y: 3, h: 0.1, rot: 0 }], linhas: [{ cat: 'parede', segs: [[0, 0, 9, 0], [9, 0, 9, 6], [9, 6, 0, 6], [0, 6, 0, 0]], pts: [] }] }, obstaculos: (X, Y) => { ref = [X(4.5), Y(3)]; return { segs: [], tubos: false, numeros: numeros ? [[[ref[0] - 2, ref[1] - 1, ref[0] + 2, ref[1] + 1]]] : [] }; } }); return Math.hypot(p[0] - ref[0], p[1] - ref[1]); };
+  assert.ok(onde(false) < 2 && onde(true) > 2, 'o nome sai do único lugar do número');
 });

@@ -1466,7 +1466,7 @@ function paramsPrancha(f = finalSel(), ap = aptoPr(f), dk = folhaPr()) {
   const p = S.pr, uni = ap ? S.unis[ap] || { medidas: {} } : null, cs = cotasQueSaem(f, uni, ap), des = desPr(f, ap, dk), med = dataMedida(f, ap, dk), data = hoje(med), revs = revsPr(des, data);
   const notas = cfgPr('notas').split('\n').map(s => s.trim()).filter(Boolean);
   const pav = ap ? ap.slice(0, -f.final.length) : '';
-  const rec0 = recorte(f, pav); let rec = Object.assign({}, rec0, { bb: caixaFolha(f, ap, uni, dk, cs, rec0.bb) }), camada = { obstaculos: (X, Y) => ({ tubos: false, segs: cs.flatMap(c => { const { p1, p2 } = CT_.linha(c); return [[p1, p2], [c.a, p1], [c.b, p2]].filter(([a, b]) => ED_.dist(a, b) > 0.01).map(([a, b]) => [X(a[0]), Y(a[1]), X(b[0]), Y(b[1])]); }) }),   // o nome do cômodo desvia das linhas de cota
+  const rec0 = recorte(f, pav); let rec = Object.assign({}, rec0, { bb: caixaFolha(f, ap, uni, dk, cs, rec0.bb) }), camada = { obstaculos: (X, Y, k, paredes) => ({ tubos: false, numeros: CT_.lugaresNum(X, Y, cs, uni, paredes), segs: cs.flatMap(c => { const { p1, p2 } = CT_.linha(c); return [[p1, p2], [c.a, p1], [c.b, p2]].filter(([a, b]) => ED_.dist(a, b) > 0.01).map(([a, b]) => [X(a[0]), Y(a[1]), X(b[0]), Y(b[1])]); }) }),   // o nome do cômodo desvia das linhas de cota
     desenhar: (pdf, X, Y, k, m) => CT_.desenharPdf(pdf, X, Y, cs, uni, PR.PT, m) };
   // orientação automática: uma só para todas as folhas do apartamento
   const orAuto = () => PR.orientar(cfgPr('formato'), [...new Set([...folhasDe(f), dk || ''])].map(d => { const b = caixaFolha(f, ap, uni, d, cs, rec0.bb); return [b[2] - b[0], b[3] - b[1], !!d]; }));
