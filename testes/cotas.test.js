@@ -119,3 +119,17 @@ test('parede movida: a ponta da cota vai com a face, com o mesmo id; Arrumar em 
   assert.deepStrictEqual(nv.map(cm).sort(), [290, 300, 300, 310]); assert.deepStrictEqual(velhas.map(v => cm(nv.find(c => c.id === v.id))), [310, 290, 300], 'a mesma cota (e a medida dela) na face nova');
   assert.strictEqual(roda(JSON.parse(JSON.stringify(velhas))).length, 4, 'Propor também não dobra');
 });
+
+test('shaft sai do desenho atual: parede fina movida 12 cm não vira shaft pelo miolo antigo; o shaft movido continua sendo', () => {
+  // cômodo de 5 x 3 com um banho à direita (parede de 10 cm em x = 3) e um shaft de 30 x 20 no canto
+  const base = d => ({ bb: [-0.15, -0.15, 5.15, 3.15], linhas: [[[-0.15, -0.15], [5.15, -0.15], [5.15, 3.15], [-0.15, 3.15], [-0.15, -0.15]], [[0, 0], [3 + d, 0], [3 + d, 1.3], [3.1 + d, 1.3], [3.1 + d, 0], [5, 0], [5, 3], [0, 3], [0, 0]], [[3 + d, 0], [3.1 + d, 0]], [[0, 2.8], [0.3, 2.8], [0.3, 3]], [[0, 2.85], [0.25, 2.85], [0.25, 3]]].map(pts => ({ cat: 'parede', pts })), textos: [{ k: 'nome', t: 'STUDIO', x: 1.5, y: 1.5, h: 0.1 }] });
+  const P = [[-0.15, -0.15], [5.15, -0.15], [5.15, 3.15], [-0.15, 3.15]], b0 = base(0), R = B.raster(b0, 0.05), rec = b => ({ bb: b.bb, linhas: [{ cat: 'parede', segs: b.linhas.flatMap(l => l.pts.slice(1).map((q, i) => [...l.pts[i], ...q])) }] });
+  const s = (d, shafts) => C.propor(R, P, rec(base(d)).linhas[0].segs, b0.textos, B.dentro, [], [], [], [], false, { shafts }).filter(c => c.g === 's').map(c => C.valor(c).proj).sort();
+  assert.deepStrictEqual(s(0, B.shaftsDe(rec(b0))), s(0, B.shafts(b0)), 'sem mexer, os mesmos da planta');
+  assert.ok(s(0, B.shaftsDe(rec(b0))).length, 'o shaft do canto é achado');
+  for (const d of [-0.12, -0.09, -0.06, 0.12]) assert.deepStrictEqual(s(d, B.shaftsDe(rec(base(d)))), s(0, B.shafts(b0)), 'parede movida ' + d);
+  // a parede do canto (x = 0) sai 10 cm e a do shaft não estica: o shaft continua com as duas cotas
+  const solta = base(0); solta.linhas = [...[[[0, 0], [0, 3]], [[0, 0], [3, 0], [3, 1.3], [3.1, 1.3], [3.1, 0], [5, 0], [5, 3], [0, 3]], [[0.1, 2.8], [0.3, 2.8], [0.3, 3]], [[0.1, 2.85], [0.25, 2.85], [0.25, 3]]].map(pts => ({ cat: 'parede', pts }))];
+  assert.strictEqual(B.shaftsDe(rec(solta)).bb.size, 1, 'ponta solta de 10 cm conta como encostada');
+  assert.ok([-0.12, -0.09, -0.06].some(d => s(d, B.shafts(b0)).includes(130)), 'com os shafts da planta importada a parede de 130 entrava como shaft');
+});

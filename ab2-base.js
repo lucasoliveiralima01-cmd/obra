@@ -342,12 +342,21 @@
       for (let c = F.regs[l].ini; c < F.lab.length; c++) if (F.lab[c] === l) { const x = F.x0 + (c % F.W + 0.5) * F.g, y = F.y0 + (Math.floor(c / F.W) + 0.5) * F.g; if (!dentro(x, y, P)) continue; n++; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
       if (n > 250) o.push({ x: r3((x0 + x1) / 2), y: r3((y0 + y1) / 2), h: (nomes[0] || { h: 0.1 }).h, rot: y1 - y0 > x1 - x0 ? Math.PI / 2 : 0, t: 'LAJE TÉCNICA', k: 'nome' }); }
     return o; }
+  /* a ponta solta a até 15 cm de uma linha, na direção dela, conta como encostada: a parede da divisa anda e a do shaft, que não estica, fica curta.
+     A que passou da parede (cruza uma linha nos últimos 15 cm) fica como está */
+  function encostar(S) { const F = 0.15, ate = (ax, ay, bx, by) => { const L = Math.hypot(bx - ax, by - ay), u = [(bx - ax) / L, (by - ay) / L]; let m = F; if (L < 0.05) return [bx, by];
+      for (const s of S) { const w = [s[2] - s[0], s[3] - s[1]], d = u[0] * w[1] - u[1] * w[0], q = [s[0] - bx, s[1] - by]; if (Math.abs(d) < 1e-6) continue; const t = (q[0] * w[1] - q[1] * w[0]) / d, k = (q[0] * u[1] - q[1] * u[0]) / d, f = 0.005 / Math.hypot(...w); if (t > -Math.min(F, L - 0.005) && t < m && k > -f && k < 1 + f) m = t; }
+      return m > 0.005 && m < F ? [bx + u[0] * m, by + u[1] * m] : [bx, by]; };
+    return S.map(s => [...ate(s[2], s[3], s[0], s[1]), ...ate(...s)]); }
+  // os shafts do desenho atual de um final (rec: o recorte, editado ou não), e não os da planta importada: a parede movida leva o miolo dela junto
+  const shaftsDe = rec => shafts({ bb: rec.bb, linhas: encostar(rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs)).map(s => ({ cat: 'parede', pts: [[s[0], s[1]], [s[2], s[3]]] })).concat(rec.linhas.filter(l => l.cat === 'pilar' && l.fechado)) });
   /* shafts: os vãos fechados por parede, de 5 cm a 1 m² e sem pilar dentro. em(x, y): qual deles está no ponto (-1: nenhum); bb: a caixa de cada um.
      Quem decide se é shaft de um cômodo é AB2Cotas: a chapa fina com o vão atrás */
   const SHAFTS = new WeakMap();
   function shafts(base) { if (SHAFTS.has(base)) return SHAFTS.get(base); const F = gradeFina(base), bb = new Map(), pil = new Set(base.linhas.filter(l => l.cat === 'pilar' && l.fechado).map(l => { const c = F.cel(...centroPil(l.pts)); return c < 0 ? -1 : F.lab[c]; }));
     F.regs.forEach((r, l) => { if (!r.fora && r.area > 0.01 && r.area < 1 && r.larg > 0.05 && !pil.has(l)) bb.set(l, [1e9, 1e9, -1e9, -1e9]); });
     for (let c = 0; c < F.lab.length; c++) { const q = bb.get(F.lab[c]); if (!q) continue; const x = F.x0 + (c % F.W) * F.g, y = F.y0 + Math.floor(c / F.W) * F.g; q[0] = Math.min(q[0], x); q[1] = Math.min(q[1], y); q[2] = Math.max(q[2], x + F.g); q[3] = Math.max(q[3], y + F.g); }
+    for (const [l, q] of bb) if (F.regs[l].area < 0.5 * (q[2] - q[0]) * (q[3] - q[1])) bb.delete(l);   // em L ou em volta de outro vão: é o miolo da parede
     const o = { bb, em: (x, y) => { const c = F.cel(x, y); return c >= 0 && bb.has(F.lab[c]) ? F.lab[c] : -1; } }; SHAFTS.set(base, o); return o; }
   // região da grade fina no ponto ou, em cima de uma linha, a mais perto até 30 cm (-1: nenhuma)
   function regiaoEm(F, x, y) { let best = -1, bd = 0.3; for (let j = -15; j <= 15; j++) for (let i = -15; i <= 15; i++) { const d = Math.hypot(i, j) * F.g, c = d < bd ? F.cel(x + i * F.g, y + j * F.g) : -1; if (c >= 0 && F.lab[c] >= 0) { bd = d; best = F.lab[c]; } } return best; }
@@ -505,5 +514,5 @@
     return { mudou, dois };
   }
 
-  root.AB2Base = { shafts, nomear, somas, juntarPlantas, pilarNoContorno, pedacoPilar, recortarPoli, folhasFalsas, centroPil, raster, recuarPontas, montarBase, proporFinais, recorteFinal, cortarSeg, dentro, categoria, familia, tipoTexto, unidadeDe, titulos, area, FAMS: FAMS.map(f => f[0]), FAMS_FIXAS: ['Vaso sanitário', 'Pia e cuba', 'Tanque', 'Chuveiro'] };
+  root.AB2Base = { shafts, shaftsDe, encostar, nomear, somas, juntarPlantas, pilarNoContorno, pedacoPilar, recortarPoli, folhasFalsas, centroPil, raster, recuarPontas, montarBase, proporFinais, recorteFinal, cortarSeg, dentro, categoria, familia, tipoTexto, unidadeDe, titulos, area, FAMS: FAMS.map(f => f[0]), FAMS_FIXAS: ['Vaso sanitário', 'Pia e cuba', 'Tanque', 'Chuveiro'] };
 })(typeof window !== 'undefined' ? window : globalThis);

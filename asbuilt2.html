@@ -882,9 +882,9 @@ function apagarCanto(i) { const P0 = finalSel().poly; if (i == null || i < 0 || 
   if (ED.ferr !== 'contorno') ferramenta('contorno'); guardar(); P0.splice(i, 1); ED.vSel = null; RECS.delete(S.sel); salvarLogo(); desenharEd(); }
 // cotas do final com as propostas que faltam, medidas no desenho atual (editado ou automático); as que já existem ficam
 let RASTER = null; const raster = () => RASTER && RASTER.base === S.tipo.base ? RASTER.R : (RASTER = { base: S.tipo.base, R: B.raster(S.tipo.base, 0.05) }).R;
-function proporCotas(f, arrumar, classes) { const rec = recorte(f), segs = rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs), esq = rec.linhas.filter(l => l.cat === 'esquadria').flatMap(l => l.segs), portas = S.tipo.base.linhas.filter(l => l.cat === 'esquadria' && l.pts.length >= 6 && l.pts.some(q => B.dentro(q[0], q[1], f.poly))).map(l => l.pts);   // arcos das portas: do DXF (o desenho editado guarda trechos soltos)
+function proporCotas(f, arrumar, classes) { const rec = recorte(f), segs = B.encostar(rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs)), esq = rec.linhas.filter(l => l.cat === 'esquadria').flatMap(l => l.segs), portas = S.tipo.base.linhas.filter(l => l.cat === 'esquadria' && l.pts.length >= 6 && l.pts.some(q => B.dentro(q[0], q[1], f.poly))).map(l => l.pts);   // arcos das portas: do DXF (o desenho editado guarda trechos soltos)
   const medidas = new Set(Object.keys(S.unis).filter(id => id.slice(-f.final.length) === f.final).flatMap(id => Object.keys(S.unis[id].medidas || {}).filter(k => S.unis[id].medidas[k] != null && S.unis[id].medidas[k] !== '')));
-  return CT_.propor(raster(), f.poly, segs, textosDe(f), B.dentro, esq, portas, S.tipo.base.pecas, classes ? f.cotas.filter(c => !c.g && !c.mao && !c.disc) : f.cotas, arrumar, { medidas, classes, shafts: B.shafts(S.tipo.base) }); }
+  return CT_.propor(raster(), f.poly, segs, textosDe(f), B.dentro, esq, portas, S.tipo.base.pecas, classes ? f.cotas.filter(c => !c.g && !c.mao && !c.disc) : f.cotas, arrumar, { medidas, classes, shafts: B.shaftsDe(rec) }); }
 // tipo das cotas gravadas sem marca (g): calculado na leitura, nada é gravado
 const CLASSES = new Map(); function classesDe(f) { const v = (f.cotas || []).filter(c => !c.g && !c.mao && !c.disc); if (!v.length) return null; const sig = JSON.stringify([v.map(c => [c.id, c.a, c.b]), f.poly]), k = CLASSES.get(f.final); if (k && k.sig === sig && k.base === S.tipo.base) return k.m;
   const m = proporCotas(f, false, new Map()); CLASSES.set(f.final, { sig, base: S.tipo.base, m }); return m; }
@@ -1446,26 +1446,28 @@ const folhaPr = () => { const k = discPr(); if (k !== 'hidraulica' || S.pr.sis =
 // folha, orientação e notas ficam no modelo da obra: as mesmas para todos e na próxima vez que abrir. A escala não: cada apartamento tem a sua
 const PR_PADRAO = { cotas: 'completa', formato: 'a3', orient: 'auto', notas: 'Medidas em centímetros.', norte: '90' /* nesta obra o norte é o lado do final 12 (direita da planta) */ }, cfgPr = k => S.modelo[k] ?? PR_PADRAO[k];
 const doSelo = () => { const m = S.modelo; return { empresa: m.empresa, empreendimento: m.empreendimento, endereco: m.endereco, proprietario: m.proprietario, responsavel: m.responsavel, registro: m.registro, art: m.art, assinatura: m.assinatura, logoEmpresa: m.logoEmpresa, logoEmpreendimento: m.logoEmpreendimento }; };
+const itensFolha = (f, ap, uni, dk) => { const k0 = discDa(dk); return { pts: (ap ? pontosDe(k0, f, uni) : DI_.pontosDisc(S.tipo, k0).filter(q => q.final === f.final)).filter(q => doSis(dk, q)), tubos: DI_.tubosDe(f, k0).filter(t => t.pts.length > 1 && doSis(dk, t)) }; };
+/* até onde vai o desenho de uma folha: b é a planta. Na arquitetura, a cota puxada para fora do contorno também conta (senão cai em cima do selo).
+   Nas instalações, a condensadora na laje técnica e o medidor no armário do corredor (a máquina com a medida dela; o símbolo com 25 cm de folga) e os tubos */
+function caixaFolha(f, ap, uni, dk, cs, b) { const it = dk && itensFolha(f, ap, uni, dk), xy = !dk ? cs.flatMap(c => { const l = CT_.linha(c); return [l.p1, l.p2]; }).flatMap(v => [[v[0] - 0.05, v[1] - 0.05], [v[0] + 0.05, v[1] + 0.05]])
+    : it.pts.flatMap(q => /^(evapora|condensa)dora$/.test(q.k) ? DI_.maquina(q).q : [[q.x - 0.25, q.y - 0.25], [q.x + 0.25, q.y + 0.25]]).concat(it.tubos.flatMap(t => t.pts));
+  return [Math.min(b[0], ...xy.map(v => v[0])), Math.min(b[1], ...xy.map(v => v[1])), Math.max(b[2], ...xy.map(v => v[0])), Math.max(b[3], ...xy.map(v => v[1]))]; }
 function paramsPrancha(f = finalSel(), ap = aptoPr(f), dk = folhaPr()) {
   const p = S.pr, uni = ap ? S.unis[ap] || { medidas: {} } : null, cs = cotasQueSaem(f, uni, ap), des = desPr(f, ap, dk), med = dataMedida(f, ap, dk), data = hoje(med), revs = revsPr(des, data);
   const notas = cfgPr('notas').split('\n').map(s => s.trim()).filter(Boolean);
   const pav = ap ? ap.slice(0, -f.final.length) : '';
-  let rec = recorte(f, pav), camada = { desenhar: (pdf, X, Y, k, m) => CT_.desenharPdf(pdf, X, Y, cs, uni, PR.PT, m) };
-  if (!dk) { const xy = cs.flatMap(c => { const l = CT_.linha(c); return [l.p1, l.p2]; }), b = rec.bb;   // cota puxada para fora do contorno também conta: senão cai em cima do selo
-    rec = Object.assign({}, rec, { bb: [Math.min(b[0], ...xy.map(v => v[0] - 0.05)), Math.min(b[1], ...xy.map(v => v[1] - 0.05)), Math.max(b[2], ...xy.map(v => v[0] + 0.05)), Math.max(b[3], ...xy.map(v => v[1] + 0.05))] }); }
-  if (dk) { const k0 = discDa(dk), pts = (ap ? pontosDe(k0, f, uni) : DI_.pontosDisc(S.tipo, k0).filter(q => q.final === f.final)).filter(q => doSis(dk, q));
-    const tubos = DI_.tubosDe(f, k0).filter(t => t.pts.length > 1 && doSis(dk, t));
-    // condensadora na laje técnica, medidor no armário do corredor: a folha vai até eles (a máquina com a medida dela; o símbolo com 25 cm de folga) e até os tubos
-    const xy = pts.flatMap(q => /^(evapora|condensa)dora$/.test(q.k) ? DI_.maquina(q).q : [[q.x - 0.25, q.y - 0.25], [q.x + 0.25, q.y + 0.25]]).concat(tubos.flatMap(t => t.pts)), b = rec.bb;
-    rec = Object.assign({}, rec, { bb: [Math.min(b[0], ...xy.map(v => v[0])), Math.min(b[1], ...xy.map(v => v[1])), Math.max(b[2], ...xy.map(v => v[0])), Math.max(b[3], ...xy.map(v => v[1]))] });
-    const parS = rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs || []); rec.textos = DI_.desviarNomes(rec.textos, pts, parS.concat(segsTubos(tubos)), rec.bb);
-    const tamS = k => Math.max(0.55, Math.min(1.1, k / 22)), linhas = DI_.legendaTubos(tubos, pts), folhaOri = cfgPr('orient') === 'auto' ? PR.orientar(cfgPr('formato'), rec.bb[2] - rec.bb[0], rec.bb[3] - rec.bb[1], true) : cfgPr('orient');
+  const rec0 = recorte(f, pav); let rec = Object.assign({}, rec0, { bb: caixaFolha(f, ap, uni, dk, cs, rec0.bb) }), camada = { obstaculos: (X, Y) => ({ tubos: false, segs: cs.flatMap(c => { const { p1, p2 } = CT_.linha(c); return [[p1, p2], [c.a, p1], [c.b, p2]].filter(([a, b]) => ED_.dist(a, b) > 0.01).map(([a, b]) => [X(a[0]), Y(a[1]), X(b[0]), Y(b[1])]); }) }),   // o nome do cômodo desvia das linhas de cota
+    desenhar: (pdf, X, Y, k, m) => CT_.desenharPdf(pdf, X, Y, cs, uni, PR.PT, m) };
+  // orientação automática: uma só para todas as folhas do apartamento
+  const orAuto = () => PR.orientar(cfgPr('formato'), [...new Set([...folhasDe(f), dk || ''])].map(d => { const b = caixaFolha(f, ap, uni, d, cs, rec0.bb); return [b[2] - b[0], b[3] - b[1], !!d]; }));
+  const ori = () => cfgPr('orient') === 'auto' ? orAuto() : cfgPr('orient');
+  if (dk) { const k0 = discDa(dk), { pts, tubos } = itensFolha(f, ap, uni, dk), parS = rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs || []);
+    const tamS = k => Math.max(0.55, Math.min(1.1, k / 22)), linhas = DI_.legendaTubos(tubos, pts), folhaOri = ori();
     if (dk === 'gas' && tubos.length) { if (ED_.conexoes(tubos).tes.length) linhas.push({ nome: 'Conexão em T', desenho: (d, a, b) => desenharT(d, a + 4, b - 0.6, [[1, 0], [-1, 0], [0, -1]], 0.75) }); if (joelhos(f).length) linhas.push({ nome: 'Joelho (o tubo sobe na parede)', desenho: (d, a, b) => desenharJoelho(d, a + 4, b, 0.9) }); }
     const fora = foraDe(f, tubos); if (fora.length) linhas.push({ nome: 'O tubo segue para fora do apartamento', desenho: (d, a, b) => { d.setLineWidth(0.5); d.line(a, b, a + 6, b); DI_.desenharQuebra(d, a + 6, b, 1, 0, DI_.corTubo(fora[0][4]), 0.9); } });
     const obstaculos = (X, Y, k) => ({ segs: segsTubos(tubos).map(q => [X(q[0]), Y(q[1]), X(q[2]), Y(q[3])]), caixas: DI_.filas(X, Y, pts, AP_, tamS(k)) });   // tubos e símbolos na folha: o nome do cômodo desvia deles
     camada = { opacidadeBase: 0.4, obstaculos, desenhar: (pdf, X, Y, k, m) => { const cam = desenharTubosPdf(pdf, X, Y, f, tubos), evitar = [...cam.values()].flatMap(v => v.q.slice(1).map((q, i) => [...v.q[i], ...q])).concat(parS), F = PR.folha(cfgPr('formato'), folhaOri), leg = F.area[0] + F.area[2] - 60; CT_.desenharPdf(pdf, X, Y, cotasDisc(f, k0).filter(c => cotaNaFolha(f, dk, c)), uni, PR.PT, m); DI_.desenharPontos(pdf, X, Y, pts, uni, AP_, tamS(k), PR.PT, null, null, evitar, [[leg, 0, leg + 99, 999]].concat(((m && m.caixas) || []).map(q => { const a = Math.abs(q.u[0]) * q.hw + Math.abs(q.u[1]) * q.hh, b = Math.abs(q.u[1]) * q.hw + Math.abs(q.u[0]) * q.hh; return [q.c[0] - a, q.c[1] - b, q.c[0] + a, q.c[1] + b]; }))); }, legenda: (pdf, x, y, w, h, k) => DI_.desenharLegenda(pdf, x, y, w, pts, AP_, PR.PT, '', h, linhas, k && tamS(k)) }; }
-  const or = cfgPr('orient'), bb = rec.bb;
-  return Object.assign({ formato: cfgPr('formato'), orient: or === 'auto' ? PR.orientar(cfgPr('formato'), bb[2] - bb[0], bb[3] - bb[1], !!camada.legenda) : or, escala: +p.escala || 0, recorte: rec, vis: S.tipo.vis, chave: chaveDe(f.final, pav),
+  return Object.assign({ formato: cfgPr('formato'), orient: ori(), escala: +p.escala || 0, recorte: rec, vis: S.tipo.vis, chave: chaveDe(f.final, pav),
     mesmoComodo: (a, b) => { const R = raster(), l = q => { const c = R.cel(...q); return c < 0 ? -1 : R.lab[c]; }; return l(a) === l(b); },
     notas, revisoes: revs, norte: cfgPr('norte'),
     d: { ...doSelo(), conteudo: conteudoPr(dk), unidade: ap || faixa(f), pavimentos: ap ? ap.slice(0, -f.final.length) + 'º' : pavsTexto(f), rotuloData: med ? 'Data da medição' : 'Data', data,

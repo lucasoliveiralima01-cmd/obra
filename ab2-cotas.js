@@ -76,9 +76,10 @@
     if (u[0] < -1e-6 || (Math.abs(u[0]) < 1e-6 && y < 0)) u = [-u[0], -u[1]]; const d = (LETRA / 2 + 1) / k, n = baixo ? [u[1], -u[0]] : [-u[1], u[0]];
     return { c: [sg[0] + (sg[2] - sg[0]) * t + n[0] * d, sg[1] + (sg[3] - sg[1]) * t + n[1] * d], u, hw: (larg / 2 + 0.4) / k, hh: (LETRA / 2 + 0.25) / k }; }
   const posicoes = (L, larg, k) => { const f = (larg / 2 + 1.6) / k / L, dentro = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.12, 0.88].filter(t => Math.min(t, 1 - t) * L > (larg / 2 + 0.8) / k || t === 0.5); return L * k < larg + 9 ? dentro.concat(1 + f, -f) : dentro; };
-  // o que o número encontra ali: parede, outro número ou nome (não pode); linha de cota, porta ou louça (melhor não)
+  // o que o número encontra ali: parede, outro número ou nome (não pode); linha de cota, porta ou louça (melhor não); caixas: a de cada louça (na cota curta não: sairia para dentro da parede)
   function custoNum(q, m) { let v = 0; const conta = (ls, peso, max) => { let n = 0; for (const s of ls) if (bate(q, s) && ++n >= max) break; v += n * peso; };
-    conta(m.paredes, 8, 2); conta(m.nums, 8, 2); conta(m.nomes, 8, 1); conta(m.linhas, 4, 2); if (m.pecas) conta(m.pecas, 0.5, 3); return v; }
+    conta(m.paredes, 8, 2); conta(m.nums, 8, 2); conta(m.nomes, 8, 1); conta(m.linhas, 4, 2); if (m.pecas) conta(m.pecas, 0.5, 3);
+    if (m.caixas) { const [x, y] = q.c, a = Math.abs(q.u[0]) * q.hw + Math.abs(q.u[1]) * q.hh, b = Math.abs(q.u[1]) * q.hw + Math.abs(q.u[0]) * q.hh; if (m.caixas.some(c => c[0] < x + a && c[2] > x - a && c[1] < y + b && c[3] > y - b)) v += 3; } return v; }
   const pontoDe = (R, c) => { const x = c % R.W; return [R.x0 + (x + 0.5) * R.g, R.y0 + ((c - x) / R.W + 0.5) * R.g]; };
   const ehDoFinal = (R, cels, P, dentro) => cels.filter((c, i) => i % 7 === 0 && dentro(...pontoDe(R, c), P)).length >= 0.6 * cels.length / 7;
   // nomes de cada cômodo (região da grade): Map região → [[célula do texto, nome]]
@@ -139,7 +140,7 @@
       /* cada cota vai para o lugar mais livre entre as opções [cota, custo]: em linha com as vizinhas (cadeia), longe das paralelas, sem
          cruzar louça, e com o número fora de parede, nome, porta e outro número. Depois de todas postas, cada uma escolhe de novo, já vendo as outras. */
       const perto = s => { const m = 0.6; return Math.max(s[0], s[2]) > cx0 - m && Math.min(s[0], s[2]) < cx1 + m && Math.max(s[1], s[3]) > cy0 - m && Math.min(s[1], s[3]) < cy1 + m; }, [cx0, cx1, cy0, cy1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-      const paredes = segs.filter(perto), louca = (pecas || []).flatMap(p => p.linhas.flatMap(q => q.slice(1).map((v, i) => [...q[i], ...v]))).filter(perto), portasP = [...vaos, ...(portas || []).flatMap(q => q.slice(1).map((v, i) => [...q[i], ...v]))].filter(perto);
+      const paredes = segs.filter(perto), louca = (pecas || []).flatMap(p => p.linhas.flatMap(q => q.slice(1).map((v, i) => [...q[i], ...v]))).filter(perto), cxLouca = (pecas || []).map(p => { const q = p.linhas.flat(); return [Math.min(...q.map(v => v[0])), Math.min(...q.map(v => v[1])), Math.max(...q.map(v => v[0])), Math.max(...q.map(v => v[1]))]; }).filter(perto), portasP = [...vaos, ...(portas || []).flatMap(q => q.slice(1).map((v, i) => [...q[i], ...v]))].filter(perto);
       const meus = (textos || []).filter(t => t.k === 'nome' && perto([t.x, t.y, t.x, t.y])), centros = meus.map(t => [t.x, t.y]), nomesP = meus.flatMap(t => { const ls = t.t.split('\n'), w = Math.max(...ls.map(x => x.length)) * 2.95 / K; return caixa({ c: [t.x, t.y], u: [Math.cos(t.rot || 0), Math.sin(t.rot || 0)], hw: w / 2 + 0.1, hh: ls.length * 4.5 / K / 2 + 0.1 }); });
       let todas = []; const dessa = [], entra = (ct, tipo, g) => { const q = numero(ct); ct.amb = ambEm(q); if (g !== 'x') ct.g = g; else delete ct.g; dessa.push({ ct, tipo, ang: Math.atan2(q[0] - centro[0], q[1] - centro[1]) }); };
       const custoLinha = (sg, outras) => { const L = Math.hypot(sg[2] - sg[0], sg[3] - sg[1]) || 1, u = [(sg[2] - sg[0]) / L, (sg[3] - sg[1]) / L]; let v = 0, cadeia = 0;
@@ -161,7 +162,7 @@
         const larg = larguraNum(valor(c0).proj);
         for (const [ct, custo] of it.ops.concat(mais)) { const { p1, p2 } = linha(ct), sg = [...p1, ...p2], v0 = custo + custoLinha(sg, outras); if (v0 >= bn) continue;
           for (const t of posicoes(L, larg, K)) { const q = caixaNum(sg, t, larg, K), v1 = v0 + Math.abs(t - 0.5) * 0.4 + (t < 0 || t > 1 ? 0.3 : 0); if (v1 >= bn) continue;
-            const cx = caixa(q), c = R.cel(q.c[0], q.c[1]), v = v1 + custoNum(q, { paredes, nums, nomes: nomesP, linhas, pecas: louca }) + (portasP.some(s => bate(q, s)) ? 2 : 0) + centros.reduce((a, e) => a + Math.max(0, 0.5 - Math.hypot(e[0] - q.c[0], e[1] - q.c[1])) * 6, 0) + (c < 0 || R.lab[c] !== l ? 1 : 0);
+            const cx = caixa(q), c = R.cel(q.c[0], q.c[1]), v = v1 + custoNum(q, { paredes, nums, nomes: nomesP, linhas, pecas: louca, caixas: L * K < larg + 9 ? null : cxLouca }) + (portasP.some(s => bate(q, s)) ? 2 : 0) + centros.reduce((a, e) => a + Math.max(0, 0.5 - Math.hypot(e[0] - q.c[0], e[1] - q.c[1])) * 6, 0) + (c < 0 || R.lab[c] !== l ? 1 : 0);
             if (v < bn) { bn = v; best = { ct, t, sg, cx }; } } }
         return best; };
       /* a parede andou e a cota antiga não: a mesma medida com uma ponta só fora do lugar (até 60 cm). A nova toma o lugar dela, nunca duas na
@@ -282,12 +283,12 @@
   /* cotas no papel (API do jsPDF): linha fina, traços a 45° nas pontas, chamadas até as faces e o número em cima. A linha fica onde está
      no desenho; o número anda ao longo dela quando cairia em parede, nome ou outro número.
      A prancha vai para o cliente: sai só o valor (o medido, ou o de projeto se não foi medido), sem destaque de diferença.
-     m (da prancha): { nomes(): escreve os nomes, depois das linhas; paredes: trechos; caixas: as dos nomes; limpar(caixa): fundo branco } */
+     m (da prancha): { nomes(): escreve os nomes, depois das linhas; paredes: trechos; caixas: as dos nomes; limpar(caixa): fundo branco; pecas: caixas da louça } */
   function desenharPdf(pdf, X, Y, cotas, uni, PT, m) { m = m || {};
     const its = [].concat(cotas).map(c => { const { p1, p2 } = linha(c), v = valor(c, uni), txt = v.real == null ? String(v.proj) : fmt(v.real), larg = larguraNum(txt), sg = [X(p1[0]), Y(p1[1]), X(p2[0]), Y(p2[1])], L = Math.hypot(sg[2] - sg[0], sg[3] - sg[1]) || 1;
       const ch = c.off ? [[X(c.a[0]), Y(c.a[1]), sg[0], sg[1]], [X(c.b[0]), Y(c.b[1]), sg[2], sg[3]]] : []; return { txt, larg, sg, L, ch, t: c.t || 0.5 }; }), nomes = (m.caixas || []).flatMap(caixa);
-    for (const it of its) { it.ts = [...new Set([it.t < 0 || it.t > 1 ? 0.5 : it.t, ...posicoes(it.L, it.larg, 1)])]; it.q = caixaNum(it.sg, it.t = it.ts[0], it.larg, 1, true); }
-    for (let volta = 0; volta < 3; volta++) for (const it of its.slice().sort((a, b) => a.L - b.L)) { const o = its.filter(x => x !== it), meio = { paredes: m.paredes || [], nums: o.flatMap(x => caixa(x.q)), nomes, linhas: o.flatMap(x => [x.sg, ...x.ch]) }; let bn = Infinity;
+    for (const it of its) { it.ts = [...new Set([it.t < 0 || it.t > 1 ? 0.5 : it.t, ...posicoes(it.L, it.larg, 1), ...Array.from({ length: 31 }, (x, i) => 0.05 + i * 0.03).filter(t => Math.min(t, 1 - t) * it.L > it.larg / 2 + 0.8)])]; it.q = caixaNum(it.sg, it.t = it.ts[0], it.larg, 1, true); }
+    for (let volta = 0; volta < 3; volta++) for (const it of its.slice().sort((a, b) => a.L - b.L)) { const o = its.filter(x => x !== it), meio = { paredes: m.paredes || [], nums: o.flatMap(x => caixa(x.q)), nomes, linhas: o.flatMap(x => [x.sg, ...x.ch]), caixas: it.L < it.larg + 9 ? null : m.pecas }; let bn = Infinity;
       for (const t of it.ts) { const q = caixaNum(it.sg, t, it.larg, 1, true), v = custoNum(q, meio) + Math.abs(t - it.ts[0]) * 0.4 + (t < 0 || t > 1 ? 0.3 : 0); if (v < bn - 1e-9) { bn = v; it.t = t; it.q = q; } } }
     pdf.setDrawColor(25, 25, 25);
     for (const { sg: [x1, y1, x2, y2], L, ch, t, larg } of its) { const ux = (x2 - x1) / L, uy = (y2 - y1) / L, f = (larg + 2) / L, a = t < 0 ? -f : 0, b = t > 1 ? 1 + f : 1;   // número depois da ponta: a linha vai até ele

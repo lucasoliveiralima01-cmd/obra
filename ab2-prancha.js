@@ -28,8 +28,9 @@
   const escalaQueCabe = (w, h, area) => ESCALAS.find(e => w * 1000 / e <= area[2] && h * 1000 / e <= area[3]) || 250;   // a maior (menor denominador) em que o desenho cabe inteiro
 
   const LEG = 62;   // coluna da legenda (mm)
-  // a orientação que dá o maior desenho; empate: paisagem. leg: com a coluna da legenda
-  const orientar = (formato, w, h, leg) => { const e = ['paisagem', 'retrato'].map(o => { const a = folha(formato, o).area; return escalaQueCabe(w, h, [0, 0, a[2] - (leg ? LEG : 0), a[3]]); }); return e[1] < e[0] ? 'retrato' : 'paisagem'; };
+  /* uma orientação só para as folhas do apartamento, [[largura, altura, com legenda]]: a que deixa maior a folha mais apertada; empate: a soma
+     das escalas e, por fim, paisagem */
+  const orientar = (formato, folhas) => { const [p, r] = ['paisagem', 'retrato'].map(o => { const a = folha(formato, o).area, es = folhas.map(([w, h, leg]) => escalaQueCabe(w, h, [0, 0, a[2] - (leg ? LEG : 0), a[3]])); return [Math.max(...es), es.reduce((s, e) => s + e, 0)]; }); return r[0] < p[0] || (r[0] === p[0] && r[1] < p[1]) ? 'retrato' : 'paisagem'; };
 
   function margens(pdf, F) {
     pdf.setDrawColor(0); pdf.setLineWidth(F.formato === 'a3' ? 0.7 : 0.5); pdf.rect(...F.quadro);
@@ -111,6 +112,9 @@
     pdf.setLineWidth(0.13); pdf.setDrawColor(atenuar(110));
     for (const p of rec.pecas) { if (vis.fam[p.fam] === false) continue; for (const q of p.linhas) for (let i = 0; i + 1 < q.length; i++) pdf.line(X(q[i][0]), Y(q[i][1]), X(q[i + 1][0]), Y(q[i + 1][1])); }
   }
+  // louça e móveis que aparecem na folha (mm): os traços e a caixa de cada um
+  const pecasNaFolha = (rec, vis, X, Y) => rec.pecas.filter(p => ((vis || VIS_PADRAO).fam || {})[p.fam] !== false).flatMap(p => p.linhas.flatMap(q => q.slice(1).map((v, i) => [X(q[i][0]), Y(q[i][1]), X(v[0]), Y(v[1])])));
+  const caixasPecas = (rec, vis, X, Y) => rec.pecas.filter(p => ((vis || VIS_PADRAO).fam || {})[p.fam] !== false).map(p => { const q = p.linhas.flat(), xs = q.map(v => X(v[0])), ys = q.map(v => Y(v[1])); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; });
   // textos da planta que aparecem na folha: linhas, ângulo, altura (mm no papel: legível, sem exagero) e a caixa de cada linha { c, u, hw, hh } na folha
   // A: a área do desenho; o texto que passaria dela (o nome da laje técnica na beira) vem para dentro
   function textosDaBase(pdf, rec, vis, X, Y, k, A) { vis = vis || VIS_PADRAO;
@@ -123,17 +127,20 @@
   function limparAtras(pdf, q, paredes) { const m = 0.35, w = q.hw + m, h = q.hh + m, [a, b] = q.u; if (paredes.some(s => root.AB2Cotas.bate({ c: q.c, u: q.u, hw: w, hh: h }, s))) return;
     pdf.setFillColor(255); pdf.lines([[2 * w * a, 2 * w * b], [-2 * h * b, 2 * h * a], [-2 * w * a, -2 * w * b]], q.c[0] - w * a + h * b, q.c[1] - w * b - h * a, [1, 1], 'F', true); }
   /* nome de cômodo na folha (mm): fica onde está se couber livre; senão, em duas linhas ou no lugar livre mais perto (até 35 mm) do mesmo cômodo,
-     sem cruzar parede. mesmo(a, b): os dois pontos são do mesmo cômodo (a porta aberta não tem parede). ob: { segs: tubos, caixas: símbolos e máquinas }; finas: as outras linhas da planta (a beira da laje técnica) */
+     sem cruzar parede. mesmo(a, b): os dois pontos são do mesmo cômodo (a porta aberta não tem parede). ob: { segs: tubos ou linhas de cota, caixas: símbolos e máquinas, pecas: louça };
+     finas: as outras linhas da planta. LAJE TÉCNICA também gira e nunca sai da laje: sem lugar livre nela, não sai nesta folha */
   function acomodarNomes(pdf, ts, paredes, finas, ob, A, mesmo) { const bate = (q, s) => root.AB2Cotas.bate(q, s), postos = [], cruza = (a, b, s) => { const d = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]), c = [s[0], s[1]], e = [s[2], s[3]]; return d(a, b, c) * d(a, b, e) < 0 && d(c, e, a) * d(c, e, b) < 0; };
-    for (const t of ts) { if (!t.nome || t.ls.some(l => Math.abs(l.u[1]) > 0.01)) continue;
-      const meio = [t.ls.reduce((s, l) => s + l.c[0], 0) / t.ls.length, t.ls.reduce((s, l) => s + l.c[1], 0) / t.ls.length], monta = ss => { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(t.alt)); const ws = ss.map(s => pdf.getTextWidth(s) / 2); return { ss, ws, hw: Math.max(...ws) + 0.6, hh: ((ss.length - 1) * 1.5 + 1) * t.alt / 2 + 0.6 }; };
-      const uma = t.ls.map(l => l.s), p = uma.length === 1 && /^\S+ \S+$/.test(uma[0]) ? uma[0].split(' ') : null, formas = [monta(uma)].concat(p ? [monta(p)] : []);
-      const custo = (f, x, y) => { const cx = [x - f.hw, y - f.hh, x + f.hw, y + f.hh]; if (cx[0] < A[0] || cx[1] < A[1] || cx[2] > A[0] + A[2] || cx[3] > A[1] + A[3]) return 1e6; const q = { c: [x, y], u: [1, 0], hw: f.hw, hh: f.hh };
-        return 60 * paredes.filter(s => bate(q, s)).length + 25 * ob.segs.filter(s => bate(q, s)).length + 25 * ob.caixas.concat(postos).filter(b => b[0] < cx[2] && b[2] > cx[0] && b[1] < cx[3] && b[3] > cx[1]).length + 2 * finas.filter(s => bate(q, s)).length; };
+    for (const t of ts) { if (!t.nome) continue; const uma = t.ls.map(l => l.s), laje = /LAJE/.test(uma[0]), a0 = t.ls[0].a, reto = [0, 90, -90].includes(Math.round(a0)); if (!reto || (a0 && !laje)) continue;
+      const meio = [t.ls.reduce((s, l) => s + l.c[0], 0) / t.ls.length, t.ls.reduce((s, l) => s + l.c[1], 0) / t.ls.length], monta = (ss, a) => { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(t.alt)); const ws = ss.map(s => pdf.getTextWidth(s) / 2), hw = Math.max(...ws) + 0.6, hh = ((ss.length - 1) * 1.5 + 1) * t.alt / 2 + 0.6; return { ss, ws, a, hw: a ? hh : hw, hh: a ? hw : hh }; };
+      const p = uma.length === 1 && /^\S+ \S+$/.test(uma[0]) ? uma[0].split(' ') : null, formas = [monta(uma, a0)].concat(p ? [monta(p, a0)] : [], laje ? [uma].concat(p ? [p] : []).map(ss => monta(ss, a0 ? 0 : 90)) : []);
+      const custo = (f, x, y) => { const cx = [x - f.hw, y - f.hh, x + f.hw, y + f.hh]; if (cx[0] < A[0] || cx[1] < A[1] || cx[2] > A[0] + A[2] || cx[3] > A[1] + A[3]) return 1e6; const q = { c: [x, y], u: [1, 0], hw: f.hw, hh: f.hh }, folga = { c: q.c, u: q.u, hw: f.hw + 0.8, hh: f.hh + 0.4 };
+        return 60 * paredes.filter(s => bate(q, s)).length + 25 * ob.segs.filter(s => bate(folga, s)).length + 25 * ob.caixas.concat(postos).filter(b => b[0] < cx[2] && b[2] > cx[0] && b[1] < cx[3] && b[3] > cx[1]).length + (laje ? 25 : 2) * finas.filter(s => bate(q, s)).length + 2 * Math.min(5, (ob.pecas || []).filter(s => bate(q, s)).length); };
       let m = null; formas.forEach((f, i) => { const n = custo(f, ...meio) + i; if (!m || n < m.n) m = { n, f, x: meio[0], y: meio[1] }; });
-      if (m.n >= 25 || (p && m.n >= 3 && /LAJE/.test(uma[0]))) for (let r = 1.5; r <= 35 && r * 0.4 < m.n; r += 1.5) for (let k = 0; k < 24; k++) { const x = meio[0] + r * Math.cos(k * Math.PI / 12), y = meio[1] + r * Math.sin(k * Math.PI / 12); if (paredes.some(s => cruza(meio, [x, y], s)) || (mesmo && !mesmo(meio, [x, y]))) continue; formas.forEach((f, i) => { const n = custo(f, x, y) + r * 0.4 + i; if (n < m.n) m = { n, f, x, y }; }); }
+      if (m.n >= 25) for (let r = 1.5; r <= 35 && r * 0.4 < m.n; r += 1.5) for (let k = 0; k < 24; k++) { const x = meio[0] + r * Math.cos(k * Math.PI / 12), y = meio[1] + r * Math.sin(k * Math.PI / 12); if (paredes.some(s => cruza(meio, [x, y], s)) || (laje && finas.some(s => cruza(meio, [x, y], s))) || (mesmo && !mesmo(meio, [x, y]))) continue; formas.forEach((f, i) => { const n = custo(f, x, y) + r * 0.4 + i; if (n < m.n) m = { n, f, x, y }; }); }
+      if (laje && m.n >= 25) { t.ls = []; continue; }
       const { f, x, y } = m; postos.push([x - f.hw, y - f.hh, x + f.hw, y + f.hh]); if (f === formas[0] && x === meio[0] && y === meio[1]) continue;
-      t.ls = f.ss.map((s, i) => { const cy = y + (i - (f.ss.length - 1) / 2) * t.alt * 1.5; return { s, a: 0, x, y: cy + t.alt / 2, c: [x, cy], u: [1, 0], hw: f.ws[i], hh: t.alt / 2 }; }); } }
+      const r = f.a * Math.PI / 180, u = [Math.round(Math.cos(r)), -Math.round(Math.sin(r))], v = [-u[1], u[0]];
+      t.ls = f.ss.map((s, i) => { const d = (i - (f.ss.length - 1) / 2) * t.alt * 1.5, c = [x + v[0] * d, y + v[1] * d]; return { s, a: f.a, x: c[0] + v[0] * t.alt / 2, y: c[1] + v[1] * t.alt / 2, c, u, hw: f.ws[i], hh: t.alt / 2 }; }); } }
   function desenharTextos(pdf, ts, paredes, cor) {
     for (const t of ts) for (const l of t.ls) { limparAtras(pdf, l, paredes); pdf.setFont('helvetica', t.nome ? 'bold' : 'normal'); pdf.setFontSize(PT(t.alt)); pdf.setTextColor(cor != null ? cor : t.nome ? 30 : 90); pdf.text(l.s, l.x, l.y, { align: 'center', angle: l.a }); } }
 
@@ -181,9 +188,9 @@
     const X = x => ox + x * k, Y = y => oy - y * k;
     desenharBase(pdf, rec, p.vis, X, Y, k, { opacidade: p.opacidadeBase });
     // paredes e nomes na folha (mm): as cotas desviam deles. "nomes" escreve os nomes, depois das linhas e antes dos números e símbolos
-    const paredes = rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs.map(s => [X(s[0]), Y(s[1]), X(s[2]), Y(s[3])])), textos = textosDaBase(pdf, rec, p.vis, X, Y, k, A), ob = p.obstaculos ? p.obstaculos(X, Y, k) : { segs: [], caixas: [] }, cheias = paredes.concat(ob.segs), nomes = () => desenharTextos(pdf, textos, cheias, p.opacidadeBase != null ? 110 : null);
+    const paredes = rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs.map(s => [X(s[0]), Y(s[1]), X(s[2]), Y(s[3])])), textos = textosDaBase(pdf, rec, p.vis, X, Y, k, A), ob = Object.assign({ segs: [], caixas: [], pecas: pecasNaFolha(rec, p.vis, X, Y) }, p.obstaculos && p.obstaculos(X, Y, k)), cheias = paredes.concat(ob.tubos === false ? [] : ob.segs), nomes = () => desenharTextos(pdf, textos, cheias, p.opacidadeBase != null ? 110 : null);
     acomodarNomes(pdf, textos, paredes, rec.linhas.filter(l => ['esquadria', 'outro'].includes(l.cat) && visCat(p.vis, l.cat)).flatMap(l => l.segs.map(s => [X(s[0]), Y(s[1]), X(s[2]), Y(s[3])])), ob, A, p.mesmoComodo && ((a, b) => p.mesmoComodo(...[a, b].map(q => [(q[0] - ox) / k, (oy - q[1]) / k]))));
-    if (p.desenhar) p.desenhar(pdf, X, Y, k, { nomes, paredes, caixas: textos.flatMap(t => t.ls), limpar: q => limparAtras(pdf, q, paredes) }); else nomes();   // cotas ou pontos da disciplina
+    if (p.desenhar) p.desenhar(pdf, X, Y, k, { nomes, paredes, pecas: caixasPecas(rec, p.vis, X, Y), caixas: textos.flatMap(t => t.ls), limpar: q => limparAtras(pdf, q, paredes) }); else nomes();   // cotas ou pontos da disciplina
     if (p.legenda) { const lx = A[0] + A[2] + 4; pdf.setDrawColor(0); pdf.setLineWidth(0.18); pdf.line(lx - 2, A[1], lx - 2, A[1] + A[3]); p.legenda(pdf, lx + 1, A[1], 56, A[3], k); }
     if (p.chave) { const [x, y, w, h] = F.kp, n = p.norte != null && p.norte !== '' && isFinite(p.norte) ? 14 : 0; pdf.setDrawColor(0); pdf.setLineWidth(0.25); pdf.rect(x, y, w, h);
       localizacao(comPiso(pdf), [x, y, w - n, h], p.chave, false); if (n) norte(pdf, x + w - n / 2 - 1, y + h / 2, 3.6, +p.norte); }

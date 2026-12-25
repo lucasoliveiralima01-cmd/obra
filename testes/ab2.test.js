@@ -147,11 +147,24 @@ test('selo: nome comprido quebra em duas linhas sem cortar; registro e ART intei
   assert.deepStrictEqual(faz({ responsavel: resp.repeat(4) })[0], ['Responsável técnico']);
 });
 
-test('orientação automática: a que dá o desenho maior', () => { assert.strictEqual(F.orientar('a4', 14, 8), 'paisagem'); assert.strictEqual(F.orientar('a4', 6, 13), 'retrato'); assert.strictEqual(F.orientar('a3', 1, 1), 'paisagem', 'empate'); });
+test('orientação automática: a que dá o desenho maior', () => { assert.strictEqual(F.orientar('a4', [[14, 8]]), 'paisagem'); assert.strictEqual(F.orientar('a4', [[6, 13]]), 'retrato'); assert.strictEqual(F.orientar('a3', [[1, 1]]), 'paisagem', 'empate'); assert.strictEqual(F.orientar('a4', [[9, 7], [6, 13]]), 'retrato', 'uma só para o apartamento: a da folha mais apertada'); });
 
 test('nome do cômodo sai de cima do tubo, sem atravessar parede', () => {
   const rec = { bb: [0, 0, 9, 6], pecas: [], textos: [{ k: 'nome', t: 'ESTAR', x: 4, y: 3, h: 0.15, rot: 0 }], linhas: [{ cat: 'parede', segs: [[0, 0, 9, 0], [9, 0, 9, 6], [9, 6, 0, 6], [0, 6, 0, 0]], pts: [] }] };
   const nome = ob => { let fs = 0, r = null, y0 = 0; const pdf = new Proxy({ setFontSize: v => { fs = v; }, getTextWidth: t => t.length * fs * 0.2, splitTextToSize: t => [t], text: (t, x, y) => { if (t === 'ESTAR') r = [x, y]; } }, { get: (o, k) => o[k] || (() => pdf) });
     F.prancha(pdf, { formato: 'a3', orient: 'paisagem', recorte: rec, d: {}, vis: undefined, obstaculos: (X, Y) => { y0 = Y(3); return { segs: ob ? [[X(0), Y(3), X(9), Y(3)]] : [], caixas: [] }; } }); return Math.abs(r[1] - y0); };
   assert.ok(nome(false) < 3, 'sem tubo, fica no lugar: ' + nome(false)); assert.ok(nome(true) > 3 && nome(true) < 36, 'com o tubo, sai de cima: ' + nome(true));
+});
+
+test('LAJE TÉCNICA: gira ou quebra para caber fora da máquina e não sai da laje; sem lugar, não sai na folha', () => {
+  // laje de 3 x 1 m embaixo da sala; a máquina ocupa o meio e a parte direita
+  const nome = maqs => { let fs = 0; const r = [], pdf = new Proxy({ setFontSize: v => { fs = v; }, getTextWidth: t => t.length * fs * 0.2, splitTextToSize: t => [t], text: (t, x, y, o) => { if (/LAJE|TÉCNICA/.test(t)) r.push([t, x, y, (o || {}).angle || 0]); } }, { get: (o, k) => o[k] || (() => pdf) }); let ref;
+    const rec = { bb: [0, -1, 9, 6], pecas: [], textos: [{ k: 'nome', t: 'LAJE TÉCNICA', x: 1.5, y: -0.5, h: 0.1, rot: 0 }], linhas: [{ cat: 'parede', segs: [[0, 0, 9, 0], [9, 0, 9, 6], [9, 6, 0, 6], [0, 6, 0, 0]], pts: [] }, { cat: 'esquadria', segs: [[0, 0, 0, -1], [0, -1, 3, -1], [3, -1, 3, 0]], pts: [] }] };
+    F.prancha(pdf, { formato: 'a3', orient: 'paisagem', recorte: rec, d: {}, obstaculos: (X, Y) => { ref = [X(0), Y(0), X(3), Y(-1)]; return { segs: [], caixas: maqs.map(m => [X(m[0]), Y(m[3]), X(m[2]), Y(m[1])]) }; } }); return { r, ref }; };
+  assert.strictEqual(nome([]).r.length, 1); const { r, ref } = nome([[0.8, -0.9, 3, -0.1]]); assert.ok(r.length && r.every(t => t[1] > ref[0] && t[1] < ref[0] + (ref[2] - ref[0]) * 0.27 && t[2] > ref[1] && t[2] < ref[3]), JSON.stringify([r, ref]));
+  assert.strictEqual(nome([[0.1, -0.9, 2.9, -0.1]]).r.length, 0);
+});
+
+test('número da cota: anda na linha para sair de cima da louça', () => {
+  const C = globalThis.AB2Cotas, ts = [], pdf = new Proxy({}, { get: (o, k) => k === 'text' ? (t, x) => ts.push(x) : () => {} }), c = C.nova([0, 0], [60, 0], 0); C.desenharPdf(pdf, v => v, v => v, c, null, null, { pecas: [[12, -8, 48, 8]] }); assert.ok(ts[0] < 9 || ts[0] > 51, 'x = ' + ts[0]);
 });
