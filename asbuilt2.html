@@ -260,8 +260,8 @@ async function carregarDxf(arq, manter) {
   try {
     await leitores(); const dxf = DXFLeitor.lerDXF(await arq.arrayBuffer()), base = B.montarBase(dxf);
     if (!base.linhas.some(l => l.cat === 'parede')) throw new Error('não achei paredes (camada com "parede" no nome).');
-    const finais = B.proporFinais(base).map(f => ({ final: f.final, pavs: f.pavs, poly: f.poly }));
-    const fam = {}; base.pecas.forEach(p => { fam[p.fam] = true; });
+    const finais = B.proporFinais(base).map(f => ({ final: f.final, pavs: f.pavs, poly: f.poly, exato: f.exato }));
+    const fam = {}; base.pecas.forEach(p => { fam[p.fam] = B.FAMS_FIXAS.includes(p.fam); });   // mobília e eletrodomésticos: no desenho, mas ocultos (liga-se em O que aparece)
     // trocar a planta (revisão do projeto): só o fundo muda; contornos, desenhos, cotas, disciplinas e medições ficam; finais novos entram
     if (manter && S.tipo) { const t = S.tipo, novos = finais.filter(f => !t.finais.some(g => g.final === f.final));
       t.base = base; t.arquivo = arq.name; t.vis.fam = Object.assign(fam, t.vis.fam); t.finais.push(...novos); t.finais.sort((a, b) => a.final.localeCompare(b.final));

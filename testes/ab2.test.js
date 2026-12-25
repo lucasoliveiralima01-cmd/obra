@@ -25,6 +25,16 @@ test('finais: pelos títulos; cômodos ligados por porta; closet sem porta entra
   assert.ok(d(4.99, 4.5, a) && d(4.99, 4.5, c), 'a parede de divisa entra inteira nos dois');
 });
 
+test('contorno exato: reto, em cima das faces de fora, com a laje técnica; a divisa inteira nos dois; nenhuma ponta de parede solta', () => {
+  const b = base(), fs = B.proporFinais(b), [a, c] = fs, dist = (x, y, q) => { const ex = q[2] - q[0], ey = q[3] - q[1], t = Math.max(0, Math.min(1, ((x - q[0]) * ex + (y - q[1]) * ey) / (ex * ex + ey * ey || 1e-12))); return Math.hypot(x - q[0] - t * ex, y - q[1] - t * ey); };
+  assert.ok(a.exato && c.exato); assert.ok(a.poly.length <= 10 && c.poly.length <= 6, 'poucos cantos: ' + [a.poly.length, c.poly.length]);
+  assert.ok(B.dentro(2, 6.3, a.poly), 'a laje técnica é do 01'); assert.ok(!B.dentro(2, 6.3, c.poly));
+  assert.ok(a.poly.concat(c.poly).every(p => p[0] >= -0.001 && p[0] <= 10.001 && p[1] >= 3.499 && p[1] <= 6.601), 'nada além das faces: ' + JSON.stringify([a.poly, c.poly]));
+  for (const f of fs) { const r = B.recorteFinal(b, f.poly, f.exato), pega = k => r.linhas.filter(l => k.includes(l.cat)).flatMap(l => l.segs), todos = pega(['parede', 'pilar', 'esquadria']);
+    for (const x of [4.92, 5.07]) assert.ok(pega(['parede']).filter(s => Math.abs(s[0] - x) < 0.01 && Math.abs(s[2] - x) < 0.01).reduce((t, s) => t + Math.abs(s[3] - s[1]), 0) > 2, f.final + ': a face da divisa em x = ' + x);
+    for (const s of pega(['parede'])) for (const [x, y] of [[s[0], s[1]], [s[2], s[3]]]) assert.ok(todos.some(q => q !== s && dist(x, y, q) < 0.01), f.final + ': ponta solta em ' + [x, y]); }
+});
+
 test('recorte de um final: linhas cortadas no contorno, peças e textos de dentro', () => {
   const b = base(), [a] = B.proporFinais(b), r = B.recorteFinal(b, a.poly);
   assert.deepStrictEqual(r.pecas.map(p => p.fam), ['Vaso sanitário']);
@@ -66,7 +76,7 @@ test('texto girado e centralizado: o meio do texto fica no ponto pedido, como na
 
 test('laje técnica: linha solta para fora da fachada entra quando o contorno a cobre; cortada pelo contorno, não', () => {
   const b = base(), [f] = B.proporFinais(b), laje = r => r.linhas.flatMap(l => l.segs).filter(s => s[1] > 6.05 || s[3] > 6.05);
-  assert.strictEqual(laje(B.recorteFinal(b, f.poly)).length, 0, 'o contorno proposto não chega na laje');
+  const curto = f.poly.map(p => [p[0], Math.min(p[1], 6)]); assert.strictEqual(laje(B.recorteFinal(b, curto)).length, 0, 'contorno só até a fachada: a laje não entra');
   const P = f.poly.map(p => [p[0], p[1] > 5.5 ? 6.8 : p[1]]), r = B.recorteFinal(b, P);
   assert.strictEqual(laje(r).length, 3, 'as 3 linhas do U (2 laterais e a frente)');
   assert.ok(r.extFora.length >= 3, 'e marcadas como "para fora" (para o reparo dos desenhos já preparados)');

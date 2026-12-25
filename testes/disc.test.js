@@ -23,11 +23,11 @@ test('importar: posição na base, altura de projeto, lado da parede e final (do
   const b = base(), fs = B.proporFinais(b), R = B.raster(b, 0.05), [f1, f2] = fs;
   // parede de divisa em x 4,92 a 5,07 (entra nos dois contornos): o ponto encostado do lado do 02 abre para +x e é do 02
   const r = { nivel: { elev: 0 }, pontos: [
-    { id: 'a', k: 'tomada', x: 5.08, y: 5.2, z0: 0.24, z1: 0.36, circ: ['3', '<não nomeado>'] },
+    { id: 'a', k: 'tomada', x: 5.06, y: 5.2, z0: 0.24, z1: 0.36, circ: ['3', '<não nomeado>'] },
     { id: 'b', k: 'luz', x: 2, y: 4.5, z0: 2.6, z1: 2.7 },
-    { id: 'c', k: 'tomada', x: 5.08, y: 5.2, z0: 1, z1: 1.1, apto: '01' } ] };
+    { id: 'c', k: 'tomada', x: 5.06, y: 5.2, z0: 1, z1: 1.1, apto: '01' } ] };
   const [a, l, c] = D.importar(r, [1, 0, 0, 1, 0, 0], b, R, fs, B.dentro);
-  assert.ok(B.dentro(5.08, 5.2, f1.poly) && B.dentro(5.08, 5.2, f2.poly), 'o ponto está nos dois contornos');
+  assert.ok(B.dentro(5.06, 5.2, f1.poly) && B.dentro(5.06, 5.2, f2.poly), 'o ponto está nos dois contornos');
   assert.strictEqual(a.h, 30); assert.deepStrictEqual(a.dir.map(v => v + 0), [1, 0]); assert.strictEqual(a.final, f2.final); assert.strictEqual(a.circ, '3');
   assert.strictEqual(l.h, null, 'ponto de luz: sem altura'); assert.strictEqual(l.final, f1.final);
   assert.strictEqual(c.final, '01', 'o quadro (rede) manda');
