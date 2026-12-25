@@ -152,7 +152,7 @@ srv.listen(0, async () => {
     // disciplinas: posição pelos pilares (estrutura deslocada 30 m / -4 m) e a elétrica; 4 tomadas no 01, 2 no 02
     await p.getByRole('button', { name: 'Base', exact: true }).click(); await p.waitForSelector('#fRef', { state: 'attached' });
     await p.setInputFiles('#fRef', path.join(SITE, 'exemplos', 'ab2-est.ifc')); await p.waitForSelector('.dlin .ok[title*="5 de 5"]', { state: 'attached', timeout: 20000 });
-    await p.setInputFiles('[data-dfile="eletrica"]', path.join(SITE, 'exemplos', 'ab2-ele.ifc')); await p.waitForSelector('[data-dvis="eletrica"]:not([disabled])', { state: 'attached', timeout: 20000 }); if (!/Elétrica 6/.test(await p.textContent('.base'))) falha('contagem da elétrica');
+    await p.setInputFiles('[data-dfile="eletrica"]', path.join(SITE, 'exemplos', 'ab2-ele.ifc')); await p.waitForSelector('[data-dvis="eletrica"]:not([disabled])', { state: 'attached', timeout: 20000 }); if (!/Elétrica ✓ 6 pontos/.test(await p.textContent('.base'))) falha('contagem da elétrica');
     const pE = await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.disc.eletrica.pontos); }; }));
     console.log('elétrica:', pE.map(q => q.final + '@' + q.x + ',' + q.y + ' h' + q.h).join(' '));
     if (pE.filter(q => q.final === '01').length !== 4 || !pE.some(q => q.x === 1.5 && q.y === 5.83 && q.hp === 30 && q.h === 31)) falha('pontos da elétrica fora do lugar');
@@ -230,6 +230,22 @@ srv.listen(0, async () => {
     await p.getByRole('button', { name: 'Base', exact: true }).click(); await p.waitForSelector('[data-fin]');
     if (await p.isChecked('[data-vis="fam:Vaso sanitário"]')) falha('visibilidade do vaso não ficou salva');
     await tela('4-recarregado');
+    // próximo passo: contorno (um clique por final), depois o selo, e some; arquivo de outro tipo diz o que fazer
+    { const passo = () => p.evaluate(() => document.getElementById('passos').hidden ? '' : document.getElementById('passoT').textContent.trim()); console.log(await passo());
+      await p.setInputFiles('[data-dfile="gas"]', { name: 'gas.rvt', mimeType: 'x', buffer: Buffer.from('x') }); if (!/RVT.*IFC/.test(await p.textContent('#mDisc'))) falha('arquivo de outro tipo: ' + await p.textContent('#mDisc'));
+      await p.click('#passoT'); await p.click('[data-passo=contorno]'); await p.click('[data-ferr=sel]');
+      // a cota que a pessoa apagou não volta ao conferir o contorno
+      const doFinal = x => p.evaluate(x => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.finais.find(f => f.final === x).cotas); }; }), x), fin = await p.$eval('[data-fin][aria-pressed=true]', b => b.dataset.fin), nC = (await doFinal(fin)).length; let nD = nC;
+      for (const c of await doFinal(fin)) { const d = [c.b[0] - c.a[0], c.b[1] - c.a[1]], l = Math.hypot(...d), q = await telaEd((c.a[0] + c.b[0]) / 2 - d[1] / l * c.off, (c.a[1] + c.b[1]) / 2 + d[0] / l * c.off); await p.mouse.click(...q); await p.keyboard.press('Delete'); await p.waitForTimeout(500); nD = (await doFinal(fin)).length; if (nD < nC) break; }
+      await p.click('#edConf'); await p.waitForTimeout(500); const nE = (await doFinal(fin)).length; console.log('conferir contorno, cotas:', nC, nD, nE); if (nD >= nC || nE !== nD) falha('conferir o contorno trouxe de volta a cota apagada');
+      for (let i = 0; i < 9 && await p.$('#edConf'); i++) { await p.click('#edConf'); await p.waitForTimeout(150); } if (await p.$('.fin.nc') || !/selo/.test(await passo())) falha('depois dos contornos vem o selo: ' + await passo());
+      await p.click('#passoT'); await p.click('[data-passo=selo]'); if (await p.evaluate(() => document.activeElement.id) !== 'm_responsavel') falha('o passo do selo devia ir ao primeiro campo vazio');
+      await p.keyboard.type('Fulano'); await p.click('[data-aba=base]'); await p.click('[data-aba=modelo]'); if (await p.inputValue('#m_responsavel') !== 'Fulano') falha('o campo do selo se perdeu ao trocar de aba');
+      await p.fill('#m_registro', 'CREA 1'); await p.reload(); await p.waitForSelector('#edCmd'); if (await passo() !== '') falha('com tudo feito o próximo passo some: ' + await passo()); await p.click('[data-aba=modelo]'); if (await p.inputValue('#m_registro') !== 'CREA 1') falha('o campo digitado logo antes de recarregar se perdeu'); }
+    // quadro do que já foi medido: mesma conta da Prancha; clicar abre as Medições ou a Prancha daquele apartamento
+    { await p.click('#bQuadro'); const l = await p.$$eval('.quad details[open] tbody tr', t => t.map(r => r.innerText.replace(/\s+/g, ' ').trim())); console.log('quadro:', l.join(' | ')); const n = +(await p.textContent('.quad [data-ap="101"][data-cam="cotas"]')).split(' ')[0]; if (n !== 2 || !(await p.$('.quad [data-ap="201"]'))) falha('quadro: ' + l.join(' | '));
+      await p.click('.quad [data-ap="101"][data-cam="eletrica"]'); if (await p.inputValue('#cApt') !== '101' || await p.inputValue('#cCam') !== 'eletrica' || await p.$('.quad')) falha('o quadro não abriu as Medições do 101');
+      await p.click('#bQuadro'); await p.click('.quad [data-ap="102"][data-ir="prancha"]'); if (await p.inputValue('#pApt') !== '102') falha('o quadro não abriu a Prancha do 102'); await p.click('[data-aba=base]'); }
     // engrenagem: as ações pouco usadas da base
     await p.click('#bMais'); const menu = await p.textContent('.mo-painel'); if (!/Trocar a planta \(DXF\)/.test(menu) || !/Acrescentar um final/.test(menu) || /Refazer o contorno/.test(menu)) falha('menu da engrenagem: ' + menu); await p.keyboard.press('Escape');
     // acrescentar um final: janela própria (sem a caixinha do navegador); número repetido avisa

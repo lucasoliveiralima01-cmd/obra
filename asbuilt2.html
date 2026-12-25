@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#22425c">
-<title>As-built · tipo</title>
+<title>As-built</title>
 <link rel="icon" href="icones/asbuilt.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700&family=Source+Sans+3:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
@@ -109,12 +109,40 @@ html{scrollbar-gutter:stable}
 @media (max-width:640px){.tabs .tab{flex-direction:column;gap:2px;padding:5px 2px;min-height:50px;font-size:.78rem}
   .fins-ed{order:3;width:100%;display:grid;grid-template-columns:repeat(6,1fr)}.fins-ed .fin{min-height:42px}.brand-in{padding:8px 12px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* estado do salvamento, ao lado do nome da obra */
+#sinc:not(:empty){margin-left:6px;padding-left:8px;border-left:1px solid rgba(255,255,255,.4)}
+/* campo de arquivo por cima do botão (ou do quadro): aceita clique, teclado e arquivo arrastado */
+.sobre{position:relative;display:inline-flex;align-items:center;gap:4px;cursor:pointer}.sobre>input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}.sobre:focus-within{outline:2px solid var(--accent);outline-offset:2px}.sobre.off{opacity:.5}
+.vazio.sobre{display:grid;width:100%;padding:28px}.vazio.sobre:hover{border-color:var(--accent)}.etapas{margin:0;padding-left:22px;display:grid;gap:4px}
+/* próximo passo e quadro do que já foi medido, no cabeçalho */
+.hctl .hbtn{min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px}.hctl .hbtn[hidden]{display:none}
+.passos{position:relative}.passos>summary{list-style:none;white-space:nowrap}.passos>summary::-webkit-details-marker{display:none}.passos>summary:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.passos-l{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:310px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px;display:grid;gap:2px;box-shadow:0 8px 28px rgba(0,0,0,.28)}
+.passos-l button{display:grid;grid-template-columns:24px 1fr;gap:6px;align-items:baseline;text-align:left;background:none;border:1px solid transparent;border-radius:7px;padding:7px 8px;color:var(--ink);font:600 .92rem var(--f-body);cursor:pointer}.passos-l button:hover,.passos-l button:focus-visible{background:var(--accent-soft)}
+.passos-l button[aria-current]{border-color:var(--accent)}.passos-l small{display:block;font-weight:400;color:var(--muted)}.passos-l .n{font-family:var(--f-mono);color:var(--muted)}.passos-l .n.ok{color:var(--ok)}
+@media (max-width:860px){.passos{display:none}}@media (max-width:1339px){#bQuadro span,.passos>summary>span{display:none}}
+.fin.nc{border-style:dashed;border-color:var(--warn)}
+.dlg.quad{width:min(980px,96vw);max-width:none;max-height:88vh;padding:14px 18px;overflow:auto}.quad .qcab{display:flex;align-items:center;gap:12px;position:sticky;top:-14px;background:var(--panel);padding:8px 0;z-index:1}.quad .qcab h3{margin:0;flex:1}
+.quad summary{display:grid;grid-template-columns:12px 130px 160px 1fr;gap:12px;align-items:center;min-height:40px;border-top:1px solid var(--line)}.quad summary::before{content:"▸";width:12px}.quad details[open]>summary::before{content:"▾"}.quad summary{font:600 .95rem var(--f-body);list-style:none}.quad summary .barra{margin:0}
+.quad table{width:100%;border-collapse:collapse;font-size:.92rem;margin-bottom:10px}.quad th{font:600 .74rem var(--f-body);color:var(--muted);text-align:left;padding:4px 6px}.quad td{padding:2px 6px;border-top:1px solid var(--line);white-space:nowrap}
+.quad td .lnk{min-height:34px;color:var(--ink);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}.quad td .lnk:hover{color:var(--accent);text-decoration-color:currentColor}.quad td .lnk.nada{color:var(--muted)}.quad td .lnk.tudo{color:var(--ok);font-weight:700}
+@media (max-width:860px){.quad summary{grid-template-columns:12px 104px 1fr}.quad summary .barra{display:none}.quad table{display:block;overflow-x:auto}.quad td .lnk,.quad summary{min-height:44px}}
+/* computador: abas e finais na mesma linha; a planta ocupa a altura que sobrar, com uma ou duas linhas de ferramentas */
+@media (min-width:1200px){main{position:relative}.tabs{width:424px}.tabs .tab{padding:5px 6px;gap:6px}
+  .selfin{position:absolute;top:12px;left:452px;right:16px;height:38px;padding:0;gap:10px;background:none;border:0;flex-wrap:nowrap}.selt{padding-left:10px}.fins-ed{flex:0 1 620px;flex-wrap:nowrap;gap:4px}.fins-ed .fin{flex:1 1 44px;min-width:28px;padding:0}.selt,.selfin .opt{flex:none}.selfin .fld{white-space:nowrap}.selfin select{min-width:0}
+  .ed{display:flex;flex-direction:column;height:calc(100dvh - 136px);min-height:480px}.edcorpo{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch}.edcorpo>.lado{max-height:none}.ed-plano{height:auto;min-height:0}
+  .faixa{padding:3px 4px}.grp{padding:0 3px;align-content:start}.bts{align-items:start}.tb{min-width:46px;min-height:46px;justify-items:center;align-content:start}.tb>span{max-width:70px;line-height:1.1;text-align:center}
+  .lay.mod{grid-template-columns:minmax(400px,540px) minmax(0,1fr)}.lay.mod>.card:last-child{position:sticky;top:12px}}
+@media (min-width:1200px){.row:has(>#pPdf){position:sticky;bottom:0;background:var(--panel);padding:8px 0;z-index:1}}
+@media (min-width:1200px) and (max-height:850px){.grp>small{display:none}}
+.edrod .btn{min-height:32px;height:32px;padding:3px 12px;font-size:.88rem;white-space:nowrap}
+.mod h2{font-size:.98rem}.mod .card{gap:8px}.mod .fld{gap:3px}.mod .fld input:not([type=file]){padding:6px 9px}.mod .fld .btn{min-height:38px;padding:5px 12px}.mod .tres{display:grid;grid-template-columns:110px 1fr 1fr;gap:8px}.mod .card>h2:not(:first-child){border-top:1px solid var(--line);padding-top:9px}
 </style>
 </head>
 <body>
-<header class="brand"><div class="brand-in"><a href="index.html" title="Início: ferramentas e obras" aria-label="Início"><img src="icones/asbuilt.svg" alt=""></a><div class="ttl"><h1>As-built</h1><span id="sub"><span id="subObra">Apartamento-tipo</span> <span id="sinc" role="status"></span></span></div><div class="hctl"></div></div></header>
+<header class="brand"><div class="brand-in"><a href="index.html" title="Início: ferramentas e obras" aria-label="Início"><img src="icones/asbuilt.svg" alt=""></a><div class="ttl"><h1>As-built</h1><span id="sub"><span id="subObra">Apartamento-tipo</span> <span id="sinc" role="status"></span></span></div><div class="hctl"><details class="passos" id="passos" hidden><summary class="hbtn" id="passoT"></summary><div class="passos-l" id="passosL"></div></details><button class="hbtn" id="bQuadro" title="O que já foi medido, por apartamento" aria-label="O que já foi medido" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h16M9 9v11"/><path d="m12 14.5 2 2 3.5-4"/></svg><span>Medidos</span></button></div></div></header>
 <main>
-  <nav class="tabs" aria-label="Etapas"><button class="tab" data-aba="base"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 11 12 4l9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg><span>Base</span></button><button class="tab" data-aba="campo"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m3 15 12-12 6 6L9 21z"/><path d="m7 11 2 2m1-5 2 2m1-5 2 2"/></svg><span>Medições</span></button><button class="tab" data-aba="prancha"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg><span>Prancha</span></button><button class="tab" data-aba="modelo"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span>Modelo</span></button></nav>
+  <nav class="tabs" aria-label="Etapas"><button class="tab" data-aba="base"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h18v16H3z"/><path d="M12 4v5M12 13v7M3 13h5M12 13h9"/></svg><span>Base</span></button><button class="tab" data-aba="campo"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m3 15 12-12 6 6L9 21z"/><path d="m7 11 2 2m1-5 2 2m1-5 2 2"/></svg><span>Medições</span></button><button class="tab" data-aba="prancha"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg><span>Prancha</span></button><button class="tab" data-aba="modelo"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5h18v14H3z"/><path d="M3 10h18M10 10v9M10 14.5h11"/></svg><span>Modelo</span></button></nav>
   <section id="corpo"><p class="muted">Carregando…</p></section>
 </main>
 <div class="toast" id="toast" hidden role="status"></div>
@@ -129,6 +157,7 @@ html{scrollbar-gutter:stable}
 <script src="ab2-cotas.js"></script>
 <script src="asbuilt-prancha.js"></script>
 <script src="ab2-disc.js"></script>
+<script src="ab2-painel.js"></script>
 <script>
 {
 'use strict';
@@ -141,7 +170,7 @@ const perguntar = (titulo, texto, ops) => new Promise(ok => { const dl = documen
   <div class="row" style="justify-content:flex-end"><button class="opt" value="">Cancelar</button>${ops.map(([v, r], i) => `<button class="${i === ops.length - 1 ? 'btn' : 'opt'}" value="${v}">${esc(r)}</button>`).join('')}</div></form>`;
   document.body.appendChild(dl); dl.onclose = () => { dl.remove(); ok(dl.returnValue); }; dl.showModal(); });
 const tok = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const B = window.AB2Base, PR = window.AB2Prancha, ED_ = window.AB2Editor, CT_ = window.AB2Cotas, DI_ = window.AB2Disc, AP_ = window.AsBuiltPrancha;
+const B = window.AB2Base, PR = window.AB2Prancha, ED_ = window.AB2Editor, CT_ = window.AB2Cotas, DI_ = window.AB2Disc, AP_ = window.AsBuiltPrancha, PA_ = window.AB2Painel;
 // leitores de DXF e IFC: só quem importa arquivos (Engenharia, no computador) precisa; o celular não baixa nem interpreta esse código
 let X_ = null; const leitores = () => Promise.all([AppObra.lib('dxf-leitor.js'), AppObra.lib('ifc-leitor.js').then(() => AppObra.lib('asbuilt-extrator.js'))]).then(() => { X_ = window.AsBuiltExtrator; });
 
@@ -156,9 +185,9 @@ const DB = (() => { let p = null; const mem = new Map();
   }; })();
 
 const S = { aba: 'base', tipo: null, modelo: {}, sel: null, verTodo: false, editar: false, view: null, unis: {}, apto: null, cotaSel: null, camada: 'cotas', pr: { pav: null, apto: '', disc: '', escala: 0 } };
-const salvarTipo = async () => { await DB.gravar('tipoA', S.tipo); marcar('tipo'); };
+const salvarTipo = async () => { mostrarPasso(); await DB.gravar('tipoA', S.tipo); marcar('tipo'); };
 // modelo da obra (selo, folha e notas): sobem só os campos mexidos neste aparelho; sem dizer quais, todos
-const salvarModelo = async (...ks) => { if (!podeEditar()) return; for (const k of ks.length ? ks : Object.keys(S.modelo)) NV.pend.campos[k] = 1; await DB.gravar('modelo', S.modelo); marcar('modelo'); };
+const salvarModelo = async (...ks) => { if (!podeEditar()) return; mostrarPasso(); for (const k of ks.length ? ks : Object.keys(S.modelo)) NV.pend.campos[k] = 1; await DB.gravar('modelo', S.modelo); marcar('modelo'); };
 // o que veio do banco (com os campos noutra ordem); diz se algo mudou aqui
 const receberModelo = (r = {}) => { if (NV.pend.modelo || Object.keys({ ...r, ...S.modelo }).every(k => r[k] === S.modelo[k])) return false; S.modelo = r; DB.gravar('modelo', r); return true; };
 
@@ -174,8 +203,8 @@ const podeEditar = () => !NV.n || NV.n.papel === 'editor';   // Administrador e 
 const quem = () => (NV.n && NV.n.usuario && NV.n.usuario.email) || '', nomeDe = e => NV.n && NV.n.pessoas && NV.n.pessoas.nome ? NV.n.pessoas.nome(e) : e;
 const dataHora = iso => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 // estado do salvamento, curto (cabe numa linha no celular); a explicação vai no title
-const SINC = { 'salvando…': 'Enviando as alterações para o banco', 'salvo ✓': 'Tudo salvo no banco da obra', 'sem internet · no aparelho': 'Sem conexão: guardado neste aparelho, sobe quando a internet voltar', 'só neste navegador': 'Sem banco: os dados ficam só neste navegador', 'conectado': 'Conectado ao banco da obra', 'sem permissão': 'Sem permissão para salvar no banco' };
-const sinc = t => { const e = $('sinc'); if (e) { e.textContent = t ? '· ' + t : ''; e.title = SINC[t] || ''; } };
+const SINC = { 'salvando…': 'Enviando as alterações para o banco', 'salvo ✓': 'Tudo salvo no banco da obra', 'sem internet, guardado no aparelho': 'Sem conexão: guardado neste aparelho, sobe quando a internet voltar', 'só neste navegador': 'Sem banco: os dados ficam só neste navegador', 'conectado': 'Conectado ao banco da obra', 'sem permissão': 'Sem permissão para salvar no banco' };
+const sinc = t => { const e = $('sinc'); if (e) { e.textContent = t || ''; e.title = SINC[t] || ''; } };
 const falta = () => NV.pend.tipo || NV.pend.modelo || Object.keys(NV.pend.unis).length;
 function marcar(k, aptos) { if (!NV.n) return; sinc('salvando…'); if (k) NV.pend[k] = (NV.pend[k] || 0) + 1; for (const a of aptos || []) if (a) NV.pend.unis[a] = (NV.pend.unis[a] || 0) + 1;
   DB.gravar('pend', NV.pend); clearTimeout(NV.t); NV.t = setTimeout(subir, k === 'tipo' ? 4000 : 1200); }
@@ -190,7 +219,7 @@ async function subir() {
       await doc.set(r); if (P.modelo === v) { P.modelo = 0; P.campos = {}; if (receberModelo(r)) refazer(); } }
     if (P.tipo) { const v = P.tipo; if (S.tipo) await umPorVez(subirTipo); if (P.tipo === v) P.tipo = 0; }
     NV.semRede = false; sinc(falta() ? 'salvando…' : 'salvo ✓');
-  } catch (e) { console.warn('Falha ao subir', e); const neg = e.code === 'permission_denied'; espera = neg ? 300000 : 30000; sinc(neg ? 'sem permissão' : 'sem internet · no aparelho');
+  } catch (e) { console.warn('Falha ao subir', e); const neg = e.code === 'permission_denied'; espera = neg ? 300000 : 30000; sinc(neg ? 'sem permissão' : 'sem internet, guardado no aparelho');
     if (neg) toast('Sem permissão para salvar no banco.'); else if (!NV.semRede) toast('Sem conexão com o banco: fica guardado neste aparelho e sobe quando a internet voltar.'); NV.semRede = !neg;
   } finally { NV.subindo = false; DB.gravar('pend', P); if (falta()) NV.t = setTimeout(subir, espera); }   // o que mudou enquanto subia, ou não subiu, vai na próxima
 }
@@ -258,14 +287,43 @@ const recorte = f => { if (f.desenho) return ED_.recortarDesenho(f.desenho, f.po
   const k = JSON.stringify(f.poly), c = RECS.get(f.final); if (c && c.k === k) return c.r; const r = B.recorteFinal(S.tipo.base, f.poly); RECS.set(f.final, { k, r }); return r; };
 
 function abas() { document.querySelectorAll('[data-aba]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.aba === S.aba); b.onclick = () => { if (S.aba === 'base' || b.dataset.aba === 'base') S.view = null; S.aba = b.dataset.aba; S.editar = false; abas(); tela(); }; }); }
+/* próximo passo de uma planta nova, no cabeçalho: some quando está tudo feito */
+function mostrarPasso() { const d = $('passos'), l = S.tipo && podeEditar() ? PA_.passos(S.tipo, S.modelo, S.unis, DI_.NOMES) : [], p = l.find(x => !x.feito); d.hidden = !p; $('bQuadro').hidden = !S.tipo; if (!p) { d.open = false; return; }
+  $('passoT').innerHTML = `<span>Próximo passo:</span> ${esc(p.nome)}`; $('passoT').title = 'Próximo passo. Clique para ver todos';
+  $('passosL').innerHTML = l.map((x, i) => `<button data-passo="${x.k}" ${x === p ? 'aria-current="step"' : ''}><span class="n ${x.feito ? 'ok' : ''}">${x.feito ? '✓' : i + 1}</span><span>${esc(x.nome)}<small>${esc(x.nota)}</small></span></button>`).join('') + (p.k === 'contorno' ? '<button data-passo="todos"><span></span><span>Já conferi todos os contornos</span></button>' : '');
+  document.querySelectorAll('[data-passo]').forEach(b => b.onclick = () => { d.open = false; irPasso(b.dataset.passo); }); }
+function irAba(a) { if (S.aba === a) return; S.aba = a; S.view = null; abas(); tela(); }
+function irPasso(k) { const t = S.tipo;
+  if (k === 'dxf') return MENU['Trocar a planta (DXF)…'](); if (k === 'cotas') { irAba('base'); return pedirCotas(); }
+  if (k === 'selo') { irAba('modelo'); const i = ['empreendimento', 'responsavel', 'registro'].map(c => $('m_' + c)).find(e => !e.value.trim()); return i && i.focus(); }
+  if (k === 'todos') { t.finais.forEach(f => { f.ctOk = 1; }); salvarTipo(); return irAba('base') || telaBase(); }
+  irAba('base'); if (k === 'contorno') { const f = t.finais.find(f => !PA_.conferido(f, S.unis)) || finalSel(); if (f.final !== S.sel) { S.sel = f.final; telaBase(); } return ferramenta('contorno'); }
+  if (document.querySelector('.edcorpo.sem')) { S.lado = true; telaEditor(); } document.querySelector('.disc').open = true;
+  if (k === 'ref') return $('fRef').click();
+  if (!t.ref) return toast('Importe antes a estrutura: é ela que dá a posição das instalações.'); const i = document.querySelector('[data-dfile]:not(.tem)'); if (i) i.focus(); toast('Escolha o IFC de cada instalação no painel ao lado.'); }
+document.addEventListener('click', e => { if (!e.target.closest('#passos')) $('passos').open = false; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('passos').open) { $('passos').open = false; $('passoT').focus(); } });
+// contorno conferido: na planta nova, as cotas do final saem já com o contorno certo; segue para o próximo
+async function conferirContorno() { const t = S.tipo, f = finalSel(), i = t.finais.indexOf(f); f.ctOk = 1; if (!f.cotas || t.mao && !f.cotaTirada) f.cotas = proporCotas(f); const falta = t.finais.slice(i + 1).concat(t.finais.slice(0, i)).filter(g => !PA_.conferido(g, S.unis));
+  if (falta.length) S.sel = falta[0].final; await salvarTipo(); telaBase(); toast('Contorno do ' + f.final + ' conferido. ' + (falta.length ? 'Agora o ' + S.sel + (falta.length > 1 ? '; faltam ' + falta.length : ', o último') + '.' : 'Todos os contornos estão conferidos.')); }
+/* quadro do que já foi medido: a contagem é a mesma do aviso da Prancha (semMedida) */
+$('bQuadro').onclick = () => { const cams = ['cotas', ...Object.keys(DI_.NOMES)].filter(k => k === 'cotas' || (S.tipo.disc || {})[k]), nome = k => k === 'cotas' ? 'Cotas' : DI_.NOMES[k];
+  const q = PA_.quadro(S.tipo.finais.filter(f => f.poly.length), S.unis, f => ['cotas', ...discDe(f)], (ap, f, k) => semMedida(ap, f, k)), aberto = q.find(p => p.feitos && p.feitos < p.tot), dl = document.createElement('dialog'); dl.className = 'dlg quad';
+  const cel = (a, k) => { const c = a.cams[k]; return c && c[1] ? `<button class="lnk ${c[0] === c[1] ? 'tudo' : c[0] ? '' : 'nada'}" data-ir="campo" data-ap="${a.ap}" data-cam="${k}" title="Medir ${nome(k)} no ${a.ap}">${c[0]} de ${c[1]}</button>` : ''; };
+  dl.innerHTML = `<div class="qcab"><h3>O que já foi medido</h3><button class="opt" id="qFecha">Fechar</button></div>${q.map(p => { const n = p.aptos.filter(a => a.feitos).length; return `<details ${p === aberto ? 'open' : ''}><summary><span>${p.pav}º pavimento</span><span class="barra"><i style="width:${p.tot ? 100 * p.feitos / p.tot : 0}%"></i></span><span class="muted">${p.feitos} de ${pl(p.tot, 'item', 'itens')}${n ? ', ' + n + ' de ' + p.aptos.length + ' apartamentos começados' : ''}</span></summary>
+    <table><thead><tr><th>Apto</th>${cams.map(k => `<th>${nome(k)}</th>`).join('')}<th>Última medida</th><th></th></tr></thead><tbody>${p.aptos.map(a => `<tr><td><b>${a.ap}</b></td>${cams.map(k => `<td>${cel(a, k)}</td>`).join('')}<td>${a.ult ? dataHora(a.ult[0]) + (a.ult[1] ? ' <small class="muted">' + esc(nomeDe(a.ult[1])) + '</small>' : '') : ''}</td><td><button class="lnk" data-ir="prancha" data-ap="${a.ap}">Prancha</button></td></tr>`).join('')}</tbody></table></details>`; }).join('')}`;
+  document.body.appendChild(dl); dl.onclose = () => dl.remove(); dl.onclick = e => { if (e.target === dl || e.target.id === 'qFecha') return dl.close(); const b = e.target.closest('[data-ir]'); if (!b) return; dl.close();
+    const f = S.tipo.finais.find(f => aptosDe(f).includes(b.dataset.ap)); S.sel = f.final; S.view = null; S.pr.pav = +b.dataset.ap.slice(0, -f.final.length); S.apto = S.pr.apto = b.dataset.ap; S.cotaSel = null; if (b.dataset.cam) S.camada = b.dataset.cam; S.aba = b.dataset.ir; abas(); tela(); };
+  dl.showModal(); };
 function tela() { ({ base: telaBase, campo: telaCampo, prancha: telaPrancha, modelo: telaModelo })[S.aba](); }
 
 /* ======================= base do tipo ======================= */
 async function carregarDxf(arq, manter) {
   const msg = $('mDxf'); if (msg) { msg.className = 'msg'; msg.textContent = 'Lendo ' + arq.name + '…'; }
   try {
+    const errado = PA_.arquivoErrado(arq.name, 'dxf'); if (errado) throw new Error(errado);
     await leitores(); const dxf = DXFLeitor.lerDXF(await arq.arrayBuffer()), base = B.montarBase(dxf);
-    if (!base.linhas.some(l => l.cat === 'parede')) throw new Error('não achei paredes (camada com "parede" no nome).');
+    if (!base.linhas.some(l => l.cat === 'parede')) throw new Error('nenhuma camada com "parede" no nome. Confira se é a planta de arquitetura, com as paredes em camada própria, e salve de novo em DXF.');
     const finais = B.proporFinais(base).map(f => ({ final: f.final, pavs: f.pavs, poly: f.poly }));
     const fam = {}; base.pecas.forEach(p => { fam[p.fam] = true; });
     // trocar a planta (revisão do projeto): só o fundo muda; contornos, desenhos, cotas, disciplinas e medições ficam; finais novos entram
@@ -275,9 +333,9 @@ async function carregarDxf(arq, manter) {
       return toast('Planta trocada por ' + arq.name + '. Os desenhos e as medições ficaram' + (novos.length ? '; finais novos: ' + novos.map(f => f.final).join(', ') : '') + '.'); }
     S.tipo = { nome: 'Tipo A', mao: 1, arquivo: arq.name, base, finais, vis: { cat: Object.assign({}, PR.VIS_PADRAO.cat), fam, txt: Object.assign({}, PR.VIS_PADRAO.txt) } };
     S.sel = finais[0] ? finais[0].final : null; S.view = null; RECS.clear(); await salvarTipo();
-    toast(finais.length ? finais.length + ' finais encontrados. Confira o contorno de cada um.' : 'Base carregada. Não achei os títulos dos apartamentos ("APTOS 402 a 702"): crie os finais.');
+    toast(finais.length ? finais.length + ' finais encontrados. O próximo passo está no alto da tela.' : 'A planta não tem os títulos dos apartamentos ("APTOS 402 a 702"). Acrescente os finais pela engrenagem.', 7000);
     tela();
-  } catch (e) { console.error(e); if (msg) { msg.className = 'msg err'; msg.textContent = 'Não foi possível ler o DXF: ' + (e.message || e); } }
+  } catch (e) { console.error(e); const tx = 'A planta não entrou: ' + (e.message || e); if (msg) { msg.className = 'msg err'; msg.textContent = tx; } else toast(tx, 9000); }
 }
 // grupos do painel "O que aparece": linhas da arquitetura, peças por uso, textos
 const GRUPO_FAM = { 'Vaso sanitário': 'Louças e metais', 'Pia e cuba': 'Louças e metais', 'Tanque': 'Louças e metais', 'Chuveiro': 'Louças e metais',
@@ -294,7 +352,7 @@ const MENU = {
   'Trocar a planta (DXF)…': () => { if (!naBase()) return; const i = document.createElement('input'); i.type = 'file'; i.accept = '.dxf'; i.onchange = () => { const f = i.files[0];
     if (f && confirm('Trocar a planta de fundo por ' + f.name + '?\n\nOs contornos, os desenhos já editados, as cotas, as disciplinas e as medições ficam como estão. A planta nova vale para o fundo (Trazer do DXF), para os finais ainda não abertos e para "Recomeçar o desenho".')) carregarDxf(f, true); }; i.click(); },
   'Acrescentar um final': () => { if (!naBase()) return; const t = S.tipo, base = t.base, dl = document.createElement('dialog'); dl.className = 'dlg';
-    dl.innerHTML = `<form method="dialog"><h3>Acrescentar um final</h3><p class="muted">Para um apartamento que a leitura do DXF não achou. Ele entra com um contorno quadrado no meio da tela: depois é só arrastar os cantos.</p>
+    dl.innerHTML = `<form method="dialog"><h3>Acrescentar um final</h3><p class="muted">Para um apartamento que não foi achado na planta. Ele entra com um contorno quadrado no meio da tela; arraste os cantos até o lugar.</p>
       <label class="fld">Número do final<input id="nFin" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="13"></label><p class="msg err" id="nFinM" role="alert"></p>
       <div class="row" style="justify-content:flex-end"><button class="opt" value="">Cancelar</button><button class="btn" value="ok">Acrescentar</button></div></form>`;
     document.body.appendChild(dl); const form = dl.querySelector('form'), inp = dl.querySelector('#nFin'), msg = dl.querySelector('#nFinM');
@@ -318,32 +376,32 @@ const MENU = {
   // levar os dados de um aparelho para outro: só no modo sem banco (com o banco, tudo já fica na obra)
   'Exportar dados (arquivo)': async () => { if (!naBase()) return; const d = { app: 'asbuilt2', versao: 1, em: new Date().toISOString(), tipoA: S.tipo, modelo: S.modelo, unidadesA: S.unis };
     const n = Object.keys(S.unis).filter(k => { const u = S.unis[k]; return Object.keys(u.medidas || {}).length || Object.keys(u.alturas || {}).length || u.ed; }).length;
-    await baixar('asbuilt-' + hoje().split('/').reverse().join('-') + '.json', new Blob([JSON.stringify(d)], { type: 'application/json' })); toast('Arquivo baixado: planta, disciplinas, modelo e ' + n + ' apartamento(s) com medição.'); },
+    await baixar('asbuilt-' + hoje().split('/').reverse().join('-') + '.json', new Blob([JSON.stringify(d)], { type: 'application/json' })); toast('Arquivo baixado: planta, disciplinas, modelo e ' + pl(n, 'apartamento', 'apartamentos') + ' com medição.'); },
   'Importar dados (arquivo)': () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { const f = i.files[0]; if (!f) return;
     let d; try { d = JSON.parse(await f.text()); } catch (e) { return toast('Arquivo inválido: não é um arquivo exportado do As-built.'); }
     if (!d || d.app !== 'asbuilt2' || !d.tipoA || !Array.isArray(d.tipoA.finais)) return toast('Arquivo inválido: não é um arquivo exportado do As-built.');
     if (S.tipo && !confirm('Importar ' + f.name + '? A planta, as disciplinas e o modelo deste aparelho serão trocados pelos do arquivo. As medições se juntam (de cada medida, vale a mais recente).')) return;
     let n = 0; for (const [k, u] of Object.entries(d.unidadesA || {})) if (receber(k, u)) n++;
     S.modelo = d.modelo || S.modelo; S.view = null; usarTipo(d.tipoA);
-    await salvarTipo(); await salvarModelo(); await salvarUnis(Object.keys(S.unis)); tela(); toast('Dados importados: ' + S.tipo.finais.length + ' finais; ' + n + ' apartamento(s) com medição atualizados.'); };
+    await salvarTipo(); await salvarModelo(); await salvarUnis(Object.keys(S.unis)); tela(); toast('Dados importados: ' + pl(S.tipo.finais.length, 'final', 'finais') + ' e as medições de ' + pl(n, 'apartamento', 'apartamentos') + '.'); };
     i.click(); },
   'Recomeçar o desenho deste final (do DXF)': async () => { if (!naBase()) return; const f = finalSel(); if (!f) return;
     if (!confirm('Recomeçar o desenho do final ' + f.final + ' a partir do DXF? Tudo o que foi editado à mão nas linhas deste final se perde (o contorno, as cotas e as medições ficam).')) return; delete f.desenho; RECS.delete(f.final); await salvarTipo(); S.aba = 'base'; abas(); tela(); }
 };
 function telaBase() {
   const C = $('corpo');
-  if (!S.tipo) { C.innerHTML = `<div class="card"><h2>Tipo A</h2><div class="vazio">
-      <b>Planta de arquitetura do pavimento tipo (DXF)</b>
-      <span class="muted">Os finais (01 a 12) saem dos títulos da planta ("APTOS 402 a 702"). No AutoCAD: Salvar como → DXF.</span>
-      <input type="file" id="fDxf" accept=".dxf"><span class="msg" id="mDxf"></span></div></div>`;
+  if (!S.tipo) { C.innerHTML = `<div class="card"><h2>Planta do pavimento tipo</h2><label class="vazio sobre">
+      <span class="btn sobre">Escolher a planta (DXF)</span><span class="muted">ou arraste o arquivo para cá. No AutoCAD: Salvar como, tipo DXF.</span>
+      <input type="file" id="fDxf" accept=".dxf" aria-label="Planta de arquitetura em DXF"><span class="msg" id="mDxf" role="status"></span></label>
+      <ol class="etapas"><li>Planta de arquitetura (DXF): os finais saem dos títulos escritos nela ("APTOS 402 a 702")</li><li>Estrutura (IFC): dá a posição das instalações</li><li>Instalações (IFC): elétrica, hidráulica, gás e climatização</li><li>Conferir o contorno de cada apartamento</li><li>Propor as cotas</li><li>Preencher o selo</li></ol></div>`;
     $('fDxf').onchange = () => $('fDxf').files[0] && carregarDxf($('fDxf').files[0]); return; }
   const t = S.tipo; if (!finalSel() && t.finais.length) S.sel = t.finais[0].final; const f = finalSel();
-  if (!f) { C.innerHTML = `<div class="card"><p class="muted">Nenhum final na planta. Crie um pela engrenagem (Novo final).</p></div>`; return; }
+  if (!f) { C.innerHTML = `<div class="card"><p class="muted">Nenhum final na planta. Acrescente um pela engrenagem (Acrescentar um final).</p></div>`; return; }
   // o desenho do final se prepara sozinho na primeira vez (recorte do DXF pelo contorno); daí em diante tudo é editável
   // base salva antes da correção: tira as folhas de porta atravessadas no vão (uma vez) e guarda onde estavam, para limpar os desenhos já feitos
   if (!S.tipo.folhasFora) { const fs = B.folhasFalsas(S.tipo.base.linhas); S.tipo.folhasFora = fs.map(l => l.pts); S.tipo.base.linhas = S.tipo.base.linhas.filter(l => !fs.includes(l)); RECS.clear(); RASTER = null; SEGS = null; salvarTipo(); }
   if (!f.desenho) { f.desenho = ED_.congelar(recorte(f)); ED_.juntarSobrepostas(f.desenho); f.desenho.areas = [f.poly.map(v => v.slice())]; f.foraOk = 2; f.limpo = 1; salvarTipo(); }
-  else if ((f.foraOk || 0) < 2) { const n = completarFora(f); f.foraOk = 2; salvarTipo(); if (n) toast(n + ' trecho(s) que faltavam (arcos de porta, laje técnica, sacada) entraram no desenho do final ' + f.final + '.'); }
+  else if ((f.foraOk || 0) < 2) { const n = completarFora(f); f.foraOk = 2; salvarTipo(); if (n) toast(pl(n, 'trecho que faltava entrou', 'trechos que faltavam entraram') + ' no desenho do final ' + f.final + ' (arco de porta, laje técnica ou sacada).'); }
   // limpeza (uma vez por final) dos desenhos feitos antes: linhas repetidas umas sobre as outras viram uma só
   // reparo (uma vez por final): pilar que passava um pouco do contorno saía cortado e sem o preenchimento; entra inteiro e cheio
   // (2) pilar dividido com o vizinho (o centro do outro lado): o pedaço de dentro do contorno entra cheio
@@ -355,8 +413,8 @@ function telaBase() {
   // reparo (uma vez por final): a folha de porta atravessada no vão (parecia porta de correr) sai do desenho já feito
   if (f.desenho && !f.folhaOk) { const fs = S.tipo.folhasFora || [], sobre = (q, r) => { const xs = r.map(v => v[0]), ys = r.map(v => v[1]); return q[0] >= Math.min(...xs) - 0.01 && q[0] <= Math.max(...xs) + 0.01 && q[1] >= Math.min(...ys) - 0.01 && q[1] <= Math.max(...ys) + 0.01; };
     const n0 = f.desenho.linhas.length; f.desenho.linhas = f.desenho.linhas.filter(l => l.cat !== 'esquadria' || !fs.some(r => sobre(l.a, r) && sobre(l.b, r)));
-    f.folhaOk = 1; salvarTipo(); if (f.desenho.linhas.length < n0) toast('Folha de porta errada (atravessada no vão) tirada do final ' + f.final + '.'); }
-  if (f.desenho && !f.limpo) { const n = ED_.juntarSobrepostas(f.desenho); f.limpo = 1; salvarTipo(); if (n) toast(n + ' linha(s) repetida(s) uma sobre a outra saíram do desenho do final ' + f.final + '.'); }
+    f.folhaOk = 1; salvarTipo(); if (f.desenho.linhas.length < n0) toast('Saiu do final ' + f.final + ' uma folha de porta que atravessava o vão.'); }
+  if (f.desenho && !f.limpo) { const n = ED_.juntarSobrepostas(f.desenho); f.limpo = 1; salvarTipo(); if (n) toast(pl(n, 'linha repetida saiu', 'linhas repetidas saíram') + ' do desenho do final ' + f.final + '.'); }
   telaEditor();
 }
 /* reparo (uma vez por final): desenhos preparados antes da correção do recorte não tinham trechos inteiros que o filtro do
@@ -370,15 +428,15 @@ const famsDe = t => [...new Set(t.base.pecas.map(p => p.fam))].sort((a, b) => a.
 function ladoBase(t) {
   const ck = (k, rot, v) => `<label class="chk"><input type="checkbox" data-vis="${k}" ${v ? 'checked' : ''}>${esc(rot)}</label>`;
   // botões compactos (ícone + IFC/DXF): o nome da disciplina, a caixinha e a contagem cabem na linha
-  const imp = (attr, off, nome) => `<label class="ibtn imp ${off ? 'off' : ''}" title="${off ? 'Importe antes a estrutura (posição pelos pilares)' : 'Importar o IFC' + (nome ? ' de ' + nome : '')}"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m-4 4 4-4 4 4M5 15v4h14v-4"/></svg>IFC<input type="file" ${attr} accept=".ifc" hidden ${off ? 'disabled' : ''}></label>`;
+  const imp = (attr, off, nome) => `<label class="ibtn imp sobre ${off ? 'off' : ''}" title="${off ? 'Importe antes a estrutura: ela dá a posição' : 'Importar o IFC' + (nome ? ' de ' + nome : '')}"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m-4 4 4-4 4 4M5 15v4h14v-4"/></svg>IFC<input type="file" ${attr} accept=".ifc" aria-label="Importar o IFC de ${nome}" ${off ? 'disabled' : ''}></label>`;
   return `<details open class="disc"><summary>Disciplinas</summary>
-      <div class="dlin"><span>Estrutura ${t.ref ? '<small class="ok" title="Encaixada pelos pilares: ' + t.ref.ok + ' de ' + t.ref.total + '">✓ ' + t.ref.ok + '/' + t.ref.total + ' pilares</small>' : '<small class="muted">posição pelos pilares</small>'}</span>${imp('id="fRef"', false, 'Estrutura')}</div>
-      ${Object.keys(DI_.NOMES).map(k => { const d = (t.disc || {})[k]; return `<div class="dlin"><label class="chk" title="${d ? 'Mostrar ou ocultar ' + DI_.NOMES[k] : 'Importe o IFC para ver'}"><input type="checkbox" data-dvis="${k}" ${d && (t.vis.disc || {})[k] ? 'checked' : ''} ${d ? '' : 'disabled'}><span>${DI_.NOMES[k]}${d ? ` <small class="muted">${d.pontos.length}</small>` : ''}</span></label><span class="dbts">${k === 'clima' && d ? `<label class="ibtn imp" title="Desenho das máquinas pelo DXF de climatização do projeto"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m-4 4 4-4 4 4M5 15v4h14v-4"/></svg>DXF${d.pontos.some(p => p.desenho) ? ' ✓' : ''}<input type="file" id="fCliDxf" accept=".dxf" hidden></label>` : ''}${imp(`data-dfile="${k}"`, !t.ref, DI_.NOMES[k])}</span></div>`; }).join('')}
+      <div class="dlin"><span>Estrutura ${t.ref ? '<small class="ok" title="Encaixada pelos pilares: ' + t.ref.ok + ' de ' + t.ref.total + '">✓ ' + t.ref.ok + '/' + t.ref.total + ' pilares</small>' : '<small class="muted">falta importar</small>'}</span>${imp('id="fRef"', false, 'Estrutura')}</div>
+      ${Object.keys(DI_.NOMES).map(k => { const d = (t.disc || {})[k]; return `<div class="dlin"><label class="chk" title="${d ? 'Mostrar ou ocultar ' + DI_.NOMES[k] : 'Importe o IFC para ver'}"><input type="checkbox" data-dvis="${k}" ${d && (t.vis.disc || {})[k] ? 'checked' : ''} ${d ? '' : 'disabled'}><span>${DI_.NOMES[k]}${d ? ` <small class="ok">✓ ${pl(d.pontos.length, 'ponto', 'pontos')}</small>` : ` <small class="muted">falta importar</small>`}</span></label><span class="dbts">${k === 'clima' && d ? `<label class="ibtn imp sobre" title="Desenho das máquinas pelo DXF de climatização do projeto"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m-4 4 4-4 4 4M5 15v4h14v-4"/></svg>DXF${d.pontos.some(p => p.desenho) ? ' ✓' : ''}<input type="file" id="fCliDxf" accept=".dxf" aria-label="Desenho das máquinas em DXF"></label>` : ''}${imp(`data-dfile="${k}"`, !t.ref, DI_.NOMES[k])}</span></div>`; }).join('')}
       ${Object.keys(t.disc || {}).length ? `<details class="alt"><summary>Alturas até o contrapiso</summary>
         <div class="dlin"><label for="espC">Contrapiso (cm)</label><input id="espC" data-esp="contra" inputmode="decimal" value="${CT_.fmt(t.esp.contra)}"></div>
         <div class="dlin"><label for="espA">Revestimento do piso (cm)</label><input id="espA" data-esp="acab" inputmode="decimal" value="${CT_.fmt(t.esp.acab)}"></div>
         ${Object.keys(t.disc).filter(k => t.disc[k].pontos.some(p => p.hp != null)).map(k => `<div class="dlin"><label for="piso_${k}">${DI_.NOMES[k]} conta do</label><select id="piso_${k}" data-piso="${k}">${Object.entries(DI_.PISOS).map(([v, r]) => `<option value="${v}" ${t.disc[k].piso === v ? 'selected' : ''}>${r}</option>`).join('')}</select></div>`).join('')}</details>` : ''}
-      <span class="msg" id="mDisc"></span></details>
+      <span class="msg" id="mDisc" role="status"></span></details>
     <details open><summary>Localização</summary><canvas class="folha kp" id="kpCv" aria-label="Planta de localização"></canvas></details>
     <details><summary>O que aparece</summary>
       ${gruposVis(CATS_VIS, famsDe(t), TXTS_VIS).map(([nome, itens], i) => `<div class="gv"><input type="checkbox" data-gvis="${i}" aria-label="Ligar ou desligar: ${esc(nome)}"><details><summary>${esc(nome)} <small class="muted" data-gn="${i}"></small></summary>
@@ -399,7 +457,11 @@ function ligarLado(C, t) {
   C.querySelectorAll('[data-gvis]').forEach(c => c.onchange = async () => { for (const [k] of grupos[+c.dataset.gvis][1]) ligar(k, c.checked); marcarGrupos(); await salvarTipo(); redesenha(); });
   marcarGrupos();
   // disciplinas: posição pelos pilares e os IFC
-  const mD = (t2, erro) => { const m = $('mDisc'); m.className = 'msg' + (erro ? ' err' : ''); m.textContent = t2; };
+  const mD = (t2, erro) => { const m = $('mDisc'); m.className = 'msg' + (erro ? ' err' : ''); m.textContent = t2 + (erro && imp ? ' Confira se é o IFC de ' + imp + ' desta obra e se ele tem o ' + pavRef() + 'º pavimento.' : ''); m.scrollIntoView({ block: 'nearest' }); };
+  // o aviso aparece embaixo da linha do arquivo escolhido; arquivo de outro tipo nem é lido
+  let imp = ''; C.querySelector('.disc').addEventListener('change', e => { const i = e.target; if (i.type !== 'file' || !i.files[0]) return; imp = ''; i.closest('.dlin').after($('mDisc')); const er = PA_.arquivoErrado(i.files[0].name, i.accept.slice(1)); if (er) { e.stopPropagation(); i.value = ''; return mD(er, true); }
+    imp = i.id === 'fCliDxf' ? '' : i.dataset.dfile ? DI_.NOMES[i.dataset.dfile] : 'Estrutura'; }, true);
+  C.querySelectorAll('.imp.off').forEach(l => l.onclick = () => toast('Importe antes a estrutura: é ela que dá a posição das instalações.')); C.querySelectorAll('[data-dfile]').forEach(i => i.classList.toggle('tem', !!(t.disc || {})[i.dataset.dfile]));
   $('fRef').onchange = async e => { const arq = e.target.files[0]; if (!arq) return; mD('Lendo ' + arq.name + '…');
     try { await leitores(); const ifc = await IFCReader.readIFC(await arq.text(), { keep: x => /^IFCCOLUMN/.test(x), mesh: () => false }), num = String(pavRef()), niv = X_.niveis(ifc).find(l => l.num === num);
       if (!niv) throw new Error('não achei o ' + num + 'º pavimento no IFC.'); const enc = DI_.encaixar(base, ifc, niv, DXFLeitor); if (enc.erro) throw new Error('encaixe pelos pilares: ' + enc.erro + '.');
@@ -412,10 +474,10 @@ function ligarLado(C, t) {
         x = DI_.climaDoNivel(dis, X_.niveis(dis), num); if (!x || !x.pontos.length) throw new Error('nenhuma peça de climatização no ' + num + 'º pavimento.');
       } else { const dis = await IFCReader.readIFC(await arq.text(), { mesh: () => false }), r = await X_.lerDisciplina(dis, X_.niveis(dis), k, { nome: arq.name });
         x = r.por.get(num) || (r.por.size === 1 ? [...r.por.values()][0] : null);
-        if (!x) throw new Error(r.avisos[0] || 'nenhum ponto no ' + num + 'º pavimento (o arquivo tem pontos em: ' + [...r.por.keys()].join(', ') + ').'); }
+        if (!x) throw new Error(r.por.size ? 'nenhum ponto no ' + num + 'º pavimento, o arquivo só tem pontos em: ' + [...r.por.keys()].join(', ') + '.' : 'nenhum ponto de ' + DI_.NOMES[k] + ' no arquivo.'); }
       const piso = ((t.disc || (t.disc = {}))[k] || {}).piso; t.disc[k] = { arquivo: arq.name, nivel: x.nivel, piso, pontos: DI_.importar(x, t.ref.M, base, raster(), t.finais, B.dentro) }; acertar(t);
       t.vis.disc = Object.assign(t.vis.disc || {}, { [k]: true }); await salvarTipo();
-      const fora = t.disc[k].pontos.filter(p => !p.final).length; toast(t.disc[k].pontos.length + ' pontos de ' + DI_.NOMES[k] + (fora ? ' (' + fora + ' fora dos finais)' : '') + '.'); telaBase();
+      const fora = t.disc[k].pontos.filter(p => !p.final).length; toast(t.disc[k].pontos.length + ' pontos de ' + DI_.NOMES[k] + ' importados' + (fora ? ' (' + fora + ' fora dos apartamentos)' : '') + '.'); telaBase();
     } catch (er) { console.error(er); mD('Não foi possível ler: ' + (er.message || er), true); } });
   if ($('fCliDxf')) $('fCliDxf').onchange = async e => { const arq = e.target.files[0]; if (!arq) return; mD('Lendo ' + arq.name + '…');
     try { await leitores(); const dxf = DXFLeitor.lerDXF(await arq.arrayBuffer()), maq = DI_.maquinasDXF(dxf, B.unidadeDe(dxf)); if (!maq.length) throw new Error('não achei blocos de condensadora ou evaporadora no DXF.');
@@ -545,12 +607,15 @@ const ICO = {   // ícones 24 x 24, traço com a cor do texto
   estender: '<path d="M3 12h13m-3-3l3 3-3 3"/><path d="M20 4v16"/>', apagar: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', contorno: '<path d="M4 6l7-3 9 5-2 11-12 2z" stroke-dasharray="3 2"/><rect x="2.5" y="4.5" width="3" height="3"/><rect x="18.5" y="6.5" width="3" height="3"/>',
   desfazer: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>', refazer: '<path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>', orto: '<path d="M5 4v15h15"/><path d="M5 19l5-5" opacity=".35"/>',
   pontoX: '<rect x="8" y="8" width="8" height="8"/><path d="M4 4l16 16M20 4L4 20"/>', limpar: '<path d="M4 18l6-12 4 8 3-4 3 8"/><path d="M14 20h7" /><path d="M3 21l4-4" opacity=".5"/>',
-  cotag: '<path d="M4 16h16M4 12v8M20 12v8"/><path d="M3 17l2-2M19 17l2-2"/><path d="M8 7h8" stroke-width="3" stroke="#e8b500"/>',
+  cotag: '<path d="M4 16h16M4 12v8M20 12v8"/><path d="M3 17l2-2M19 17l2-2"/><path d="M8 7h8" stroke-width="3" stroke="#c79200"/>',
   tubo: '<path d="M4 4v7a3 3 0 0 0 3 3h10a3 3 0 0 1 3 3v3"/><path d="M14 14v-5"/><circle cx="14" cy="7" r="2" fill="currentColor"/>',
-  cota: '<path d="M4 16h16M4 12v8M20 12v8"/><path d="M3 17l2-2M19 17l2-2"/><path d="M9 9h6" stroke-width="2.4"/>', propor: '<path d="M4 17h16M4 14v6M20 14v6"/><path d="M12 3l1.6 3.4L17 8l-3.4 1.6L12 13l-1.6-3.4L7 8l3.4-1.6z"/>',
-  titulo: '<path d="M5 6h14M12 6v13"/><rect x="3" y="3" width="18" height="18" rx="2" opacity=".35"/>',
+  cota: '<path d="M4 16h16M4 12v8M20 12v8"/><path d="M3 17l2-2M19 17l2-2"/><path d="M9 9h6" stroke-width="2.4"/>', propor: '<path d="M4 17h16M4 14v6M20 14v6"/><path d="M12 3v8M8 7h8"/>', arrumar: '<path d="M4 6h16M4 3v6M12 3v6M20 3v6"/><path d="M8 20v-7m-2.5 2.5L8 13l2.5 2.5M16 20v-7m-2.5 2.5L16 13l2.5 2.5"/>',
+  gas: '<path d="M12 3c.8 3.6 5.5 5.8 5.5 11a5.5 5.5 0 0 1-11 0c0-2.3 1.2-3.9 2.3-5 .3 1.5.9 2.3 1.9 2.6C10.2 8.8 10.6 5.6 12 3z"/>',
+  titulo: '<path d="M12 21s6.5-5.7 6.5-11a6.5 6.5 0 0 0-13 0c0 5.3 6.5 11 6.5 11z"/><path d="m10.5 8.5 2-1.2V13"/>',
   alinhar: '<path d="M4 18L18 6"/><path d="M8 20L20 10" stroke-dasharray="2.5 2"/><path d="M4 18l3-.4M4 18l.4-3"/>',
   voltar: '<path d="M15 5l-7 7 7 7"/>', enquadrar: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>' };
+// o que faz a ferramenta cujo nome sozinho não explica (aparece com o mouse parado no botão)
+const DICA = { trazer: 'copia uma linha clara da planta para o desenho', contorno: 'a área que sai na prancha', orto: 'só na horizontal e na vertical', alinhar: 'o Orto segue a direção de uma linha', propor: 'acrescenta as que faltam', arrumar: 'alinha as propostas; as postas à mão ficam', titulo: 'onde fica o número do final na planta de localização', cotag: 'medida do tubo até a parede', aparar: 'tira o trecho entre dois cruzamentos', estender: 'leva a ponta até a próxima linha' };
 const ico = k => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[k]}</svg>`;
 const FERRS = [['sel', 'Selecionar', 'Esc'], ['linha', 'Linha', 'L'], ['aparar', 'Aparar', 'TR'], ['estender', 'Estender', 'EX'], ['mover', 'Mover', 'M'], ['copiar', 'Copiar', 'CO'], ['trazer', 'Trazer do DXF', 'T'], ['contorno', 'Contorno', 'CT'], ['cota', 'Cota', 'DI'], ['titulo', 'Título', 'TI'], ['alinhar', 'Alinhar', 'AL'], ['tubo', 'Tubo de gás', 'TG'], ['cotag', 'Cota do tubo', 'CG']];
 const GRUPOS = [['Desenhar', ['linha', 'trazer']], ['Modificar', ['sel', 'mover', 'copiar', 'aparar', 'estender']], ['Área', ['contorno']], ['Cotas', ['cota']], ['Localização', ['titulo']]];
@@ -587,7 +652,7 @@ function infoEd() { const F = finalSel(), D = desenhoSel(), ha = id => [D.linhas
   const p = ED.ferr === 'sel' && (finalSel().gas || []).some(t => ED.sel.has(t.id)) ? PEDE.selTubo : PEDE[ED.ferr], t = typeof p === 'function' ? p() : p, el = $('edCmd'); if (el) { el.textContent = (ED.buf ? '› ' + ED.buf + '   ' : '') + t; el.title = t; }
   const um = ED.sel.size === 1 && desenhoSel().linhas.find(l => ED.sel.has(l.id)), cp = $('edComp'); if (cp) { cp.hidden = !um; if (um) { $('edCompV').value = Math.round(ED_.dist(um.a, um.b) * 1000) / 10; $('edCompAng').textContent = 'Ângulo ' + angTxt(Math.atan2(um.b[1] - um.a[1], um.b[0] - um.a[0])); } }
   const ga = $('edAng'); if (ga) ga.textContent = ED.refAng ? angTxt(ED.refAng) : '';
-  const n = $('edSelN'); if (n) n.textContent = ED.sel.size ? ED.sel.size + ' selecionado(s)' : '';
+  const n = $('edSelN'); if (n) n.textContent = ED.sel.size ? pl(ED.sel.size, 'selecionado', 'selecionados') : '';
   const tS = ED.sel.size === 1 && (finalSel().gas || []).find(t => ED.sel.has(t.id)), rd = $('edRaio'); if (rd) { rd.hidden = !tS; if (tS) $('edRaioV').value = Math.round((tS.r != null ? tS.r : RAIO_TUBO) * 100); }
   const vl = $('edValL'); if (vl) vl.hidden = !['linha', 'mover', 'copiar'].includes(ED.ferr); }   // medida digitada: só nessas (no teclado do computador dá para digitar direto)
 function telaEditor() {
@@ -595,11 +660,11 @@ function telaEditor() {
   if (ED.final !== f || ED.tipo !== S.tipo) S.view = null;   // o mesmo final (painel Camadas, IFC importado) continua no zoom em que estava
   // o desfazer é de um final só: outro final (ou outro DXF) começa com o histórico e a seleção vazios
   if (ED.final !== f || ED.tipo !== S.tipo) { ED.hist = []; ED.futuro = []; ED.sel.clear(); ED.vSel = null; ED.final = f; ED.tipo = S.tipo; }
-  const bt = (id, k, rot, at, extra) => `<button class="tb" ${id} title="${esc(rot + (at ? ' (' + at + ')' : ''))}" ${extra || ''}>${ico(k)}<span>${rot}</span></button>`;
+  const bt = (id, k, rot, at, extra) => `<button class="tb" ${id} title="${esc(rot + (at ? ' (' + at + ')' : '') + (DICA[k] ? ': ' + DICA[k] : ''))}" ${extra || ''}>${ico(k)}<span>${rot}</span></button>`;
   const t = S.tipo, lado = S.lado != null ? S.lado : !matchMedia('(max-width: 860px)').matches;   // painel ao lado: aberto no computador, fechado no celular
   const fb = k => { const x = FERRS.find(y => y[0] === k); return bt(`data-ferr="${k}" aria-pressed="${ED.ferr === k}"`, k, x[1], x[2]); };
   const grp = (nome, html) => `<div class="grp"><div class="bts">${html}</div><small>${nome}</small></div>`;
-  C.innerHTML = `<div class="ed"><div class="selfin"><b class="selt">Apartamento</b>
+  C.innerHTML = `<div class="ed"><div class="selfin"><b class="selt">Final</b>
       <div class="fins fins-ed" role="group" aria-label="Final do apartamento">${t.finais.map(g => `<button class="fin" data-fin="${esc(g.final)}" aria-pressed="${g.final === f.final}">${esc(g.final)}</button>`).join('')}</div>
       <span class="muted" id="edSelN"></span><button class="opt" id="edLado" aria-pressed="${lado}">Camadas</button></div>
     <div class="faixa" role="toolbar" aria-label="Ferramentas do desenho">
@@ -608,18 +673,22 @@ function telaEditor() {
       ${grp('Modificar', fb('sel') + fb('mover') + fb('copiar') + fb('aparar') + fb('estender') + bt('id="edDel"', 'apagar', 'Apagar', 'Del'))}
       ${grp('Precisão', bt('id="edOrto"', 'orto', 'Orto', 'F8', `aria-pressed="${ED.orto}"`) + fb('alinhar').replace('data-ferr="alinhar"', 'id="edAlin" data-ferr="alinhar"').replace('</span></button>', ' <small id="edAng">' + (ED.refAng ? angTxt(ED.refAng) : '') + '</small></span></button>'))}
       ${grp('Área', fb('contorno'))}
-      ${grp('Cotas', fb('cota') + bt('id="edPropor"', 'propor', 'Propor cotas', '') + bt('id="edArrumar"', 'propor', 'Arrumar cotas', ''))}
-      ${grp('Disciplinas', `<button class="tb pasta" data-pasta="gas" aria-expanded="${pastaAberta('gas')}" title="Ferramentas de gás">${ico('tubo')}<span>Gás ▾</span></button><span class="pastac" data-pastac="gas" ${pastaAberta('gas') ? '' : 'hidden'}>${fb('tubo') + fb('cotag')}</span>`)}
+      ${grp('Cotas', fb('cota') + bt('id="edPropor"', 'propor', 'Propor cotas', '') + bt('id="edArrumar"', 'arrumar', 'Arrumar cotas', ''))}
+      ${grp('Disciplinas', `<button class="tb pasta" data-pasta="gas" aria-expanded="${pastaAberta('gas')}" title="Ferramentas de gás">${ico('gas')}<span>Gás ▾</span></button><span class="pastac" data-pastac="gas" ${pastaAberta('gas') ? '' : 'hidden'}>${fb('tubo') + fb('cotag')}</span>`)}
       ${grp('Título', fb('titulo') + `<button class="tb" id="edTmenos" title="Título menor" ${ED.ferr === 'titulo' ? '' : 'hidden'}><b class="tt">A−</b><span>Menor</span></button><button class="tb" id="edTmais" title="Título maior" ${ED.ferr === 'titulo' ? '' : 'hidden'}><b class="tt">A+</b><span>Maior</span></button>`)}
     </div>
     <div class="edcorpo ${lado ? '' : 'sem'}"><aside class="card base lado">${ladoBase(t)}</aside>
-      <div class="plano ed-plano" id="plano"><canvas id="cv" aria-label="Desenho do final ${esc(f.final)}"></canvas><div class="pov"><button class="ibtn" id="bFit" title="Enquadrar">${ico('enquadrar')}</button></div></div></div>
+      <div class="plano ed-plano" id="plano"><canvas id="cv" aria-label="Desenho do final ${esc(f.final)}"></canvas><div class="pov"><button class="ibtn" id="bFit" title="Ver o apartamento inteiro" aria-label="Ver o apartamento inteiro">${ico('enquadrar')}</button></div></div></div>
     <div class="row edrod"><span class="cmd" id="edCmd" role="status"></span>
+      ${PA_.conferido(f, S.unis) ? '' : `<button class="btn" id="edConf" title="Marca como conferido e abre o próximo">O contorno do ${esc(f.final)} está certo</button>`}
       <span id="edComp" hidden class="row"><label class="fld in">Comprimento (cm)<input id="edCompV" inputmode="decimal" style="width:90px"></label><button class="opt" id="edCompOk">Aplicar</button><small class="muted" id="edCompAng"></small>
         <label class="fld in">Tipo<select id="edSelCat">${CATS_LINHA.map(c => `<option value="${c[0]}">${c[1]}</option>`).join('')}</select></label></span>
-      <span id="edRaio" hidden class="row"><label class="fld in">Raio das curvas (cm)<input id="edRaioV" inputmode="decimal" style="width:70px"></label><button class="opt" id="edRaioOk">Aplicar</button></span><label class="fld in" id="edValL" hidden>Medida <input id="edVal" inputmode="decimal" placeholder="250 · 250<45 · @30;-12" style="width:150px"></label></div></div>`;
+      <span id="edRaio" hidden class="row"><label class="fld in">Raio das curvas (cm)<input id="edRaioV" inputmode="decimal" style="width:70px"></label><button class="opt" id="edRaioOk">Aplicar</button></span><label class="fld in" id="edValL" hidden>Medida <input id="edVal" inputmode="decimal" placeholder="250 ou 250<45" title="250: distância em cm. 250<45: distância e ângulo. @30;-12: para o lado e para cima" style="width:130px"></label></div></div>`;
   document.querySelectorAll('[data-ferr]').forEach(b => b.onclick = () => ferramenta(b.dataset.ferr));
   C.querySelectorAll('[data-fin]').forEach(b => b.onclick = () => { S.sel = b.dataset.fin; ED.sel.clear(); S.view = null; telaBase(); });
+  C.querySelectorAll('[data-fin]').forEach(b => { if (!PA_.conferido(t.finais.find(g => g.final === b.dataset.fin), S.unis)) { b.classList.add('nc'); b.title = 'Contorno ainda não conferido'; } });
+  if ($('edConf')) $('edConf').onclick = conferirContorno;
+  new ResizeObserver(() => { if (S.aba === 'base' && $('cv')) desenharEd(); }).observe($('plano'));   // a barra de ferramentas pode ganhar uma linha: a planta se ajusta
   $('edLado').onclick = () => { S.lado = !lado; telaEditor(); };
   const tam = k => { const f = finalSel(), r = rotuloDe(f); guardar(); f.rotulo = { x: r.x, y: r.y, s: Math.max(0.4, Math.min(3, Math.round(r.s * k * 100) / 100)) }; salvarLogo(); if (ED.ferr !== 'titulo') ferramenta('titulo'); desenharEd(); previaLocal(); };
   $('edTmenos').onclick = () => tam(1 / 1.2); $('edTmais').onclick = () => tam(1.2);
@@ -638,11 +707,11 @@ function telaEditor() {
   $('edSelCat').onchange = () => { guardar(); desenhoSel().linhas.forEach(l => { if (ED.sel.has(l.id)) l.cat = $('edSelCat').value; }); $('edSelCat').blur(); salvarLogo(); desenharEd(); };
   $('edVal').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); digitado($('edVal').value); $('edVal').value = ''; } };
   $('bFit').onclick = () => { S.view = null; desenharEd(); };
-  ligarEditor(); desenharEd(); infoEd();
+  ligarEditor(); desenharEd(); infoEd(); mostrarPasso();
 }
 // contorno mudou num desenho editado: o que o DXF tem na área nova entra no desenho (antes, a área que já estava conta como trazida)
 function trazerAreaNova(f, polyAntes) { const d = f.desenho; if (!d) return; if (!d.areas) d.areas = [polyAntes || f.poly].map(P => P.map(v => v.slice()));
-  const n = ED_.incorporar(d, S.tipo.base, f.poly, B.cortarSeg, B.dentro); ED_.juntarSobrepostas(d); if (n) toast(n + ' item(ns) do DXF entraram na área nova do contorno (editáveis).'); }
+  const n = ED_.incorporar(d, S.tipo.base, f.poly, B.cortarSeg, B.dentro); ED_.juntarSobrepostas(d); if (n) toast(pl(n, 'item da planta entrou', 'itens da planta entraram') + ' na área nova do contorno.'); }
 function apagarCanto(i) { const P0 = finalSel().poly; if (i == null || i < 0 || i >= P0.length) return toast('Clique num canto do contorno para selecionar (ou use o botão direito nele).'); if (P0.length <= 3) return toast('O contorno precisa de pelo menos 3 cantos.');
   if (ED.ferr !== 'contorno') ferramenta('contorno'); guardar(); P0.splice(i, 1); ED.vSel = null; RECS.delete(S.sel); salvarLogo(); desenharEd(); }
 // cotas do final com as propostas que faltam, medidas no desenho atual (editado ou automático); as que já existem ficam
@@ -674,7 +743,7 @@ function desenharCotasTela(c2, cotas, uni, ehSel) {
     c2.save(); c2.translate(x, y); c2.rotate(a); c2.fillStyle = tok('--plan-bg'); c2.globalAlpha *= 0.85; c2.fillRect(-w / 2 - 3, -18, w + 6, 16); c2.globalAlpha /= 0.85; c2.fillStyle = cor; c2.fillText(txt, 0, -4); c2.restore(); }
   c2.restore();
 }
-function apagarSel() { if (!ED.sel.size) return toast('Nada selecionado.'); guardar(); ED_.apagar(desenhoSel(), [...ED.sel]); const f = finalSel(); if (f.cotas) f.cotas = f.cotas.filter(c => !ED.sel.has(c.id)); if (f.gas) f.gas = f.gas.filter(t => !ED.sel.has(t.id)); ED.sel.clear(); salvarLogo(); desenharEd(); infoEd(); }
+function apagarSel() { if (!ED.sel.size) return toast('Nada selecionado.'); guardar(); ED_.apagar(desenhoSel(), [...ED.sel]); const f = finalSel(); if (f.cotas) { const n = f.cotas.length; f.cotas = f.cotas.filter(c => !ED.sel.has(c.id)); if (f.cotas.length < n) f.cotaTirada = 1; } if (f.gas) f.gas = f.gas.filter(t => !ED.sel.has(t.id)); ED.sel.clear(); salvarLogo(); desenharEd(); infoEd(); }
 // valor digitado (teclado ou campo): comando (L, TR…) ou ponto/distância
 function digitado(v) {
   v = String(v || '').trim(); if (!v && (ED.ferr === 'cota' || ED.ferr === 'cotag') && ED.pts.length === 2) { const f = finalSel(), nc = CT_.nova(ED.pts[0], ED.pts[1], 0); if (ED.ferr === 'cotag') nc.disc = 'gas'; nc.mao = 1; guardar(); (f.cotas || (f.cotas = [])).push(nc); ED.pts = []; salvarLogo(); desenharEd(); infoEd(); return; }
@@ -748,7 +817,7 @@ function ligarEditor() {
       pan = { x, y, cx: S.view.cx, cy: S.view.cy }; return; }
     if (ED.ferr === 'trazer') { let best = null, bd = tol; for (const sg of fundo()) { const dd = ED_.distSeg(w, sg.a, sg.b); if (dd < bd) { bd = dd; best = sg; } }
       if (!best) return toast('Clique numa linha do fundo (clara).'); guardar(); const pts = best.l.pts; for (let i = 0; i + 1 < pts.length; i++) { const nl = ED_.linha(d, pts[i], pts[i + 1], best.cat); if (nl) nl.livre = 1; } salvarLogo(); desenharEd();   // a linha inteira (um arco de porta vem completo)
-      return toast(pts.length > 2 ? 'Linha trazida inteira (' + (pts.length - 1) + ' trechos).' : 'Linha trazida.'); }
+      return toast('Linha trazida.'); }
     if (ED.ferr === 'alinhar') { let best = null, bd = tol; for (const sg of desenhoSel().linhas.concat(fundo())) { const dd = ED_.distSeg(w, sg.a, sg.b); if (dd < bd) { bd = dd; best = sg; } }
       ED.refAng = best ? Math.atan2(best.b[1] - best.a[1], best.b[0] - best.a[0]) : 0; ED.orto = true; ferramenta(ED.antes || 'linha'); infoEd();
       return toast(best ? 'Orto alinhado à linha: ' + angTxt(ED.refAng) + ' (e a perpendicular).' : 'Orto de volta ao horizontal/vertical.'); }
@@ -1019,7 +1088,7 @@ function paramsPrancha(f = finalSel(), ap = aptoPr(f), dk = discPr()) {
       revisao: revs[revs.length - 1][0], numero: numeroPr(des), folha: (fls.indexOf(dk) + 1) + '/' + fls.length } }, camada);
 }
 function telaPrancha() {
-  const C = $('corpo'); if (!S.tipo || !S.tipo.finais.length) { C.innerHTML = `<div class="card"><p class="muted">Carregue a base do tipo e confira os finais primeiro.</p></div>`; return; }
+  const C = $('corpo'); if (!S.tipo || !S.tipo.finais.length) { C.innerHTML = `<div class="card"><p class="muted">Carregue a planta na aba Base primeiro.</p></div>`; return; }
   if (!finalSel()) S.sel = S.tipo.finais[0].final; const p = S.pr;
   const sel = (id, v, ops) => `<select id="${id}">${ops.map(o => `<option value="${o[0]}" ${String(v) === String(o[0]) ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
   const pavs = pavsTipo(); if (!pavs.includes(+p.pav)) p.pav = pavs[0];
@@ -1039,9 +1108,9 @@ function telaPrancha() {
         <div class="fld"><label for="pNor">Norte (graus)</label><input id="pNor" inputmode="decimal" value="${esc(S.modelo.norte || '')}" placeholder="vazio: não sai"></div></div>
       <div class="fld"><span class="l">Revisões desta folha</span>${revs.concat([['', '', '']]).map(r => `<div class="prev">${['Número', 'Data', 'Descrição'].map((n, i) => `<input data-rev="${i}" value="${esc(r[i] || '')}" placeholder="${n}" aria-label="${n} da revisão">`).join('')}</div>`).join('')}<small>A última linha preenchida é a revisão do selo. Linha apagada sai do quadro.</small></div>
       <p class="msg">${med ? 'Última medida desta folha: ' + hoje(med) + '.' : 'Nenhuma medida nesta folha ainda: a data do selo é a de hoje.'}</p>
-      <p class="msg" id="pFalta">${falta ? `<b>${falta} de ${tot} itens sem medida.</b> Na folha eles saem com o valor do projeto.` : tot ? `Tudo medido (${tot} itens).` : ''}</p>
+      <p class="msg" id="pFalta">${falta ? `<b>${falta} de ${tot} itens sem medida.</b> Na folha eles saem com o valor do projeto.` : tot ? `Tudo medido (${pl(tot, 'item', 'itens')}).` : ''}</p>
       <div class="row"><button class="btn" id="pPdf">Baixar PDF</button><span class="msg" id="pMsg" role="status"></span></div>
-      <div class="fld"><span class="l">Caderno (um PDF só)</span><div class="row"><button class="btn ghost" id="pCad">${esc(p.apto)}: ${folhasDe(f0).length} folha(s)</button><button class="btn ghost" id="pCadP">${esc(p.pav)}º pavimento: ${nPav} apartamento(s)</button></div></div>
+      <div class="fld"><span class="l">Caderno (um PDF só)</span><div class="row"><button class="btn ghost" id="pCad">${esc(p.apto)}: ${pl(folhasDe(f0).length, 'folha', 'folhas')}</button><button class="btn ghost" id="pCadP">${esc(p.pav)}º pavimento: ${pl(nPav, 'apartamento', 'apartamentos')}</button></div></div>
 </aside>
     <div class="card"><canvas class="folha" id="pCv" aria-label="Pré-visualização da prancha"></canvas></div></div>`;
   $('pPav').onchange = () => { const fin = p.apto.slice(String(p.pav).length); p.pav = +$('pPav').value; p.apto = p.pav + fin; telaPrancha(); };   // troca o andar, fica o mesmo final
@@ -1116,14 +1185,16 @@ function assinar() {
 }
 function telaModelo() {
   const C = $('corpo'), m = S.modelo, campo = (k, rot, dica) => `<div class="fld"><label for="m_${k}">${rot}</label><input id="m_${k}" data-m="${k}" value="${esc(m[k] || '')}" placeholder="${esc(dica || '')}"></div>`;
-  const logo = (k, rot, mais = '') => `<div class="fld"><span class="l">${rot}</span><div class="logo">${m[k] ? `<img src="${m[k]}" alt="${esc(rot)}"><button class="lnk" data-tira="${k}">Tirar</button>` : `<span class="muted">${mais ? 'Nenhuma' : 'Nenhum'}</span>`}${mais}</div><input type="file" accept="image/png,image/jpeg,image/webp" data-logo="${k}" aria-label="${esc(rot)}"></div>`;
-  C.innerHTML = `<div class="lay"><aside class="card"><h2>Modelo de exportação</h2>
-      ${campo('empreendimento', 'Empreendimento', 'Edifício Residencial …')}${campo('endereco', 'Endereço', 'Av. …, nº …')}${campo('empresa', 'Empresa', 'Construtora …')}
-      ${campo('proprietario', 'Proprietário', '')}${campo('responsavel', 'Responsável técnico', 'Nome')}${campo('registro', 'Registro profissional', 'CREA / CAU nº')}${campo('art', 'Número da ART ou RRT', '')}${campo('revisao', 'Revisão', 'R00')}
+  const logo = (k, rot, mais = '') => `<div class="fld"><span class="l">${rot}</span><div class="logo">${m[k] ? `<img src="${m[k]}" alt="${esc(rot)}"><button class="lnk" data-tira="${k}">Tirar</button>` : `${mais ? '<span class="muted">Nenhuma</span>' : ''}`}${mais}<label class="btn ghost sobre">Escolher imagem<input type="file" accept="image/png,image/jpeg,image/webp" data-logo="${k}" aria-label="${esc(rot)}: escolher imagem"></label></div></div>`;
+  C.innerHTML = `<div class="lay mod"><aside class="card"><h2>Obra</h2>
+      ${campo('empreendimento', 'Empreendimento', 'Edifício Residencial …')}${campo('endereco', 'Endereço', 'Av. …, nº …')}<div class="topo">${campo('empresa', 'Empresa', 'Construtora …')}${campo('proprietario', 'Proprietário', '')}</div>
+      <h2>Responsável técnico</h2>
+      ${campo('responsavel', 'Nome', '')}<div class="topo">${campo('registro', 'Registro profissional', 'CREA ou CAU')}${campo('art', 'Número da ART ou RRT', '')}</div>
       ${logo('assinatura', 'Assinatura (sai em todas as pranchas)', '<button class="btn ghost" id="mAss">Assinar na tela</button>')}
-      ${logo('logoEmpresa', 'Logotipo da empresa (selo, à esquerda)')}${logo('logoEmpreendimento', 'Logotipo do empreendimento (selo, à direita)')}
+      <h2>Revisão e logotipos</h2>
+      <div class="tres">${campo('revisao', 'Revisão inicial', 'R00')}${logo('logoEmpresa', 'Empresa (à esquerda)')}${logo('logoEmpreendimento', 'Empreendimento (à direita)')}</div>
 </aside>
-    <div class="card"><h2>Selo</h2><canvas class="folha" id="mCv" aria-label="Pré-visualização do selo"></canvas></div></div>`;
+    <div class="card"><h2>Como sai o selo</h2><canvas class="folha" id="mCv" aria-label="Pré-visualização do selo"></canvas></div></div>`;
   const prev = () => { const cv = $('mCv'), w = cv.clientWidth, s = w / 180, dpr = window.devicePixelRatio || 1; cv.style.height = (56 * s) + 'px'; cv.width = Math.round(w * dpr); cv.height = Math.round(56 * s * dpr);
     const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#fff'; c.fillRect(0, 0, w, 56 * s);
     let d = null; try { if (S.tipo && S.tipo.finais.length) { if (!pavsTipo().includes(+S.pr.pav)) S.pr.pav = pavsTipo()[0]; if (!finalSel()) S.sel = S.tipo.finais[0].final; const f = finalSel(); if (!aptosDe(f).includes(S.pr.apto)) S.pr.apto = aptosDe(f)[0]; d = paramsPrancha().d; } } catch (e) { console.error(e); }
