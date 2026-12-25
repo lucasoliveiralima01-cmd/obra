@@ -3,7 +3,8 @@
    O valor de projeto é a distância entre os pontos. Cada apartamento real (401, 501…) guarda só a medida feita em campo;
    o desenho fica sempre na medida de projeto, só o número muda (e sai em vermelho, com o de projeto ao lado).
    propor(): para cada cômodo do final, todas as medidas diferentes de face a face (nas direções das paredes) e cada trecho de
-   parede de canto a canto (shaft, recuo, o pano entre os dois), com o nome do pedaço em que caem. Metros, como o resto. */
+   parede de canto a canto (shaft, recuo, o pano entre os dois), com o nome do pedaço em que caem. Metros, como o resto.
+   Letra de 2,5 mm no papel. */
 (function (root) {
   'use strict';
   const r4 = v => Math.round(v * 1e4) / 1e4;
@@ -61,19 +62,27 @@
       } }
     return out;
   }
-  const distPS = (p, s) => { const dx = s[2] - s[0], dy = s[3] - s[1], t = Math.max(0, Math.min(1, ((p[0] - s[0]) * dx + (p[1] - s[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p[0] - s[0] - dx * t, p[1] - s[1] - dy * t); };
-  /* esq: linhas de esquadria do final (trechos [x0,y0,x1,y1]); portas: as polilinhas dos arcos de giro; pecas: os móveis (dão nome ao
-     cômodo sem nome no projeto). A cota termina em parede ou pilar; a única exceção é janela de FACHADA (do outro lado só há área
-     externa): termina no caixilho. Nunca atravessa o vão de uma porta nem um cômodo com nome.
-     ja: as cotas que o final já tem. A que mede a mesma coisa fica (com o id, que guarda as medidas feitas) e nenhuma é apagada. */
-  function propor(R, P, segs, textos, dentro, esq, portas, pecas, ja) {
-    // o número é escrito acima da linha: o centro e os cantos dele com a prancha em 1:50 (q: ponto da linha; sg: a linha)
-    const pontosNum = (q, sg, ct) => { const L = Math.hypot(sg[2] - sg[0], sg[3] - sg[1]) || 1, k = sg[2] - sg[0] < -1e-9 || (Math.abs(sg[2] - sg[0]) < 1e-9 && sg[3] < sg[1]) ? -1 / L : 1 / L, u = [(sg[2] - sg[0]) * k, (sg[3] - sg[1]) * k], m = String(valor(ct).proj).length * 0.044;
-      return [[0, 0.115], [-m, 0.06], [m, 0.06], [-m, 0.17], [m, 0.17]].map(([a, b]) => [q[0] + u[0] * a - u[1] * b, q[1] + u[1] * a + u[0] * b]); };
-    ja = (ja || []).slice(); const meio = c => [(c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2], numero = c => { const { p1, p2 } = linha(c), t = c.t || 0.5; return [p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t]; }, postas = ja.map(c => { const { p1, p2 } = linha(c), sg = [...p1, ...p2]; return [pontosNum(numero(c), sg, c)[0], sg]; });
-    const igual = (c, n) => { const L = Math.hypot(n.b[0] - n.a[0], n.b[1] - n.a[1]), u = [(n.b[0] - n.a[0]) / L, (n.b[1] - n.a[1]) / L], ao = q => (q[0] - n.a[0]) * u[0] + (q[1] - n.a[1]) * u[1], lado = q => (q[1] - n.a[1]) * u[0] - (q[0] - n.a[0]) * u[1], x = ao(c.a), y = ao(c.b);
-      return !c.disc && Math.abs(lado(c.a) - lado(c.b)) < 0.05 && Math.abs(Math.min(x, y)) < 0.05 && Math.abs(Math.max(x, y) - L) < 0.05 && !segs.some(s => cruza(meio(c), meio(n), s)); };
-    esq = esq || []; const vaos = (portas || []).map(pts => vaoDaPorta(pts, segs)).filter(Boolean).flat(), ponto = c => { const x = c % R.W; return [R.x0 + (x + 0.5) * R.g, R.y0 + ((c - x) / R.W + 0.5) * R.g]; };
+  /* ---------------- lugar do número ----------------
+     O número é escrito em cima da linha. Caixa dele: { c: centro, u: direção, hw, hh: meia largura e meia altura }. As medidas da
+     letra são em mm no papel; k = mm no papel por unidade do desenho (na folha, 1; ao propor, 20 = 1:50). */
+  // o trecho s = [x0, y0, x1, y1] entra na caixa { c: centro, u: direção, hw, hh: meia largura e meia altura }?
+  function bate(q, s) { let t0 = 0, t1 = 1; const f = (x, y) => [(x - q.c[0]) * q.u[0] + (y - q.c[1]) * q.u[1], -(x - q.c[0]) * q.u[1] + (y - q.c[1]) * q.u[0]], A = f(s[0], s[1]), B = f(s[2], s[3]);
+    for (const [a, b, m] of [[A[0], B[0], q.hw], [A[1], B[1], q.hh]]) { const d = b - a; if (Math.abs(d) < 1e-9) { if (Math.abs(a) >= m) return false; continue; } const p = (-m - a) / d, r = (m - a) / d; t0 = Math.max(t0, Math.min(p, r)); t1 = Math.min(t1, Math.max(p, r)); }
+    return t1 - t0 > 1e-9; }
+  const caixa = q => { const [a, b] = q.u, p = (x, y) => [q.c[0] + a * x - b * y, q.c[1] + b * x + a * y], v = [p(-q.hw, -q.hh), p(q.hw, -q.hh), p(q.hw, q.hh), p(-q.hw, q.hh)]; return [0, 1, 2, 3].map(i => [...v[i], ...v[(i + 1) % 4]]).concat([[...v[0], ...v[2]]]); };
+  const LETRA = 2.5, larguraNum = t => String(t).replace(',', '').length * 1.99 + (/,/.test(t) ? 1 : 0);
+  // t: posição ao longo da linha (0 a 1; fora disso, a cota é curta e o número fica depois da ponta). baixo: a folha tem o y para baixo
+  function caixaNum(sg, t, larg, k, baixo) { const L = Math.hypot(sg[2] - sg[0], sg[3] - sg[1]) || 1; let u = [(sg[2] - sg[0]) / L, (sg[3] - sg[1]) / L]; const y = baixo ? -u[1] : u[1];
+    if (u[0] < -1e-6 || (Math.abs(u[0]) < 1e-6 && y < 0)) u = [-u[0], -u[1]]; const d = (LETRA / 2 + 1) / k, n = baixo ? [u[1], -u[0]] : [-u[1], u[0]];
+    return { c: [sg[0] + (sg[2] - sg[0]) * t + n[0] * d, sg[1] + (sg[3] - sg[1]) * t + n[1] * d], u, hw: (larg / 2 + 0.4) / k, hh: (LETRA / 2 + 0.25) / k }; }
+  const posicoes = (L, larg, k) => { const f = (larg / 2 + 1.6) / k / L, dentro = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.12, 0.88].filter(t => Math.min(t, 1 - t) * L > (larg / 2 + 0.8) / k || t === 0.5); return L * k < larg + 9 ? dentro.concat(1 + f, -f) : dentro; };
+  // o que o número encontra ali: parede, outro número ou nome (não pode); linha de cota, porta ou louça (melhor não)
+  function custoNum(q, m) { let v = 0; const conta = (ls, peso, max) => { let n = 0; for (const s of ls) if (bate(q, s) && ++n >= max) break; v += n * peso; };
+    conta(m.paredes, 8, 2); conta(m.nums, 8, 2); conta(m.nomes, 8, 1); conta(m.linhas, 4, 2); if (m.pecas) conta(m.pecas, 0.5, 3); return v; }
+  const pontoDe = (R, c) => { const x = c % R.W; return [R.x0 + (x + 0.5) * R.g, R.y0 + ((c - x) / R.W + 0.5) * R.g]; };
+  const ehDoFinal = (R, cels, P, dentro) => cels.filter((c, i) => i % 7 === 0 && dentro(...pontoDe(R, c), P)).length >= 0.6 * cels.length / 7;
+  // nomes de cada cômodo (região da grade): Map região → [[célula do texto, nome]]
+  function nomesDosComodos(R, P, textos, pecas, dentro) { const ponto = c => pontoDe(R, c), doFinal = cels => ehDoFinal(R, cels, P, dentro);
     const comodo = l => !R.regs[l].fora && !R.regs[l].fino && R.regs[l].area >= 1;
     if (!R.cels) { R.cels = new Map(); for (let c = 0; c < R.lab.length; c++) { const l = R.lab[c]; if (l >= 0 && comodo(l)) (R.cels.get(l) || R.cels.set(l, []).get(l)).push(c); } }   // uma vez por planta: os 12 finais usam a mesma grade
     // nome de cada pedaço: o texto pode cair em cima da porta (obstáculo da grade): vale o cômodo mais perto, primeiro os que não têm nome
@@ -82,9 +91,32 @@
     for (const t of soltos) { let best = null, bd = Infinity; for (const [l, cels] of R.cels) for (const c of cels) { const q = ponto(c), dd = Math.hypot(q[0] - t.x, q[1] - t.y) + (nomes.has(l) ? 0.8 : 0); if (dd < 0.8 && dd < bd) { bd = dd; best = [l, c]; } } if (best) poe(best[0], best[1], t); }
     for (const p of pecas || []) { const q = p.linhas.flat(), [x0, y0, x1, y1] = [Math.min(...q.map(v => v[0])), Math.min(...q.map(v => v[1])), Math.max(...q.map(v => v[0])), Math.max(...q.map(v => v[1]))], c = R.cel((x0 + x1) / 2, (y0 + y1) / 2), l = c < 0 ? -1 : R.lab[c], lado = [x1 - x0, y1 - y0].sort((a, b) => a - b);
       const t = /vaso/i.test(p.fam) ? 'BANHO' : lado[0] > 1.2 && lado[0] < 2.1 && lado[1] > 1.8 && lado[1] < 2.3 ? 'DORMITÓRIO' : ''; if (t && l >= 0 && !nomes.has(l)) poe(l, c, { t }); }
-    const comNome = new Set(nomes.keys()), cotas = [];
+    // nome repetido no apartamento (dois banhos): "BANHO 1", "BANHO 2", de cima para baixo e da esquerda para a direita
+    const porNome = new Map(); for (const [l, cels] of R.cels) if (nomes.has(l) && doFinal(cels)) for (const n of nomes.get(l)) (porNome.get(n[1]) || porNome.set(n[1], []).get(n[1])).push(n);
+    for (const ns of porNome.values()) if (ns.length > 1) ns.sort((a, b) => { const p = ponto(a[0]), q = ponto(b[0]); return Math.abs(p[1] - q[1]) > 0.5 ? q[1] - p[1] : p[0] - q[0]; }).forEach((n, i) => { n[1] += ' ' + (i + 1); });
+    return nomes; }
+  // o nome do cômodo mudou: cada cota passa a dizer o de onde ela está (o id e a medida ficam). Cota sem cômodo e de instalação não mudam
+  function renomear(cotas, R, P, textos, pecas, dentro) { const nomes = nomesDosComodos(R, P, textos, pecas, dentro);
+    for (const c of cotas) { if (c.disc || !c.amb) continue; const { p1, p2 } = linha(c), q = [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2]; let l = -1, bd = 0.6;
+      for (let y = -12; y <= 12; y++) for (let x = -12; x <= 12; x++) { const k = R.cel(q[0] + x * R.g, q[1] + y * R.g), d = Math.hypot(x, y) * R.g; if (k >= 0 && d < bd && nomes.has(R.lab[k])) { bd = d; l = R.lab[k]; } }
+      const ns = nomes.get(l); if (ns && !ns.some(n => n[1] === c.amb)) c.amb = ns.map(n => [Math.hypot(...pontoDe(R, n[0]).map((v, i) => v - q[i])), n[1]]).sort((a, b) => a[0] - b[0])[0][1]; }
+    return cotas; }
+  /* esq: linhas de esquadria do final (trechos [x0,y0,x1,y1]); portas: as polilinhas dos arcos de giro; pecas: os móveis (dão nome ao
+     cômodo sem nome no projeto). A cota termina em parede ou pilar; a única exceção é janela de FACHADA (do outro lado só há área
+     externa): termina no caixilho. Nunca atravessa o vão de uma porta nem um cômodo com nome.
+     ja: as cotas que o final já tem. A que mede a mesma coisa fica (com o id, que guarda as medidas feitas) e nenhuma é apagada.
+     arrumar: essas mudam só de lugar (o id e a medida ficam); as que a pessoa criou, sem proposta igual, não mudam. */
+  function propor(R, P, segs, textos, dentro, esq, portas, pecas, ja, arrumar) {
+    // lugar das cotas: calculado em 1:50 (nas escalas maiores sobra espaço)
+    const K = 20, postas = []; ja = (ja || []).slice(); const meio = c => [(c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2], numero = c => { const { p1, p2 } = linha(c), t = c.t || 0.5; return [p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t]; };
+    const posta = (c, t) => { const { p1, p2 } = linha(c), sg = [...p1, ...p2]; return { sg, cx: caixa(caixaNum(sg, t || c.t || 0.5, larguraNum(valor(c).proj), K)) }; }; for (const c of ja) if (!arrumar || c.disc) postas.push(posta(c));
+    const igual = (c, n) => { const L = Math.hypot(n.b[0] - n.a[0], n.b[1] - n.a[1]), u = [(n.b[0] - n.a[0]) / L, (n.b[1] - n.a[1]) / L], ao = q => (q[0] - n.a[0]) * u[0] + (q[1] - n.a[1]) * u[1], lado = q => (q[1] - n.a[1]) * u[0] - (q[0] - n.a[0]) * u[1], x = ao(c.a), y = ao(c.b);
+      return !c.disc && Math.abs(lado(c.a) - lado(c.b)) < 0.05 && Math.abs(Math.min(x, y)) < 0.05 && Math.abs(Math.max(x, y) - L) < 0.05 && !segs.some(s => cruza(meio(c), meio(n), s)); };
+    esq = esq || []; const vaos = (portas || []).map(pts => vaoDaPorta(pts, segs)).filter(Boolean).flat(), ponto = c => pontoDe(R, c);
+    const nomes = nomesDosComodos(R, P, textos, pecas, dentro);
+    const comNome = new Set(nomes.keys()), cotas = [], escolher = [], doComodo = [], doFinal = cels => ehDoFinal(R, cels, P, dentro);
     for (const [l, cels] of R.cels) {
-      if (cels.filter((c, i) => i % 7 === 0 && dentro(...ponto(c), P)).length < 0.6 * cels.length / 7) continue;
+      if (!doFinal(cels)) continue;
       // ponto mais longe da borda do cômodo (camadas de fora para dentro) e o pedaço de cada célula: o nome mais perto, andando por dentro
       const dist = new Map(), fila = [], viz = c => [c - 1, c + 1, c - R.W, c + R.W];
       for (const c of cels) { const x = c % R.W; if (x === 0 || x === R.W - 1 || viz(c).some(v => R.lab[v] !== l)) { dist.set(c, 0); fila.push(c); } }
@@ -97,17 +129,33 @@
       const dentroDoComodo = (p, u, t) => { let fora = 0; for (let s = R.g; s < t - R.g; s += R.g / 2) { const c = R.cel(p[0] + u[0] * s, p[1] + u[1] * s); if (c < 0) return false; const ll = R.lab[c]; if (ll >= 0 && ll !== l && !R.regs[ll].fino && (comNome.has(ll) || R.regs[ll].area > 1.5) && (fora += R.g / 2) > 0.25) return false; } return true; };
       const xs = cels.map(c => ponto(c)[0]), ys = cels.map(c => ponto(c)[1]), centro = [xs.reduce((a, b) => a + b) / xs.length, ys.reduce((a, b) => a + b) / ys.length];
       const d = direcao(segs, [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]), n = [-d[1], d[0]];
-      // cada cota vai para o lugar mais livre entre as opções [cota, custo]: número longe (50 cm) dos outros números e dos nomes, fora da parede, e nenhuma linha sobre número
-      const nums = (textos || []).filter(t => t.k === 'nome' && Math.abs(t.x - centro[0]) < 12 && Math.abs(t.y - centro[1]) < 12).flatMap(t => { const m = Math.max(...t.t.split('\n').map(x => x.length)) * (t.h || 0.1) * 0.35; return [[t.x - m, t.y], [t.x, t.y], [t.x + m, t.y]]; }).concat(postas.map(k => k[0])), linhas = postas.map(k => k[1]), dessa = [];
-      const entra = (ct, tipo) => { const q = numero(ct); ct.amb = ambEm(q); dessa.push({ ct, tipo, ang: Math.atan2(q[0] - centro[0], q[1] - centro[1]) }); };
-      const por = (ops, tipo) => { let best = null, bn = -Infinity; const k = ja.findIndex(c => igual(c, ops[0][0])); if (k >= 0) return entra(ja.splice(k, 1)[0], tipo);
-        for (const [ct, custo] of ops) { const { p1, p2 } = linha(ct), sg = [...p1, ...p2], mk = k => [(k[0] + k[2]) / 2, (k[1] + k[3]) / 2];
-          const coladas = Math.max(0, ...linhas.filter(e => Math.abs((e[2] - e[0]) * (sg[3] - sg[1]) - (e[3] - e[1]) * (sg[2] - sg[0])) < 0.02).map(e => 0.15 - Math.min(distPS(mk(e), sg), distPS(mk(sg), e)))) * 8;   // linha paralela a menos de 15 cm de outra
-          for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) { const q = [p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t];
-            const z = pontosNum(q, sg, ct), naParede = z.filter(e => { const c = R.cel(e[0], e[1]); return c < 0 || R.lab[c] !== l; }).length;
-            const v = Math.min(0.5, ...nums.map(e => Math.hypot(e[0] - z[0][0], e[1] - z[0][1]))) * 2 + Math.min(0.2, ...linhas.map(e => distPS(q, e)), ...nums.map(e => distPS(e, sg))) * 3 - custo - Math.abs(t - 0.5) * 0.3 - coladas - naParede * 0.12;
-            if (v > bn) { bn = v; best = [ct, t, sg, z[0]]; } } }
-        const [ct, t, sg, z] = best; if (t !== 0.5) ct.t = t; entra(ct, tipo); nums.push(z); linhas.push(sg); };
+      /* cada cota vai para o lugar mais livre entre as opções [cota, custo]: em linha com as vizinhas (cadeia), longe das paralelas, sem
+         cruzar louça, e com o número fora de parede, nome, porta e outro número. Depois de todas postas, cada uma escolhe de novo, já vendo as outras. */
+      const perto = s => { const m = 0.6; return Math.max(s[0], s[2]) > cx0 - m && Math.min(s[0], s[2]) < cx1 + m && Math.max(s[1], s[3]) > cy0 - m && Math.min(s[1], s[3]) < cy1 + m; }, [cx0, cx1, cy0, cy1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const paredes = segs.filter(perto), louca = (pecas || []).flatMap(p => p.linhas.flatMap(q => q.slice(1).map((v, i) => [...q[i], ...v]))).filter(perto), portasP = [...vaos, ...(portas || []).flatMap(q => q.slice(1).map((v, i) => [...q[i], ...v]))].filter(perto);
+      const meus = (textos || []).filter(t => t.k === 'nome' && perto([t.x, t.y, t.x, t.y])), centros = meus.map(t => [t.x, t.y]), nomesP = meus.flatMap(t => { const ls = t.t.split('\n'), w = Math.max(...ls.map(x => x.length)) * 2.95 / K; return caixa({ c: [t.x, t.y], u: [Math.cos(t.rot || 0), Math.sin(t.rot || 0)], hw: w / 2 + 0.1, hh: ls.length * 4.5 / K / 2 + 0.1 }); });
+      const dessa = [], entra = (ct, tipo) => { const q = numero(ct); ct.amb = ambEm(q); dessa.push({ ct, tipo, ang: Math.atan2(q[0] - centro[0], q[1] - centro[1]) }); };
+      const custoLinha = (sg, outras) => { const L = Math.hypot(sg[2] - sg[0], sg[3] - sg[1]) || 1, u = [(sg[2] - sg[0]) / L, (sg[3] - sg[1]) / L]; let v = 0, cadeia = 0;
+        for (const o of outras) { const e = o.sg, a = (e[0] - sg[0]) * u[0] + (e[1] - sg[1]) * u[1], b = (e[2] - sg[0]) * u[0] + (e[3] - sg[1]) * u[1], da = (e[1] - sg[1]) * u[0] - (e[0] - sg[0]) * u[1], db = (e[3] - sg[1]) * u[0] - (e[2] - sg[0]) * u[1];
+          if (o.cx.some(c => cruza([sg[0], sg[1]], [sg[2], sg[3]], c))) v += 4;
+          if (Math.abs(da - db) > 0.02) { if (cruza([sg[0], sg[1]], [sg[2], sg[3]], e)) v += 0.15; continue; }
+          const junto = Math.min(L, Math.max(a, b)) - Math.max(0, Math.min(a, b)), dist = Math.abs(da);
+          if (junto > 0.03) { if (dist < 0.08) v += 16; else if (dist < 0.3) v += 1 + (0.3 - dist) * 10; } else if (junto > -0.3 && dist < 0.005) cadeia = 1; else if (junto > -0.3 && dist < 0.12) v += 0.6; }   // quase em linha: ou alinha, ou afasta
+        let n = 0; for (const s of louca) if (cruza([sg[0], sg[1]], [sg[2], sg[3]], s)) n++;
+        return v - cadeia + Math.min(n, 12) * 0.04 + (nomesP.some(s => cruza([sg[0], sg[1]], [sg[2], sg[3]], s)) ? 5 : 0); };
+      const melhor = (it, outras) => { let best = null, bn = Infinity; const nums = outras.flatMap(o => o.cx), linhas = outras.map(o => o.sg);
+        // opções em linha com uma cota vizinha já posta, entre a primeira e a última posição possíveis
+        const [c0] = it.ops[0], L = Math.hypot(c0.b[0] - c0.a[0], c0.b[1] - c0.a[1]), u = [(c0.b[0] - c0.a[0]) / L, (c0.b[1] - c0.a[1]) / L], lat = q => (q[1] - c0.a[1]) * u[0] - (q[0] - c0.a[0]) * u[1], ao = q => (q[0] - c0.a[0]) * u[0] + (q[1] - c0.a[1]) * u[1], mais = [];
+        for (const e of linhas) { const p = [e[0], e[1]], q = [e[2], e[3]], d = lat(p); if (Math.abs(d - lat(q)) > 0.01 || Math.min(L, Math.max(ao(p), ao(q))) - Math.max(0, Math.min(ao(p), ao(q))) < -0.3) continue;
+          if (it.tipo) { const s = Math.sign(c0.off || 1); if (d * s > 0.1 && d * s < 0.8) { const ct = Object.assign({}, c0, { off: r4(d) }); if (it.livre(ct)) mais.push([ct, 0.1 + Math.abs(d * s - 0.2) * 0.5]); } }
+          else { const viz = it.ops.find(([c]) => Math.abs(lat(linha(c).p1) - d) < 0.026); if (viz) { const n = [-u[1], u[0]], k = d - lat(viz[0].a); mais.push([Object.assign({}, viz[0], { a: viz[0].a.map((v, i) => r4(v + n[i] * k)), b: viz[0].b.map((v, i) => r4(v + n[i] * k)) }), viz[1]]); } } }
+        const larg = larguraNum(valor(c0).proj);
+        for (const [ct, custo] of it.ops.concat(mais)) { const { p1, p2 } = linha(ct), sg = [...p1, ...p2], v0 = custo + custoLinha(sg, outras); if (v0 >= bn) continue;
+          for (const t of posicoes(L, larg, K)) { const q = caixaNum(sg, t, larg, K), v1 = v0 + Math.abs(t - 0.5) * 0.4 + (t < 0 || t > 1 ? 0.3 : 0); if (v1 >= bn) continue;
+            const cx = caixa(q), c = R.cel(q.c[0], q.c[1]), v = v1 + custoNum(q, { paredes, nums, nomes: nomesP, linhas, pecas: louca }) + (portasP.some(s => bate(q, s)) ? 2 : 0) + centros.reduce((a, e) => a + Math.max(0, 0.5 - Math.hypot(e[0] - q.c[0], e[1] - q.c[1])) * 6, 0) + (c < 0 || R.lab[c] !== l ? 1 : 0);
+            if (v < bn) { bn = v; best = { ct, t, sg, cx }; } } }
+        return best; };
+      const por = (ops, tipo, livre) => { const k = ja.findIndex(c => igual(c, ops[0][0])), velha = k >= 0 && ja.splice(k, 1)[0]; if (velha && !arrumar) return entra(velha, tipo); const it = { ops, tipo, livre, velha, melhor, entra }; it.lugar = melhor(it, postas); postas.push(it.lugar); escolher.push(it); };
       // janela de fachada: saindo do cômodo por uma esquadria (obstáculo da grade) e, logo depois, só área externa: para no caixilho
       const fachada = (p, u, tMax) => { let saiu = false;
         for (let t = R.g; t < Math.min(tMax, 30); t += R.g / 2) { const c = R.cel(p[0] + u[0] * t, p[1] + u[1] * t); if (c < 0) return null; const ll = R.lab[c]; if (ll === l) { saiu = false; continue; } if (ll >= 0) return null;
@@ -153,13 +201,16 @@
       // primeiro quem tem menos lugar para o número (trecho curto, faixa estreita). O trecho sai com a linha ao lado da parede, sem cruzar outra parede nem ficar atrás de porta
       const barra = vaos.map(([x0, y0, x1, y1]) => { const L = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / L * 0.15, uy = (y1 - y0) / L * 0.15; return [x0 - ux, y0 - uy, x1 + ux, y1 + uy]; });   // o vão e a folha com 15 cm a mais: rente à dobradiça ainda é a porta
       const livre = ct => { const { p1, p2 } = linha(ct), f = e => [p1[0] + (p2[0] - p1[0]) * e, p1[1] + (p2[1] - p1[1]) * e]; return !segs.some(s => cruza(f(0.03), f(0.97), s)) && !barra.some(s => cruza(p1, p2, s) || cruza(ct.a, p1, s) || cruza(ct.b, p2, s)); };
-      const por1 = faces.map(t => { const sinal = -t.u[1] * t.n[0] + t.u[0] * t.n[1] > 0 ? 1 : -1; return [0.2 + t.L * 0.2, [0.2, 0.12, 0.3, 0.45].map(o => [nova(t.a, t.b, o * sinal), o]).filter(([ct]) => livre(ct)), 1]; });
+      const por1 = faces.map(t => { const sinal = -t.u[1] * t.n[0] + t.u[0] * t.n[1] > 0 ? 1 : -1; return [0.2 + t.L * 0.2, [0.25, 0.2, 0.3, 0.4, 0.5, 0.6, 0.15].map(o => [nova(t.a, t.b, o * sinal), Math.abs(o - 0.25)]).filter(([ct]) => livre(ct)), 1]; });
       const por0 = deParede.map(([u, f]) => [f.itens.length * R.g, f.itens.map((r, k) => [nova([r.p[0] - u[0] * r.a2, r.p[1] - u[1] * r.a2], [r.p[0] + u[0] * r.a1, r.p[1] + u[1] * r.a1], 0), Math.abs(k - (f.itens.length >> 1)) * R.g * 0.1]), 0]).map(([l, ops, t]) => { const longe = ops.filter(([ct]) => !barra.some(s => cruza(ct.a, ct.b, s))); return [l, longe.length ? longe : ops, t]; });
-      for (const [, ops, tipo] of por1.concat(por0).sort((a, b) => a[0] - b[0])) if (ops.length) por(ops, tipo);
-      // na ordem de medir: pedaço por pedaço, primeiro as de parede a parede, depois os trechos em volta do cômodo
-      const ordem = [...new Set(dessa.map(q => q.ct.amb))]; cotas.push(...dessa.sort((a, b) => ordem.indexOf(a.ct.amb) - ordem.indexOf(b.ct.amb) || a.tipo - b.tipo || (a.tipo ? a.ang - b.ang : 0)).map(q => q.ct));
+      for (const [, ops, tipo] of por1.concat(por0).sort((a, b) => a[0] - b[0])) if (ops.length) por(ops, tipo, livre);
+      doComodo.push(dessa);
     }
-    return cotas.concat(ja);
+    for (let v = 0; v < 3; v++) for (const it of escolher) { postas.splice(postas.indexOf(it.lugar), 1); it.lugar = it.melhor(it, postas); postas.push(it.lugar); }
+    for (const { lugar: { ct, t }, velha, tipo, entra } of escolher) { if (t !== 0.5) ct.t = Math.round(t * 1000) / 1000; if (velha) { delete velha.t; const { a, b, off } = ct; Object.assign(velha, { a, b, off }, ct.t ? { t: ct.t } : {}); } entra(velha || ct, tipo); }
+    // na ordem de medir: pedaço por pedaço, primeiro as de parede a parede, depois os trechos em volta do cômodo
+    for (const dessa of doComodo) { const ordem = [...new Set(dessa.map(q => q.ct.amb))]; cotas.push(...dessa.sort((a, b) => ordem.indexOf(a.ct.amb) - ordem.indexOf(b.ct.amb) || a.tipo - b.tipo || (a.tipo ? a.ang - b.ang : 0)).map(q => q.ct)); }
+    return cotas.concat(renomear(ja, R, P, textos, pecas, dentro));
   }
   const nova = (a, b, off, amb) => ({ id: novoId(), a: [r4(a[0]), r4(a[1])], b: [r4(b[0]), r4(b[1])], off: r4(off || 0), amb: amb || '' });
   // afastamento da linha de cota até o ponto p (com sinal, na normal da cota)
@@ -174,17 +225,23 @@
     return { proj, real, mudou, txt: real == null ? String(proj) : (fmt(real) + (mudou ? ' (proj. ' + proj + ')' : '')) };
   }
   const fmt = v => (Math.round(v * 10) / 10).toString().replace('.', ',');
-  // cota no papel (API do jsPDF): linha, traços a 45° nas pontas, chamadas até as faces, texto em cima, legível.
-  // A prancha vai para o cliente: sai só o valor (o medido, ou o de projeto se não foi medido), sem destaque de diferença
-  function desenharPdf(pdf, X, Y, c, uni, PT) {
-    const { p1, p2 } = linha(c), v0 = valor(c, uni), v = { mudou: false, txt: v0.real == null ? String(v0.proj) : fmt(v0.real) }, x1 = X(p1[0]), y1 = Y(p1[1]), x2 = X(p2[0]), y2 = Y(p2[1]), L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L;
-    const cor = v.mudou ? [200, 30, 30] : [25, 25, 25]; pdf.setDrawColor(...cor); pdf.setLineWidth(0.13); pdf.line(x1, y1, x2, y2);
-    if (c.off) { pdf.setLineWidth(0.08); pdf.line(X(c.a[0]), Y(c.a[1]), x1, y1); pdf.line(X(c.b[0]), Y(c.b[1]), x2, y2); }
-    pdf.setLineWidth(0.2); for (const [x, y] of [[x1, y1], [x2, y2]]) pdf.line(x - (ux - uy) * 0.8, y - (uy + ux) * 0.8, x + (ux - uy) * 0.8, y + (uy + ux) * 0.8);
-    let ang = -Math.atan2(uy, ux) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang <= -90) ang += 180; const t = ang * Math.PI / 180;
-    pdf.setFont('helvetica', v.mudou ? 'bold' : 'normal'); pdf.setFontSize(PT ? PT(2.2) : 9); pdf.setTextColor(...cor);
-    const f = c.t || 0.5; pdf.text(v.txt, x1 + (x2 - x1) * f - Math.sin(t) * 1.2, y1 + (y2 - y1) * f - Math.cos(t) * 1.2, { align: 'center', angle: ang });
-    return v;
+  /* cotas no papel (API do jsPDF): linha fina, traços a 45° nas pontas, chamadas até as faces e o número em cima. A linha fica onde está
+     no desenho; o número anda ao longo dela quando cairia em parede, nome ou outro número.
+     A prancha vai para o cliente: sai só o valor (o medido, ou o de projeto se não foi medido), sem destaque de diferença.
+     m (da prancha): { nomes(): escreve os nomes, depois das linhas; paredes: trechos; caixas: as dos nomes; limpar(caixa): fundo branco } */
+  function desenharPdf(pdf, X, Y, cotas, uni, PT, m) { m = m || {};
+    const its = [].concat(cotas).map(c => { const { p1, p2 } = linha(c), v = valor(c, uni), txt = v.real == null ? String(v.proj) : fmt(v.real), larg = larguraNum(txt), sg = [X(p1[0]), Y(p1[1]), X(p2[0]), Y(p2[1])], L = Math.hypot(sg[2] - sg[0], sg[3] - sg[1]) || 1;
+      const ch = c.off ? [[X(c.a[0]), Y(c.a[1]), sg[0], sg[1]], [X(c.b[0]), Y(c.b[1]), sg[2], sg[3]]] : []; return { txt, larg, sg, L, ch, t: c.t || 0.5 }; }), nomes = (m.caixas || []).flatMap(caixa);
+    for (const it of its) { it.ts = [...new Set([it.t < 0 || it.t > 1 ? 0.5 : it.t, ...posicoes(it.L, it.larg, 1)])]; it.q = caixaNum(it.sg, it.t = it.ts[0], it.larg, 1, true); }
+    for (let volta = 0; volta < 3; volta++) for (const it of its.slice().sort((a, b) => a.L - b.L)) { const o = its.filter(x => x !== it), meio = { paredes: m.paredes || [], nums: o.flatMap(x => caixa(x.q)), nomes, linhas: o.flatMap(x => [x.sg, ...x.ch]) }; let bn = Infinity;
+      for (const t of it.ts) { const q = caixaNum(it.sg, t, it.larg, 1, true), v = custoNum(q, meio) + Math.abs(t - it.ts[0]) * 0.4 + (t < 0 || t > 1 ? 0.3 : 0); if (v < bn - 1e-9) { bn = v; it.t = t; it.q = q; } } }
+    pdf.setDrawColor(25, 25, 25);
+    for (const { sg: [x1, y1, x2, y2], L, ch, t, larg } of its) { const ux = (x2 - x1) / L, uy = (y2 - y1) / L, f = (larg + 2) / L, a = t < 0 ? -f : 0, b = t > 1 ? 1 + f : 1;   // número depois da ponta: a linha vai até ele
+      pdf.setLineWidth(0.13); pdf.line(x1 + (x2 - x1) * a, y1 + (y2 - y1) * a, x1 + (x2 - x1) * b, y1 + (y2 - y1) * b); pdf.setLineWidth(0.1); for (const s of ch) pdf.line(...s);
+      pdf.setLineWidth(0.3); for (const [x, y] of [[x1, y1], [x2, y2]]) pdf.line(x - (ux - uy) * 0.8, y - (uy + ux) * 0.8, x + (ux - uy) * 0.8, y + (uy + ux) * 0.8); }
+    if (m.nomes) m.nomes();
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT ? PT(LETRA) : 9); pdf.setTextColor(25, 25, 25);
+    for (const { q, txt } of its) { if (m.limpar) m.limpar({ c: q.c, u: q.u, hw: q.hw - 0.5, hh: LETRA / 2 }); const h = LETRA / 2; pdf.text(txt, q.c[0] - q.u[1] * h, q.c[1] + q.u[0] * h, { align: 'center', angle: -Math.atan2(q.u[1], q.u[0]) * 180 / Math.PI }); }
   }
 
   /* ---------------- medidas de um apartamento ----------------
@@ -209,5 +266,5 @@
     const m = (a.em || '') > (b.em || '') ? a : b; o.em = m.em || ''; o.por = m.por || ''; return o; }
   const mesmas = (a, b) => [...new Set([...itens(a), ...itens(b)])].every(k => JSON.stringify([doItem(a, k), (a.reg || {})[k]]) === JSON.stringify([doItem(b, k), (b.reg || {})[k]]));
 
-  root.AB2Cotas = { propor, vaoDaPorta, nova, afastamento, linha, valor, desenharPdf, raio, fmt, gravar, juntar, mesmas };
+  root.AB2Cotas = { renomear, propor, vaoDaPorta, nova, afastamento, linha, valor, desenharPdf, bate, raio, fmt, gravar, juntar, mesmas };
 })(typeof window !== 'undefined' ? window : globalThis);

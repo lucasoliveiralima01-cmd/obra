@@ -23,11 +23,11 @@ test('importar: posição na base, altura de projeto, lado da parede e final (do
   const b = base(), fs = B.proporFinais(b), R = B.raster(b, 0.05), [f1, f2] = fs;
   // parede de divisa em x 4,92 a 5,07 (entra nos dois contornos): o ponto encostado do lado do 02 abre para +x e é do 02
   const r = { nivel: { elev: 0 }, pontos: [
-    { id: 'a', k: 'tomada', x: 5.08, y: 5.2, z0: 0.24, z1: 0.36, circ: ['3', '<não nomeado>'] },
+    { id: 'a', k: 'tomada', x: 5.06, y: 5.2, z0: 0.24, z1: 0.36, circ: ['3', '<não nomeado>'] },
     { id: 'b', k: 'luz', x: 2, y: 4.5, z0: 2.6, z1: 2.7 },
-    { id: 'c', k: 'tomada', x: 5.08, y: 5.2, z0: 1, z1: 1.1, apto: '01' } ] };
+    { id: 'c', k: 'tomada', x: 5.06, y: 5.2, z0: 1, z1: 1.1, apto: '01' } ] };
   const [a, l, c] = D.importar(r, [1, 0, 0, 1, 0, 0], b, R, fs, B.dentro);
-  assert.ok(B.dentro(5.08, 5.2, f1.poly) && B.dentro(5.08, 5.2, f2.poly), 'o ponto está nos dois contornos');
+  assert.ok(B.dentro(5.06, 5.2, f1.poly) && B.dentro(5.06, 5.2, f2.poly), 'o ponto está nos dois contornos');
   assert.strictEqual(a.h, 30); assert.deepStrictEqual(a.dir.map(v => v + 0), [1, 0]); assert.strictEqual(a.final, f2.final); assert.strictEqual(a.circ, '3');
   assert.strictEqual(l.h, null, 'ponto de luz: sem altura'); assert.strictEqual(l.final, f1.final);
   assert.strictEqual(c.final, '01', 'o quadro (rede) manda');
@@ -105,6 +105,18 @@ test('hidráulica: o tubo fica no apartamento dono da rede, a coluna vira um pon
   assert.deepStrictEqual(x.pontos.map(p => [p.k, p.s, p.apto, Math.round(p.x)]), [['agua', 'agua', '01', 5], ['coluna', 'esgoto', '02', 9]].concat([])); assert.ok(Math.abs(x.pontos[0].z0 - 0.6) < 0.01, 'altura da saída');
 });
 
+test('hidráulica antes ou depois da climatização: o dreno fica no final da evaporadora dele, com a mesma identificação e altura', () => {
+  const quad = (a, b) => [[a, 0], [b, 0], [b, 5], [a, 5]], finais = [{ final: '01', poly: quad(0, 5) }, { final: '02', poly: quad(5, 10) }], pvc = 'Tubo PVC Dreno';
+  // dreno na parede de divisa: 1 m dentro do 01, 40 cm no 02, onde está a evaporadora
+  const dis = ifcTubos([{ id: 1, tipo: T, nome: pvc, portas: [[4, 1, -0.2], [5.4, 1, -0.2]], d: 0.025, serv: 'Dreno' }, { id: 2, tipo: C, nome: 'Joelho', portas: [[5.4, 1, -0.2], [5.4, 1.02, -0.18]], serv: 'Dreno' }, { id: 3, tipo: T, nome: pvc, portas: [[5.4, 1.02, -0.18], [5.4, 1.02, 2.2]], d: 0.025, serv: 'Dreno' }], [[1, 1, 2, 0], [2, 1, 3, 0]]);
+  const evs = [{ id: 'e', k: 'evaporadora', x: 5.6, y: 1, final: '02' }], base = x => x.pontos.map(p => ({ id: p.id, k: p.k, s: 'dreno', x: p.x, y: p.y, final: p.apto, h: Math.round(p.z0 * 100) }));
+  const importar = comClima => { const t = { ref: { M: [1, 0, 0, 1, 0, 0] }, finais: finais.map(f => ({ ...f })), disc: comClima ? { clima: { pontos: evs } } : {} }, x = { nivel: { elev: 0 }, pontos: [] }; Object.assign(x, D.tubosHid(dis, x, t.ref.M, t.finais, B.cortarSeg, comClima && evs));
+    t.disc.hidraulica = { pontos: base(x), ...(x.drenos ? { drenos: JSON.parse(JSON.stringify(x.drenos)) } : {}) }; D.acertarAlturas(t); D.porTubos(t, 'hidraulica', x, t.ref.M); return t; };
+  const certo = importar(true), t = importar(false), ver = t => [t.finais.map(f => D.tubosDe(f, 'hidraulica').map(o => o.pts)), t.disc.hidraulica.pontos];
+  assert.strictEqual(certo.disc.hidraulica.pontos[0].final, '02'); assert.strictEqual(t.disc.hidraulica.pontos[0].final, '01', 'sem a evaporadora, vale o final com mais tubo');
+  t.disc.clima = { pontos: evs }; assert.deepStrictEqual(D.drenosDe(t, B.cortarSeg, base).mantidos, []); D.acertarAlturas(t); assert.deepStrictEqual(ver(t), ver(certo)); assert.ok(!t.disc.hidraulica.drenos);
+});
+
 test('climatização: um caminho por par sucção/líquido, da evaporadora à condensadora da mesma capacidade, também onde o projeto deixou folga', () => {
   // evaporadora em (0 a 0,3; 0 a 1); os dois tubos descem pela parede e vão até a condensadora de 9k; no meio da sucção falta 1 cm
   const linha = (id, dx, s, d) => [{ id, tipo: T, nome: 'Tubo de cobre', portas: [[0.1 + dx, 1, 2.2], [0.1 + dx, 3, 2.2]], d, serv: s }, { id: id + 1, tipo: C, nome: 'Curva', portas: [[0.1 + dx, 3, 2.2], [0.1 + dx, 3.02, 2.18]], serv: s },
@@ -179,4 +191,10 @@ test('gás: cada apartamento com ponto de gás recebe o seu medidor e o seu regi
   D.acertarGas(t); assert.strictEqual(dono(), '01,02,02,01,01,02,02'); D.acertarGas(t); assert.strictEqual(dono(), '01,02,02,01,01,02,02', 'rodar de novo não troca nada');
   const so = { finais: t.finais, disc: { gas: { pontos: [p(1, 'medidor', 5.7, 6.9, '03')] } } }; D.acertarGas(so); assert.strictEqual(so.disc.gas.pontos[0].final, '03', 'sem ponto de gás na planta: fica como veio');
   D.acertarGas({ finais: t.finais }); D.acertarGas({});
+});
+
+test('pilares por pavimento: só os que diferem do pavimento da planta; andar sem nível no arquivo sai pela altura', () => {
+  const c = (x0, y0, x1, y1, z0, z1) => ({ type: 'IFCCOLUMN', bb: [x0, y0, z0, x1, y1, z1] }), ifc = { origin: [0, 0, 0], elements: [c(1, 0.7, 1.2, 1.6, 0, 3), c(1, 1, 1.2, 1.6, 3, 12), c(4, 1, 4.2, 1.6, 0, 9), c(30, 1, 31, 2, 0, 3)] };
+  const r = D.pilaresPorPav(ifc, [{ num: '2', elev: 0 }, { num: '3', elev: 3 }, { num: '4', elev: 6 }], '3', [1, 0, 0, 1, 0, 0], { bb: [0, 0, 10, 6] });
+  assert.deepStrictEqual(r, { 2: [{ de: [1, 1, 1.2, 1.6], para: [1, 0.7, 1.2, 1.6] }], 5: [{ de: [4, 1, 4.2, 1.6], para: null }] });
 });

@@ -34,7 +34,21 @@ test('propor: cada pedaço da área integrada, shaft e parede com porta; as cota
   // a medida já feita (mesmas paredes, em outra altura do cômodo) continua com o id; a manual e a do gás também ficam
   const velha = C.nova([3.5, 0.4], [0, 0.4], 0), manual = C.nova([1, 0], [1, 2.2], 0, 'minha'), gas = Object.assign(C.nova([0, 1], [3.5, 1], 0), { disc: 'gas' }), j = roda([velha, manual, gas]);
   assert.strictEqual(j.length, cs.length + 2); for (const c of [velha, manual, gas]) assert.ok(j.some(k => k.id === c.id), 'a cota que já existe fica'); assert.strictEqual(j.find(c => c.id === velha.id).amb, 'ESTAR');
+  // arrumar: a proposta antiga muda de lugar com o mesmo id e a mesma medida; a feita à mão e a do gás ficam onde estão
+  const torta = Object.assign(C.nova([3.5, 0.03], [0, 0.03], 0), { t: 0.05 }), m0 = JSON.stringify([manual, gas]), arr = C.propor(R, P, segs('parede'), base.textos, B.dentro, segs('esquadria'), [arco], [], [torta, manual, gas], true), nv = arr.find(c => c.id === torta.id);
+  assert.ok(nv && cm(nv) === 350 && nv.a[1] > 0.2, 'a cota colada na parede sai dela: ' + JSON.stringify(nv)); assert.strictEqual(JSON.stringify([manual, gas].map(c => arr.find(k => k.id === c.id))), m0);
   assert.deepStrictEqual(roda(j).map(c => c.id).sort(), j.map(c => c.id).sort(), 'propor de novo não muda nada');
+});
+
+test('dois cômodos com o mesmo nome: a cota diz qual é; o nome que não repete fica como está', () => {
+  const L = (...pts) => ({ cat: 'parede', pts }), nome = (t, x) => ({ k: 'nome', t, x, y: 1.5, h: 0.1 }), base = { bb: [-0.15, -0.15, 9.15, 3.15], linhas: [L([-0.15, -0.15], [9.15, -0.15], [9.15, 3.15], [-0.15, 3.15], [-0.15, -0.15]), ...[0, 3, 6].map(x => L([x + 0.05, 0], [x + 2.95, 0], [x + 2.95, 3], [x + 0.05, 3], [x + 0.05, 0]))], textos: [nome('BANHO', 7.5), nome('ESTAR', 4.5), nome('BANHO', 1.5)] };
+  const segs = base.linhas.flatMap(l => l.pts.slice(1).map((q, i) => [...l.pts[i], ...q])), cs = C.propor(B.raster(base, 0.05), [[-0.15, -0.15], [9.15, -0.15], [9.15, 3.15], [-0.15, 3.15]], segs, base.textos, B.dentro);
+  assert.deepStrictEqual([...new Set(cs.map(c => c.amb))].sort(), ['BANHO 1', 'BANHO 2', 'ESTAR']); assert.ok(cs.filter(c => c.amb === 'BANHO 1').every(c => c.a[0] < 3), 'da esquerda para a direita');
+});
+
+test('número da cota na folha: sai de cima da parede e de outro número, e a linha não muda', () => {
+  const txt = [], ls = [], pdf = new Proxy({}, { get: (o, k) => k === 'text' ? (t, x, y) => txt.push([t, x, y]) : k === 'line' ? (...a) => ls.push(a) : () => {} }), a = C.nova([0, 0], [60, 0], 0), b = C.nova([30, -40], [30, 40], 0);
+  C.desenharPdf(pdf, v => v, v => v, [a, b], null, null, { paredes: [[30, -3.5, 30, -1]] }); const [x, y] = txt[0].slice(1); assert.ok(Math.abs(x - 30) > 5 && y < 0, 'fora da parede: ' + x); assert.ok(ls.some(l => l.join() === '0,0,60,0'), 'a linha fica');
 });
 
 test('valor: projeto em cm; medida diferente sai com o de projeto ao lado; igual não', () => {
@@ -52,4 +66,10 @@ test('prancha (vai ao cliente): só o valor medido, preto, sem o de projeto entr
   CT.desenharPdf(pdf, I, I, c, { medidas: { [c.id]: 247 } });
   CT.desenharPdf(pdf, I, I, c, { medidas: {} });
   assert.deepStrictEqual(txt, ['247', '220']); assert.ok(cores.every(k => k.join() === '25,25,25'), 'tudo preto');
+});
+
+test('nome do cômodo trocado: a cota passa a dizer o nome novo, com o mesmo id; a de instalação não muda', () => {
+  const L = (...pts) => ({ cat: 'parede', pts }), nome = (t, x) => ({ k: 'nome', t, x, y: 1.5, h: 0.1 }), base = { bb: [0, 0, 6, 3], linhas: [L([0, 0], [6, 0], [6, 3], [0, 3], [0, 0]), L([3, 0], [3, 3])], textos: [] }, cs = [C.nova([0, 1], [3, 1], 0, 'BANHO 1'), C.nova([3, 1], [6, 1], 0, 'BANHO 2'), Object.assign(C.nova([3, 2], [6, 2], 0, 'BANHO 2'), { disc: 'gas' })], ids = cs.map(c => c.id);
+  C.renomear(cs, B.raster(base, 0.05), [[0, 0], [6, 0], [6, 3], [0, 3]], [nome('BANHO\nSUÍTE', 1.5), nome('BANHO\nSOCIAL', 4.5)], [], B.dentro);
+  assert.deepStrictEqual(cs.map(c => c.amb), ['BANHO SUÍTE', 'BANHO SOCIAL', 'BANHO 2']); assert.deepStrictEqual(cs.map(c => c.id), ids);
 });

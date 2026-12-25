@@ -18,4 +18,4 @@ jobs:
       - name: Navegador para os testes de tela
         run: npm install --no-save --no-package-lock playwright && npx playwright install --with-deps chromium
       - name: Testes de tela (site de teste, sem banco)
-        run: testes/montar-teste.sh && node testes/painel2-ui.js && node testes/nuvem2-ui.js && node testes/sinal-ui.js
+        run: testes/montar-teste.sh && node testes/painel2-ui.js && node testes/nuvem2-ui.js && node testes/medir-ui.js && node testes/sinal-ui.js

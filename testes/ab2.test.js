@@ -1,7 +1,7 @@
 /* Testes do As-built 2 (base do tipo pelo DXF e folha NBR). Rodar: node --test testes/*.test.js */
 'use strict';
 const test = require('node:test'), assert = require('node:assert');
-require('../dxf-leitor.js'); require('../ab2-base.js'); require('../ab2-prancha.js');
+require('../dxf-leitor.js'); require('../ab2-base.js'); require('../ab2-prancha.js'); require('../ab2-cotas.js');
 const B = globalThis.AB2Base, F = globalThis.AB2Prancha, G = require('./gerar-dxf.js');
 const base = () => B.montarBase(DXFLeitor.lerDXF(G.dxf()));
 
@@ -23,6 +23,16 @@ test('finais: pelos títulos; cômodos ligados por porta; closet sem porta entra
   assert.ok(!d(1.5, 2.0, a) && !d(1.5, 2.0, c), 'circulação: de ninguém');
   assert.ok(d(7.5, 4.5, c) && !d(7.5, 4.5, a) && !d(3.8, 5, c));
   assert.ok(d(4.99, 4.5, a) && d(4.99, 4.5, c), 'a parede de divisa entra inteira nos dois');
+});
+
+test('contorno exato: reto, em cima das faces de fora, com a laje técnica; a divisa inteira nos dois; nenhuma ponta de parede solta', () => {
+  const b = base(), fs = B.proporFinais(b), [a, c] = fs, dist = (x, y, q) => { const ex = q[2] - q[0], ey = q[3] - q[1], t = Math.max(0, Math.min(1, ((x - q[0]) * ex + (y - q[1]) * ey) / (ex * ex + ey * ey || 1e-12))); return Math.hypot(x - q[0] - t * ex, y - q[1] - t * ey); };
+  assert.ok(a.exato && c.exato); assert.ok(a.poly.length <= 10 && c.poly.length <= 6, 'poucos cantos: ' + [a.poly.length, c.poly.length]);
+  assert.ok(B.dentro(2, 6.3, a.poly), 'a laje técnica é do 01'); assert.ok(!B.dentro(2, 6.3, c.poly));
+  assert.ok(a.poly.concat(c.poly).every(p => p[0] >= -0.001 && p[0] <= 10.001 && p[1] >= 3.499 && p[1] <= 6.601), 'nada além das faces: ' + JSON.stringify([a.poly, c.poly]));
+  for (const f of fs) { const r = B.recorteFinal(b, f.poly, f.exato), pega = k => r.linhas.filter(l => k.includes(l.cat)).flatMap(l => l.segs), todos = pega(['parede', 'pilar', 'esquadria']);
+    for (const x of [4.92, 5.07]) assert.ok(pega(['parede']).filter(s => Math.abs(s[0] - x) < 0.01 && Math.abs(s[2] - x) < 0.01).reduce((t, s) => t + Math.abs(s[3] - s[1]), 0) > 2, f.final + ': a face da divisa em x = ' + x);
+    for (const s of pega(['parede'])) for (const [x, y] of [[s[0], s[1]], [s[2], s[3]]]) assert.ok(todos.some(q => q !== s && dist(x, y, q) < 0.01), f.final + ': ponta solta em ' + [x, y]); }
 });
 
 test('recorte de um final: linhas cortadas no contorno, peças e textos de dentro', () => {
@@ -49,13 +59,22 @@ test('folha NBR: margens, selo de 178 mm, dobras do A3, escala que cabe', () => 
 });
 
 test('selo: assinatura dentro da caixa dela, ART e folha escritas; sem assinatura, o espaço fica vazio', () => {
-  const pdf = () => { const l = [], im = []; return { l, im, getImageProperties: () => ({ width: 700, height: 240 }), addImage: (s, ...r) => im.push([s, ...r]), text: (t, x, y) => l.push([String(t), x, y]), splitTextToSize: t => [t],
+  const pdf = () => { const l = [], im = []; return { l, im, getImageProperties: () => ({ width: 700, height: 240 }), addImage: (s, ...r) => im.push([s, ...r]), text: (t, x, y) => l.push([String(t), x, y]), getTextWidth: t => t.length * 1.8,
     ...Object.fromEntries(['setDrawColor', 'setLineWidth', 'setFont', 'setFontSize', 'setTextColor', 'rect', 'line'].map(k => [k, () => {}])) }; };
-  const r = [107, 153, 178, 46], d = { conteudo: 'Planta', unidade: '401', art: 'SI123', folha: '01/01', responsavel: 'Fulano', registro: 'CREA 1' }, a = pdf(), b = pdf();
+  const r = [107, 151, 178, 52], d = { conteudo: 'Planta', unidade: '401', art: 'SI123', folha: '2/4', numero: '401-ELE-01', responsavel: 'Fulano', registro: 'CREA 1' }, a = pdf(), b = pdf();
   F.selo(a, r, { ...d, assinatura: 'png' }); F.selo(b, r, d); assert.deepStrictEqual(b.im, []);
-  const [, x, y, w, h] = a.im[0]; assert.ok(Math.abs(w / h - 700 / 240) < 1e-6, 'sem deformar'); const rot = a.l.find(t => t[0] === 'ASSINATURA');
+  const [, x, y, w, h] = a.im[0]; assert.ok(Math.abs(w / h - 700 / 240) < 1e-6, 'sem deformar'); const rot = a.l.find(t => t[0] === 'Assinatura');
   assert.ok(x >= rot[1] && x + w <= r[0] + r[2] && y >= rot[2] && y + h <= r[1] + r[3], 'dentro da caixa: ' + [x, y, w, h]);
-  for (const t of ['ART / RRT', 'SI123', 'FOLHA', '01/01', 'Fulano · CREA 1']) assert.ok(a.l.some(v => v[0] === t), 'falta no selo: ' + t);
+  for (const t of ['AS BUILT', 'ART ou RRT', 'SI123', 'Folha', '2/4', '401-ELE-01', 'Fulano', 'CREA 1']) assert.ok(a.l.some(v => v[0] === t), 'falta no selo: ' + t);
+});
+
+test('prancha: nenhuma letra abaixo de 2,5 mm, nada fora da margem, e a escala que não cabe dá lugar à que cabe', () => {
+  const rec = { bb: [0, 0, 9, 6], pecas: [], textos: [{ k: 'nome', t: 'ESTAR', x: 2, y: 2, h: 0.05, rot: 0 }], linhas: [{ cat: 'parede', segs: [[0, 0, 9, 0], [9, 0, 9, 6]], pts: [] }] };
+  const chave = { sel: '01', linhas: [[0, 0, 9, 6]], finais: [{ final: '01', poly: [[0, 0], [9, 0], [9, 6]] }] }, d = { unidade: '401', conteudo: 'Planta', responsavel: 'Nome muito comprido '.repeat(9), data: '01/01/2027' };
+  for (const formato of ['a3', 'a4']) for (const orient of ['paisagem', 'retrato']) { let fs = 0; const alt = [], ts = [], pdf = { setFontSize: v => { fs = v; }, getTextWidth: t => t.length * fs * 0.2, splitTextToSize: t => [t], text: (t, x, y) => { alt.push(fs * 0.7 * 0.3528); ts.push([t, x, y]); }, ...Object.fromEntries(['setDrawColor', 'setFillColor', 'setLineWidth', 'setFont', 'setTextColor', 'rect', 'line', 'lines', 'circle'].map(k => [k, () => {}])) };
+    const r = F.prancha(pdf, { formato, orient, recorte: rec, escala: 10, chave, norte: '30', notas: ['Nota'], revisoes: [['R00', '01/01/2027', 'Emissão inicial'], ['R01', '02/01/2027', 'Cozinha']], d }), q = r.folha.quadro;
+    assert.ok(Math.min(...alt) > 2.499, formato + ' ' + orient + ': letra de ' + Math.min(...alt)); assert.ok(r.naoCabe && r.escala > 10 && r.coube, 'escala 1:10 não cabe');
+    for (const [t, x, y] of ts) assert.ok(x > q[0] && x < q[0] + q[2] && y > q[1] && y < q[1] + q[3], 'fora da margem: ' + t); for (const t of ['N', 'R01', 'Cozinha']) assert.ok(ts.some(v => v[0] === t), 'falta ' + t); }
 });
 
 test('texto girado e centralizado: o meio do texto fica no ponto pedido, como na pré-visualização', () => {
@@ -66,7 +85,7 @@ test('texto girado e centralizado: o meio do texto fica no ponto pedido, como na
 
 test('laje técnica: linha solta para fora da fachada entra quando o contorno a cobre; cortada pelo contorno, não', () => {
   const b = base(), [f] = B.proporFinais(b), laje = r => r.linhas.flatMap(l => l.segs).filter(s => s[1] > 6.05 || s[3] > 6.05);
-  assert.strictEqual(laje(B.recorteFinal(b, f.poly)).length, 0, 'o contorno proposto não chega na laje');
+  const curto = f.poly.map(p => [p[0], Math.min(p[1], 6)]); assert.strictEqual(laje(B.recorteFinal(b, curto)).length, 0, 'contorno só até a fachada: a laje não entra');
   const P = f.poly.map(p => [p[0], p[1] > 5.5 ? 6.8 : p[1]]), r = B.recorteFinal(b, P);
   assert.strictEqual(laje(r).length, 3, 'as 3 linhas do U (2 laterais e a frente)');
   assert.ok(r.extFora.length >= 3, 'e marcadas como "para fora" (para o reparo dos desenhos já preparados)');
@@ -91,4 +110,22 @@ test('pilar dividido entre dois finais: o pedaço de dentro do contorno sai chei
   // contorno com reentrância (côncavo): continua certo
   const L = [[0, 0], [5, 0], [5, 0.5], [4.5, 0.5], [4.5, 3], [0, 3]], q2 = B.pedacoPilar(pil, L), a = Math.abs(q2.slice(0, -1).reduce((t, v, i, arr) => { const w = arr[(i + 1) % arr.length]; return t + v[0] * w[1] - w[0] * v[1]; }, 0) / 2);
   assert.ok(Math.abs(a - 0.75) < 1e-6, 'área do pedaço com a reentrância: ' + a);
+});
+
+test('localização por pavimento: só os finais que existem nele, e o corredor dos outros não sobra', () => {
+  const q = (x0, x1, pavs, final) => ({ final, pavs, poly: [[x0, 2], [x1, 2], [x1, 6], [x0, 6]] }), fs = [q(0, 5, [2, 3], '01'), q(5, 20, [3], '02')], ls = [[0, 6, 20, 6], [0, 1, 20, 1], [0, 3, 0, 5]];
+  assert.strictEqual(F.chavePav(ls, fs, 3, B.dentro).linhas, ls, 'com todos: a planta toda');
+  const k = F.chavePav(ls, fs, 2, B.dentro); assert.deepStrictEqual(k.finais.map(f => f.final), ['01']); assert.ok(k.linhas.every(l => Math.max(l[0], l[2]) < 5.11), JSON.stringify(k.linhas)); assert.strictEqual(k.linhas.length, 2, 'a fachada do 01, cortada, e a lateral');
+  assert.deepStrictEqual(F.meio([[0, 0], [1, 0], [2, 0], [2, 2], [0, 2]]).map(v => +v.toFixed(6)), [1, 1], 'canto a mais não puxa o número');
+});
+
+test('nomes dos cômodos: banho com porta só para o dormitório é o da suíte; na dúvida, número; nome dado à mão fica', () => {
+  // embaixo: dormitório 1 e sala; em cima: banho A, banho B e dormitório 2. Portas: [x, y, direção da parede] com vão de 80 cm
+  const planta = portas => { const W = (a, b) => { const h = a[1] === b[1] ? 0 : 1, vs = portas.filter(p => (p[2] === 'h' ? 0 : 1) === h && (h ? p[0] === a[0] && p[1] > a[1] && p[1] < b[1] : p[1] === a[1] && p[0] > a[0] && p[0] < b[0])), o = []; let q = a; for (const p of vs) { const e = p.slice(0, 2); e[h] += 0.8; o.push([q, p.slice(0, 2)]); q = e; } return o.concat([[q, b]]).map(pts => ({ cat: 'parede', pts })); };
+    const arco = p => ({ cat: 'esquadria', pts: Array.from({ length: 9 }, (_, i) => { const a = i / 8 * Math.PI / 2; return p[2] === 'h' ? [p[0] + 0.8 * Math.cos(a), p[1] - 0.8 * Math.sin(a)] : [p[0] + 0.8 * Math.sin(a), p[1] + 0.8 * Math.cos(a)]; }) }), T = (t, x, y, m) => Object.assign({ id: t + x, k: 'nome', t, x, y, h: 0.1 }, m), vaso = (x, y) => ({ fam: 'Vaso sanitário', c: [x, y], linhas: [[[x, y], [x + 0.3, y + 0.3]]] });
+    return { bb: [0, 0, 8, 5], linhas: [W([0, 0], [8, 0]), W([0, 3], [8, 3]), W([0, 5], [8, 5]), W([0, 0], [0, 5]), W([8, 0], [8, 5]), W([3, 0], [3, 5]), W([5, 3], [5, 5])].flat().concat(portas.map(arco)), pecas: [vaso(1, 4), vaso(4, 4)], textos: [T('BANHO', 1, 4.5), T('BANHO', 4, 4.5), T('DORMITÓRIO', 1.5, 1.5), T('ESTAR', 6, 1), T('DORMITÓRIO', 6.5, 4)] }; };
+  const P = [[0, 0], [8, 0], [8, 5], [0, 5]], roda = (b, t) => B.nomear(b, P, t || b.textos), n = l => l.map(t => t.t.replace('\n', ' ')), sala = [3, 1, 'v'], b = planta([[1, 3, 'h'], [3.5, 3, 'h'], [5, 3.5, 'v'], sala]), r = roda(b);
+  assert.deepStrictEqual(n(r), ['BANHO SUÍTE', 'BANHO SOCIAL', 'SUÍTE', 'ESTAR', 'DORMITÓRIO']); assert.deepStrictEqual(r.map(t => t.id), b.textos.map(t => t.id)); assert.deepStrictEqual(roda(b, r), r, 'de novo: nada muda');
+  assert.deepStrictEqual(n(roda(planta([[1, 3, 'h'], [5, 3.5, 'v'], sala]))), ['BANHO 1', 'BANHO 2', 'DORMITÓRIO 2', 'ESTAR', 'DORMITÓRIO 1'], 'os dois banhos só para dormitório: dúvida');
+  const mao = roda(b, b.textos.map(t => t.t === 'DORMITÓRIO' && t.x < 3 ? Object.assign({}, t, { t: 'QUARTO MASTER', mao: 1 }) : t)); assert.deepStrictEqual(n(mao).slice(0, 3), ['BANHO SUÍTE', 'BANHO SOCIAL', 'QUARTO MASTER']);
 });
