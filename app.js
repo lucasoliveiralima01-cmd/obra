@@ -245,6 +245,7 @@
   const campo = el => el && el.closest && el.closest('input,textarea,select,label,[contenteditable="true"]');   // label: "Tirar foto" abre a câmera
   document.addEventListener('focusin', ev => { if (campo(ev.target)) mexeu = true; }, true);
   document.addEventListener('input', () => { mexeu = true; }, true);
+  document.addEventListener('click', ev => { if (ev.target.type === 'file') mexeu = true; }, true);   // botão que abre a câmera por um campo escondido
   document.addEventListener('pointerdown', ev => { tocou = true; if (campo(ev.target)) mexeu = true; }, true);
   function podeRecarregar() {
     if (mexeu || document.visibilityState !== 'visible') return false;
