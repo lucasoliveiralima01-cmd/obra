@@ -87,7 +87,7 @@ srv.listen(0, async () => {
     let f1 = (await todosF())[0]; if (JSON.stringify(f1.desenho) !== antesP) falha('o ajuste do 2º pavimento mudou o desenho de todos'); if (!f1.pav || !f1.pav[2] || f1.pav[2].poe.linhas.length !== 1 || f1.pav[1]) falha('o ajuste do 2º não ficou guardado só nele: ' + JSON.stringify(f1.pav));
     await p.click('#edUndo'); await p.waitForTimeout(500); f1 = (await todosF())[0]; if (f1.pav) falha('desfazer não tirou o ajuste do pavimento'); await p.selectOption('#edPav', '');
     // nome do cômodo
-    p.once('dialog', d => d.accept('Copa')); await p.click('[data-ferr="nome"]'); const [cnx, cny] = await telaEd(1, 5.2); await p.mouse.click(cnx, cny); await p.waitForTimeout(500); if (!(await todosF())[0].desenho.textos.some(t => t.t === 'COPA')) falha('o nome do cômodo não entrou');
+    p.once('dialog', d => d.accept('Copa')); await p.click('[data-ferr="nome"]'); const [cnx, cny] = await telaEd(1, 5.2); await p.mouse.click(cnx, cny); await p.waitForTimeout(500); if (!(await todosF())[0].desenho.textos.some(t => t.t === 'COPA' && t.mao)) falha('o nome do cômodo não entrou');
     // pavimentos: o 02 só no 1º e no 2º
     await p.click('#dPavs > summary'); await p.selectOption('#pvF0', { index: 1 }); await p.selectOption('#pvF1', { index: 1 }); await p.fill('#pvP0', '1'); await p.fill('#pvP1', '2'); await p.click('#pvOk'); await p.waitForTimeout(400); if (JSON.stringify((await todosF()).map(f => f.pavs)) !== '[[1,2,3],[1,2]]') falha('pavimentos do 02'); await p.click('[data-ferr="sel"]');
     // desfazer não passa de um final para outro: abrir o 02 e dar Ctrl+Z não pode mudar o 02

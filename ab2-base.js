@@ -318,17 +318,38 @@
     // o nome da laje técnica vai para o meio da parte deste final
     const textos = base.textos.flatMap(t => { if (t.k !== 'nome' || !/LAJE/i.test(t.t)) return dentro(t.x, t.y, P) ? [t] : []; const c0 = F.cel(t.x, t.y), l = c0 < 0 ? -1 : F.lab[c0]; if (l < 0 || F.regs[l].fora) return dentro(t.x, t.y, P) ? [t] : [];
       let n = 0, x = 0, y = 0; for (let c = F.regs[l].ini; c < F.lab.length; c++) if (F.lab[c] === l) { const a = F.x0 + (c % F.W + 0.5) * F.g, b = F.y0 + (Math.floor(c / F.W) + 0.5) * F.g; if (dentro(a, b, P)) { n++; x += a; y += b; } } return n > 250 ? [Object.assign({}, t, { x: r3(x / n), y: r3(y / n) })] : []; }), pecas = base.pecas.filter(p => dentro(p.c[0], p.c[1], P));
-    return { linhas, pecas, textos: textos.concat(quartos(base, P, pecas)), bb, extFora: [] };
+    return { linhas, pecas, textos: nomear(base, P, textos), bb, extFora: [] };
   }
-  // cômodo sem nome no projeto e com cama: entra o nome DORMITÓRIO no meio dele (edita-se com a ferramenta Nome)
-  function quartos(base, P, pecas) {
-    const F = gradeFina(base), nomes = base.textos.filter(t => t.k === 'nome'), reg = (x, y) => { const c = F.cel(x, y); return c < 0 ? -1 : F.lab[c]; }, com = new Set(nomes.map(t => reg(t.x, t.y))), o = [];
+  // cômodo sem nome (nem no projeto nem em textos) e com cama: entra o nome DORMITÓRIO no meio dele (edita-se com a ferramenta Nome)
+  function quartos(base, pecas, textos) {
+    const F = gradeFina(base), nomes = base.textos.concat(textos).filter(t => t.k === 'nome'), com = new Set(nomes.map(t => regiaoEm(F, t.x, t.y))), o = [];
     for (const p of pecas) { const q = p.linhas.flat(), w = [0, 1].map(k => Math.max(...q.map(v => v[k])) - Math.min(...q.map(v => v[k]))).sort((a, b) => a - b); if (!(w[0] > 1.2 && w[0] < 2.1 && w[1] > 1.8 && w[1] < 2.3)) continue;
-      const l = reg(...p.c); if (l < 0 || com.has(l) || F.regs[l].fora || F.regs[l].area < 5) continue; com.add(l); let n = 0, x = 0, y = 0; for (let c = F.regs[l].ini; c < F.lab.length; c++) if (F.lab[c] === l) { n++; x += c % F.W; y += Math.floor(c / F.W); }
+      const c0 = F.cel(...p.c), l = c0 < 0 ? -1 : F.lab[c0]; if (l < 0 || com.has(l) || F.regs[l].fora || F.regs[l].area < 5) continue; com.add(l); let n = 0, x = 0, y = 0; for (let c = F.regs[l].ini; c < F.lab.length; c++) if (F.lab[c] === l) { n++; x += c % F.W; y += Math.floor(c / F.W); }
       o.push({ x: r3(F.x0 + (x / n + 0.5) * F.g), y: r3(F.y0 + (y / n + 0.5) * F.g), h: (nomes[0] || { h: 0.1 }).h, rot: 0, t: 'DORMITÓRIO', k: 'nome' }); }
     return o;
   }
-
+  // região da grade fina no ponto ou, em cima de uma linha, a mais perto até 30 cm (-1: nenhuma)
+  function regiaoEm(F, x, y) { let best = -1, bd = 0.3; for (let j = -15; j <= 15; j++) for (let i = -15; i <= 15; i++) { const d = Math.hypot(i, j) * F.g, c = d < bd ? F.cel(x + i * F.g, y + j * F.g) : -1; if (c >= 0 && F.lab[c] >= 0) { bd = d; best = F.lab[c]; } } return best; }
+  /* nomes dos cômodos de um final. Com 2 banhos: o que tem uma porta só, para um dormitório, é o BANHO SUÍTE e o dormitório é a SUÍTE;
+     o outro, com porta para a sala ou o corredor, é o BANHO SOCIAL. Sem certeza, o nome que repete ganha número (de cima para baixo e
+     da esquerda para a direita, como em AB2Cotas). Nome dado à mão (t.mao) nunca muda. textos: os do final; devolve uma lista nova, com
+     os mesmos ids. shortcut: só vê porta de giro; se aparecer banho com porta de correr, incluir em portasGiro. */
+  const simples = t => t.replace(/\s+/g, ' ').trim(), RE_BANHO = /^BANH(O|EIRO)( \d+| SOCIAL| SU[IÍ]TE)?$/i, RE_QUARTO = /^(DORMIT[OÓ]RIO( \d+)?|SU[IÍ]TE)$/i;
+  function nomear(base, P, textos) {
+    const F = gradeFina(base), pecas = base.pecas.filter(p => dentro(p.c[0], p.c[1], P)), out = textos.concat(quartos(base, pecas, textos)).map(t => Object.assign({}, t)), nomes = out.filter(t => t.k === 'nome' && dentro(t.x, t.y, P)), reg = new Map(nomes.map(t => [t, regiaoEm(F, t.x, t.y)]));
+    const banhos = new Set(pecas.filter(p => /vaso/i.test(p.fam)).map(p => regiaoEm(F, ...p.c)).concat(nomes.filter(t => RE_BANHO.test(simples(t.t))).map(t => reg.get(t)))), quarto = l => nomes.some(t => reg.get(t) === l && /DORMIT|SU[IÍ]TE|QUARTO/i.test(t.t) && !banhos.has(l));
+    if (banhos.size === 2 && !banhos.has(-1)) {
+      const vai = new Map([...banhos].map(l => [l, []]));   // para onde dá cada porta do banho
+      for (const { h, e, v } of portasGiro(base)) { const L = Math.hypot(e[0] - h[0], e[1] - h[1]), n = [(h[1] - e[1]) / L, (e[0] - h[0]) / L], m = [(h[0] + e[0] + v[0]) / 2, (h[1] + e[1] + v[1]) / 2];
+        const [a, b] = [1, -1].map(k => { for (let d = 0.02; d < 0.6; d += 0.02) { const c = F.cel(m[0] + n[0] * d * k, m[1] + n[1] * d * k), l = c < 0 ? -1 : F.lab[c]; if (l >= 0 && F.regs[l].area > 0.5) return l; } return -1; });
+        if (a !== b) { if (vai.has(a)) vai.get(a).push(b); if (vai.has(b)) vai.get(b).push(a); } }
+      const suite = [...banhos].filter(l => vai.get(l).length === 1 && quarto(vai.get(l)[0])), social = [...banhos].filter(l => vai.get(l).some(k => k >= 0 && !quarto(k) && !banhos.has(k)));
+      if (suite.length === 1 && social.length === 1) for (const t of nomes) { if (t.mao) continue; const l = reg.get(t), s = simples(t.t);
+        if (banhos.has(l) && RE_BANHO.test(s)) t.t = l === suite[0] ? 'BANHO\nSUÍTE' : 'BANHO\nSOCIAL'; else if (l === vai.get(suite[0])[0] && RE_QUARTO.test(s)) t.t = 'SUÍTE'; } }
+    const iguais = new Map(); for (const t of nomes) if (!/LAJE/i.test(t.t)) { const s = simples(t.t); (iguais.get(s) || iguais.set(s, []).get(s)).push(t); }
+    for (const g of iguais.values()) if (g.length > 1) g.sort((a, b) => Math.abs(a.y - b.y) > 0.5 ? b.y - a.y : a.x - b.x).forEach((t, i) => { if (!t.mao) t.t += ' ' + (i + 1); });
+    return out;
+  }
 
   /* ---------------- recorte de um final ---------------- */
   const dentro = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
@@ -463,5 +484,5 @@
     return { mudou, dois };
   }
 
-  root.AB2Base = { somas, juntarPlantas, pilarNoContorno, pedacoPilar, recortarPoli, folhasFalsas, centroPil, raster, recuarPontas, montarBase, proporFinais, recorteFinal, cortarSeg, dentro, categoria, familia, tipoTexto, unidadeDe, titulos, area, FAMS: FAMS.map(f => f[0]), FAMS_FIXAS: ['Vaso sanitário', 'Pia e cuba', 'Tanque', 'Chuveiro'] };
+  root.AB2Base = { nomear, somas, juntarPlantas, pilarNoContorno, pedacoPilar, recortarPoli, folhasFalsas, centroPil, raster, recuarPontas, montarBase, proporFinais, recorteFinal, cortarSeg, dentro, categoria, familia, tipoTexto, unidadeDe, titulos, area, FAMS: FAMS.map(f => f[0]), FAMS_FIXAS: ['Vaso sanitário', 'Pia e cuba', 'Tanque', 'Chuveiro'] };
 })(typeof window !== 'undefined' ? window : globalThis);

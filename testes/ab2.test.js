@@ -118,3 +118,14 @@ test('localização por pavimento: só os finais que existem nele, e o corredor 
   const k = F.chavePav(ls, fs, 2, B.dentro); assert.deepStrictEqual(k.finais.map(f => f.final), ['01']); assert.ok(k.linhas.every(l => Math.max(l[0], l[2]) < 5.11), JSON.stringify(k.linhas)); assert.strictEqual(k.linhas.length, 2, 'a fachada do 01, cortada, e a lateral');
   assert.deepStrictEqual(F.meio([[0, 0], [1, 0], [2, 0], [2, 2], [0, 2]]).map(v => +v.toFixed(6)), [1, 1], 'canto a mais não puxa o número');
 });
+
+test('nomes dos cômodos: banho com porta só para o dormitório é o da suíte; na dúvida, número; nome dado à mão fica', () => {
+  // embaixo: dormitório 1 e sala; em cima: banho A, banho B e dormitório 2. Portas: [x, y, direção da parede] com vão de 80 cm
+  const planta = portas => { const W = (a, b) => { const h = a[1] === b[1] ? 0 : 1, vs = portas.filter(p => (p[2] === 'h' ? 0 : 1) === h && (h ? p[0] === a[0] && p[1] > a[1] && p[1] < b[1] : p[1] === a[1] && p[0] > a[0] && p[0] < b[0])), o = []; let q = a; for (const p of vs) { const e = p.slice(0, 2); e[h] += 0.8; o.push([q, p.slice(0, 2)]); q = e; } return o.concat([[q, b]]).map(pts => ({ cat: 'parede', pts })); };
+    const arco = p => ({ cat: 'esquadria', pts: Array.from({ length: 9 }, (_, i) => { const a = i / 8 * Math.PI / 2; return p[2] === 'h' ? [p[0] + 0.8 * Math.cos(a), p[1] - 0.8 * Math.sin(a)] : [p[0] + 0.8 * Math.sin(a), p[1] + 0.8 * Math.cos(a)]; }) }), T = (t, x, y, m) => Object.assign({ id: t + x, k: 'nome', t, x, y, h: 0.1 }, m), vaso = (x, y) => ({ fam: 'Vaso sanitário', c: [x, y], linhas: [[[x, y], [x + 0.3, y + 0.3]]] });
+    return { bb: [0, 0, 8, 5], linhas: [W([0, 0], [8, 0]), W([0, 3], [8, 3]), W([0, 5], [8, 5]), W([0, 0], [0, 5]), W([8, 0], [8, 5]), W([3, 0], [3, 5]), W([5, 3], [5, 5])].flat().concat(portas.map(arco)), pecas: [vaso(1, 4), vaso(4, 4)], textos: [T('BANHO', 1, 4.5), T('BANHO', 4, 4.5), T('DORMITÓRIO', 1.5, 1.5), T('ESTAR', 6, 1), T('DORMITÓRIO', 6.5, 4)] }; };
+  const P = [[0, 0], [8, 0], [8, 5], [0, 5]], roda = (b, t) => B.nomear(b, P, t || b.textos), n = l => l.map(t => t.t.replace('\n', ' ')), sala = [3, 1, 'v'], b = planta([[1, 3, 'h'], [3.5, 3, 'h'], [5, 3.5, 'v'], sala]), r = roda(b);
+  assert.deepStrictEqual(n(r), ['BANHO SUÍTE', 'BANHO SOCIAL', 'SUÍTE', 'ESTAR', 'DORMITÓRIO']); assert.deepStrictEqual(r.map(t => t.id), b.textos.map(t => t.id)); assert.deepStrictEqual(roda(b, r), r, 'de novo: nada muda');
+  assert.deepStrictEqual(n(roda(planta([[1, 3, 'h'], [5, 3.5, 'v'], sala]))), ['BANHO 1', 'BANHO 2', 'DORMITÓRIO 2', 'ESTAR', 'DORMITÓRIO 1'], 'os dois banhos só para dormitório: dúvida');
+  const mao = roda(b, b.textos.map(t => t.t === 'DORMITÓRIO' && t.x < 3 ? Object.assign({}, t, { t: 'QUARTO MASTER', mao: 1 }) : t)); assert.deepStrictEqual(n(mao).slice(0, 3), ['BANHO SUÍTE', 'BANHO SOCIAL', 'QUARTO MASTER']);
+});
