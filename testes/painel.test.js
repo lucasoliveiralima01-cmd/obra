@@ -6,9 +6,11 @@ const NOMES = { eletrica: 'Elétrica', gas: 'Gás' }, prox = (...a) => (P.passos
 test('próximo passo: na ordem, e planta de antes (já ajustada ou medida) não volta para conferir contorno', () => {
   const f = o => Object.assign({ final: '01', pavs: [4, 5] }, o), t = { finais: [f(), f({ final: '02' })] }, selo = { empreendimento: 'X', responsavel: 'Y', registro: 'Z' };
   assert.strictEqual(prox(null, {}, {}), 'dxf'); assert.strictEqual(prox(t, {}, {}), 'pavs'); assert.strictEqual(prox(Object.assign({ pavRef: 4 }, t), {}, {}), 'ref', 'pavimentos já postos à mão antes'); t.pavsOk = 1; assert.strictEqual(prox(t, {}, {}), 'ref'); t.ref = { ok: 5, total: 5 }; assert.strictEqual(prox(t, {}, {}), 'disc');
-  t.disc = { gas: { pontos: [] } }; assert.strictEqual(prox(t, {}, {}), 'contorno'); assert.match(P.passos(t, {}, {}, NOMES)[3].nota, /1 de 2, sem Elétrica/);
+  t.disc = { gas: { pontos: [] } }; assert.strictEqual(prox(t, {}, {}), 'disc', 'falta uma instalação'); const d = P.passos(t, {}, {}, NOMES)[3]; assert.match(d.nota, /1 de 2, sem Elétrica/); assert.strictEqual(d.acao, 'IFC de Elétrica', 'o botão diz qual arquivo');
+  t.disc.eletrica = { pontos: [] }; assert.strictEqual(prox(t, {}, {}), 'contorno');
   t.finais[0].desenho = { areas: [[], []] }; assert.strictEqual(prox(t, {}, { 402: { medidas: {}, reg: {} } }), 'contorno'); assert.strictEqual(prox(t, {}, { 502: { medidas: { c1: 200 } } }), 'cotas');
-  t.finais.forEach(g => { g.ctOk = 1; g.cotas = []; }); assert.strictEqual(prox(t, { empreendimento: ' ' }, {}), 'selo'); assert.strictEqual(prox(t, selo, {}), undefined);
+  t.finais.forEach(g => { g.ctOk = 1; g.cotas = []; }); delete t.disc.eletrica;   // obra sem uma disciplina: com os contornos conferidos, segue
+  assert.strictEqual(prox(t, { empreendimento: ' ' }, {}), 'selo'); assert.strictEqual(prox(t, selo, {}), undefined);
 });
 
 test('quadro: pavimentos de cada final, contagem por disciplina, última medida que ainda vale', () => {

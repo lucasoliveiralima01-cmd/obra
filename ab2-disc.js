@@ -453,7 +453,8 @@
       pdf.setFont('helvetica', mudou ? 'bold' : 'normal'); pdf.setFontSize(PT ? PT(cor0 ? 1.6 * kk : 2.5) : 7); const w = pdf.getTextWidth ? pdf.getTextWidth(tx) : tx.length * H * 0.75, gap = 0.7 * (cor0 ? kk : 1);
       let best = null; const du = (Math.abs(r.u[0]) * w + Math.abs(r.u[1]) * H) / 2, dv = (Math.abs(r.v[0]) * w + Math.abs(r.v[1]) * H) / 2;
       const tenta = (a, b, custo) => { const c = [r.c[0] + r.u[0] * a + r.v[0] * b, r.c[1] + r.u[1] * a + r.v[1] * b], bx = [c[0] - w / 2 - 0.3, c[1] - H / 2 - 0.3, c[0] + w / 2 + 0.3, c[1] + H / 2 + 0.3];
-        const n = custo + 4 * bate(bx) + (evitar ? segs.reduce((t, s) => t + dentroDe(s, bx), 0) : 0); if (!best || n < best.n - 1e-6) best = { n, c, bx, longe: Math.max(0, Math.abs(a) - r.ru - du, Math.abs(b) - r.rv - dv) }; };
+        const lg = Math.max(0, Math.abs(a) - r.ru - du, Math.abs(b) - r.rv - dv), fio = lg > 2.5 * (cor0 ? kk : 1) ? [r.c[0], r.c[1], Math.max(bx[0], Math.min(bx[2], r.c[0])), Math.max(bx[1], Math.min(bx[3], r.c[1]))] : null;   // o fio até o número também não passa por cima do nome do cômodo
+        const n = custo + (fio ? (cheio || []).reduce((t, q) => t + 3 * dentroDe(fio, q), 0) : 0) + 4 * bate(bx) + (evitar ? segs.reduce((t, s) => t + dentroDe(s, bx), 0) : 0); if (!best || n < best.n - 1e-6) best = { n, c, bx, longe: lg }; };
       const passo = H * 0.8; for (const e of [0, 1, 2, 3, 4, 5, 6]) { if (best && best.n < e * 0.8) break;
         tenta(r.ru + gap + du + e * passo, 0, e * 0.8 + (r.frente ? 0 : 0.7)); for (const s of [1, -1]) for (const t of [0, 1, -1, 2, -2, 3, -3]) tenta(t * passo, s * (r.rv + gap + dv + e * passo), e * 0.8 + Math.abs(t) * 0.5 + (r.frente ? 3 : 0)); }
       ocup.push(best.bx); const cor = corDe(p); if (!cor0) { pdf.setFillColor(255, 255, 255); pdf.rect(best.bx[0], best.bx[1], best.bx[2] - best.bx[0], best.bx[3] - best.bx[1], 'F'); }   // no papel, as linhas claras da planta não passam por dentro do número
@@ -494,5 +495,5 @@
     return yy + 2 + ln.length * 3.6 - y;
   }
 
-  root.AB2Disc = { pontosDisc, btu, cadeias, planificar, tubosClima, tubosGas, tubosHid, drenosDe, sistema, tubosDe, porTubos, NOMES, SIMB_CLIMA, climaDoNivel, COR_PERS, COR_CLIMA, SERV, corTubo, naLinha, desenharSobe, legendaTubos, desviarNomes, maquina, silhueta, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, PISOS, acertarAlturas, acertarGas, pilaresPorPav, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
+  root.AB2Disc = { pontosDisc, btu, cadeias, planificar, tubosClima, tubosGas, tubosHid, drenosDe, sistema, tubosDe, porTubos, NOMES, SIMB_CLIMA, climaDoNivel, COR_PERS, COR_CLIMA, SERV, corTubo, naLinha, desenharSobe, legendaTubos, desviarNomes, noCentro: CENTRO, maquina, silhueta, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, PISOS, acertarAlturas, acertarGas, pilaresPorPav, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
 })(typeof window !== 'undefined' ? window : globalThis);

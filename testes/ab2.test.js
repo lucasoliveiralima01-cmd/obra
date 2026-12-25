@@ -129,3 +129,22 @@ test('nomes dos cômodos: banho com porta só para o dormitório é o da suíte;
   assert.deepStrictEqual(n(roda(planta([[1, 3, 'h'], [5, 3.5, 'v'], sala]))), ['BANHO 1', 'BANHO 2', 'DORMITÓRIO 2', 'ESTAR', 'DORMITÓRIO 1'], 'os dois banhos só para dormitório: dúvida');
   const mao = roda(b, b.textos.map(t => t.t === 'DORMITÓRIO' && t.x < 3 ? Object.assign({}, t, { t: 'QUARTO MASTER', mao: 1 }) : t)); assert.deepStrictEqual(n(mao).slice(0, 3), ['BANHO SUÍTE', 'BANHO SOCIAL', 'QUARTO MASTER']);
 });
+
+test('selo: nome comprido quebra em duas linhas sem cortar; registro e ART inteiros; avisa o que não coube; vazio não imprime texto de exemplo', () => {
+  let fs = 0; const ts = [], pdf = { getTextWidth: t => t.length * fs * 0.18, setFontSize: v => { fs = v; }, text: t => ts.push([String(t), fs]), ...Object.fromEntries(['setDrawColor', 'setLineWidth', 'setFont', 'setTextColor', 'rect', 'line'].map(k => [k, () => {}])) };
+  const faz = d => { ts.length = 0; const h = F.alturaSelo(pdf, d); return [F.selo(pdf, [0, 0, 178, h], d).corta, h]; }, tudo = () => ts.map(t => t[0]).join(' ');
+  const resp = 'Nome Completo Muito Comprido do Responsável Técnico Pela Obra Toda', reg = 'Engenheiro Civil e de Segurança do Trabalho, CREA/RS 000000-D, visto CREA/SC 111111';
+  let [corta, h] = faz({ responsavel: resp, registro: reg, art: 'A'.repeat(70) }); assert.deepStrictEqual(corta, []); assert.ok(h > 52, 'o selo cresce: ' + h);
+  assert.ok(tudo().includes(resp) && tudo().includes(reg), tudo()); assert.strictEqual(ts.map(t => t[0]).filter(t => /^A+$/.test(t)).join('').length, 70); assert.ok(!tudo().includes('...') && Math.min(...ts.map(t => t[1])) > 7);
+  [corta, h] = faz({ responsavel: 'Fulano', registro: 'CREA 1' }); assert.strictEqual(h, 52); assert.ok(!/Empreendimento/.test(tudo()));
+  assert.deepStrictEqual(faz({ responsavel: resp.repeat(4) })[0], ['Responsável técnico']);
+});
+
+test('orientação automática: a que dá o desenho maior', () => { assert.strictEqual(F.orientar('a4', 14, 8), 'paisagem'); assert.strictEqual(F.orientar('a4', 6, 13), 'retrato'); assert.strictEqual(F.orientar('a3', 1, 1), 'paisagem', 'empate'); });
+
+test('nome do cômodo sai de cima do tubo, sem atravessar parede', () => {
+  const rec = { bb: [0, 0, 9, 6], pecas: [], textos: [{ k: 'nome', t: 'ESTAR', x: 4, y: 3, h: 0.15, rot: 0 }], linhas: [{ cat: 'parede', segs: [[0, 0, 9, 0], [9, 0, 9, 6], [9, 6, 0, 6], [0, 6, 0, 0]], pts: [] }] };
+  const nome = ob => { let fs = 0, r = null, y0 = 0; const pdf = new Proxy({ setFontSize: v => { fs = v; }, getTextWidth: t => t.length * fs * 0.2, splitTextToSize: t => [t], text: (t, x, y) => { if (t === 'ESTAR') r = [x, y]; } }, { get: (o, k) => o[k] || (() => pdf) });
+    F.prancha(pdf, { formato: 'a3', orient: 'paisagem', recorte: rec, d: {}, vis: undefined, obstaculos: (X, Y) => { y0 = Y(3); return { segs: ob ? [[X(0), Y(3), X(9), Y(3)]] : [], caixas: [] }; } }); return Math.abs(r[1] - y0); };
+  assert.ok(nome(false) < 3, 'sem tubo, fica no lugar: ' + nome(false)); assert.ok(nome(true) > 3 && nome(true) < 36, 'com o tubo, sai de cima: ' + nome(true));
+});

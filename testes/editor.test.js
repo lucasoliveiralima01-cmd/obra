@@ -152,3 +152,9 @@ test('pilar do pavimento: troca o contorno e o preenchimento; pilar que alguém 
   const o = E.trocarPilares(d, [{ de: [1, 1, 1.2, 1.6], para: [1, 0.7, 1.2, 1.6] }], p => p), pil = o.linhas.filter(l => l.cat === 'pilar'); assert.strictEqual(pil.length, 4); assert.strictEqual(Math.min(...pil.map(l => l.a[1])), 0.7); assert.strictEqual(o.cheios.length, 1); assert.strictEqual(d.cheios[0].pts[0][1], 1);
   d.cheios = []; assert.strictEqual(E.trocarPilares(d, [{ de: [1, 1, 1.2, 1.6], para: [1, 0.7, 1.2, 1.6] }], p => p).cheios.length, 0);
 });
+
+test('encaixe: em cima da parede, o meio de uma linha do forro ao lado não puxa; o meio da própria parede sim', () => {
+  const d = { linhas: [{ id: 'p', cat: 'parede', a: [0, 0], b: [0, 4] }, { id: 'f', cat: 'forro', a: [0.2, 0], b: [0.2, 2.6] }], pecas: [], textos: [] };
+  const e = E.encaixe(d, [0.02, 1.3], 0.25); assert.ok(Math.abs(e.p[0]) < 1e-9, 'foi para ' + e.p); assert.strictEqual(E.encaixe(d, [0.02, 1.95], 0.25).tipo, 'meio');
+  assert.deepStrictEqual(E.encaixe(d, [0.19, 1.3], 0.15).p, [0.2, 1.3], 'com o cursor na linha do forro, ela puxa');
+});

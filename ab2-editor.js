@@ -74,14 +74,17 @@
   const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
   const distSeg = (p, a, b) => { const r = projetar(p, a, b), t = Math.max(0, Math.min(1, r.t)); return dist(p, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); };
 
-  /* encaixe perto de p (tol em metros, já convertido da tela): ponta > interseção > meio > perpendicular (a partir de "de") > próximo */
+  /* encaixe perto de p (tol em metros, já convertido da tela): ponta > interseção > meio > perpendicular (a partir de "de") > próximo.
+     Com o cursor em cima de uma parede ou pilar, o que está fora dela e mais longe do cursor (o meio de uma linha do forro) não puxa */
   function encaixe(d, p, tol, de, extras) {
     const ls = d.linhas.concat(extras || []).filter(l => distSeg(p, l.a, l.b) < tol * 4);
     const cands = [];
-    for (const l of ls) { for (const q of [l.a, l.b]) cands.push({ p: q, tipo: 'ponta', ord: 0 }); cands.push({ p: [(l.a[0] + l.b[0]) / 2, (l.a[1] + l.b[1]) / 2], tipo: 'meio', ord: 2 }); }
+    for (const l of ls) { for (const q of [l.a, l.b]) cands.push({ p: q, tipo: 'ponta', ord: 0, l }); cands.push({ p: [(l.a[0] + l.b[0]) / 2, (l.a[1] + l.b[1]) / 2], tipo: 'meio', ord: 2, l }); }
     for (let i = 0; i < ls.length; i++) for (let j = i + 1; j < ls.length; j++) { const c = cruza(ls[i].a, ls[i].b, ls[j].a, ls[j].b); if (c && c.t >= -1e-6 && c.t <= 1 + 1e-6 && c.u >= -1e-6 && c.u <= 1 + 1e-6) cands.push({ p: c.p, tipo: 'interseção', ord: 1 }); }
     if (de) for (const l of ls) { const r = projetar(de, l.a, l.b); if (r.t > 0 && r.t < 1) cands.push({ p: r.p, tipo: 'perpendicular', ord: 3 }); }
-    const perto = cands.filter(c => dist(c.p, p) < tol).sort((x, y) => x.ord - y.ord || dist(x.p, p) - dist(y.p, p))[0];
+    const forte = l => l.cat === 'parede' || l.cat === 'pilar', sob = ls.filter(l => forte(l) && distSeg(p, l.a, l.b) < tol / 2), dSob = Math.min(...sob.map(l => distSeg(p, l.a, l.b)));
+    const solta = c => c.l && c.l.cat && !forte(c.l) && dist(c.p, p) > dSob && !sob.some(l => distSeg(c.p, l.a, l.b) < 0.005);   // sem cat: ponto ou tubo de disciplina, que continua puxando
+    const perto = cands.filter(c => dist(c.p, p) < tol && !solta(c)).map(({ p, tipo, ord }) => ({ p, tipo, ord })).sort((x, y) => x.ord - y.ord || dist(x.p, p) - dist(y.p, p))[0];
     if (perto) return perto;
     let melhor = null; for (const l of ls) { const r = projetar(p, l.a, l.b); if (r.t < 0 || r.t > 1) continue; const dd = dist(r.p, p); if (dd < tol && (!melhor || dd < melhor.dd)) melhor = { p: r.p, tipo: 'próximo', ord: 4, dd }; }
     return melhor;

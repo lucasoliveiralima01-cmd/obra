@@ -627,7 +627,7 @@
       catch (e) { tNome(primeira, 'Não foi possível salvar: ' + e.message); }
     };
   }
-  const rotQuem = () => pessoas.nome(usuario.email) + (perfil ? ' · ' + (PERFIS[perfil] || perfil) : '');
+  const rotQuem = () => pessoas.nome(usuario.email) + (perfil ? ', ' + (PERFIS[perfil] || perfil) : '');
   function atualizarQuem() {
     const q = document.getElementById('bQuem'); if (!q) return;
     q.textContent = rotQuem();

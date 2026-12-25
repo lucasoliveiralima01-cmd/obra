@@ -11,10 +11,10 @@
   // o mesmo pdf, sem letra menor que o mínimo (para o que é desenhado por outras funções)
   const comPiso = pdf => Object.assign(Object.create(pdf), { setFontSize: v => pdf.setFontSize(Math.max(v, PT(MIN))) });
 
-  function folha(formato, orient) {
+  function folha(formato, orient, alt) {   // alt: altura do selo (52 mm; mais, se os nomes pedirem duas linhas)
     let [W, H] = FOLHAS[formato] || FOLHAS.a3; if (orient === 'retrato') [W, H] = [H, W];
     const m = { e: 25, d: formato === 'a4' ? 7 : 10, s: formato === 'a4' ? 7 : 10, i: formato === 'a4' ? 7 : 10 };
-    const q = [m.e, m.s, W - m.e - m.d, H - m.s - m.i], seloH = 52, seloW = 178, x = q[0], larg = q[2] - seloW;
+    const q = [m.e, m.s, W - m.e - m.d, H - m.s - m.i], seloH = alt || 52, seloW = 178, x = q[0], larg = q[2] - seloW;
     const selo = [x + larg, q[1] + q[3] - seloH, seloW, seloH]; let kp, notas, faixa = 0;
     // planta de localização e notas (com as revisões): ao lado do selo; na folha da largura dele (A4 em pé), numa faixa acima
     if (larg > 150) { kp = [x + 82, selo[1], larg - 82, seloH]; notas = [x + 4, selo[1] + 1, 75, seloH - 3]; }
@@ -27,6 +27,10 @@
   // automática: a maior escala da lista em que o desenho cabe inteiro na área (de 1:20 em diante)
   const escalaQueCabe = (w, h, area) => ESCALAS.find(e => w * 1000 / e <= area[2] && h * 1000 / e <= area[3]) || 250;   // a maior (menor denominador) em que o desenho cabe inteiro
 
+  const LEG = 62;   // coluna da legenda (mm)
+  // a orientação que dá o maior desenho; empate: paisagem. leg: com a coluna da legenda
+  const orientar = (formato, w, h, leg) => { const e = ['paisagem', 'retrato'].map(o => { const a = folha(formato, o).area; return escalaQueCabe(w, h, [0, 0, a[2] - (leg ? LEG : 0), a[3]]); }); return e[1] < e[0] ? 'retrato' : 'paisagem'; };
+
   function margens(pdf, F) {
     pdf.setDrawColor(0); pdf.setLineWidth(F.formato === 'a3' ? 0.7 : 0.5); pdf.rect(...F.quadro);
     pdf.setLineWidth(0.2); for (const x of F.dobras) { pdf.line(x, 0, x, 5); pdf.line(x, F.H - 5, x, F.H); }   // marcas de dobra
@@ -38,26 +42,41 @@
     if (pdf.getTextWidth(t) > w) { while (t && pdf.getTextWidth(t + '...') > w) t = t.slice(0, -1); t = t.trimEnd() + '...'; }
     pdf.text(t, x, y, o.centro ? { align: 'center' } : undefined); }
 
-  /* legenda (selo), 178 x 52 mm: logotipos e obra; AS BUILT e o conteúdo; os dados da folha; quem responde.
+  // o texto inteiro na largura w: a letra diminui até o mínimo e, se ainda não couber, quebra em até "max" linhas. corta: nem assim coube
+  function linhasDe(pdf, t, w, alt, b, max) { t = String(t || '').trim(); pdf.setFont('helvetica', b ? 'bold' : 'normal'); pdf.setFontSize(PT(alt)); const l = pdf.getTextWidth(t); if (l <= w || alt * w / l * 0.99 >= MIN) return { ls: [t], alt };
+    pdf.setFontSize(PT(MIN)); const ls = ['']; for (let p of t.split(/\s+/)) { const u = ls.length - 1, j = ls[u] ? ls[u] + ' ' + p : p; if (pdf.getTextWidth(j) <= w) { ls[u] = j; continue; } if (ls[u]) ls.push('');
+      while (pdf.getTextWidth(p) > w && p.length > 1) { let n = p.length; while (n > 1 && pdf.getTextWidth(p.slice(0, n)) > w) n--; ls[ls.length - 1] = p.slice(0, n); ls.push(''); p = p.slice(n); } ls[ls.length - 1] = p; }
+    return ls.length <= max ? { ls, alt: MIN } : { ls: ls.slice(0, max - 1).concat(ls.slice(max - 1).join(' ')), alt: MIN, corta: true }; }
+  // medidas do selo: as linhas da obra e dos campos, a altura de cada faixa e o que nem em duas linhas coube. Registro e ART nunca cortam
+  function medirSelo(pdf, d) { const lw = 36, e = d.logoEmpresa ? lw : 0, f = d.logoEmpreendimento ? lw : 0, cw = 178 - e - f - 4, corta = [];
+    const mede = (rot, t, w, alt, b, max) => { const q = linhasDe(pdf, t, w, alt, b, max); if (q.corta) corta.push(rot); return q; };
+    const obra = [['Empreendimento', d.empreendimento, 3.5, true], ['Endereço', d.endereco, MIN], ['Empresa', d.empresa, MIN]].filter(l => l[1]).flatMap(([rot, t, alt, b]) => { const q = mede(rot, t, cw, alt, b, 2); return q.ls.map(s => [s, q.alt, b]); });
+    // campos lado a lado: [rótulo, valor, largura, altura da letra, negrito, linhas]
+    const faixas = [[['Apartamento', d.unidade, 27, 3, true], ['Pavimento', d.pavimentos, 23], ['Escala', d.escala, 19], [d.rotuloData || 'Data', d.data, 35], ['Revisão', d.revisao, 18], ['Folha', d.folha, 17], ['Número do desenho', d.numero, 39, 3, true]],
+      [['Responsável técnico', d.responsavel, 77], ['Registro profissional', d.registro, 54, 0, false, 9]], [['Proprietário', d.proprietario, 77], ['ART ou RRT', d.art, 54, 0, false, 9]]]
+      .map(cs => cs.map(([rot, t, w, alt, b, max]) => ({ rot, w, b, ...mede(rot, t, w - 3, alt || 2.8, b, max || 2) }))), hs = faixas.map(cs => 9 + (Math.max(...cs.map(c => c.ls.length)) - 1) * 3.6), ho = 15 + Math.max(0, obra.length - 3) * 4;
+    return { e, f, cw, obra, faixas, hs, ho, corta, alt: ho + 10 + hs[0] + hs[1] + hs[2] }; }
+  const alturaSelo = (pdf, d) => medirSelo(pdf, d || {}).alt;
+
+  /* legenda (selo), 178 x 52 mm (mais alta se um nome pedir duas linhas): logotipos e obra; AS BUILT e o conteúdo; os dados da folha; quem responde.
      Cada campo tem o rótulo em cima (cinza) e o valor embaixo (preto). */
   function selo(pdf, r, d) {
-    const [x, y, w, h] = r, xf = x + w; pdf.setDrawColor(0); pdf.setLineWidth(0.5); pdf.rect(x, y, w, h);
+    const [x, y, w, h] = r, xf = x + w, M = medirSelo(pdf, d); pdf.setDrawColor(0); pdf.setLineWidth(0.5); pdf.rect(x, y, w, h);
     const linhaH = (yy, x2) => pdf.line(x, yy, x2 || xf, yy), col = (xx, y0, y1) => pdf.line(xx, y0, xx, y1);
     // imagem no meio da caixa, do maior tamanho que couber
     const imagem = (img, bx, by, bw, bh) => { if (!img) return; try { const p = pdf.getImageProperties(img), f = Math.min(bw / p.width, bh / p.height); pdf.addImage(img, bx + (bw - p.width * f) / 2, by + (bh - p.height * f) / 2, p.width * f, p.height * f, undefined, 'FAST'); } catch (e) {} };
-    // campos lado a lado: [rótulo, valor, largura, altura da letra, negrito]
-    const linha = (cs, yy, hh) => { let cx = x; cs.forEach(([rot, val, cw, alt, b], i) => { if (i) col(cx, yy, yy + hh); escreve(pdf, rot, cx + 1.5, yy + 3.5, cw - 3, MIN, { cor: 90 }); escreve(pdf, val, cx + 1.5, yy + 7.8, cw - 3, alt || 2.8, { b }); cx += cw; }); };
-    const y1 = y + 15, y2 = y1 + 10, y3 = y2 + 9, y4 = y3 + 9, lw = 36, e = d.logoEmpresa ? lw : 0, f = d.logoEmpreendimento ? lw : 0, cx = x + e + (w - e - f) / 2, cw = w - e - f - 4;
+    const linha = (cs, yy, hh) => { let cx = x; cs.forEach((c, i) => { if (i) col(cx, yy, yy + hh); escreve(pdf, c.rot, cx + 1.5, yy + 3.5, c.w - 3, MIN, { cor: 90 }); c.ls.forEach((s, n) => escreve(pdf, s, cx + 1.5, yy + 7.8 - (c.ls.length > 1 ? 0.5 : 0) + n * 3.6, c.w - 3, c.alt, { b: c.b })); cx += c.w; }); };
+    const y1 = y + M.ho, y2 = y1 + 10, y3 = y2 + M.hs[0], y4 = y3 + M.hs[1], lw = 36, { e, f, cw, obra } = M, cx = x + e + (w - e - f) / 2;
     pdf.setLineWidth(0.2); imagem(d.logoEmpresa, x + 2, y + 2, lw - 4, 11); imagem(d.logoEmpreendimento, xf - lw + 2, y + 2, lw - 4, 11); if (e) col(x + e, y, y1); if (f) col(xf - f, y, y1);
-    const obra = [[d.empreendimento || 'Empreendimento', 3.5, true], [d.endereco, MIN], [d.empresa, MIN]].filter(l => l[0]); let yy = y + 11 - ((obra.length - 1) * 4.3 + 3.5) / 2;
+    let yy = y + M.ho / 2 + 3.5 - ((obra.length - 1) * 4.3 + 3.5) / 2;
     for (const [t, alt, b] of obra) { escreve(pdf, t, cx, yy, cw, alt, { b, centro: true }); yy += 4.3; }
     pdf.setLineWidth(0.35); linhaH(y1); pdf.setLineWidth(0.2);
     escreve(pdf, 'AS BUILT', x + 1.5, y1 + 7.2, 42, 4.5, { b: true }); col(x + 45, y1, y2); escreve(pdf, d.conteudo, x + 48, y1 + 6.8, w - 50, 3.5, { b: true });
-    linhaH(y2); linha([['Apartamento', d.unidade, 27, 3, true], ['Pavimento', d.pavimentos, 23], ['Escala', d.escala, 19], [d.rotuloData || 'Data', d.data, 35], ['Revisão', d.revisao, 18], ['Folha', d.folha, 17], ['Número do desenho', d.numero, 39, 3, true]], y2, 9); linhaH(y3);
+    linhaH(y2); linha(M.faixas[0], y2, M.hs[0]); linhaH(y3);
     // a assinatura ocupa as duas linhas, à direita (sem ela, o espaço fica para assinar à mão)
     const xa = x + 131; col(xa, y3, y + h); escreve(pdf, 'Assinatura', xa + 1.5, y3 + 3.5, 40, MIN, { cor: 90 }); imagem(d.assinatura, xa + 2, y3 + 4.3, xf - xa - 4, y + h - y3 - 5);
-    linha([['Responsável técnico', d.responsavel, 77], ['Registro profissional', d.registro, 54]], y3, 9); linhaH(y4, xa);
-    linha([['Proprietário', d.proprietario, 77], ['ART ou RRT', d.art, 54]], y4, 9);
+    linha(M.faixas[1], y3, M.hs[1]); linhaH(y4, xa); linha(M.faixas[2], y4, M.hs[2]);
+    return { corta: M.corta };
   }
 
   /* notas e, embaixo, o quadro de revisões [número, data, descrição], da mais nova para a mais antiga. Devolve false se algo não coube */
@@ -81,9 +100,10 @@
      vis: { cat: {parede, pilar, esquadria, forro, hachura, cota, outro, texto, etiqueta}, fam: {'Vaso sanitário': true…}, txt: {nome, nota, etiqueta, apto} } */
   const VIS_PADRAO = { cat: { parede: true, pilar: true, esquadria: true, forro: false, hachura: false, cota: false, outro: false, texto: false, etiqueta: false },
     fam: {}, txt: { nome: true, nota: false, etiqueta: false, apto: false } };
+  const visCat = (vis, c) => vis && vis.cat[c] !== undefined ? vis.cat[c] : VIS_PADRAO.cat[c];
   const ESTILO = { parede: [0.5, 0], pilar: [0.35, 0], esquadria: [0.18, 40], forro: [0.1, 150], hachura: [0.1, 170], cota: [0.1, 120], outro: [0.13, 120], texto: [0.1, 120], etiqueta: [0.1, 120] };
   function desenharBase(pdf, rec, vis, X, Y, k, opt) {
-    opt = opt || {}; vis = vis || VIS_PADRAO; const ve = c => vis.cat[c] !== undefined ? vis.cat[c] : VIS_PADRAO.cat[c];
+    opt = opt || {}; vis = vis || VIS_PADRAO; const ve = c => visCat(vis, c);
     const atenuar = opt.opacidade != null ? v => Math.round(255 - (255 - v) * opt.opacidade) : v => v;
     // pilares cheios
     pdf.setFillColor(atenuar(170)); if (ve('pilar')) for (const l of rec.linhas) if (l.cat === 'pilar' && l.fechado) { const q = l.pts, rel = q.slice(1).map((t, i) => [X(t[0]) - X(q[i][0]), Y(t[1]) - Y(q[i][1])]); pdf.lines(rel, X(q[0][0]), Y(q[0][1]), [1, 1], 'F', true); }
@@ -102,6 +122,18 @@
   // o texto sai com o fundo limpo (as linhas da mobília e da porta não passam por dentro da letra), menos em cima de parede
   function limparAtras(pdf, q, paredes) { const m = 0.35, w = q.hw + m, h = q.hh + m, [a, b] = q.u; if (paredes.some(s => root.AB2Cotas.bate({ c: q.c, u: q.u, hw: w, hh: h }, s))) return;
     pdf.setFillColor(255); pdf.lines([[2 * w * a, 2 * w * b], [-2 * h * b, 2 * h * a], [-2 * w * a, -2 * w * b]], q.c[0] - w * a + h * b, q.c[1] - w * b - h * a, [1, 1], 'F', true); }
+  /* nome de cômodo na folha (mm): fica onde está se couber livre; senão, em duas linhas ou no lugar livre mais perto (até 35 mm) do mesmo cômodo,
+     sem cruzar parede. ob: { segs: tubos, caixas: símbolos e máquinas }; finas: as outras linhas da planta (a beira da laje técnica) */
+  function acomodarNomes(pdf, ts, paredes, finas, ob, A) { const bate = (q, s) => root.AB2Cotas.bate(q, s), postos = [], cruza = (a, b, s) => { const d = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]), c = [s[0], s[1]], e = [s[2], s[3]]; return d(a, b, c) * d(a, b, e) < 0 && d(c, e, a) * d(c, e, b) < 0; };
+    for (const t of ts) { if (!t.nome || t.ls.some(l => Math.abs(l.u[1]) > 0.01)) continue;
+      const meio = [t.ls.reduce((s, l) => s + l.c[0], 0) / t.ls.length, t.ls.reduce((s, l) => s + l.c[1], 0) / t.ls.length], monta = ss => { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(t.alt)); const ws = ss.map(s => pdf.getTextWidth(s) / 2); return { ss, ws, hw: Math.max(...ws) + 0.6, hh: ((ss.length - 1) * 1.5 + 1) * t.alt / 2 + 0.6 }; };
+      const uma = t.ls.map(l => l.s), p = uma.length === 1 && /^\S+ \S+$/.test(uma[0]) ? uma[0].split(' ') : null, formas = [monta(uma)].concat(p ? [monta(p)] : []);
+      const custo = (f, x, y) => { const cx = [x - f.hw, y - f.hh, x + f.hw, y + f.hh]; if (cx[0] < A[0] || cx[1] < A[1] || cx[2] > A[0] + A[2] || cx[3] > A[1] + A[3]) return 1e6; const q = { c: [x, y], u: [1, 0], hw: f.hw, hh: f.hh };
+        return 60 * paredes.filter(s => bate(q, s)).length + 25 * ob.segs.filter(s => bate(q, s)).length + 25 * ob.caixas.concat(postos).filter(b => b[0] < cx[2] && b[2] > cx[0] && b[1] < cx[3] && b[3] > cx[1]).length + 2 * finas.filter(s => bate(q, s)).length; };
+      let m = null; formas.forEach((f, i) => { const n = custo(f, ...meio) + i; if (!m || n < m.n) m = { n, f, x: meio[0], y: meio[1] }; });
+      if (m.n >= 25 || (p && m.n >= 3 && /LAJE/.test(uma[0]))) for (let r = 1.5; r <= 35 && r * 0.4 < m.n; r += 1.5) for (let k = 0; k < 24; k++) { const x = meio[0] + r * Math.cos(k * Math.PI / 12), y = meio[1] + r * Math.sin(k * Math.PI / 12); if (paredes.some(s => cruza(meio, [x, y], s))) continue; formas.forEach((f, i) => { const n = custo(f, x, y) + r * 0.4 + i; if (n < m.n) m = { n, f, x, y }; }); }
+      const { f, x, y } = m; postos.push([x - f.hw, y - f.hh, x + f.hw, y + f.hh]); if (f === formas[0] && x === meio[0] && y === meio[1]) continue;
+      t.ls = f.ss.map((s, i) => { const cy = y + (i - (f.ss.length - 1) / 2) * t.alt * 1.5; return { s, a: 0, x, y: cy + t.alt / 2, c: [x, cy], u: [1, 0], hw: f.ws[i], hh: t.alt / 2 }; }); } }
   function desenharTextos(pdf, ts, paredes, cor) {
     for (const t of ts) for (const l of t.ls) { limparAtras(pdf, l, paredes); pdf.setFont('helvetica', t.nome ? 'bold' : 'normal'); pdf.setFontSize(PT(t.alt)); pdf.setTextColor(cor != null ? cor : t.nome ? 30 : 90); pdf.text(l.s, l.x, l.y, { align: 'center', angle: l.a }); } }
 
@@ -141,23 +173,24 @@
       pdf.setFont('helvetica', g === sel ? 'bold' : 'normal'); pdf.setFontSize(PT(alt)); pdf.setTextColor(g === sel ? 0 : 90); pdf.text(g.final, X(r ? r.x : m[0]), Y(r ? r.y : m[1]) + alt / 2, { align: 'center' }); }
   }
   function prancha(pdf, p) {
-    const F = folha(p.formato, p.orient), rec = p.recorte, bw = rec.bb[2] - rec.bb[0], bh = rec.bb[3] - rec.bb[1];
+    const F = folha(p.formato, p.orient, alturaSelo(pdf, Object.assign({ escala: '1:100' }, p.d))), rec = p.recorte, bw = rec.bb[2] - rec.bb[0], bh = rec.bb[3] - rec.bb[1];
     margens(pdf, F);
     // com legenda (disciplinas): uma coluna de 62 mm à direita do desenho. A escala pedida que não cabe na folha dá lugar à automática
-    const A = p.legenda ? [F.area[0], F.area[1], F.area[2] - 62, F.area[3]] : F.area, cabe = escalaQueCabe(bw, bh, A), esc = Math.max(p.escala || 0, cabe), k = 1000 / esc;
+    const A = p.legenda ? [F.area[0], F.area[1], F.area[2] - LEG, F.area[3]] : F.area, cabe = escalaQueCabe(bw, bh, A), esc = Math.max(p.escala || 0, cabe), k = 1000 / esc;
     const ox = A[0] + (A[2] - bw * k) / 2 - rec.bb[0] * k, oy = A[1] + (A[3] - bh * k) / 2 + rec.bb[3] * k;
     const X = x => ox + x * k, Y = y => oy - y * k;
     desenharBase(pdf, rec, p.vis, X, Y, k, { opacidade: p.opacidadeBase });
     // paredes e nomes na folha (mm): as cotas desviam deles. "nomes" escreve os nomes, depois das linhas e antes dos números e símbolos
-    const paredes = rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs.map(s => [X(s[0]), Y(s[1]), X(s[2]), Y(s[3])])), textos = textosDaBase(pdf, rec, p.vis, X, Y, k, A), nomes = () => desenharTextos(pdf, textos, paredes, p.opacidadeBase != null ? 110 : null);
+    const paredes = rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs.map(s => [X(s[0]), Y(s[1]), X(s[2]), Y(s[3])])), textos = textosDaBase(pdf, rec, p.vis, X, Y, k, A), ob = p.obstaculos ? p.obstaculos(X, Y, k) : { segs: [], caixas: [] }, cheias = paredes.concat(ob.segs), nomes = () => desenharTextos(pdf, textos, cheias, p.opacidadeBase != null ? 110 : null);
+    acomodarNomes(pdf, textos, paredes, rec.linhas.filter(l => ['esquadria', 'outro'].includes(l.cat) && visCat(p.vis, l.cat)).flatMap(l => l.segs.map(s => [X(s[0]), Y(s[1]), X(s[2]), Y(s[3])])), ob, A);
     if (p.desenhar) p.desenhar(pdf, X, Y, k, { nomes, paredes, caixas: textos.flatMap(t => t.ls), limpar: q => limparAtras(pdf, q, paredes) }); else nomes();   // cotas ou pontos da disciplina
     if (p.legenda) { const lx = A[0] + A[2] + 4; pdf.setDrawColor(0); pdf.setLineWidth(0.18); pdf.line(lx - 2, A[1], lx - 2, A[1] + A[3]); p.legenda(pdf, lx + 1, A[1], 56, A[3], k); }
     if (p.chave) { const [x, y, w, h] = F.kp, n = p.norte != null && p.norte !== '' && isFinite(p.norte) ? 14 : 0; pdf.setDrawColor(0); pdf.setLineWidth(0.25); pdf.rect(x, y, w, h);
       localizacao(comPiso(pdf), [x, y, w - n, h], p.chave, false); if (n) norte(pdf, x + w - n / 2 - 1, y + h / 2, 3.6, +p.norte); }
     // sem título nem escala embaixo do desenho: os dois já estão no selo (conteúdo, unidade e escala)
     const coube = notasRevisoes(pdf, F.notas, p.notas, p.revisoes);
-    selo(pdf, F.selo, Object.assign({}, p.d, { escala: '1:' + esc }));
-    return { escala: esc, folha: F, naoCabe: !!p.escala && p.escala < esc, coube };
+    const { corta } = selo(pdf, F.selo, Object.assign({}, p.d, { escala: '1:' + esc }));
+    return { corta, escala: esc, folha: F, naoCabe: !!p.escala && p.escala < esc, coube };
   }
 
   // o jsPDF centraliza o texto girado como se estivesse deitado (o número da cota vertical saía meia palavra para o lado, às vezes
@@ -190,5 +223,5 @@
     };
   }
 
-  root.AB2Prancha = { chavePav, meio, localizacao, folha, escalaQueCabe, margens, selo, desenharBase, prancha, MIN, PT_MIN, centrarGirado, telaPdf, VIS_PADRAO, FOLHAS, PT };
+  root.AB2Prancha = { chavePav, meio, localizacao, folha, orientar, alturaSelo, escalaQueCabe, margens, selo, desenharBase, prancha, MIN, PT_MIN, centrarGirado, telaPdf, VIS_PADRAO, FOLHAS, PT };
 })(typeof window !== 'undefined' ? window : globalThis);
