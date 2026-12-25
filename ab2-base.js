@@ -240,6 +240,8 @@
       if (achou.length) { const hor = Math.abs(achou[achou.length - 1] % W - achou[0] % W) * W > Math.abs(achou[achou.length - 1] - achou[0]), viz = new Map();   // divisão reta: vale o dono da beira da fachada
         for (const c of achou) viz.set(hor ? c % W : Math.floor(c / W), D[c]); const ks = [...viz.keys()].sort((a, b) => a - b);
         for (const c of cs) { const k = hor ? c % W : Math.floor(c / W); let b = ks[0]; for (const q of ks) if (Math.abs(q - k) < Math.abs(b - k)) b = q; D[c] = viz.get(b); } } }
+    F.lajes = lajes;
+    const faces = segsDe(base, l => l.cat === 'parede'), pilares = base.linhas.filter(l => l.cat === 'pilar' && l.fechado).map(l => [Math.min(...l.pts.map(p => p[0])), Math.min(...l.pts.map(p => p[1])), Math.max(...l.pts.map(p => p[0])), Math.max(...l.pts.map(p => p[1]))]);
     const out = [], mx = Math.round(1 / g), lim = Math.round(0.45 / g);
     for (let i = 0; i < nFin; i++) {
       if (ruim.has(i)) { out.push(null); continue; }
@@ -262,6 +264,11 @@
       const m50 = Math.round(0.5 / g), tocos = []; for (let c = 0; c < D.length; c++) { if (D[c] !== -1 || C[c]) continue;
         for (const p of passo) { const [k, z] = alcance(c, p, m50); if (z < 0 || lab[z] < 0 || !regs[lab[z]].fora) continue; let j = 0, d = c; while (j < m50 && D[d] === -1 && !C[d]) { d -= p; j++; } if (C[d] && C[d] !== 4 && j + k <= m50) { tocos.push(c); break; } } }
       for (const c of tocos) C[c] = 16;
+      // pilar com a maior parte no apartamento (passa ao lado do armário do corredor): entra inteiro, até as faces da parede em volta dele
+      for (const [x0, y0, x1, y1] of pilares) { const cs = []; let n = 0; for (let y = y0 + g / 2; y < y1; y += g) for (let x = x0 + g / 2; x < x1; x += g) { const c = F.cel(x, y); if (c < 0) continue; cs.push(c); if (C[c]) n++; } if (n < 0.5 * cs.length || n > 0.97 * cs.length) continue;
+        const q = [x0, y0, x1, y1]; for (const s of faces) { const v = Math.abs(s[0] - s[2]) < 0.002 ? 0 : Math.abs(s[1] - s[3]) < 0.002 ? 1 : -1; if (v < 0) continue; const w = 1 - v, lado = [q[w], q[w + 2]]; if (Math.min(lado[1], Math.max(s[w], s[w + 2])) - Math.max(lado[0], Math.min(s[w], s[w + 2])) < 0.3 * (lado[1] - lado[0])) continue;
+          if (s[v] < q[v] && s[v] > [x0, y0][v] - 0.05) q[v] = s[v]; if (s[v] > q[v + 2] && s[v] < [x1, y1][v] + 0.05) q[v + 2] = s[v]; }
+        for (let y = q[1] + g / 4; y < q[3]; y += g / 2) for (let x = q[0] + g / 4; x < q[2]; x += g / 2) { const c = F.cel(x, y); if (c >= 0 && D[c] === -1) C[c] = C[c] || 8; } }
       const bruto = contorno({ W, H, g, x0: F.x0, y0: F.y0 }, c => C[c] > 0); out.push(bruto.length > 3 ? encaixarContorno(base, bruto) : null);
     }
     return out;
@@ -305,12 +312,13 @@
       const segs = lados(l.pts).flatMap(s => corta([s[0], s[1]], [s[2], s[3]])); if (segs.length) linhas.push({ cat: l.cat, segs, fechado: l.fechado && segs.length === l.pts.length - 1, pts: l.pts });
     }
     const fixas = linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar' || l.cat === 'esquadria').flatMap(l => l.segs.map(s => [...s, l.cat === 'parede' ? 0.03 : 0.012])).concat(portasGiro(base).flatMap(({ h, e, v }) => [[...h, ...e], [h[0] + v[0], h[1] + v[1], e[0] + v[0], e[1] + v[1]]]));   // no vão da porta não se fecha
-    const fecho = { parede: [], esquadria: [] };
+    const fecho = { parede: [], esquadria: [] }, solidas = linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs);
     const larga = (x, y) => { const c = F.cel(x, y), l = c < 0 ? -1 : F.lab[c]; return l >= 0 && F.regs[l].larg > 0.25; };
     P.forEach((a, i) => { const b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], tem = [];
       for (const s of fixas) { const d = (x, y) => (y - a[1]) * u[0] - (x - a[0]) * u[1], t = (x, y) => (x - a[0]) * u[0] + (y - a[1]) * u[1], d0 = d(s[0], s[1]), t0 = t(s[0], s[1]), t1 = t(s[2], s[3]); if (Math.abs(d0) > (s[4] || 0.012) || Math.abs(d0 - d(s[2], s[3])) > 0.005 || Math.abs(t1 - t0) < 0.01) continue; tem.push([Math.min(t0, t1), Math.max(t0, t1), d0]); }   // até 3 cm: a face com um ressalto pequeno, que o contorno não acompanha
       tem.sort((x, y) => x[0] - y[0]); let t = 0, da = 0; for (const [x, y, dd] of [...tem, [L, L, 0]]) { const f = Math.min(x, L); if (f - t > 0.012) { const o = Math.abs(da - dd) < 0.005 ? dd : 0, q = [t, f].flatMap(v => [r3(a[0] + u[0] * v - u[1] * o), r3(a[1] + u[1] * v + u[0] * o)]), m = [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2];
-          fecho[larga(m[0] - u[1] * 0.04, m[1] + u[0] * 0.04) && larga(m[0] + u[1] * 0.04, m[1] - u[0] * 0.04) ? 'esquadria' : 'parede'].push(q); } if (y > t) { t = y; da = dd; } } });
+          const naParede = [[q[0], q[1]], [q[2], q[3]]].some(p => solidas.some(s => distPoli(p[0], p[1], [[s[0], s[1]], [s[2], s[3]]]) < 0.01));   // no canto do guarda-corpo não há parede
+          fecho[!naParede || larga(m[0] - u[1] * 0.04, m[1] + u[0] * 0.04) && larga(m[0] + u[1] * 0.04, m[1] - u[0] * 0.04) ? 'esquadria' : 'parede'].push(q); } if (y > t) { t = y; da = dd; } } });
     for (const k in fecho) if (fecho[k].length) linhas.push({ cat: k, segs: fecho[k], fechado: false, pts: [] });
     // começo da parede do vizinho (até 3,5 cm até o contorno, sem encontrar nada ali): sai
     const todas = linhas.filter(l => l.cat !== 'hachura' && l.cat !== 'forro').flatMap(l => l.segs);
@@ -328,6 +336,19 @@
       o.push({ x: r3(F.x0 + (x / n + 0.5) * F.g), y: r3(F.y0 + (y / n + 0.5) * F.g), h: (nomes[0] || { h: 0.1 }).h, rot: 0, t: 'DORMITÓRIO', k: 'nome' }); }
     return o;
   }
+  // laje técnica do final sem nome no projeto: entra o nome no meio da parte dele, deitado ou em pé conforme o lado maior
+  function nomesLajes(base, P, textos) { const F = gradeFina(base); if (!F.lajes) proporFinais(base); const nomes = base.textos.concat(textos).filter(t => t.k === 'nome'), o = [];
+    for (const l of F.lajes || []) { if (nomes.some(t => dentro(t.x, t.y, P) && regiaoEm(F, t.x, t.y) === l)) continue; let n = 0, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (let c = F.regs[l].ini; c < F.lab.length; c++) if (F.lab[c] === l) { const x = F.x0 + (c % F.W + 0.5) * F.g, y = F.y0 + (Math.floor(c / F.W) + 0.5) * F.g; if (!dentro(x, y, P)) continue; n++; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      if (n > 250) o.push({ x: r3((x0 + x1) / 2), y: r3((y0 + y1) / 2), h: (nomes[0] || { h: 0.1 }).h, rot: y1 - y0 > x1 - x0 ? Math.PI / 2 : 0, t: 'LAJE TÉCNICA', k: 'nome' }); }
+    return o; }
+  /* shafts: os vãos fechados por parede, de 5 cm a 1 m² e sem pilar dentro. em(x, y): qual deles está no ponto (-1: nenhum); bb: a caixa de cada um.
+     Quem decide se é shaft de um cômodo é AB2Cotas: a chapa fina com o vão atrás */
+  const SHAFTS = new WeakMap();
+  function shafts(base) { if (SHAFTS.has(base)) return SHAFTS.get(base); const F = gradeFina(base), bb = new Map(), pil = new Set(base.linhas.filter(l => l.cat === 'pilar' && l.fechado).map(l => { const c = F.cel(...centroPil(l.pts)); return c < 0 ? -1 : F.lab[c]; }));
+    F.regs.forEach((r, l) => { if (!r.fora && r.area > 0.01 && r.area < 1 && r.larg > 0.05 && !pil.has(l)) bb.set(l, [1e9, 1e9, -1e9, -1e9]); });
+    for (let c = 0; c < F.lab.length; c++) { const q = bb.get(F.lab[c]); if (!q) continue; const x = F.x0 + (c % F.W) * F.g, y = F.y0 + Math.floor(c / F.W) * F.g; q[0] = Math.min(q[0], x); q[1] = Math.min(q[1], y); q[2] = Math.max(q[2], x + F.g); q[3] = Math.max(q[3], y + F.g); }
+    const o = { bb, em: (x, y) => { const c = F.cel(x, y); return c >= 0 && bb.has(F.lab[c]) ? F.lab[c] : -1; } }; SHAFTS.set(base, o); return o; }
   // região da grade fina no ponto ou, em cima de uma linha, a mais perto até 30 cm (-1: nenhuma)
   function regiaoEm(F, x, y) { let best = -1, bd = 0.3; for (let j = -15; j <= 15; j++) for (let i = -15; i <= 15; i++) { const d = Math.hypot(i, j) * F.g, c = d < bd ? F.cel(x + i * F.g, y + j * F.g) : -1; if (c >= 0 && F.lab[c] >= 0) { bd = d; best = F.lab[c]; } } return best; }
   /* nomes dos cômodos de um final. Com 2 banhos: o que tem uma porta só, para um dormitório, é o BANHO SUÍTE e o dormitório é a SUÍTE;
@@ -336,7 +357,7 @@
      os mesmos ids. shortcut: só vê porta de giro; se aparecer banho com porta de correr, incluir em portasGiro. */
   const simples = t => t.replace(/\s+/g, ' ').trim(), RE_BANHO = /^BANH(O|EIRO)( \d+| SOCIAL| SU[IÍ]TE)?$/i, RE_QUARTO = /^(DORMIT[OÓ]RIO( \d+)?|SU[IÍ]TE)$/i;
   function nomear(base, P, textos) {
-    const F = gradeFina(base), pecas = base.pecas.filter(p => dentro(p.c[0], p.c[1], P)), out = textos.concat(quartos(base, pecas, textos)).map(t => Object.assign({}, t)), nomes = out.filter(t => t.k === 'nome' && dentro(t.x, t.y, P)), reg = new Map(nomes.map(t => [t, regiaoEm(F, t.x, t.y)]));
+    const F = gradeFina(base), pecas = base.pecas.filter(p => dentro(p.c[0], p.c[1], P)), out = textos.concat(quartos(base, pecas, textos), nomesLajes(base, P, textos)).map(t => Object.assign({}, t)), nomes = out.filter(t => t.k === 'nome' && dentro(t.x, t.y, P)), reg = new Map(nomes.map(t => [t, regiaoEm(F, t.x, t.y)]));
     const banhos = new Set(pecas.filter(p => /vaso/i.test(p.fam)).map(p => regiaoEm(F, ...p.c)).concat(nomes.filter(t => RE_BANHO.test(simples(t.t))).map(t => reg.get(t)))), quarto = l => nomes.some(t => reg.get(t) === l && /DORMIT|SU[IÍ]TE|QUARTO/i.test(t.t) && !banhos.has(l));
     if (banhos.size === 2 && !banhos.has(-1)) {
       const vai = new Map([...banhos].map(l => [l, []]));   // para onde dá cada porta do banho
@@ -484,5 +505,5 @@
     return { mudou, dois };
   }
 
-  root.AB2Base = { nomear, somas, juntarPlantas, pilarNoContorno, pedacoPilar, recortarPoli, folhasFalsas, centroPil, raster, recuarPontas, montarBase, proporFinais, recorteFinal, cortarSeg, dentro, categoria, familia, tipoTexto, unidadeDe, titulos, area, FAMS: FAMS.map(f => f[0]), FAMS_FIXAS: ['Vaso sanitário', 'Pia e cuba', 'Tanque', 'Chuveiro'] };
+  root.AB2Base = { shafts, nomear, somas, juntarPlantas, pilarNoContorno, pedacoPilar, recortarPoli, folhasFalsas, centroPil, raster, recuarPontas, montarBase, proporFinais, recorteFinal, cortarSeg, dentro, categoria, familia, tipoTexto, unidadeDe, titulos, area, FAMS: FAMS.map(f => f[0]), FAMS_FIXAS: ['Vaso sanitário', 'Pia e cuba', 'Tanque', 'Chuveiro'] };
 })(typeof window !== 'undefined' ? window : globalThis);

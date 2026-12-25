@@ -305,7 +305,7 @@
       const f = finais.find(f => f.final === p.apto) || fin(x + dir[0] * 0.3, y + dir[1] * 0.3) || fin(x, y) || (r.soDentro ? null : perto(x, y));
       // elétrica: caixa 4x2 sem módulo acima de 45 cm é ponto de luz na parede (no projeto da obra a caixa com placa cega fica a 30 cm)
       const luz = p.k === 'caixa' && /4x2/i.test(p.conteudo || '') && p.z0 - elev > 0.45;
-      return { id: p.id, k: luz ? 'luz-parede' : piso ? 'esgoto-piso' : p.k, s: r.soDentro ? sistema(p) : undefined, x: r3(x), y: r3(y), h: sem(p.k) || piso || r.soDentro && (p.z0 + p.z1) / 2 - elev < 0.1 || p.z0 == null ? null : Math.round(((p.k === 'evaporadora' ? p.z0 : (p.z0 + p.z1) / 2) - elev) * 100), L: p.L, P: p.P, ax: p.ax, ...(fr ? { fr } : {}), ajuste: p.k === 'evaporadora' ? r3(ajuste) : undefined, nome: p.nome || '', conteudo: p.conteudo || '',
+      return { id: p.id, k: luz ? 'luz-parede' : piso ? 'esgoto-piso' : p.k, s: r.soDentro ? sistema(p) : undefined, x: r3(x), y: r3(y), h: sem(p.k) || piso || r.soDentro && (p.z0 + p.z1) / 2 - elev < 0.1 || p.z0 == null ? null : Math.round(((p.k === 'evaporadora' ? p.z0 : (p.z0 + p.z1) / 2) - elev) * 100 + 0.02), L: p.L, P: p.P, ax: p.ax, ...(fr ? { fr } : {}), ajuste: p.k === 'evaporadora' ? r3(ajuste) : undefined, nome: p.nome || '', conteudo: p.conteudo || '',
         circ: (p.circ || []).filter(c => c && !/não nomeado/.test(c)).join(', '), final: f ? f.final : null, dir }; });
     // caixa polar e dreno ficam dentro da parede, atrás da evaporadora: abrem para o lado dela e são do mesmo apartamento
     const evs = out.filter(q => q.k === 'evaporadora');

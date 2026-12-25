@@ -129,3 +129,10 @@ test('nomes dos cômodos: banho com porta só para o dormitório é o da suíte;
   assert.deepStrictEqual(n(roda(planta([[1, 3, 'h'], [5, 3.5, 'v'], sala]))), ['BANHO 1', 'BANHO 2', 'DORMITÓRIO 2', 'ESTAR', 'DORMITÓRIO 1'], 'os dois banhos só para dormitório: dúvida');
   const mao = roda(b, b.textos.map(t => t.t === 'DORMITÓRIO' && t.x < 3 ? Object.assign({}, t, { t: 'QUARTO MASTER', mao: 1 }) : t)); assert.deepStrictEqual(n(mao).slice(0, 3), ['BANHO SUÍTE', 'BANHO SOCIAL', 'QUARTO MASTER']);
 });
+
+test('contorno exato: pilar com a maior parte no apartamento entra inteiro; a laje técnica sem nome no projeto ganha o nome', () => {
+  const b = base(), pil = y => ({ cat: 'pilar', fechado: true, pts: [[2, y], [2.2, y], [2.2, 4], [2, 4], [2, y]] }), com = y => { const b2 = Object.assign({}, b, { linhas: b.linhas.concat(pil(y)) }); return B.proporFinais(b2)[0].poly; };
+  assert.ok(!B.dentro(2.1, 3.3, B.proporFinais(b)[0].poly)); assert.ok(B.dentro(2.1, 3.3, com(3.25)), '1/3 dele no corredor: entra inteiro'); assert.ok(!B.dentro(2.1, 2.7, com(2.2)), 'quase todo no corredor: cortado na parede');
+  const [a, c] = B.proporFinais(b), sem = Object.assign({}, b, { textos: b.textos.filter(t => !/LAJE/.test(t.t)) }), lajes = P => B.recorteFinal(sem, P, 1).textos.filter(t => t.t === 'LAJE TÉCNICA');
+  assert.strictEqual(lajes(a.poly).length, 1); assert.ok(lajes(a.poly)[0].y > 6 && !lajes(a.poly)[0].rot); assert.strictEqual(lajes(c.poly).length, 0);
+});

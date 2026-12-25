@@ -614,7 +614,7 @@ function desenhar() {
     const xs = g.poly.map(p => p[0]), ys = g.poly.map(p => p[1]); c.font = '700 13px ' + tok('--f-body'); c.fillStyle = s ? tok('--sel') : 'rgba(43,120,180,.9)'; c.fillText(g.final, SX((Math.min(...xs) + Math.max(...xs)) / 2), SY(Math.max(...ys)) + 12); }
   else if (f) { poli(f.poly); c.setLineDash([6, 5]); c.strokeStyle = tok('--sel'); c.lineWidth = 1; c.stroke(); c.setLineDash([]); }
   if (S.aba === 'campo' && f) { const so = toque() && !S.editPts && S.cotaSel; if (so) c.globalAlpha = 0.5;   // no celular o item da vez fica forte e os outros apagados
-    if (camadaOk() === 'cotas') desenharCotasTela(c, so ? cotasArq(f).filter(k => k.id !== so) : cotasArq(f), uniSel(), ct => ct.id === S.cotaSel); else desenharDiscTela(c, f, false, uniSel(), S.cotaSel, S.camada);
+    if (camadaOk() === 'cotas') desenharCotasTela(c, cotasQueSaem(f, uniSel()).filter(k => k.id !== so), uniSel(), ct => ct.id === S.cotaSel); else desenharDiscTela(c, f, false, uniSel(), S.cotaSel, S.camada);
     if (so) { c.globalAlpha = 1; destacar(c, r); } }
   else if (S.aba === 'base') desenharDiscTela(c, f, todo);
   if (S.editar && f) { c.fillStyle = tok('--panel'); c.strokeStyle = tok('--sel'); c.lineWidth = 2;
@@ -831,9 +831,9 @@ function telaEditor() {
   ligarLado(C, t);
   $('edPropor').onclick = pedirCotas;
   // S.tipo.mao: planta carregada já com a marca de cota posta à mão. Nas de antes não dá para saber quais foram arrastadas
-  $('edArrumar').onclick = async () => { if (!await perguntar('Arrumar as cotas do final ' + S.sel, 'As cotas propostas pelo sistema mudam de lugar para ficar alinhadas e com o número livre. As que faltam entram. As que você criou, arrastou ou moveu ficam onde estão, e as medidas também.' + (S.tipo.mao ? '' : '\n\nAtenção: esta planta é de antes de o sistema marcar as cotas arrastadas. As que foram arrastadas naquela época vão voltar para o lugar automático. Para manter uma delas, cancele e arraste-a um pouco: daí em diante ela não sai mais do lugar.') + '\n\nCtrl+Z desfaz.', [['ok', 'Arrumar']])) return;
+  $('edArrumar').onclick = async () => { if (!await perguntar('Arrumar as cotas do final ' + S.sel, 'As cotas propostas pelo sistema mudam de lugar para ficar alinhadas e com o número livre. As que faltam entram. As de pilar, de trecho de parede e as que ficaram dentro de parede saem, menos as que já têm medida. As que você criou, arrastou ou moveu ficam onde estão, e as medidas também.' + (S.tipo.mao ? '' : '\n\nAtenção: esta planta é de antes de o sistema marcar as cotas arrastadas. As que foram arrastadas naquela época vão voltar para o lugar automático. Para manter uma delas, cancele e arraste-a um pouco: daí em diante ela não sai mais do lugar.') + '\n\nCtrl+Z desfaz.', [['ok', 'Arrumar']])) return;
     guardar(); const f = finalSel(), nomes = nomearFinal(f), onde = c => JSON.stringify([c.a, c.b, c.off]), antes = new Map((f.cotas || []).map(c => [c.id, onde(c)])); f.cotas = proporCotas(f, true); salvarLogo(); desenharEd(); infoEd();
-    const n = f.cotas.filter(c => antes.has(c.id) && antes.get(c.id) !== onde(c)).length, fica = f.cotas.filter(c => c.mao).length; toast((n ? pl(n, 'cota mudou', 'cotas mudaram') + ' de lugar' : 'As cotas já estavam no lugar') + (fica ? '; ' + pl(fica, 'posta à mão ficou', 'postas à mão ficaram') + ' como ' + (fica > 1 ? 'estavam' : 'estava') : '') + '. Ctrl+Z desfaz.' + nomes, 7000); };
+    const n = f.cotas.filter(c => antes.has(c.id) && antes.get(c.id) !== onde(c)).length, fica = f.cotas.filter(c => c.mao).length, novas = f.cotas.filter(c => !antes.has(c.id)).length, sairam = antes.size - (f.cotas.length - novas), feito = [n && pl(n, 'cota mudou', 'cotas mudaram') + ' de lugar', novas && pl(novas, 'entrou', 'entraram'), sairam && pl(sairam, 'saiu', 'saíram')].filter(Boolean); toast((feito.length ? listaPt(feito) : 'As cotas já estavam no lugar') + (fica ? '; ' + pl(fica, 'posta à mão ficou', 'postas à mão ficaram') + ' como ' + (fica > 1 ? 'estavam' : 'estava') : '') + '. Ctrl+Z desfaz.' + nomes, 7000); };
   $('edDel').onclick = apagarSel;
   $('edServ').onchange = () => { fecharTubo(); ED.pts = []; const [k, s] = $('edServ').value.split(':'); ED.discT = k; if (s) ED.serv = s; if ((t.disc || {})[k] && !(t.vis.disc || {})[k]) { const c = C.querySelector(`[data-dvis="${k}"]`); c.checked = true; c.onchange(); } infoEd(); desenharEd(); };   // o que se desenha tem de aparecer
   $('edRaioOk').onclick = () => { const t = (finalSel().gas || []).find(x => ED.sel.has(x.id)), v = +String($('edRaioV').value).replace(',', '.'); if (!t) return; if (!(v >= 0 && v <= 300)) return toast('Raio em cm, de 0 (quina, com joelho) a 300.'); guardar(); t.r = v / 100; delete t.rs; salvarLogo(); desenharEd(); infoEd(); };
@@ -853,8 +853,14 @@ function apagarCanto(i) { const P0 = finalSel().poly; if (i == null || i < 0 || 
   if (ED.ferr !== 'contorno') ferramenta('contorno'); guardar(); P0.splice(i, 1); ED.vSel = null; RECS.delete(S.sel); salvarLogo(); desenharEd(); }
 // cotas do final com as propostas que faltam, medidas no desenho atual (editado ou automático); as que já existem ficam
 let RASTER = null; const raster = () => RASTER && RASTER.base === S.tipo.base ? RASTER.R : (RASTER = { base: S.tipo.base, R: B.raster(S.tipo.base, 0.05) }).R;
-function proporCotas(f, arrumar) { const rec = recorte(f), segs = rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs), esq = rec.linhas.filter(l => l.cat === 'esquadria').flatMap(l => l.segs), portas = S.tipo.base.linhas.filter(l => l.cat === 'esquadria' && l.pts.length >= 6 && l.pts.some(q => B.dentro(q[0], q[1], f.poly))).map(l => l.pts);   // arcos das portas: do DXF (o desenho editado guarda trechos soltos)
-  return CT_.propor(raster(), f.poly, segs, textosDe(f), B.dentro, esq, portas, S.tipo.base.pecas, f.cotas, arrumar); }
+function proporCotas(f, arrumar, classes) { const rec = recorte(f), segs = rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs), esq = rec.linhas.filter(l => l.cat === 'esquadria').flatMap(l => l.segs), portas = S.tipo.base.linhas.filter(l => l.cat === 'esquadria' && l.pts.length >= 6 && l.pts.some(q => B.dentro(q[0], q[1], f.poly))).map(l => l.pts);   // arcos das portas: do DXF (o desenho editado guarda trechos soltos)
+  const medidas = new Set(Object.keys(S.unis).filter(id => id.slice(-f.final.length) === f.final).flatMap(id => Object.keys(S.unis[id].medidas || {}).filter(k => S.unis[id].medidas[k] != null && S.unis[id].medidas[k] !== '')));
+  return CT_.propor(raster(), f.poly, segs, textosDe(f), B.dentro, esq, portas, S.tipo.base.pecas, classes ? f.cotas.filter(c => !c.g && !c.mao && !c.disc) : f.cotas, arrumar, { medidas, classes, shafts: B.shafts(S.tipo.base) }); }
+// tipo das cotas gravadas sem marca (g): calculado na leitura, nada é gravado
+const CLASSES = new Map(); function classesDe(f) { const v = (f.cotas || []).filter(c => !c.g && !c.mao && !c.disc); if (!v.length) return null; const sig = JSON.stringify([v.map(c => [c.id, c.a, c.b]), f.poly]), k = CLASSES.get(f.final); if (k && k.sig === sig && k.base === S.tipo.base) return k.m;
+  const m = proporCotas(f, false, new Map()); CLASSES.set(f.final, { sig, base: S.tipo.base, m }); return m; }
+// cotas da arquitetura que saem na prancha, na fila de medir e nas contagens: Principais ou Completa (Prancha, guardado no modelo)
+const cotasQueSaem = (f, uni) => { const l = cotasArq(f), k = classesDe(f), so = cfgPr('cotas') === 'principais'; return l.filter(c => CT_.sai(c, so, (uni || {}).medidas, k)); };
 // nomes dos cômodos: os do desenho do final (os mesmos da prancha) e, em volta, os da planta
 const textosDe = f => S.tipo.base.textos.filter(t => !B.dentro(t.x, t.y, f.poly)).concat(recorte(f).textos), renomearCotas = f => { if (f.cotas) CT_.renomear(f.cotas, raster(), f.poly, textosDe(f), S.tipo.base.pecas, B.dentro); };
 // aplica a regra dos nomes (suíte, banho social…) no desenho do final; devolve o aviso do que mudou, ou ''
@@ -863,7 +869,7 @@ function nomearFinal(f) { prepararDesenho(f); const d = f.desenho, antes = JSON.
 const avisoNomes = f => ' Cômodos do ' + f.final + ': ' + listaPt(f.desenho.textos.filter(t => t.k === 'nome' && !/LAJE/i.test(t.t)).map(t => CA_.nomeBonito(t.t.replace(/\s+/g, ' ')))) + '.';
 const cotasDe = f => f.cotas || (f.cotas = proporCotas(f));   // primeira vez: propõe
 // Propor cotas: só acrescenta as que faltam, neste final ou em todos
-async function pedirCotas() { const fs = S.tipo.finais, q = fs.length < 2 ? 'um' : await perguntar('Propor cotas', 'Entram só as cotas que faltam. As que já existem ficam no lugar, com as medidas feitas.', [['um', 'Só no final ' + S.sel], ['todos', 'Nos ' + fs.length + ' finais']]); if (!q) return;
+async function pedirCotas() { const fs = S.tipo.finais, q = fs.length < 2 ? 'um' : await perguntar('Propor cotas', 'Entram só as cotas que faltam: comprimento e largura de cada ambiente e os shafts. As que já existem ficam no lugar, com as medidas feitas.', [['um', 'Só no final ' + S.sel], ['todos', 'Nos ' + fs.length + ' finais']]); if (!q) return;
   guardar(); let n = 0, nomes = ''; for (const f of q === 'todos' ? fs : [finalSel()]) { const x = nomearFinal(f), antes = (f.cotas || []).length; f.cotas = proporCotas(f); n += f.cotas.length - antes; if (f === finalSel()) nomes = x; }
   await salvarTipo(); desenharEd(); toast((n ? pl(n, 'cota acrescentada', 'cotas acrescentadas') + '. Confira e apague as que não quiser medir.' : 'Nada a acrescentar: as cotas propostas já estão no desenho.') + nomes, 7000); }
 // f.cotas guarda as da arquitetura (sem disc) e as de uma disciplina (disc: 'gas' = cota da tubulação de gás, medida em cada apartamento)
@@ -1089,7 +1095,7 @@ const camadaOk = () => S.camada !== 'cotas' && finalSel() && discDe(finalSel()).
 function itensCampo(f, u, cam) {
   cam = cam || camadaOk(); u = u || { medidas: {} }; const fo = cam; cam = discDa(cam);   // 'hidraulica:agua': só os da folha
   const cota = (c, nome) => ({ id: c.id, k: 'm|' + c.id, tipo: 'cota', cota: c, geo: [c.a, c.b], nome, proj: CT_.valor(c).proj, real: (u.medidas || {})[c.id] });
-  if (cam === 'cotas') return cotasArq(f).map(c => cota(c, c.amb || 'Cota'));
+  if (cam === 'cotas') return cotasQueSaem(f, u).map(c => cota(c, c.amb || 'Cota'));
   const cg = cotasDisc(f, cam).filter(c => cotaNaFolha(f, fo, c)).map((c, i) => cota(c, 'Cota da tubulação ' + (i + 1)));
   return cg.concat(pontosDe(cam, f, u).filter(p => (p.h != null || S.editPts) && doSis(fo, p)).map(p => ({ id: p.id, geo: [[p.x, p.y]], nome: (p.novo ? 'Novo: ' : '') + (AP_.SIMB[p.k] || AP_.SIMB.terminal)[1] + (p.circ && /^\d/.test(p.circ) ? ', circ. ' + (p.circ.length > 14 ? p.circ.slice(0, 12).replace(/,\s*[^,]*$/, '') + '…' : p.circ) : ''), sub: String(p.conteudo || '').replace(/ · /g, ', '), proj: p.h, real: (u.alturas || {})[p.id] != null ? u.alturas[p.id] : p.novo ? p.h : undefined, k: 'a|' + p.id, ponto: p })));
 }
@@ -1388,10 +1394,10 @@ const ADJ_DISC = { eletrica: ['elétrica', 'ELÉTRICA', 'ELE'], gas: ['de gás',
 const discPr = () => discDe(finalSel()).includes(S.pr.disc) ? S.pr.disc : '';   // '' = arquitetura
 const folhaPr = () => { const k = discPr(); if (k !== 'hidraulica' || S.pr.sis === 'todos') return k; const l = folhasDe(finalSel()), q = k + ':' + (S.pr.sis || 'agua'); return l.includes(q) ? q : l.find(v => discDa(v) === k); };
 // folha, orientação e notas ficam no modelo da obra: as mesmas para todos e na próxima vez que abrir. A escala não: cada apartamento tem a sua
-const PR_PADRAO = { formato: 'a3', orient: 'paisagem', notas: 'Medidas em centímetros.', norte: '90' /* nesta obra o norte é o lado do final 12 (direita da planta) */ }, cfgPr = k => S.modelo[k] ?? PR_PADRAO[k];
+const PR_PADRAO = { cotas: 'completa', formato: 'a3', orient: 'paisagem', notas: 'Medidas em centímetros.', norte: '90' /* nesta obra o norte é o lado do final 12 (direita da planta) */ }, cfgPr = k => S.modelo[k] ?? PR_PADRAO[k];
 const doSelo = () => { const m = S.modelo; return { empresa: m.empresa, empreendimento: m.empreendimento, endereco: m.endereco, proprietario: m.proprietario, responsavel: m.responsavel, registro: m.registro, art: m.art, assinatura: m.assinatura, logoEmpresa: m.logoEmpresa, logoEmpreendimento: m.logoEmpreendimento }; };
 function paramsPrancha(f = finalSel(), ap = aptoPr(f), dk = folhaPr()) {
-  const p = S.pr, uni = ap ? S.unis[ap] || { medidas: {} } : null, cs = cotasArq(f), des = desPr(f, ap, dk), med = dataMedida(f, ap, dk), data = hoje(med), revs = revsPr(des, data);
+  const p = S.pr, uni = ap ? S.unis[ap] || { medidas: {} } : null, cs = cotasQueSaem(f, uni), des = desPr(f, ap, dk), med = dataMedida(f, ap, dk), data = hoje(med), revs = revsPr(des, data);
   const notas = cfgPr('notas').split('\n').map(s => s.trim()).filter(Boolean);
   const pav = ap ? ap.slice(0, -f.final.length) : '';
   let rec = recorte(f, pav), camada = { desenhar: (pdf, X, Y, k, m) => CT_.desenharPdf(pdf, X, Y, cs, uni, PR.PT, m) };
@@ -1427,6 +1433,7 @@ function telaPrancha() {
       ${discPr() === 'hidraulica' ? `<div class="fld"><label for="pSis">Sistemas na folha</label>${sel('pSis', p.sis === 'todos' ? 'todos' : folhaPr().split(':')[1] || '', folhasDe(f0).filter(sisDe).map(k => [k.split(':')[1], sisDe(k)[0]]).concat([['todos', 'Todos']]))}${cfgPr('formato') === 'a4' && p.sis === 'todos' ? '<p class="msg">Em A4 fica apertado com todos: tire uma folha da água e outra do esgoto.</p>' : ''}</div>` : ''}
       <div class="topo"><div class="fld"><label for="pFmt">Folha</label>${sel('pFmt', cfgPr('formato'), [['a4', 'A4'], ['a3', 'A3']])}</div>
         <div class="fld"><label for="pOri">Orientação</label>${sel('pOri', cfgPr('orient'), [['paisagem', 'Paisagem'], ['retrato', 'Retrato']])}</div></div>
+      <div class="fld"><label for="pCot">Cotas</label>${sel('pCot', cfgPr('cotas'), [['completa', 'Completa: ambientes e shafts'], ['principais', 'Principais: só os ambientes']])}</div>
       <div class="fld"><label for="pEsc">Escala</label>${sel('pEsc', p.escala, [[0, 'A maior que cabe']].concat([20, 25, 30, 35, 40, 45, 50, 60, 75, 100, 125].map(e => [e, '1:' + e])))}</div>
       <div class="fld"><label for="pNot">Notas (uma por linha)</label><textarea id="pNot" rows="3">${esc(cfgPr('notas'))}</textarea></div>
       <div class="topo"><div class="fld"><label for="pNum">Número do desenho</label><input id="pNum" value="${esc(S.modelo['num_' + des] || '')}" placeholder="${esc(numPadrao(des))}"></div>
@@ -1441,7 +1448,7 @@ function telaPrancha() {
   $('pPav').onchange = () => { const fin = p.apto.slice(String(p.pav).length); p.pav = +$('pPav').value; p.apto = p.pav + fin; telaPrancha(); };   // troca o andar, fica o mesmo final
   $('pApt').onchange = () => { p.apto = $('pApt').value; telaPrancha(); }; if ($('pDis')) $('pDis').onchange = () => { p.disc = $('pDis').value; telaPrancha(); };
   if ($('pSis')) $('pSis').onchange = () => { p.sis = $('pSis').value; telaPrancha(); };
-  for (const [id, k, ev] of [['pFmt', 'formato', 'onchange'], ['pOri', 'orient', 'onchange'], ['pNot', 'notas', 'oninput']]) $(id)[ev] = () => { S.modelo[k] = $(id).value; salvarModelo(k); if (id === 'pFmt' && discPr() === 'hidraulica') telaPrancha(); else previa(); };
+  for (const [id, k, ev] of [['pFmt', 'formato', 'onchange'], ['pOri', 'orient', 'onchange'], ['pCot', 'cotas', 'onchange'], ['pNot', 'notas', 'oninput']]) $(id)[ev] = () => { S.modelo[k] = $(id).value; salvarModelo(k); if (id === 'pCot' || id === 'pFmt' && discPr() === 'hidraulica') telaPrancha(); else previa(); };
   $('pEsc').onchange = () => { p.escala = +$('pEsc').value; previa(); };
   $('pNum').oninput = () => { S.modelo['num_' + des] = $('pNum').value.trim(); salvarModelo('num_' + des); previa(); };
   $('pNor').oninput = () => { S.modelo.norte = $('pNor').value.trim().replace(',', '.'); salvarModelo('norte'); previa(); };
