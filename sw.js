@@ -7,9 +7,9 @@
    Os dados (Supabase) não passam por aqui.
    ===================================================================== */
 // Só troque o número se mudar a lista BASICO (o que é guardado já na instalação).
-const CACHE = 'obra-v26';
+const CACHE = 'obra-v27';
 const BASICO = ['./', 'index.html', 'pendencias.html', 'personalizacoes.html', 'ceramicas.html', 'almoxarifado.html', 'planejamento.html', 'conferencia.html', 'risco.html', 'concretagem.html', 'fachadas.html',
-  'estilo.css', 'listas-comum.js', 'plan-pdf.js', 'fvq-voz.js', 'fvq-modelos.js', 'relatorio-pdf.js', 'ifc-leitor.js', 'asbuilt2.html', 'dxf-leitor.js', 'ab2-base.js', 'ab2-prancha.js', 'ab2-editor.js', 'ab2-cotas.js', 'ab2-disc.js', 'asbuilt-extrator.js', 'asbuilt-prancha.js', 'foto-geo.js', 'nuvem.js', 'config.js', 'app.js', 'manifest.webmanifest', 'icone-192.png', 'icones/aviso.png',
+  'estilo.css', 'listas-comum.js', 'plan-pdf.js', 'fvq-voz.js', 'fvq-modelos.js', 'relatorio-pdf.js', 'ifc-leitor.js', 'asbuilt2.html', 'dxf-leitor.js', 'ab2-base.js', 'ab2-prancha.js', 'ab2-editor.js', 'ab2-cotas.js', 'ab2-disc.js', 'ab2-campo.js', 'asbuilt-extrator.js', 'asbuilt-prancha.js', 'foto-geo.js', 'nuvem.js', 'config.js', 'app.js', 'manifest.webmanifest', 'icone-192.png', 'icones/aviso.png',
   'icones/principal.svg', 'icones/pendencias.svg', 'icones/risco.svg', 'icones/concretagem.svg', 'icones/fachadas.svg', 'icones/personalizacoes.svg', 'icones/ceramicas.svg', 'icones/almoxarifado.svg', 'icones/planejamento.svg', 'icones/conferencia.svg', 'icones/asbuilt.svg',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'];
