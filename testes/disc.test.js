@@ -296,3 +296,18 @@ test('a fila de símbolos não sai do lugar por causa do nome do cômodo; a caix
   const f = D.filas(X, Y, ps, AP, 1); assert.strictEqual(f.length, 1); assert.ok(f[0][3] - f[0][1] > 6, 'a caixa cobre os dois símbolos');
   const leg = []; D.desenharLegenda(new Proxy({}, { get: (_, k) => k === 'text' ? t => leg.push(String(t)) : k === 'splitTextToSize' ? t => [t] : k === 'getTextWidth' ? () => 1 : () => {} }), 0, 0, 56, [{ id: 'w', k: 'agua', s: 'agua', x: 0, y: 0, h: null, medir: 1, conteudo: 'Bacia', dir: [0, 1] }], AP, mm => mm, '', 200, []); assert.match(leg.join(' '), /bacia: a saída fica junto ao piso/);
 });
+
+test('gás: o regulador que serve a dois medidores é dos dois finais, com o tubo até cada um; o registro de um só, não', () => {
+  // prumada → regulador → T, com o registro e o medidor de cada lado; entre peças o projeto deixa folga de até 5 cm. terceiro: mais um medidor antes do regulador
+  const nome = 'Tubo Multicamada', monta = so => { const pec = [{ id: 1, tipo: T, nome, portas: [[9, 1, 0.5], [7.05, 1, 0.5]], d: 0.02 }, { id: 2, tipo: 'IFCFLOWCONTROLLER', nome: 'Regulador', portas: [[7.03, 1, 0.5], [6.97, 1, 0.5]] }, { id: 3, tipo: T, nome, portas: [[6.95, 1, 0.5], [5, 1, 0.5]], d: 0.02 },
+      { id: 4, tipo: C, nome: 'Te', portas: [[5, 1, 0.5], [4.95, 1, 0.5], [5, 1.05, 0.5]] }, { id: 5, tipo: T, nome, portas: [[4.95, 1, 0.5], [3, 1, 0.5]], d: 0.02 }, { id: 6, tipo: 'IFCFLOWCONTROLLER', nome: 'Registro', portas: [[2.97, 1, 0.5], [2.9, 1, 0.5]] }, { id: 7, tipo: 'IFCFLOWTERMINAL', nome: 'Medidor', portas: [[2.87, 1, 0.5]] }].concat(so ? [] : [
+      { id: 10, tipo: C, nome: 'Niple', portas: [[5, 1.09, 0.5], [5, 1.1, 0.5]] }, { id: 8, tipo: 'IFCFLOWCONTROLLER', nome: 'Registro', portas: [[5, 1.1, 0.5], [5, 1.2, 0.5]] }, { id: 9, tipo: 'IFCFLOWTERMINAL', nome: 'Medidor', portas: [[5, 1.24, 0.5]] }]);
+    const p = (n, k, x, y) => ({ id: 'g' + n, k, x, y, z0: 0.4, z1: 0.6 }), x = { nivel: { elev: 0 }, pontos: [p(2, 'regulador', 7, 1), p(6, 'registro-gas', 2.93, 1), p(7, 'medidor', 2.87, 1)].concat(so ? [] : [p(8, 'registro-gas', 5, 1.15), p(9, 'medidor', 5, 1.24)]) };
+    return { x, r: D.tubosGas(ifcTubos(pec, [[3, 1, 4, 0], [4, 1, 5, 0]]), x) }; };
+  const { x, r } = monta(), de = m => r.tubos.filter(t => t.gas === m).map(t => t.pts.map(q => q.map(v => +v.toFixed(2)).join(' ')).join(' > ')).sort();
+  assert.deepStrictEqual(x.pontos.filter(p => p.liga).map(p => [p.id, p.liga.slice().sort().join()]), [['g2', 'g7,g9']]);
+  assert.strictEqual(de('g7').length, 3, 'prumada, regulador ao T e T ao registro'); assert.strictEqual(de('g9').length, 2, 'sem o ramal do outro'); assert.ok(de('g9').some(s => /5 1.15/.test(s)), 'o traço chega ao registro dele: ' + de('g9')); assert.ok(r.tubos.every(t => t.gas !== 'g2'));
+  const quad = (a, b) => [[a, 0], [b, 0], [b, 5], [a, 5]], q = (id, k, final, x, liga) => ({ id, k, x, y: 1, final, h: 50, liga }), t = { finais: [{ final: '01', poly: quad(0, 4) }, { final: '02', poly: quad(4, 8) }, { final: '03', poly: quad(8, 12) }], disc: { gas: { pontos: [q('a', 'gas', '01', 1), q('b', 'gas', '02', 6), q('g7', 'medidor', null, 2.87), q('g9', 'medidor', null, 5), q('g2', 'regulador', null, 7, ['g7', 'g9'])] } } };
+  D.acertarGas(t); D.acertarGas(t); const g = t.disc.gas.pontos[4]; assert.deepStrictEqual(['01', '02', '03'].map(f => D.doFinal(g, f)), [true, true, false]); assert.strictEqual(D.doFinal({ final: '01' }, '02'), false);
+  const um = monta(true); assert.ok(um.x.pontos.every(p => !p.liga), 'um medidor só: não é comum'); assert.ok(um.r.tubos.length && um.r.tubos.every(t => t.gas === 'g2'));
+});
