@@ -123,7 +123,7 @@
   /* ---------------- classificação: hidráulica e gás ---------------- */
   const bitola = n => { const m = String(n).match(/(\d+(?:[.,]\d+)?\s*\/\s*\d+|\d+(?:\.\d+\/\d+)?)\s*["”]/); return m ? m[1].replace(/\s/g, '') + '"' : ''; };
   function aparelhoDe(n) { const t = partesNome(n).tipo.replace(/^unmep\s*(-\s*)?/i, ''); const m = t.match(/^[A-Z]{2,5}\s*-\s*(.+)$/); let s = (m ? m[1] : t).replace(/\s*\d+$/, '').trim();
-    if (/peça gen/i.test(s) || !s || /^[\d\s/.,-]*$/.test(s)) s = partesNome(n).familia.replace(/^UnMEP_|^PH_(AF|AQ|ESG)_/gi, '').replace(/Peça Genérica.*$/i, '').replace(/_/g, ' ').trim();
+    if (/peça gen/i.test(s) || !s || /^[\d\s/.,-]*$/.test(s)) s = partesNome(n).familia.replace(/^(UnMEP_)?(PH_(AF|AQ|ESG)_)?/i, '').replace(/Peça Genérica.*$/i, '').replace(/_/g, ' ').trim();
     return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase().replace(/higienica/, 'higiênica'); }
   // classe de um elemento de hidráulica (null = não é ponto)
   function tipoHid(e, sis, livres, zRel) {
@@ -147,7 +147,7 @@
   function tipoGas(e, sis) {
     const n = e.name, s = [...(sis || [])].join(' ');
     if (e.type === 'IFCFLOWSEGMENT') return null;
-    if (/ventila/i.test(s) || /grelha|terminal tipo/i.test(n)) return /grelha|terminal/i.test(n) ? ['ventilacao', /grelha/i.test(n) ? 'Grelha de ventilação' : 'Terminal de exaustão'] : null;
+    if (/ventila/i.test(s) || /grelha|terminal tipo/i.test(n)) return /grelha|terminal/i.test(n) ? ['ventilacao', /grelha/i.test(n) ? 'Grelha de ventilação' + (/forro/i.test(n) ? ' no forro' : '') : 'Terminal de exaustão'] : null;
     if (/medidor/i.test(n) && !/abrigo/i.test(n)) return ['medidor', 'Medidor de gás ' + (partesNome(n).familia.match(/G\s*\d+(?:[.,]\d+)?/i) || [''])[0]];
     if (/regulador/i.test(n)) return ['regulador', 'Regulador de pressão'];
     if (/v[aá]lvula|registro/i.test(n)) return ['registro-gas', 'Registro de gás ' + bitola(n)];
@@ -163,9 +163,9 @@
       const p = { id: e.gid, k: t[0], x: r3(c[0] + oD[0]), y: r3(c[1] + oD[1]), z0: r3(e.bb[2] + oD[2]), z1: r3(e.bb[5] + oD[2]), familia: pn.familia, nome: pn.tipo, conteudo: t[1].trim(), circ: [...(sis || [])].map(nomeSistema), apto: null, via: null };
       if (t[1] === 'APARELHO') { p.aparelho = aparelhoDe(e.name); terminais.push(p); } else pontos.push(p);
     }
-    // aparelhos (peças genéricas): dão nome à saída mais perto; sem saída perto, viram ponto
+    // aparelhos (peças genéricas): dão nome à saída mais perto; sem saída perto, viram ponto. A do piso (bacia) não toma a saída da parede (ducha higiênica)
     for (const t of terminais) { let best = null, bd = t.k === 'esgoto' ? 0.6 : 0.4;
-      for (const p of pontos) { if (p.aparelho || (t.k === 'esgoto' ? p.k !== 'esgoto' : p.k !== t.k)) continue; const d = Math.hypot(p.x - t.x, p.y - t.y); if (d < bd) { bd = d; best = p; } }
+      for (const p of pontos) { if (p.aparelho || (t.k === 'esgoto' ? p.k !== 'esgoto' : p.k !== t.k || t.z0 - nivel.elev < 0.15 && p.z0 - t.z1 > 0.2)) continue; const d = Math.hypot(p.x - t.x, p.y - t.y); if (d < bd) { bd = d; best = p; } }
       if (best) { best.aparelho = t.aparelho; best.conteudo = best.conteudo.replace(/\s*$/, '') + ', ' + t.aparelho; }
       else pontos.push(Object.assign(t, { conteudo: (t.k === 'esgoto' ? 'Esgoto' : t.k === 'agua-quente' ? 'Água quente' : 'Água fria') + ', ' + t.aparelho })); }
     // saídas repetidas no mesmo lugar (joelho + tê da mesma saída): fica uma

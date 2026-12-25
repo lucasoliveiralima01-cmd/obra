@@ -60,7 +60,7 @@
         if (t === '2') linha(a, 0, a + 2.4, 0); if (t === '3') { linha(c, 0, a, 0); linha(c, 0, c + 0.6, 1.04); linha(c, 0, c + 0.6, -1.04); } if (t === 'i') { linha(c - 0.85, -0.85, c + 0.85, 0.85); linha(c - 0.85, 0.85, c + 0.85, -0.85); } return a + 2.4; }
       case 'forca': oco(() => circ(a + 1.3, 0, 1.3, 'FD')); if (cls === 2) circ(a + 1.3, 0, 1.3, 'F'); linha(a + 0.2, -0.65, a + 2.4, -0.65); linha(a + 0.2, 0.65, a + 2.4, 0.65); linha(a + 2.6, 0, a + 3, 0); linha(a + 3, -0.9, a + 3, 0.9); return a + 3;
       case 'campainha': if (/puls|bot/i.test(p.conteudo)) { oco(() => circ(a + 1.2, 0, 1.2, 'FD')); circ(a + 1.2, 0, 0.5, 'F'); return a + 2.4; } oco(() => poli([[a, -1.2], [a + 2.4, -1.2], [a + 2.4, 1.2], [a, 1.2]], 'FD')); linha(a + 2.4, 1.2, a + 3, 1.9); circ(a + 3, 1.9, 0.5, 'F'); return a + 3;
-      case 'interfone': oco(() => poli([[a, 0], [a + 2.4, -1.4], [a + 2.4, 1.4]], 'FD')); poli([[a, 0], [a + 2.4, 0], [a + 2.4, 1.4]], 'FD'); return a + 2.4;
+      case 'interfone': poli([[a, -0.45], [a + 0.7, -0.45], [a + 0.7, 0.45], [a, 0.45]], 'FD'); poli([[a, -1.6], [a + 0.7, -1.6], [a + 0.7, 1.6], [a, 1.6]], 'FD'); for (const b of [-1, 1]) poli([[a + 0.7, b * 0.7], [a + 1.9, b * 0.7], [a + 1.9, b * 1.6], [a + 0.7, b * 1.6]], 'FD'); return a + 1.9;   // o monofone do interfone
       case 'dados': oco(() => poli([[a, 0], [a + 2.4, -1.4], [a + 2.4, 1.4]], 'FD')); linha(a + 3, -1.4, a + 3, 1.4); if (saidaDados(p.conteudo) === 'TV') linha(a + 1.6, -0.9, a + 1.6, 0.9); return a + 3;
       case 'luz-parede': arco(a, 1.6, 'FD'); return a + 1.6;
       case 'caixa': oco(() => poli([[a, -1.2], [a + 2.4, -1.2], [a + 2.4, 1.2], [a, 1.2]], 'FD')); linha(a, 1.2, a + 2.4, -1.2); return a + 2.4;
@@ -73,7 +73,8 @@
       case 'ventilacao': if (!/exaust/i.test(p.conteudo || '')) { oco(() => poli([[a, -1.7], [a + 1.8, -1.7], [a + 1.8, 1.7], [a, 1.7]], 'FD')); for (const b of [-0.85, 0, 0.85]) linha(a, b, a + 1.8, b); return a + 1.8; }   // grelha: as aletas
         oco(() => circ(a + 1.4, 0, 1.4, 'FD')); linha(a + 0.5, 0, a + 2.9, 0); poli([[a + 2.1, -0.6], [a + 3.3, 0], [a + 2.1, 0.6]], 'FD'); return a + 3.3;   // chaminé: a seta para fora
       // hidráulica: a cor diz o sistema; água entra (bolinha cheia), esgoto sai (anel), registro é a válvula
-      case 'registro': oco(() => poli([[a, -1.2], [a, 1.2], [a + 2.6, -1.2], [a + 2.6, 1.2]], 'FD')); return a + 2.6;
+      case 'registro': if (/monocomando/i.test(p.conteudo)) { oco(() => circ(a + 1.7, 0, 1.7, 'FD')); circ(a + 1.7, 0, 0.6, 'F'); linha(a + 1.7, 0, a + 4.3, 0); return a + 4.3; }   // o volante com a alavanca
+        oco(() => poli([[a, -1.2], [a, 1.2], [a + 2.6, -1.2], [a + 2.6, 1.2]], 'FD')); return a + 2.6;
       case 'agua': case 'agua-quente': circ(a + 1, 0, 1, 'FD'); return a + 2;
       case 'esgoto': case 'dreno': oco(() => circ(a + 1.1, 0, 1.1, 'FD')); circ(a + 1.1, 0, 0.45, 'S'); return a + 2.2;
       default: { const t = (SIMB[p.k] || SIMB.terminal)[0], r = t.length > 1 ? 2.6 : 1.9; oco(() => circ(a + r, 0, r, 'FD')); txt(t, a + r, 0); return a + 2 * r; }
@@ -90,7 +91,8 @@
       else if (q.k === 'campainha') add(/puls|bot/i.test(q.conteudo) ? 'cp' : 'cc', base, /puls|bot/i.test(q.conteudo) ? 'Botão de campainha' : 'Campainha');
       else if (q.k === 'dados') { const t = saidaDados(q.conteudo); add('d' + t, base, { TV: 'Tomada de TV', TF: 'Tomada de telefone', RJ: 'Dados (RJ45)' }[t]); }
       else if (q.k === 'gas') add('g', base, 'Ponto de gás');
-      else if (q.k === 'ventilacao') { const e = /exaust/i.test(q.conteudo || ''); add('v' + e, base, e ? 'Terminal de exaustão' : 'Grelha de ventilação'); }
+      else if (q.k === 'ventilacao') { const e = /exaust/i.test(q.conteudo || ''), fo = /forro/i.test(q.nome + q.conteudo); add('v' + e + fo, base, e ? 'Terminal de exaustão' : 'Grelha de ventilação' + (fo ? ' no forro' : '')); }
+      else if (q.k === 'esgoto' && q.s === 'gordura') add('eg', base, 'Esgoto da pia de cozinha (gordura)');
       else if (q.s && NOME_HID[q.k]) add(NOME_HID[q.k], Object.assign(base, { s: null }), NOME_HID[q.k]);   // a cor do sistema já está na linha do tubo
       else if (q.k === 'registro' && /monocomando/i.test(q.conteudo)) add('rm', base, 'Monocomando do chuveiro');
       else add(q.k + (q.s || ''), Object.assign(base, q.k === 'luz' && q.circ ? { circ: '1' } : {}), q.k === 'luz' ? 'Ponto de luz no teto' + (q.circ ? ', com o circuito' : '') : (SIMB[q.k] || SIMB.terminal)[1]); }

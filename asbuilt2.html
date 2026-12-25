@@ -641,14 +641,16 @@ const joelhos = f => { const g = S.tipo.disc && S.tipo.disc.gas, ps = g ? g.pont
 function desenharT(pdf, x, y, dirs, u) { const ret = (d, a, b, h, st) => { const q = [[a, -h], [b, -h], [b, h], [a, h]].map(([s, l]) => [x + (d[0] * s - d[1] * l) * u, y - (d[1] * s + d[0] * l) * u]); pdf.lines(q.slice(1).map((v, i) => [v[0] - q[i][0], v[1] - q[i][1]]), q[0][0], q[0][1], [1, 1], st, true); };
   pdf.setDrawColor(70, 50, 0); pdf.setFillColor(...COR_TUBO_PDF); pdf.setLineWidth(0.15 * u); for (const d of dirs) ret(d, -0.6, 1.6, 0.6, 'FD'); for (const d of dirs) ret(d, -0.5, 1.6, 0.5, 'F'); for (const d of dirs) ret(d, 1.4, 2.1, 0.9, 'FD'); }
 function desenharJoelho(pdf, x, y, u) { pdf.setDrawColor(70, 50, 0); pdf.setFillColor(...COR_TUBO_PDF); pdf.setLineWidth(0.15 * u); pdf.circle(x, y, 0.95 * u, 'FD'); pdf.setFillColor(70, 50, 0); pdf.circle(x, y, 0.3 * u, 'F'); }
+const foraDe = (f, tubos) => DI_.pontasFora(tubos.filter(t => t.pts.length > 1), f.poly, [...new Set(tubos.map(t => t.disc || 'gas'))].flatMap(k => ((S.tipo.disc || {})[k] || { pontos: [] }).pontos.filter(q => q.final === f.final)));
 // T e joelho do gás; nas outras disciplinas, o símbolo de onde o tubo desce ou sobe na parede
-function desenharPecas(pdf, X, Y, f, u, tubos) { if (tubos.some(t => !t.disc)) { for (const k of ED_.conexoes(DI_.tubosDe(f, 'gas')).tes) desenharT(pdf, X(k.p[0]), Y(k.p[1]), k.dirs, u); for (const p of joelhos(f)) desenharJoelho(pdf, X(p[0]), Y(p[1]), u); }
+function desenharPecas(pdf, X, Y, f, u, tubos) { for (const [x, y, ux, uy, t] of foraDe(f, tubos)) DI_.desenharQuebra(pdf, X(x), Y(y), ux, uy, DI_.corTubo(t), u);
+  if (tubos.some(t => !t.disc)) { for (const k of ED_.conexoes(DI_.tubosDe(f, 'gas')).tes) desenharT(pdf, X(k.p[0]), Y(k.p[1]), k.dirs, u); for (const p of joelhos(f)) desenharJoelho(pdf, X(p[0]), Y(p[1]), u); }
   for (const t of tubos) for (const v of t.sobe || []) { const q = DI_.naLinha(ptsTubo(t, f), v); if (q) DI_.desenharSobe(pdf, X(q[0]), Y(q[1]), DI_.corTubo(t), u); } }
-function desenharTubos(c, f, tubos) { tubos = tubos.filter(t => t.pts.length > 1); if (!tubos.length) return;
+function desenharTubos(c, f, tubos) { tubos = DI_.naOrdem(tubos.filter(t => t.pts.length > 1)).reverse(); if (!tubos.length) return;
   for (const t of tubos) { const sel = S.aba === 'base' && ED.sel.has(t.id);
     c.strokeStyle = sel ? tok('--sel') : rgb(DI_.corTubo(t)); c.lineWidth = sel ? 4 : t.disc === 'hidraulica' ? 1.8 : 3; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath(); ptsTubo(t, f).forEach((q, i) => i ? c.lineTo(SX(q[0]), SY(q[1])) : c.moveTo(SX(q[0]), SY(q[1]))); c.stroke(); }
   c.save(); desenharPecas(PR.telaPdf(c, 1), SX, SY, f, Math.max(3.5, Math.min(9, S.view.s * 0.035)), tubos); c.restore(); }
-function desenharTubosPdf(pdf, X, Y, f, tubos) { pdf.setLineWidth(0.5); for (const t of tubos) { pdf.setDrawColor(...DI_.corTubo(t)); const q = ptsTubo(t, f); for (let i = 1; i < q.length; i++) pdf.line(X(q[i - 1][0]), Y(q[i - 1][1]), X(q[i][0]), Y(q[i][1])); } desenharPecas(pdf, X, Y, f, 0.9, tubos); }
+function desenharTubosPdf(pdf, X, Y, f, tubos) { pdf.setLineWidth(0.5); for (const t of DI_.naOrdem(tubos).reverse()) { pdf.setDrawColor(...DI_.corTubo(t)); const q = ptsTubo(t, f); for (let i = 1; i < q.length; i++) pdf.line(X(q[i - 1][0]), Y(q[i - 1][1]), X(q[i][0]), Y(q[i][1])); } desenharPecas(pdf, X, Y, f, 0.9, tubos); }
 const segsTubos = tubos => tubos.flatMap(t => t.pts.slice(1).map((q, i) => [...t.pts[i], ...q]));
 function desenharDiscTela(c, f, todo, uni, selId, so) {
   const t = S.tipo; if (!t || !t.disc) return; const tp = PR.telaPdf(c, 1, () => {}), kk = Math.max(0.7, Math.min(6, S.view.s * 0.05)), PTt = mm => mm * 1.3 / 0.3528;
@@ -1091,7 +1093,7 @@ function itensCampo(f, u, cam) {
   const cota = (c, nome) => ({ id: c.id, k: 'm|' + c.id, tipo: 'cota', cota: c, geo: [c.a, c.b], nome, proj: CT_.valor(c).proj, real: (u.medidas || {})[c.id] });
   if (cam === 'cotas') return cotasArq(f).map(c => cota(c, c.amb || 'Cota'));
   const cg = cotasDisc(f, cam).filter(c => cotaNaFolha(f, fo, c)).map((c, i) => cota(c, 'Cota da tubulação ' + (i + 1)));
-  return cg.concat(pontosDe(cam, f, u).filter(p => (p.h != null || S.editPts) && doSis(fo, p)).map(p => ({ id: p.id, geo: [[p.x, p.y]], nome: (p.novo ? 'Novo: ' : '') + (AP_.SIMB[p.k] || AP_.SIMB.terminal)[1] + (p.circ && /^\d/.test(p.circ) ? ', circ. ' + (p.circ.length > 14 ? p.circ.slice(0, 12).replace(/,\s*[^,]*$/, '') + '…' : p.circ) : ''), sub: String(p.conteudo || '').replace(/ · /g, ', '), proj: p.h, real: (u.alturas || {})[p.id] != null ? u.alturas[p.id] : p.novo ? p.h : undefined, k: 'a|' + p.id, ponto: p })));
+  return cg.concat(pontosDe(cam, f, u).filter(p => (p.h != null || p.medir || S.editPts) && doSis(fo, p)).map(p => ({ id: p.id, geo: [[p.x, p.y]], nome: (p.novo ? 'Novo: ' : '') + (AP_.SIMB[p.k] || AP_.SIMB.terminal)[1] + (p.circ && /^\d/.test(p.circ) ? ', circ. ' + (p.circ.length > 14 ? p.circ.slice(0, 12).replace(/,\s*[^,]*$/, '') + '…' : p.circ) : ''), sub: String(p.conteudo || '').replace(/ · /g, ', '), proj: p.h, real: (u.alturas || {})[p.id] != null ? u.alturas[p.id] : p.novo ? p.h : undefined, k: 'a|' + p.id, ponto: p })));
 }
 // edições de posição do apartamento (modo restrito): u.ed[disciplina] = {mov, apag, novos}; o projeto não muda
 const pontosDe = (k, f, u) => DI_.aplicarEdicoes(DI_.pontosDisc(S.tipo, k).filter(p => p.final === f.final), u && u.ed && u.ed[k]);
@@ -1104,7 +1106,9 @@ async function acrescentarPonto(x, y) { const a = S.addPt, q = DI_.naParede(segs
   const id = 'n' + Date.now().toString(36), f = finalSel(), nome = (AP_.SIMB[a.k] || AP_.SIMB.terminal)[1];
   anotar('e|' + S.camada + '|' + id, { novo: { id, k: a.k, x: q.x, y: q.y, dir: q.dir, h: a.h, nome, conteudo: a.conteudo || nome, circ: '', final: f.final, ...(a.pers ? { pers: 1 } : {}) } });
   S.addPt = null; S.cotaSel = id; await salvarUnis(); toast(nome + ' acrescentado no apto ' + S.apto + '.'); telaCampo(); }
-const semMedida = (id, f, cam) => { const it = itensCampo(f, S.unis[id], cam).filter(x => x.proj != null); return [it.filter(x => x.real == null).length, it.length]; };
+// o que se mede: o que tem valor no projeto e a água da bacia, que o projeto deixa sem altura
+const mede = x => x.proj != null || !!(x.ponto && x.ponto.medir);
+const semMedida = (id, f, cam) => { const it = itensCampo(f, S.unis[id], cam).filter(mede); return [it.filter(x => x.real == null).length, it.length]; };
 function telaCampo() {
   const C = $('corpo'), F = S.tipo ? S.tipo.finais.filter(f => f.pavs.length && f.poly.length) : [];
   if (!F.length) { C.innerHTML = `<div class="card"><p class="muted">Carregue a planta na aba Base primeiro.</p></div>`; return; }
@@ -1113,7 +1117,7 @@ function telaCampo() {
   if (!aptosDe(f0).includes(S.apto)) { S.apto = aptosDe(f0)[0]; S.cotaSel = null; }
   const pav = +S.apto.slice(0, -f0.final.length), f = f0, doPav = F.filter(g => g.pavs.includes(pav)).map(g => pav + g.final);
   if (S.sel !== f.final) { S.sel = f.final; S.view = null; }
-  const cam = camadaOk(), its = itensCampo(f, uniSel()).filter(x => x.proj != null);
+  const cam = camadaOk(), its = itensCampo(f, uniSel()).filter(mede);
   if (!(toque() && !S.editPts) && !itensCampo(f, uniSel()).some(x => x.id === S.cotaSel)) { const c = its.find(x => x.real == null); S.cotaSel = c ? c.id : null; }   // já abre no primeiro item a medir
   const cams = [['cotas', 'Cotas']].concat(discDe(f).map(k => [k, DI_.NOMES[k]])), op = (v, r, sel) => `<option value="${v}" ${String(v) === String(sel) ? 'selected' : ''}>${r}</option>`;
   document.documentElement.classList.toggle('medindo', toque()); if (toque() && !S.editPts) return telaMedir(C, f, pav, pavs, doPav, cams);
@@ -1145,35 +1149,35 @@ function telaCampo() {
 function acharItem(f, w, tol) { if (camadaOk() === 'cotas') return acharCota(f, w, tol); let best = null, bd = tol * 1.5;
   for (const it of itensCampo(f, uniSel())) { const d = it.ponto ? Math.hypot(it.ponto.x - w[0], it.ponto.y - w[1]) : ED_.distSeg(w, it.geo[0], it.geo[1]); if (d < bd) { bd = d; best = it; } } return best; }
 // 5 cm ou mais de diferença do projeto: confirma antes de gravar (dedo errado, cota errada ou metro no lugar de centímetro)
-function conferir(ct, n) { const dif = v => Math.round((v - ct.proj) * 10) / 10, c = Math.round(n * 10) / 10, m = Math.round(n * 1000) / 10; if (Math.abs(dif(n)) < 5) return c;
+function conferir(ct, n) { if (ct.proj == null) return Math.round(n * 10) / 10; const dif = v => Math.round((v - ct.proj) * 10) / 10, c = Math.round(n * 10) / 10, m = Math.round(n * 1000) / 10; if (Math.abs(dif(n)) < 5) return c;
   if (n < 20 && Math.abs(dif(m)) < 0.3 * ct.proj && confirm('Você digitou ' + String(n).replace('.', ',') + '. A medida é em centímetros: gravar ' + CT_.fmt(m) + ' cm?')) return conferir(ct, m);
   return confirm(ct.nome + ': ' + CT_.fmt(n) + ' cm é ' + CT_.fmt(Math.abs(dif(n))) + ' cm a ' + (dif(n) > 0 ? 'mais' : 'menos') + ' que o projeto (' + ct.proj + ' cm).\n\nA medida está certa?') ? c : null; }
 /* um quadro só: o item escolhido (medida e, com Editar posições, a posição), o progresso e a lista */
 function painelCota() {
   if (toque() && !S.editPts) return painelMedir();
-  const el = $('cCota'), f = finalSel(), u = uniSel(); if (!el || !f || !u) return; const cs = itensCampo(f, u), ct = cs.find(c => c.id === S.cotaSel), med = cs.filter(c => c.proj != null), feitas = med.filter(c => c.real != null).length, cot = camadaOk() === 'cotas';
+  const el = $('cCota'), f = finalSel(), u = uniSel(); if (!el || !f || !u) return; const cs = itensCampo(f, u), ct = cs.find(c => c.id === S.cotaSel), med = cs.filter(mede), feitas = med.filter(c => c.real != null).length, cot = camadaOk() === 'cotas';
   const prog = med.length ? `<span class="barra"><i style="width:${Math.round(100 * feitas / med.length)}%"></i></span><span class="muted">${feitas} de ${med.length} ${cot ? 'medidas' : 'alturas'}</span>` : `<span class="muted">${cot ? 'Este final ainda não tem cotas: crie na aba Base (Cota ou Propor cotas).' : 'Nenhum ponto com altura neste final.'}</span>`, nPers = cs.filter(c => c.ponto && c.ponto.pers).length, leg = nPers ? `<p class="chk pers"><i style="background:${rgb(DI_.COR_PERS)}"></i><span>Ponto personalizado (${nPers})</span></p>` : '';
-  const st = c => c.real == null || c.proj == null ? '' : Math.abs(c.real - c.proj) >= 0.5 ? 'dif' : 'ok';
-  const lista = `<details class="clst" ${S.lista ? 'open' : ''}><summary>Lista (${cs.length})</summary><div class="clista">${cs.map((c, i) => `<button class="clin ${st(c)}" data-ct="${c.id}" aria-pressed="${c.id === S.cotaSel}"><span>${i + 1}. ${esc(c.nome)}</span><b>${c.real == null ? '—' : CT_.fmt(c.real)}</b><small>${c.proj == null ? 'teto/piso' : 'proj. ' + c.proj}</small></button>`).join('')}</div></details>${leg}${S.editPts && !cot ? listaApagados(f, u) : ''}`;
+  const st = c => c.real == null ? '' : c.proj == null ? 'ok' : Math.abs(c.real - c.proj) >= 0.5 ? 'dif' : 'ok';
+  const lista = `<details class="clst" ${S.lista ? 'open' : ''}><summary>Lista (${cs.length})</summary><div class="clista">${cs.map((c, i) => `<button class="clin ${st(c)}" data-ct="${c.id}" aria-pressed="${c.id === S.cotaSel}"><span>${i + 1}. ${esc(c.nome)}</span><b>${c.real == null ? '—' : CT_.fmt(c.real)}</b><small>${mede(c) ? c.proj == null ? 'sem projeto' : 'proj. ' + c.proj : 'teto/piso'}</small></button>`).join('')}</div></details>${leg}${S.editPts && !cot ? listaApagados(f, u) : ''}`;
   if (!ct) { el.innerHTML = `<div class="prog">${prog}</div>${cs.length ? '<p class="muted">Toque num item na planta ou na lista.</p>' : ''}${lista}`; ligarPosicao(f, u, {}); ligarLista(); return; }
   const im = med.indexOf(ct), cab = `<div class="mtit"><b>${esc(ct.nome)}</b></div>${ct.sub && ct.sub !== ct.nome ? `<small class="muted">${esc(ct.sub)}</small>` : ''}`;
   const pos = S.editPts && ct.ponto ? painelPosicao(ct.ponto) : '';
-  if (ct.proj == null) { el.innerHTML = `<div class="prog">${prog}</div><div class="medir">${cab}<small class="muted">Sem altura (teto ou piso).</small>${pos}</div>${lista}`; ligarPosicao(f, u, ct); ligarLista(); return; }
+  if (!mede(ct)) { el.innerHTML = `<div class="prog">${prog}</div><div class="medir">${cab}<small class="muted">Sem altura (teto ou piso).</small>${pos}</div>${lista}`; ligarPosicao(f, u, ct); ligarLista(); return; }
   el.innerHTML = `<div class="prog">${prog}</div><div class="medir">${cab}
-      <div class="mproj">${ct.tipo === 'cota' ? 'Projeto' : 'Do contrapiso'} <b>${ct.proj} cm</b>${ct.ponto && ct.ponto.hp != null && ct.ponto.hp !== ct.proj ? ` <small class="muted">(${CT_.fmt(ct.ponto.hp)} no projeto, do ${DI_.PISOS[S.tipo.disc[S.camada].piso]})</small>` : ''}${ct.real != null ? ' <button class="lnk" id="cLimpa">Limpar medida</button>' : ''}</div>
-      <div class="minp"><button class="ibtn" data-pass="-1" aria-label="Menos 1 cm">−1</button><input id="cVal" type="text" inputmode="decimal" autocomplete="off" value="${ct.real == null ? '' : CT_.fmt(ct.real)}" placeholder="${ct.proj}" aria-label="Medida da obra em centímetros"><span>cm</span><button class="ibtn" data-pass="1" aria-label="Mais 1 cm">+1</button></div>
+      <div class="mproj">${ct.tipo === 'cota' ? 'Projeto' : 'Do contrapiso'} <b>${ct.proj == null ? 'sem altura no projeto' : ct.proj + ' cm'}</b>${ct.ponto && ct.ponto.hp != null && ct.ponto.hp !== ct.proj ? ` <small class="muted">(${CT_.fmt(ct.ponto.hp)} no projeto, do ${DI_.PISOS[S.tipo.disc[S.camada].piso]})</small>` : ''}${ct.real != null ? ' <button class="lnk" id="cLimpa">Limpar medida</button>' : ''}</div>
+      <div class="minp"><button class="ibtn" data-pass="-1" aria-label="Menos 1 cm">−1</button><input id="cVal" type="text" inputmode="decimal" autocomplete="off" value="${ct.real == null ? '' : CT_.fmt(ct.real)}" placeholder="${ct.proj ?? ''}" aria-label="Medida da obra em centímetros"><span>cm</span><button class="ibtn" data-pass="1" aria-label="Mais 1 cm">+1</button></div>
       <div class="mdif" id="cDif" aria-live="polite"></div>${ct.real != null && (u.reg || {})[ct.k] ? `<small class="muted">${esc(nomeDe(u.reg[ct.k][1]) || 'Medido')}, ${dataHora(u.reg[ct.k][0])}</small>` : ''}
       ${(() => { const r = med.slice(im + 1).concat(med.slice(0, im)).find(c => c.real == null); return r ? `<small class="muted">Depois: ${esc(r.nome)}</small>` : ''; })()}
-      <div class="mbts"><button class="ibtn" id="cAnt" ${im > 0 ? '' : 'disabled'} aria-label="Anterior">◀</button><button class="btn" id="cOk">Salvar ▶</button><button class="ibtn" id="cIgual">= projeto</button></div>${fotosHtml(ct)}${pos}</div>${lista}`; ligarFotos(el, ct);
+      <div class="mbts"><button class="ibtn" id="cAnt" ${im > 0 ? '' : 'disabled'} aria-label="Anterior">◀</button><button class="btn" id="cOk">Salvar ▶</button><button class="ibtn" id="cIgual" ${ct.proj == null ? 'disabled' : ''}>= projeto</button></div>${fotosHtml(ct)}${pos}</div>${lista}`; ligarFotos(el, ct);
   const ler = () => { const t = String($('cVal').value).trim().replace(',', '.'); return t === '' ? null : +t; };
   const dif = () => { const n = ler(), d = $('cDif'); if (n == null) { d.textContent = ''; d.className = 'mdif'; return; } if (!(n > 0 && n < 10000)) { d.textContent = 'Medida inválida'; d.className = 'mdif dif'; return; }
-    const x = Math.round((n - ct.proj) * 10) / 10; d.textContent = Math.abs(x) < 0.5 ? 'Igual ao projeto' : (x > 0 ? '+' : '−') + CT_.fmt(Math.abs(x)) + ' cm do projeto'; d.className = 'mdif ' + (Math.abs(x) < 0.5 ? 'ok' : 'dif'); };
+    if (ct.proj == null) { d.textContent = ''; return; } const x = Math.round((n - ct.proj) * 10) / 10; d.textContent = Math.abs(x) < 0.5 ? 'Igual ao projeto' : (x > 0 ? '+' : '−') + CT_.fmt(Math.abs(x)) + ' cm do projeto'; d.className = 'mdif ' + (Math.abs(x) < 0.5 ? 'ok' : 'dif'); };
   const gravar = val => { anotar(ct.k, val); salvarUnis();
-    if (val != null) { const novos = itensCampo(f, u).filter(c => c.proj != null), j = novos.findIndex(c => c.id === ct.id), prox = novos.slice(j + 1).concat(novos.slice(0, j)).find(c => c.real == null); if (prox) return irPara(prox.id); S.cotaSel = null; S.view = null; toast('Tudo medido no apto ' + S.apto + '.'); } painelCota(); desenhar(); };
+    if (val != null) { const novos = itensCampo(f, u).filter(mede), j = novos.findIndex(c => c.id === ct.id), prox = novos.slice(j + 1).concat(novos.slice(0, j)).find(c => c.real == null); if (prox) return irPara(prox.id); S.cotaSel = null; S.view = null; toast('Tudo medido no apto ' + S.apto + '.'); } painelCota(); desenhar(); };
   $('cOk').onclick = () => { const n = ler(); if (n == null) return toast('Digite a medida ou toque em “= projeto”.'); if (!(n > 0 && n < 10000)) return toast('Digite a medida em centímetros.'); const v = conferir(ct, n); if (v != null) gravar(v); else $('cVal').select(); };
   $('cIgual').onclick = () => gravar(ct.proj); if ($('cLimpa')) $('cLimpa').onclick = () => gravar(null);
   $('cAnt').onclick = () => irPara(med[im - 1].id);
-  el.querySelectorAll('[data-pass]').forEach(b => b.onclick = () => { const n = ler(); $('cVal').value = CT_.fmt((n == null ? ct.proj : n) + +b.dataset.pass); dif(); });
+  el.querySelectorAll('[data-pass]').forEach(b => b.onclick = () => { const n = ler(); $('cVal').value = CT_.fmt((n == null ? ct.proj || 0 : n) + +b.dataset.pass); dif(); });
   $('cVal').oninput = dif; $('cVal').onkeydown = e => { if (e.key === 'Enter') $('cOk').click(); }; dif(); ligarLista();
   ligarPosicao(f, u, ct);
 }
@@ -1223,7 +1227,7 @@ function entradaDe(f, segs) { const noP = q => Math.min(...f.poly.map((a, i) => 
     for (const s of CT_.vaoDaPorta(l.pts, segs) || []) { const q = [(s[0] + s[2]) / 2, (s[1] + s[3]) / 2], d = noP(q); if (!m || d < m[0]) m = [d, q]; } }
   return m && m[0] < 0.5 ? m[1] : null; }
 const FILAS = new Map();
-function filaDe(cam) { const f = finalSel(), u = uniSel(); cam = cam || camadaOk(); const its = itensCampo(f, u, cam).filter(x => x.proj != null), k = f.final + '|' + cam, sig = JSON.stringify([its.map(i => [i.id, i.geo]), f.poly, cotasArq(f)]);
+function filaDe(cam) { const f = finalSel(), u = uniSel(); cam = cam || camadaOk(); const its = itensCampo(f, u, cam).filter(mede), k = f.final + '|' + cam, sig = JSON.stringify([its.map(i => [i.id, i.geo]), f.poly, cotasArq(f)]);
   let c = FILAS.get(k); if (!c || c.sig !== sig || c.base !== S.tipo.base) {
     const segs = recorte(f).linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs);
     c = { sig, base: S.tipo.base, l: CA_.fila(its, { R: raster(), segs, cotas: cotasArq(f), entrada: entradaDe(f, segs), linha: CT_.linha }).map(({ id, comodo, com, n, de, par }) => ({ id, comodo, com, n, de, par })) }; FILAS.set(k, c); }
@@ -1261,16 +1265,16 @@ function painelMedir() { const el = $('cCota'), u = uniSel(); if (!el || !u) ret
   const tecla = (k, t, c, a) => `<button type="button" class="tk ${c || ''}" data-t="${k}" ${a ? `aria-label="${a}"` : ''}>${t}</button>`, edita = podeEditar();
   el.innerHTML = `<div class="tc-inf"><div class="tc-item"><button class="ibtn" id="cAnt" ${i > 0 ? '' : 'disabled'} aria-label="Item anterior">${iconeT(IT.ant)}</button>
       <div class="${novoCom ? 'mudou' : ''}"><b>${esc(ct.comodo)}<span>${ct.n} de ${ct.de}</span></b><small>${esc(nomeItem(ct))}</small></div><button class="ibtn" id="tProx" aria-label="Pular para o próximo sem medida">${iconeT(IT.prox)}</button></div>
-    <div class="tc-val"><div class="tc-proj"><small>${ct.tipo === 'cota' ? 'Projeto' : 'Do contrapiso'}</small><b>${ct.proj}</b></div>
+    <div class="tc-val"><div class="tc-proj"><small>${ct.tipo === 'cota' ? 'Projeto' : 'Do contrapiso'}</small><b>${ct.proj ?? '?'}</b></div>
       <label><input id="cVal" type="text" inputmode="none" autocomplete="off" ${edita ? '' : 'readonly'} value="${esc(r != null ? r : ct.real != null ? CT_.fmt(ct.real) : '')}" placeholder="medida" aria-label="Medida da obra em centímetros"><span>cm</span></label>${fotosHtml(ct)}</div>
     <div class="mdif" id="cDif" aria-live="polite"></div></div>
-    ${edita ? `<div class="tc-tec">${[1, 2, 3].map(n => tecla(n, n)).join('')}<button type="button" class="tk ac" id="tFoto">${iconeT(IT.foto)}<small>Foto</small></button>${[4, 5, 6].map(n => tecla(n, n)).join('')}<button type="button" class="tk ac" id="cIgual"><small>Igual ao projeto</small></button>${[7, 8, 9].map(n => tecla(n, n)).join('')}<button type="button" class="tk okk" id="cOk">OK</button>${tecla(',', ',', '', 'vírgula')}${tecla(0, 0)}${tecla('x', iconeT(IT.apaga), '', 'apagar')}</div>` : ''}`;
+    ${edita ? `<div class="tc-tec">${[1, 2, 3].map(n => tecla(n, n)).join('')}<button type="button" class="tk ac" id="tFoto">${iconeT(IT.foto)}<small>Foto</small></button>${[4, 5, 6].map(n => tecla(n, n)).join('')}<button type="button" class="tk ac" id="cIgual" ${ct.proj == null ? 'disabled' : ''}><small>Igual ao projeto</small></button>${[7, 8, 9].map(n => tecla(n, n)).join('')}<button type="button" class="tk okk" id="cOk">OK</button>${tecla(',', ',', '', 'vírgula')}${tecla(0, 0)}${tecla('x', iconeT(IT.apaga), '', 'apagar')}</div>` : ''}`;
   const cv = $('cVal'); let novo = r == null && ct.real != null;   // o valor na tela é o gravado: o primeiro número começa outro
   const ler = () => { const t = cv.value.trim().replace(',', '.'); return t === '' ? null : +t; };
   const dif = () => { const n = ler(), d = $('cDif'), reg = (u.reg || {})[ct.k]; d.className = 'mdif';
     if (novo && reg) { d.textContent = 'Medido por ' + (nomeDe(reg[1]) || 'alguém') + ', ' + dataHora(reg[0]).replace(', ', ' ') + (NV.n && (NV.pend.itens[S.apto] || {})[ct.k] ? ', só neste aparelho' : ''); return; }
     if (n == null) { d.textContent = ct.sub && ct.sub !== ct.nome && ct.tipo !== 'cota' ? ct.sub : ''; return; } if (!(n > 0 && n < 10000)) { d.textContent = 'Medida inválida'; d.className = 'mdif dif'; return; }
-    const x = Math.round((n - ct.proj) * 10) / 10; d.textContent = Math.abs(x) < 0.5 ? 'Igual ao projeto' : CT_.fmt(Math.abs(x)) + ' cm a ' + (x > 0 ? 'mais' : 'menos') + ' que o projeto'; d.className = 'mdif ' + (Math.abs(x) < 0.5 ? 'ok' : Math.abs(x) < 5 ? '' : 'dif'); };
+    if (ct.proj == null) { d.textContent = ''; return; } const x = Math.round((n - ct.proj) * 10) / 10; d.textContent = Math.abs(x) < 0.5 ? 'Igual ao projeto' : CT_.fmt(Math.abs(x)) + ' cm a ' + (x > 0 ? 'mais' : 'menos') + ' que o projeto'; d.className = 'mdif ' + (Math.abs(x) < 0.5 ? 'ok' : Math.abs(x) < 5 ? '' : 'dif'); };
   const mudou = () => { novo = false; if (cv.value === (ct.real != null ? CT_.fmt(ct.real) : '')) delete S.rasc[kRasc(ct)]; else S.rasc[kRasc(ct)] = cv.value; guardarMedir(); dif(); };
   const digitar = k => { cv.value = CA_.tecla(cv.value, k, novo); mudou(); };
   // o número entra ao encostar o dedo (sem esperar soltar); pelo teclado do aparelho ou leitor de tela, no clique
@@ -1298,14 +1302,14 @@ function desfazerMedida() { const d = S.desf; if (!d) return; S.desf = null; $('
 // folha por cima da tela (lista, apartamento, fotos)
 function folhaMedir(titulo, html) { const d = document.createElement('dialog'); d.className = 'dlg tfol'; d.innerHTML = `<div class="tf-cab"><h3>${titulo}</h3><button class="ibtn" data-fecha>Fechar</button></div><div class="tf-corpo">${html}</div>`; document.body.append(d);
   d.onclick = e => { if (e.target === d || e.target.closest('[data-fecha]')) d.close(); }; d.onclose = () => d.remove(); d.showModal(); return d; }
-function listaMedir() { const l = filaDe(), at = l.find(c => c.id === S.cotaSel), coms = [...new Set(l.map(c => c.com))], ed = podeEditar(), fts = l.map(c => fotosDe(c, true).length), par = at && at.par ? l.filter(c => c.com === at.com && CA_.mesmaParede(c.par, at.par) && c.real == null) : [];
+function listaMedir() { const l = filaDe(), at = l.find(c => c.id === S.cotaSel), coms = [...new Set(l.map(c => c.com))], ed = podeEditar(), fts = l.map(c => fotosDe(c, true).length), par = at && at.par ? l.filter(c => c.com === at.com && CA_.mesmaParede(c.par, at.par) && c.real == null && c.proj != null) : [];
   const igual = (r, n) => `<button class="btn ghost" data-ig="${r}">Igual ao projeto: ${n > 1 ? 'os ' + n + ' que faltam' : 'o que falta'}</button>`;
   const d = folhaMedir('Apto ' + esc(S.apto) + ', ' + (S.camada === 'cotas' ? 'Arquitetura' : DI_.NOMES[S.camada]) + ': ' + (l.length - faltam(l)) + ' de ' + l.length,
     (S.desf && S.desf.apto === S.apto ? `<button class="btn ghost" data-desf>Desfazer: ${esc(S.desf.txt)}</button>` : '')
-    + coms.map((k, i) => { const its = l.filter(c => c.com === k), n = faltam(its); return `<section><div class="tf-com"><b>${esc(its[0].comodo)}</b><span>${its.length - n} de ${its.length}</span>${ed && n ? igual(i, n) : ''}</div>`
-      + its.map(c => { const r = S.rasc[kRasc(c)], dif = c.real != null && Math.abs(c.real - c.proj) >= 0.5; return `<button class="clin ${c.real == null ? '' : dif ? 'dif' : 'ok'}" data-ir="${c.id}" aria-pressed="${c.id === S.cotaSel}"><span>${c.n}. ${esc(nomeItem(c))}${fts[l.indexOf(c)] ? ', com foto' : ''}${NV.n && (NV.pend.itens[S.apto] || {})[c.k] ? '<i>só neste aparelho</i>' : ''}${r ? `<i>digitado ${esc(r)}, falta o OK</i>` : ''}</span><b>${c.real == null ? 'falta' : CT_.fmt(c.real)}</b><small>projeto ${c.proj}</small></button>${ed && c === at && par.length > 1 ? `<div class="tf-com"><b>Só esta parede</b>${igual('par', par.length)}</div>` : ''}`; }).join('') + '</section>'; }).join(''));
+    + coms.map((k, i) => { const its = l.filter(c => c.com === k), n = faltam(its), ni = faltam(its.filter(c => c.proj != null)); return `<section><div class="tf-com"><b>${esc(its[0].comodo)}</b><span>${its.length - n} de ${its.length}</span>${ed && ni ? igual(i, ni) : ''}</div>`
+      + its.map(c => { const r = S.rasc[kRasc(c)], dif = c.real != null && c.proj != null && Math.abs(c.real - c.proj) >= 0.5; return `<button class="clin ${c.real == null ? '' : dif ? 'dif' : 'ok'}" data-ir="${c.id}" aria-pressed="${c.id === S.cotaSel}"><span>${c.n}. ${esc(nomeItem(c))}${fts[l.indexOf(c)] ? ', com foto' : ''}${NV.n && (NV.pend.itens[S.apto] || {})[c.k] ? '<i>só neste aparelho</i>' : ''}${r ? `<i>digitado ${esc(r)}, falta o OK</i>` : ''}</span><b>${c.real == null ? 'falta' : CT_.fmt(c.real)}</b><small>${c.proj == null ? 'sem altura no projeto' : 'projeto ' + c.proj}</small></button>${ed && c === at && par.length > 1 ? `<div class="tf-com"><b>Só esta parede</b>${igual('par', par.length)}</div>` : ''}`; }).join('') + '</section>'; }).join(''));
   d.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => { d.close(); largar(); irPara(b.dataset.ir); }); const s = d.querySelector('[aria-pressed=true]'); if (s) s.scrollIntoView({ block: 'center' });
-  d.querySelectorAll('[data-ig]').forEach(b => b.onclick = () => { const p = b.dataset.ig === 'par', its = p ? par : l.filter(c => c.com === coms[+b.dataset.ig] && c.real == null), onde = (p ? 'uma parede, ' : '') + its[0].comodo;
+  d.querySelectorAll('[data-ig]').forEach(b => b.onclick = () => { const p = b.dataset.ig === 'par', its = p ? par : l.filter(c => c.com === coms[+b.dataset.ig] && c.real == null && c.proj != null), onde = (p ? 'uma parede, ' : '') + its[0].comodo;
     if (!confirm('Gravar ' + (its.length > 1 ? its.length + ' itens' : '1 item') + ' com a medida do projeto (' + onde + ')?\n\nSó use se conferiu na obra. O que já foi medido não muda.')) return; d.close(); gravarMedidas(its.map(c => [c, c.proj]), onde); });
   const x = d.querySelector('[data-desf]'); if (x) x.onclick = () => { d.close(); desfazerMedida(); }; }
 function menuMedir(f, pav, pavs, doPav) { const bt = (a, v, t, s, on) => `<button class="opt" data-${a}="${v}" aria-pressed="${on}">${t}${s ? `<small>${s}</small>` : ''}</button>`;
@@ -1327,7 +1331,7 @@ function destacar(c, r) { const ct = itemMedir(); if (!ct) return; const cor = t
     x = (A[0] + Z[0]) / 2; y = (A[1] + Z[1]) / 2; dx = -(Z[1] - A[1]) / L; dy = (Z[0] - A[0]) / L; if (dy > 0.01 || (Math.abs(dy) <= 0.01 && dx < 0)) { dx = -dx; dy = -dy; } }
   else { const p = ct.ponto, d = p.dir || [0, 1]; DI_.desenharPontos(PR.telaPdf(c, 1, () => {}), SX, SY, [p], null, AP_, Math.max(1.6, Math.min(6, S.view.s * 0.05)), () => 0.01, COR_DISC[S.camada], p.id);
     x = SX(p.x) + d[0] * 11; y = SY(p.y) - d[1] * 11; c.beginPath(); c.arc(x, y, 24, 0, 7); traco(8, fundo); traco(4, cor); dx = d[0]; dy = -d[1]; }
-  c.font = '700 18px ' + tok('--f-mono'); const t = String(ct.proj), w = c.measureText(t).width + 16, h = 28, af = (ct.cota ? 10 : 30) + Math.abs(dx) * w / 2 + Math.abs(dy) * h / 2;
+  c.font = '700 18px ' + tok('--f-mono'); const t = String(ct.proj ?? '?'), w = c.measureText(t).width + 16, h = 28, af = (ct.cota ? 10 : 30) + Math.abs(dx) * w / 2 + Math.abs(dy) * h / 2;
   const cx = Math.max(w / 2 + 4, Math.min(r.width - w / 2 - 4, x + dx * af)), cy = Math.max(h / 2 + 4, Math.min(r.height - h / 2 - 4, y + dy * af));
   c.fillStyle = cor; c.beginPath(); c.rect(cx - w / 2, cy - h / 2, w, h); c.fill(); traco(2, fundo); c.fillStyle = fundo; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, cx, cy + 1); c.restore(); }
 
@@ -1405,6 +1409,7 @@ function paramsPrancha(f = finalSel(), ap = aptoPr(f), dk = folhaPr()) {
     const parS = rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs || []); rec.textos = DI_.desviarNomes(rec.textos, pts, parS.concat(segsTubos(tubos)), rec.bb);
     const tamS = k => Math.max(0.55, Math.min(1.1, k / 22)), linhas = DI_.legendaTubos(tubos, pts), evitar = segsTubos(tubos).concat(parS);
     if (dk === 'gas' && tubos.length) { if (ED_.conexoes(tubos).tes.length) linhas.push({ nome: 'Conexão em T', desenho: (d, a, b) => desenharT(d, a + 4, b - 0.6, [[1, 0], [-1, 0], [0, -1]], 0.75) }); if (joelhos(f).length) linhas.push({ nome: 'Joelho (o tubo sobe na parede)', desenho: (d, a, b) => desenharJoelho(d, a + 4, b, 0.9) }); }
+    const fora = foraDe(f, tubos); if (fora.length) linhas.push({ nome: 'O tubo segue para fora do apartamento', desenho: (d, a, b) => { d.setLineWidth(0.5); d.line(a, b, a + 6, b); DI_.desenharQuebra(d, a + 6, b, 1, 0, DI_.corTubo(fora[0][4]), 0.9); } });
     camada = { opacidadeBase: 0.4, desenhar: (pdf, X, Y, k, m) => { desenharTubosPdf(pdf, X, Y, f, tubos); CT_.desenharPdf(pdf, X, Y, cotasDisc(f, k0).filter(c => cotaNaFolha(f, dk, c)), uni, PR.PT, m); DI_.desenharPontos(pdf, X, Y, pts, uni, AP_, tamS(k), PR.PT, null, null, evitar, ((m && m.caixas) || []).map(q => { const a = Math.abs(q.u[0]) * q.hw + Math.abs(q.u[1]) * q.hh, b = Math.abs(q.u[1]) * q.hw + Math.abs(q.u[0]) * q.hh; return [q.c[0] - a, q.c[1] - b, q.c[0] + a, q.c[1] + b]; })); }, legenda: (pdf, x, y, w, h, k) => DI_.desenharLegenda(pdf, x, y, w, pts, AP_, PR.PT, '', h, linhas, k && tamS(k)) }; }
   return Object.assign({ formato: cfgPr('formato'), orient: cfgPr('orient'), escala: +p.escala || 0, recorte: rec, vis: S.tipo.vis, chave: chaveDe(f.final, pav),
     notas, revisoes: revs, norte: cfgPr('norte'),
