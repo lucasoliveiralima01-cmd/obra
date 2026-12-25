@@ -570,7 +570,7 @@ function ligarLado(C, t) {
       const pontos = DI_.importar(x, t.ref.M, base, raster(), t.finais, B.dentro), vem = new Set(pontos.map(p => p.id));
       if (!perderMedida((((t.disc || {})[k] || {}).pontos || []).filter(p => !vem.has(p.id)).map(p => p.id), 'Eles não existem no arquivo novo. Trocar mesmo assim?')) return mD('Nada mudou: ficou o arquivo de antes.');
       const piso = ((t.disc || (t.disc = {}))[k] || {}).piso; t.disc[k] = { arquivo: arq.name, nivel: x.nivel, piso, pontos, ...(x.drenos ? { drenos: x.drenos } : {}) }; acertar(t);
-      t.vis.disc = Object.assign(t.vis.disc || {}, { [k]: true }); await salvarTipo();
+      t.vis.disc = Object.assign(t.vis.disc || {}, { [k]: true }); await salvarTipo(); await igualarComuns();
       const fora = t.disc[k].pontos.filter(p => !p.final).length, avisos = [DI_.pontosDisc(t, k).length + ' pontos de ' + DI_.NOMES[k] + ' importados' + (fora ? ' (' + fora + ' fora dos apartamentos)' : '') + '.'];
       if (x.tubos) { let r = DI_.porTubos(t, k, x, t.ref.M);   // o que já foi desenhado ou ajustado à mão só sai se o usuário quiser
         if (r.mantidos.length && confirm('A tubulação de ' + DI_.NOMES[k] + ' já foi desenhada ou ajustada à mão nos finais ' + r.mantidos.join(', ') + '.\n\nTrocar pela do projeto? (Cancelar: fica a sua)')) r = DI_.porTubos(t, k, x, t.ref.M, true);
@@ -650,18 +650,20 @@ const ptsTubo = (t, f) => ED_.curvar(t.pts, t.r != null ? t.r : RAIO_TUBO, 10, r
 // ponta de tubo num ponto de gás: ali o tubo sobe na parede (joelho)
 const joelhos = f => { const g = S.tipo.disc && S.tipo.disc.gas, ps = g ? g.pontos.filter(q => q.final === f.final && q.k === 'gas') : [], o = [];
   for (const t of DI_.tubosDe(f, 'gas')) if (t.pts.length > 1) for (const p of [t.pts[0], t.pts[t.pts.length - 1]]) if (ps.some(q => Math.hypot(q.x - p[0], q.y - p[1]) < 0.05)) o.push(p); return o; };
+// os T do gás. A saída do medidor passa por baixo do tubo que chega a ele: em planta parece um T, e não é. shortcut: um T de verdade a menos de 12 cm do medidor também não sai
+const tesGas = f => { const ms = pontosTb(f, [{}]).filter(q => q.k === 'medidor'); return ED_.conexoes(DI_.tubosDe(f, 'gas')).tes.filter(k => !ms.some(m => Math.hypot(m.x - k.p[0], m.y - k.p[1]) < 0.12)); };
 // peças da tubulação (API do jsPDF; u: tamanho): o T com um braço por direção e a luva na ponta de cada um; o joelho que sobe, círculo com ponto
 function desenharT(pdf, x, y, dirs, u) { const ret = (d, a, b, h, st) => { const q = [[a, -h], [b, -h], [b, h], [a, h]].map(([s, l]) => [x + (d[0] * s - d[1] * l) * u, y - (d[1] * s + d[0] * l) * u]); pdf.lines(q.slice(1).map((v, i) => [v[0] - q[i][0], v[1] - q[i][1]]), q[0][0], q[0][1], [1, 1], st, true); };
   pdf.setDrawColor(70, 50, 0); pdf.setFillColor(...COR_TUBO_PDF); pdf.setLineWidth(0.15 * u); for (const d of dirs) ret(d, -0.6, 1.6, 0.6, 'FD'); for (const d of dirs) ret(d, -0.5, 1.6, 0.5, 'F'); for (const d of dirs) ret(d, 1.4, 2.1, 0.9, 'FD'); }
 function desenharJoelho(pdf, x, y, u) { pdf.setDrawColor(70, 50, 0); pdf.setFillColor(...COR_TUBO_PDF); pdf.setLineWidth(0.15 * u); pdf.circle(x, y, 0.95 * u, 'FD'); pdf.setFillColor(70, 50, 0); pdf.circle(x, y, 0.3 * u, 'F'); }
 // na climatização as pontas são sempre as máquinas
-const pontosTb = (f, tubos) => [...new Set(tubos.map(discTb))].flatMap(k => ((S.tipo.disc || {})[k] || { pontos: [] }).pontos.filter(q => q.final === f.final));
+const pontosTb = (f, tubos) => [...new Set(tubos.map(discTb))].flatMap(k => ((S.tipo.disc || {})[k] || { pontos: [] }).pontos.filter(q => DI_.doFinal(q, f.final)));
 const foraDe = (f, tubos) => DI_.pontasFora(tubos.filter(t => t.pts.length > 1 && t.disc !== 'clima'), f.poly, pontosTb(f, tubos), S.tipo.finais.flatMap(g => g === f ? [] : (g.gas || []).filter(t => t.disc && t.disc !== 'clima' && t.pts.length > 1)));
 // o caminho de cada tubo no desenho: sistemas diferentes lado a lado (d: metros), voltando ao ponto certo nas pontas; parados: os que não andam (selecionados)
 const caminhos = (f, tubos, d, parados) => { const l = DI_.ladoALado(tubos, pontosTb(f, tubos), d); return new Map(tubos.map((t, i) => { const m = parados && parados.has(t.id) ? { pts: t.pts } : l[i], q = ptsTubo(Object.assign({}, t, { pts: m.pts }), f); return [t, { v: m.pts, q: [...(m.ini ? [m.ini] : []), ...q, ...(m.fim ? [m.fim] : [])] }]; })); };
 // T e joelho do gás; nas outras disciplinas, o símbolo de onde o tubo desce ou sobe na parede
 function desenharPecas(pdf, X, Y, f, u, tubos, cam) { for (const [x0, y0, ux, uy, t] of foraDe(f, tubos)) { const v = cam.get(t).v, [x, y] = t.pts[0][0] === x0 && t.pts[0][1] === y0 ? v[0] : v[v.length - 1]; DI_.desenharQuebra(pdf, X(x), Y(y), ux, uy, DI_.corTubo(t), u); }
-  if (tubos.some(t => !t.disc)) { for (const k of ED_.conexoes(DI_.tubosDe(f, 'gas')).tes) desenharT(pdf, X(k.p[0]), Y(k.p[1]), k.dirs, u); for (const p of joelhos(f)) desenharJoelho(pdf, X(p[0]), Y(p[1]), u); }
+  if (tubos.some(t => !t.disc)) { for (const k of tesGas(f)) desenharT(pdf, X(k.p[0]), Y(k.p[1]), k.dirs, u); for (const p of joelhos(f)) desenharJoelho(pdf, X(p[0]), Y(p[1]), u); }
   for (const t of tubos) for (const v of t.sobe || []) { const q = DI_.naLinha(cam.get(t).q, v); if (q) DI_.desenharSobe(pdf, X(q[0]), Y(q[1]), DI_.corTubo(t), u); } }
 function desenharTubos(c, f, tubos) { tubos = DI_.naOrdem(tubos.filter(t => t.pts.length > 1)).reverse(); if (!tubos.length) return; const cam = caminhos(f, tubos, 4 / S.view.s, S.aba === 'base' ? ED.sel : null), escuro = noEscuro();
   for (const t of tubos) { const sel = S.aba === 'base' && ED.sel.has(t.id);
@@ -672,7 +674,7 @@ const segsTubos = tubos => tubos.flatMap(t => t.pts.slice(1).map((q, i) => [...t
 function desenharDiscTela(c, f, todo, uni, selId, so) {
   const t = S.tipo; if (!t || !t.disc) return; const tp = telaDisc(c), kk = Math.max(0.7, Math.min(6, S.view.s * 0.05)), PTt = mm => mm * 1.3 / 0.3528;
   for (const k of Object.keys(t.disc)) { if (so ? so !== k : !(t.vis.disc || {})[k]) continue;
-    const orig = DI_.pontosDisc(t, k).filter(p => todo || !f || p.final === f.final), ed = uni && uni.ed && uni.ed[k];
+    const orig = DI_.pontosDisc(t, k).filter(p => todo || !f || DI_.doFinal(p, f.final)), ed = uni && uni.ed && uni.ed[k];
     // comparar (só na tela): o projeto transparente por baixo e um tracejado até onde o ponto foi
     if (so && S.comparar && ed) { c.globalAlpha = 0.3; DI_.desenharPontos(tp, SX, SY, orig, null, AP_, kk, PTt, [120, 120, 120]); c.globalAlpha = 1; }
     const pts = DI_.aplicarEdicoes(orig, ed); if (so && f) { desenharTubos(c, f, DI_.tubosDe(f, k)); desenharCotasTela(c, cotasDisc(f, k), uni, ct => ct.id === selId); }
@@ -961,7 +963,7 @@ function clique(p) {
 function pontoTela(e) { const r = $('cv').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 // o tubo encaixa nos pontos da disciplina dele (pontas) e nos tubos dela já desenhados (derivação)
 function alvosTubo(excl) { const f = finalSel(), o = []; excl = excl || ED.tuboId; const e = excl && (f.gas || []).find(t => t.id === excl), k = e ? discTb(e) : ED.discT || 'gas', g = S.tipo.disc && S.tipo.disc[k];
-  if (g) for (const q of DI_.pontosDisc(S.tipo, k)) if (q.final === f.final) o.push({ a: [q.x, q.y], b: [q.x, q.y] });
+  if (g) for (const q of DI_.pontosDisc(S.tipo, k)) if (DI_.doFinal(q, f.final)) o.push({ a: [q.x, q.y], b: [q.x, q.y] });
   for (const t of DI_.tubosDe(f, k)) if (t.id !== excl) for (let i = 0; i + 1 < t.pts.length; i++) o.push({ a: t.pts[i], b: t.pts[i + 1] });
   return o; }
 // o tubo mais perto do clique (até tol), com a distância
@@ -1126,10 +1128,18 @@ function desenharEd() {
 // alturas dos pontos de uma disciplina (S.unis[apto].alturas[pontoId], cm). O desenho não muda: só o número.
 const aptosDe = f => f.pavs.map(p => p + f.final);
 const uniSel = () => S.apto ? (S.unis[S.apto] || (S.unis[S.apto] = { medidas: {} })) : null;
-const anotar = (k, v) => { if (NV.n) (NV.pend.itens[S.apto] || (NV.pend.itens[S.apto] = {}))[k] = 1; CT_.gravar(uniSel(), k, v, quem()); };   // k: 'm|cota', 'a|ponto' ou 'e|disciplina|ponto' (posição)
-const salvarUnis = async aptos => { marcar(null, aptos || [S.apto]); await DB.gravar('unidadesA', S.unis); };   // primeiro a marca do que falta subir: fechar o aplicativo no meio não a perde
+const anotarEm = (ap, k, v) => { if (NV.n) (NV.pend.itens[ap] || (NV.pend.itens[ap] = {}))[k] = 1; CT_.gravar(S.unis[ap] || (S.unis[ap] = { medidas: {} }), k, v, quem()); TOCADOS.add(ap); };
+// peça comum a dois finais (o regulador de gás): os outros apartamentos dela no pavimento. O que se mede, move ou tira num vale para todos
+const TOCADOS = new Set(), comunsDe = (ap, id) => { const f = S.tipo.finais.find(g => aptosDe(g).includes(ap)), p = f && Object.values(S.tipo.disc || {}).flatMap(d => d.pontos).find(q => q.id === id && q.com && q.com.length && DI_.doFinal(q, f.final)); if (!p) return []; const pav = ap.slice(0, -f.final.length);
+  return S.tipo.finais.filter(g => g !== f && DI_.doFinal(p, g.final) && aptosDe(g).includes(pav + g.final)).map(g => pav + g.final); };
+// planta importada depois de medir: quem ainda não tem a medida da peça comum recebe a do outro; as que já existem ficam como estão
+function igualarComuns() { TOCADOS.clear(); for (const [k, d] of Object.entries(S.tipo.disc || {})) for (const p of d.pontos) if (p.com && p.com.length) for (const [ap, u] of Object.entries(S.unis)) { const h = (u.alturas || {})[p.id], e = (u.ed || {})[k] || {}, mov = (e.mov || {})[p.id], apag = (e.apag || {})[p.id];
+    for (const o of comunsDe(ap, p.id)) { const w = S.unis[o] || {}, r = w.reg || {}, ka = 'a|' + p.id, ke = 'e|' + k + '|' + p.id; if (h != null && (w.alturas || {})[p.id] == null && !r[ka]) anotarEm(o, ka, h); if ((mov || apag) && !r[ke]) anotarEm(o, ke, mov ? { mov } : { apag: 1 }); } }
+  return TOCADOS.size ? salvarUnis([...TOCADOS]) : null; }
+const anotar = (k, v) => { anotarEm(S.apto, k, v); if (k[0] !== 'm') for (const ap of comunsDe(S.apto, k.split('|').pop())) anotarEm(ap, k, v); };   // k: 'm|cota', 'a|ponto' ou 'e|disciplina|ponto' (posição)
+const salvarUnis = async aptos => { marcar(null, aptos || [...new Set([S.apto, ...TOCADOS])]); TOCADOS.clear(); await DB.gravar('unidadesA', S.unis); };   // primeiro a marca do que falta subir: fechar o aplicativo no meio não a perde
 // as disciplinas do final, sempre na mesma ordem (a de importação não conta): com pontos, tubo ou cota dela (o gás só existe em dois apartamentos por andar)
-const discDe = f => Object.keys(DI_.NOMES).filter(k => (S.tipo.disc || {})[k]).filter(k => S.tipo.disc[k].pontos.some(p => p.final === f.final) || cotasDisc(f, k).length || DI_.tubosDe(f, k).some(t => t.pts.length > 1));
+const discDe = f => Object.keys(DI_.NOMES).filter(k => (S.tipo.disc || {})[k]).filter(k => S.tipo.disc[k].pontos.some(p => DI_.doFinal(p, f.final)) || cotasDisc(f, k).length || DI_.tubosDe(f, k).some(t => t.pts.length > 1));
 const camadaOk = () => S.camada !== 'cotas' && finalSel() && discDe(finalSel()).includes(S.camada) ? S.camada : (S.camada = 'cotas');
 function itensCampo(f, u, cam) {
   cam = cam || camadaOk(); u = u || { medidas: {} }; const fo = cam; cam = discDa(cam);   // 'hidraulica:agua': só os da folha
@@ -1139,7 +1149,7 @@ function itensCampo(f, u, cam) {
   return cg.concat(pontosDe(cam, f, u).filter(p => (p.h != null || p.medir || S.editPts) && doSis(fo, p)).map(p => ({ id: p.id, geo: [[p.x, p.y]], nome: (p.novo ? 'Novo: ' : '') + (AP_.SIMB[p.k] || AP_.SIMB.terminal)[1] + (p.circ && /^\d/.test(p.circ) ? ', circ. ' + (p.circ.length > 14 ? p.circ.slice(0, 12).replace(/,\s*[^,]*$/, '') + '…' : p.circ) : ''), sub: String(p.conteudo || '').replace(/ · /g, ', '), proj: p.h, real: (u.alturas || {})[p.id] != null ? u.alturas[p.id] : p.novo ? p.h : undefined, k: 'a|' + p.id, ponto: p })));
 }
 // edições de posição do apartamento (modo restrito): u.ed[disciplina] = {mov, apag, novos}; o projeto não muda
-const pontosDe = (k, f, u) => DI_.aplicarEdicoes(DI_.pontosDisc(S.tipo, k).filter(p => p.final === f.final), u && u.ed && u.ed[k]);
+const pontosDe = (k, f, u) => DI_.aplicarEdicoes(DI_.pontosDisc(S.tipo, k).filter(p => DI_.doFinal(p, f.final)), u && u.ed && u.ed[k]);
 const r3_ = v => Math.round(v * 1000) / 1000;
 function moverPonto(p, x, y) { const k = 'e|' + S.camada + '|' + p.id, q = [r3_(x), r3_(y)]; if (p.pers) q.push(1);
   if (p.novo) { const n = uniSel().ed[S.camada].novos.find(z => z.id === p.id); if (n) anotar(k, { novo: Object.assign({}, n, { x: q[0], y: q[1] }) }); return; }
@@ -1251,7 +1261,7 @@ function painelPosicao(p) { const d = Math.round(DI_.deslocamento(p) * 100);
     ${chkPers(p.pers, 'cPers')}
     <div class="row">${p.movido ? '<button class="lnk" id="cVolta">Voltar ao projeto</button>' : ''}<button class="lnk perigo" id="cApag">Remover ponto</button></div></div>`; }
 function listaApagados(f, u) { const ap = Object.keys(((u.ed || {})[S.camada] || {}).apag || {}); if (!ap.length) return '';
-  const pts = S.tipo.disc[S.camada].pontos.filter(p => p.final === f.final && ap.includes(p.id));
+  const pts = S.tipo.disc[S.camada].pontos.filter(p => DI_.doFinal(p, f.final) && ap.includes(p.id));
   return `<details class="clst"><summary>Removidos (${pts.length})</summary>${pts.map(p => `<div class="row"><span>${esc((AP_.SIMB[p.k] || AP_.SIMB.terminal)[1])}${p.h != null ? ', ' + p.h + ' cm' : ''}</span><button class="lnk" data-rest="${p.id}">Restaurar</button></div>`).join('')}</details>`; }
 function ligarLista() { $('cCota').querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { irPara(b.dataset.ct); }); }
 // medir em sequência: a planta vai até o item (aproxima e centraliza, com 1 m de folga em volta) para se saber onde ele fica
@@ -1453,15 +1463,15 @@ function paramsPrancha(f = finalSel(), ap = aptoPr(f), dk = folhaPr()) {
   let rec = recorte(f, pav), camada = { desenhar: (pdf, X, Y, k, m) => CT_.desenharPdf(pdf, X, Y, cs, uni, PR.PT, m) };
   if (!dk) { const xy = cs.flatMap(c => { const l = CT_.linha(c); return [l.p1, l.p2]; }), b = rec.bb;   // cota puxada para fora do contorno também conta: senão cai em cima do selo
     rec = Object.assign({}, rec, { bb: [Math.min(b[0], ...xy.map(v => v[0] - 0.05)), Math.min(b[1], ...xy.map(v => v[1] - 0.05)), Math.max(b[2], ...xy.map(v => v[0] + 0.05)), Math.max(b[3], ...xy.map(v => v[1] + 0.05))] }); }
-  if (dk) { const k0 = discDa(dk), pts = (ap ? pontosDe(k0, f, uni) : DI_.pontosDisc(S.tipo, k0).filter(q => q.final === f.final)).filter(q => doSis(dk, q));
+  if (dk) { const k0 = discDa(dk), pts = (ap ? pontosDe(k0, f, uni) : DI_.pontosDisc(S.tipo, k0).filter(q => DI_.doFinal(q, f.final))).filter(q => doSis(dk, q));
     const tubos = DI_.tubosDe(f, k0).filter(t => t.pts.length > 1 && doSis(dk, t));
     // condensadora na laje técnica, medidor no armário do corredor: a folha vai até eles (a máquina com a medida dela; o símbolo com 25 cm de folga) e até os tubos
     const xy = pts.flatMap(q => /^(evapora|condensa)dora$/.test(q.k) ? DI_.maquina(q).q : [[q.x - 0.25, q.y - 0.25], [q.x + 0.25, q.y + 0.25]]).concat(tubos.flatMap(t => t.pts)), b = rec.bb;
     rec = Object.assign({}, rec, { bb: [Math.min(b[0], ...xy.map(v => v[0])), Math.min(b[1], ...xy.map(v => v[1])), Math.max(b[2], ...xy.map(v => v[0])), Math.max(b[3], ...xy.map(v => v[1]))] });
     const parS = rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs || []); rec.textos = DI_.desviarNomes(rec.textos, pts, parS.concat(segsTubos(tubos)), rec.bb);
     const tamS = k => Math.max(0.55, Math.min(1.1, k / 22)), linhas = DI_.legendaTubos(tubos, pts), folhaOri = cfgPr('orient') === 'auto' ? PR.orientar(cfgPr('formato'), rec.bb[2] - rec.bb[0], rec.bb[3] - rec.bb[1], true) : cfgPr('orient');
-    if (dk === 'gas' && tubos.length) { if (ED_.conexoes(tubos).tes.length) linhas.push({ nome: 'Conexão em T', desenho: (d, a, b) => desenharT(d, a + 4, b - 0.6, [[1, 0], [-1, 0], [0, -1]], 0.75) }); if (joelhos(f).length) linhas.push({ nome: 'Joelho (o tubo sobe na parede)', desenho: (d, a, b) => desenharJoelho(d, a + 4, b, 0.9) }); }
-    const fora = foraDe(f, tubos); if (fora.length) linhas.push({ nome: 'O tubo segue para fora do apartamento', desenho: (d, a, b) => { d.setLineWidth(0.5); d.line(a, b, a + 6, b); DI_.desenharQuebra(d, a + 6, b, 1, 0, DI_.corTubo(fora[0][4]), 0.9); } });
+    if (dk === 'gas' && tubos.length) { if (tesGas(f).length) linhas.push({ nome: 'Conexão em T', desenho: (d, a, b) => desenharT(d, a + 4, b - 0.6, [[1, 0], [-1, 0], [0, -1]], 0.75) }); if (joelhos(f).length) linhas.push({ nome: 'Joelho (o tubo sobe na parede)', desenho: (d, a, b) => desenharJoelho(d, a + 4, b, 0.9) }); }
+    const fora = foraDe(f, tubos); if (fora.length) linhas.push({ nome: 'O tubo segue para fora do apartamento', desenho: (d, a, b) => { d.setDrawColor(...DI_.corTubo(fora[0][4])); d.setLineWidth(0.5); d.line(a, b, a + 6, b); DI_.desenharQuebra(d, a + 6, b, 1, 0, DI_.corTubo(fora[0][4]), 0.9); } });
     const obstaculos = (X, Y, k) => ({ segs: segsTubos(tubos).map(q => [X(q[0]), Y(q[1]), X(q[2]), Y(q[3])]), caixas: DI_.filas(X, Y, pts, AP_, tamS(k)) });   // tubos e símbolos na folha: o nome do cômodo desvia deles
     camada = { opacidadeBase: 0.4, obstaculos, desenhar: (pdf, X, Y, k, m) => { const cam = desenharTubosPdf(pdf, X, Y, f, tubos), evitar = [...cam.values()].flatMap(v => v.q.slice(1).map((q, i) => [...v.q[i], ...q])).concat(parS), F = PR.folha(cfgPr('formato'), folhaOri), leg = F.area[0] + F.area[2] - 60; CT_.desenharPdf(pdf, X, Y, cotasDisc(f, k0).filter(c => cotaNaFolha(f, dk, c)), uni, PR.PT, m); DI_.desenharPontos(pdf, X, Y, pts, uni, AP_, tamS(k), PR.PT, null, null, evitar, [[leg, 0, leg + 99, 999]].concat(((m && m.caixas) || []).map(q => { const a = Math.abs(q.u[0]) * q.hw + Math.abs(q.u[1]) * q.hh, b = Math.abs(q.u[1]) * q.hw + Math.abs(q.u[0]) * q.hh; return [q.c[0] - a, q.c[1] - b, q.c[0] + a, q.c[1] + b]; }))); }, legenda: (pdf, x, y, w, h, k) => DI_.desenharLegenda(pdf, x, y, w, pts, AP_, PR.PT, '', h, linhas, k && tamS(k)) }; }
   const or = cfgPr('orient'), bb = rec.bb;

@@ -123,12 +123,39 @@
     return { tubos, sem };
   }
   // gás: os caminhos ligados a um ponto de gás do pavimento, do medidor aos pontos (os T partem o caminho). x: o pavimento de lerDisciplina
+  /* gás: as peças (regulador, registro) que servem a mais de um medidor. A rede vai pelas ligações do IFC e, nas portas soltas, até 6 cm (o
+     projeto não liga registro, união e regulador), e para no medidor. Tirada a peça, se nenhum lado fica com um medidor só, ela é comum.
+     Devolve Map(id → { para: Map(medidor → caminho até ele: Map(peça → registro ou medidor logo depois dela, sem tubo no meio)), antes: ela e as peças do lado da prumada })
+     shortcut: com medidores nos dois lados da peça, vale o lado com menos; rede em anel pede outra conta */
+  function comunsGas(dis, x) {
+    const F = dis.step, sc = dis.scale, e = x.nivel.elev, ps = [], por = new Map(), viz = new Map(), eid = new Map(dis.elements.map(q => [q.gid, q.eid])), pt = new Map(x.pontos.map(p => [eid.get(p.id), p])), eh = (q, k) => (pt.get(q) || {}).k === k, liga = (a, b) => (viz.get(a) || viz.set(a, new Set()).get(a)).add(b), o = new Map();
+    for (const id of F.of('IFCRELCONNECTSPORTTOELEMENT')) { const a = F.get(id).a, p = a[4] && F.get(a[4].r); if (!p || !p.a[5] || !a[5]) continue; const M = dis.place(p.a[5]), z = M[11] * sc; if (z > e - 0.15 && z < e + 2.5) { const q = [M[9] * sc, M[10] * sc, z, a[5].r]; ps.push(q); por.set(a[4].r, q); } }
+    for (const id of F.of('IFCRELCONNECTSPORTS')) { const a = F.get(id).a, p = a[4] && por.get(a[4].r), q = a[5] && por.get(a[5].r); if (p && q) { liga(p[3], q[3]); liga(q[3], p[3]); p.ok = q.ok = true; } }
+    const soltas = ps.filter(q => !q.ok).sort((a, b) => a[0] - b[0]); for (let i = 0; i < soltas.length; i++) for (let j = i + 1; j < soltas.length && soltas[j][0] - soltas[i][0] < 0.06; j++) { const a = soltas[i], b = soltas[j]; if (a[3] !== b[3] && Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.06) { liga(a[3], b[3]); liga(b[3], a[3]); } }
+    for (const [q0, p] of pt) if (p.k === 'regulador' || p.k === 'registro-gas') { const visto = new Set([q0]), lados = [];
+      for (const v of viz.get(q0) || []) { if (visto.has(v)) continue; const pai = new Map([[v, null]]), fila = [v]; visto.add(v); for (const q of fila) if (!eh(q, 'medidor')) for (const w of viz.get(q) || []) if (!visto.has(w)) { visto.add(w); pai.set(w, q); fila.push(w); }
+        lados.push({ pai, fila, med: fila.filter(q => eh(q, 'medidor')) }); }
+      const com = lados.filter(l => l.med.length).sort((a, b) => a.med.length - b.med.length); if (!com.length || com[0].med.length < 2) continue;
+      const para = new Map(com[0].med.map(m => { const cam = new Map(); let prox = null; for (let q = m; q != null; q = com[0].pai.get(q)) { cam.set(q, prox); prox = pt.get(q) || (F.type(q) === 'IFCFLOWSEGMENT' ? null : prox); } return [pt.get(m).id, cam]; }));
+      o.set(p.id, { para, antes: new Set([q0, ...lados.filter(l => l !== com[0]).flatMap(l => l.fila)]) }); }
+    return o;
+  }
+  // o ponto sai na folha deste final: é dele, ou é peça comum (com: os outros finais dela)
+  const doFinal = (p, fin) => p.final === fin || !!p.com && p.com.includes(fin);
   function tubosGas(dis, x) {
     const el = new Map(dis.elements.map(e => [e.eid, e.gid])), e = x.nivel.elev, k = new Map(x.pontos.map(p => [p.id, p])), cs = cadeias(dis, n => /multicamada|gaspex|pex|cobre|a[cç]o/i.test(n), s => s === 'ventilacao' ? [0, 0] : [e - 0.15, e + 2.5]), redes = new Map();
     for (const c of cs) for (const q of [c.ini, c.fim]) { const p = q.eid && k.get(el.get(q.eid)); if (p && p.k === 'gas') (redes.get(c.rede) || redes.set(c.rede, []).get(c.rede)).push(p.id); }
-    // o regulador fica entre duas pontas livres: a ligação dele entra na folha do final dele, com as duas pontas emendadas nele
-    for (const g of x.pontos) if (g.k === 'regulador') { const l = cs.flatMap(c => [[c, c.ini], [c, c.fim]]).filter(([c, q]) => !redes.has(c.rede) && Math.hypot(q.x[0] - g.x, q.x[1] - g.y) < 0.1 && q.x[2] > g.z0 && q.x[2] < g.z1); const m = [0, 1, 2].map(i => l.reduce((t, e) => t + e[1].x[i], 0) / l.length); for (const [c, q] of l) { redes.set(c.rede, [g.id]); q.x = m; } }
-    return { tubos: cs.filter(c => redes.has(c.rede)).map(c => ({ gas: redes.get(c.rede)[0], pts: planificar(c).pts, d: [Math.round(mediana(c.tr.map(t => t.d)) * 1000) + ' mm'], mat: 'multicamada' })).filter(t => t.pts.length > 1), sem: x.pontos.filter(p => p.k === 'gas' && ![...redes.values()].some(r => r.includes(p.id))) };
+    /* o regulador fica entre duas pontas livres: a ligação dele entra na folha do final dele, com as duas pontas emendadas nele. A peça que
+       serve a mais de um medidor (liga) é comum: cada final recebe o caminho dela até o medidor dele e o que vem antes dela */
+    const doTubo = c => ({ pts: planificar(c).pts, d: [Math.round(mediana(c.tr.map(t => t.d)) * 1000) + ' mm'], mat: 'multicamada' }), comuns = comunsGas(dis, x), extra = [];
+    for (const g of x.pontos) { const cm = comuns.get(g.id); if (cm) g.liga = [...cm.para.keys()]; if (g.k !== 'regulador') continue;
+      const l = cs.flatMap(c => [[c, c.ini], [c, c.fim]]).filter(([c, q]) => !redes.has(c.rede) && Math.hypot(q.x[0] - g.x, q.x[1] - g.y) < 0.1 && q.x[2] > g.z0 && q.x[2] < g.z1), m = [0, 1, 2].map(i => l.reduce((t, e) => t + e[1].x[i], 0) / l.length); for (const e of l) e[1].x = m;
+      if (!cm) { for (const [c] of l) redes.set(c.rede, [g.id]); continue; }
+      const perto = new Set(l.map(e => e[0].rede)); for (const [med, cam] of cm.para) for (const c of cs) if (perto.has(c.rede) && [c.ini, c.fim].every(q => !q.eid || cam.has(q.eid) || cm.antes.has(q.eid))) { const o = doTubo(c);
+        // do T até o registro sem tubo no meio (peça com peça): o traço acaba nele, também quando ele fica em cima do trecho que vai ao T
+        for (const [q, fim] of [[c.ini, 0], [c.fim, 1]]) { const v = q.t && cam.get(q.eid); if (v) { if (!fim) o.pts.reverse(); const u = [v.x, v.y], z = naLinha(o.pts.slice(-2), u); if (Math.hypot(z[0] - u[0], z[1] - u[1]) < 0.05) o.pts[o.pts.length - 1] = z; else o.pts.push(u); if (!fim) o.pts.reverse(); } }
+        extra.push({ gas: med, ...o }); } }
+    return { tubos: cs.filter(c => redes.has(c.rede)).map(c => ({ gas: redes.get(c.rede)[0], ...doTubo(c) })).concat(extra).filter(t => t.pts.length > 1), sem: x.pontos.filter(p => p.k === 'gas' && ![...redes.values()].some(r => r.includes(p.id))) };
   }
   /* hidráulica: os tubos de dentro dos apartamentos, por sistema, já na base. O que passa fora do contorno (corredor, barrilete, prumada) não entra;
      as colunas do shaft viram um ponto cada, em x.pontos (chamar antes de importar). evs (opcional): evaporadoras já importadas, para dizer de quem é o dreno na parede de divisa. Devolve { tubos: [{ base, final, s, d, mat, pts }], sem } */
@@ -362,7 +389,7 @@
       // elétrica: caixa 4x2 sem módulo acima de 45 cm é ponto de luz na parede (no projeto da obra a caixa com placa cega fica a 30 cm)
       const luz = p.k === 'caixa' && /4x2/i.test(p.conteudo || '') && p.z0 - elev > 0.45;
       return { id: p.id, k: luz ? 'luz-parede' : piso ? 'esgoto-piso' : p.k, s: r.soDentro ? sistema(p) : undefined, x: r3(x), y: r3(y), h: sem(p.k) || piso || aguaPiso || r.soDentro && (p.z0 + p.z1) / 2 - elev < 0.1 || p.z0 == null || r.soDentro === undefined && /no forro/.test(p.conteudo) ? null : Math.round(((p.k === 'evaporadora' ? p.z0 : (p.z0 + p.z1) / 2) - elev) * 100 + 0.02), L: p.L, P: p.P, ax: p.ax, ...(fr ? { fr } : {}), ajuste: p.k === 'evaporadora' ? r3(ajuste) : undefined, ...(aguaPiso ? { medir: 1 } : {}), nome: p.nome || '', conteudo: p.conteudo || '',
-        circ: (p.circ || []).filter(c => c && !/não nomeado/.test(c)).join(', '), final: f ? f.final : null, dir }; });
+        circ: (p.circ || []).filter(c => c && !/não nomeado/.test(c)).join(', '), final: f ? f.final : null, dir, ...(p.liga ? { liga: p.liga } : {}) }; });
     // caixa polar e dreno ficam dentro da parede, atrás da evaporadora: abrem para o lado dela e são do mesmo apartamento
     const evs = out.filter(q => q.k === 'evaporadora');
     for (const q of out) if (q.k === 'caixa-polar' || q.k === 'dreno') { let ev = null, bd = 1.2; for (const e of evs) { const d = Math.hypot(e.x - q.x, e.y - q.y); if (d < bd) { bd = d; ev = e; } } if (ev) { q.dir = ev.dir; q.final = ev.final; } }
@@ -415,6 +442,7 @@
     const ps = t.disc && t.disc.gas ? t.disc.gas.pontos : [], com = (t.finais || []).filter(f => f.poly.length && ps.some(p => p.k === 'gas' && p.final === f.final)); if (!com.length) return;
     for (const k of ['medidor', 'registro-gas', 'regulador']) { const falta = new Set(ps.filter(p => p.k === k)), pares = [...falta].flatMap(p => com.map(f => [aoContorno(p.x, p.y, f.poly), p, f])).sort((a, b) => a[0] - b[0]);
       for (let livres = new Set(com); falta.size;) { const par = pares.find(([, p, f]) => falta.has(p) && livres.has(f)); if (!par) { livres = new Set(com); continue; } par[1].final = par[2].final; falta.delete(par[1]); livres.delete(par[2]); } }
+    for (const p of ps) if (p.liga) { const fs = [...new Set(p.liga.map(id => (ps.find(q => q.id === id) || {}).final).filter(Boolean))]; if (fs.length && !fs.includes(p.final)) p.final = fs[0]; p.com = fs.filter(f => f !== p.final); }   // peça comum: de quem são os medidores que ela serve
   }
   // altura do ponto no apartamento: a medida (uni.alturas[id]) ou a de projeto
   function altura(p, uni) { const m = uni && uni.alturas ? uni.alturas[p.id] : undefined, real = m == null || m === '' ? null : +m;
@@ -566,5 +594,5 @@
     return yy + 2 + ln.length * 3.6 - y;
   }
 
-  root.AB2Disc = { disciplinaDe, pontasFora, ladoALado, filas, desenharQuebra, naOrdem, pontosDisc, btu, cadeias, planificar, tubosClima, tubosGas, tubosHid, drenosDe, sistema, tubosDe, porTubos, NOMES, SIMB_CLIMA, climaDoNivel, COR_PERS, COR_CLIMA, SERV, corTubo, naLinha, desenharSobe, legendaTubos, desviarNomes, maquina, silhueta, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, PISOS, acertarAlturas, acertarGas, pilaresPorPav, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
+  root.AB2Disc = { disciplinaDe, pontasFora, ladoALado, filas, doFinal, desenharQuebra, naOrdem, pontosDisc, btu, cadeias, planificar, tubosClima, tubosGas, tubosHid, drenosDe, sistema, tubosDe, porTubos, NOMES, SIMB_CLIMA, climaDoNivel, COR_PERS, COR_CLIMA, SERV, corTubo, naLinha, desenharSobe, legendaTubos, desviarNomes, maquina, silhueta, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, PISOS, acertarAlturas, acertarGas, pilaresPorPav, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
 })(typeof window !== 'undefined' ? window : globalThis);
