@@ -152,7 +152,8 @@
       return r.f; };
     const coluna = (s, p, f) => { if (!cols.some(c => c.s === s && Math.hypot(c.x - p[0], c.y - p[1]) < 0.2)) { cols.push({ s, x: p[0], y: p[1] }); x.pontos.push({ id: 'col' + s + p.slice(0, 2).map(v => Math.round(v * 100)).join('_'), k: 'coluna', s, apto: f && f.final, x: p[0], y: p[1], nome: 'Coluna', conteudo: 'Coluna de ' + SERV[s][0].toLowerCase(), circ: [] }); } };
     // armário dos hidrômetros do prédio (vários juntos): nem eles, nem os registros e tubos dali são do apartamento
-    const hs = x.pontos.filter(p => p.k === 'hidrometro'), predio = hs.filter(h => hs.filter(q => Math.hypot(q.x - h.x, q.y - h.y) < 1).length > 2), noArm = q => predio.some(h => Math.hypot(h.x - q.x, h.y - q.y) < 0.6); x.pontos = x.pontos.filter(p => !noArm(p)); predio.forEach(h => { [h.bx, h.by] = R2([h.x, h.y]); });
+    const hs = x.pontos.filter(p => p.k === 'hidrometro'), predio = hs.filter(h => hs.filter(q => Math.hypot(q.x - h.x, q.y - h.y) < 1).length > 2), noArm = q => predio.some(h => Math.hypot(h.x - q.x, h.y - q.y) < 0.6); x.pontos = x.pontos.filter(p => p.aparelho || !noArm(p));   // o armário é do prédio, mas a saída com nome de aparelho (a pia do outro lado da parede) é do apartamento
+    predio.forEach(h => { [h.bx, h.by] = R2([h.x, h.y]); });
     // o ramal de água de um apartamento passa pela parede do vizinho: é de quem tem as pontas dela, não de quem tem mais metros
     const pontas = new Map(); for (const c of cs) if (/agua/.test(c.serv)) for (const q of [c.ini, c.fim]) { if (q.t || noArm({ x: q.x[0], y: q.x[1] })) continue; const p = R2(q.x), l = finais.filter(f => root.AB2Base.dentro(p[0], p[1], f.poly)), k = c.rede + c.serv; if (l.length === 1) (pontas.get(k) || pontas.set(k, new Map()).get(k)).set(l[0], (pontas.get(k).get(l[0]) || 0) + 1); }
     // bacia, no piso: o esgoto é a boca do tubo de 100 e a água a do ramal dela (a caixa da peça no IFC sai de lado)
@@ -235,11 +236,23 @@
   function inversa(M) { const [a, b, c, d, e, f] = M, det = a * d - b * c; return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det]; }
   const aplicar = (M, x, y) => [M[0] * x + M[2] * y + M[4], M[1] * x + M[3] * y + M[5]];
 
+  /* de que disciplina é o IFC, pelas palavras nos nomes das peças (texto do arquivo, antes da leitura pesada): 'eletrica', 'gas',
+     'hidraulica', 'clima', 'obra' (arquitetura ou estrutura) ou null, se não dá para dizer.
+     k0: onde o usuário importou; se ela tem pelo menos metade do que a maior tem, é um IFC com várias juntas e vale a escolha dele */
+  const PALAVRAS = { eletrica: /eletroduto|condu[ií]te|tomada (2p|baixa|m[eé]dia|alta)|interruptor|interrupor|disjuntor|caixa de luz|ilumina[cç]/i, gas: /(^|[^a-zà-ú])g[aá]s([^a-zà-ú]|$)|multicamada/i,
+    hidraulica: /_(af|aq|afaq|esg|esgpluv)_|[aá]gua (fria|quente)|esgoto|hidr[oô]metro|sifonad/i, clima: /evaporadora|condensadora|(^|[^a-z])duto (flex|redondo|retangular)|veneziana|climatiza/i };
+  function disciplinaDe(txt, k0) {
+    const n = { eletrica: 0, gas: 0, hidraulica: 0, clima: 0, obra: 0 }, re = /= ?IFC([A-Z0-9]+)\('[^']*',#\d+,'([^']*)'/g;
+    for (let m; (m = re.exec(txt));) { if (/^(WALL|COLUMN|BEAM|SLAB)/.test(m[1])) { n.obra++; continue; } if (!/^(FLOW|BUILDINGELEMENTPROXY|DISTRIBUTION|PIPE|DUCT|CABLE|OUTLET|LIGHT|SWITCH|VALVE|SANITARY|WASTE|SYSTEM)/.test(m[1])) continue;
+      const s = m[2].replace(/\\X2\\00(..)\\X0\\|\\X\\(..)/g, (_, a, b) => String.fromCharCode(parseInt(a || b, 16))); for (const k in PALAVRAS) if (PALAVRAS[k].test(s)) n[k]++; }
+    const obra = n.obra; delete n.obra; const [k, q] = Object.entries(n).sort((a, b) => b[1] - a[1])[0]; return q >= 5 ? n[k0] >= q / 2 ? k0 : k : obra >= 5 ? 'obra' : null;
+  }
+
   /* encaixe: niv = pavimento do IFC de referência ({elev}); devolve {M (IFC → base), ok, total} ou null.
      Exige quase todos os pilares do DXF em cima de um do IFC (o mesmo critério do painel antigo). */
   function encaixar(base, ifc, niv, D) {
     const pd = pilaresBase(base), pi = pilaresIfc(ifc, niv.elev + 1.0), a = D.alinhar(pd, pi);
-    if (!a || a.escala !== 1 || a.ok < Math.max(3, 0.8 * a.total)) return a ? { erro: 'só ' + a.ok + ' de ' + a.total + ' pilares do DXF caíram sobre os do IFC', pilares: [pd.length, pi.length] } : { erro: 'pilares insuficientes (DXF ' + pd.length + ', IFC ' + pi.length + ')' };
+    if (!a || a.escala !== 1 || a.ok < Math.max(3, 0.8 * a.total)) return a ? { erro: 'só ' + a.ok + ' dos ' + a.total + ' pilares da planta bateram com os do arquivo da estrutura.', pilares: [pd.length, pi.length] } : { erro: pi.length ? 'não deu para casar os pilares da planta (' + pd.length + ') com os do arquivo da estrutura (' + pi.length + ').' : 'o arquivo não tem pilares neste pavimento.' };
     return { M: inversa(a.M).map(v => Math.round(v * 1e9) / 1e9), ok: a.ok, total: a.total, espelho: a.espelho };
   }
 
@@ -522,5 +535,5 @@
     return yy + 2 + ln.length * 3.6 - y;
   }
 
-  root.AB2Disc = { pontasFora, desenharQuebra, naOrdem, pontosDisc, btu, cadeias, planificar, tubosClima, tubosGas, tubosHid, drenosDe, sistema, tubosDe, porTubos, NOMES, SIMB_CLIMA, climaDoNivel, COR_PERS, COR_CLIMA, SERV, corTubo, naLinha, desenharSobe, legendaTubos, desviarNomes, maquina, silhueta, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, PISOS, acertarAlturas, acertarGas, pilaresPorPav, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
+  root.AB2Disc = { disciplinaDe, pontasFora, desenharQuebra, naOrdem, pontosDisc, btu, cadeias, planificar, tubosClima, tubosGas, tubosHid, drenosDe, sistema, tubosDe, porTubos, NOMES, SIMB_CLIMA, climaDoNivel, COR_PERS, COR_CLIMA, SERV, corTubo, naLinha, desenharSobe, legendaTubos, desviarNomes, maquina, silhueta, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, PISOS, acertarAlturas, acertarGas, pilaresPorPav, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
 })(typeof window !== 'undefined' ? window : globalThis);

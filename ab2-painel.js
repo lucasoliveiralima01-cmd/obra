@@ -15,7 +15,7 @@
       { k: 'dxf', nome: 'Planta (DXF)', feito: !!t, nota: t ? fs.length + ' finais' : '' },
       { k: 'pavs', nome: 'Pavimentos de cada final', feito: !!(t || {}).pavsOk || !!(t || {}).pavRef, nota: 'a planta traz só os dos títulos; complete os outros' },
       { k: 'ref', nome: 'Estrutura (IFC)', feito: !!(t || {}).ref, nota: (t || {}).ref ? t.ref.ok + ' de ' + t.ref.total + ' pilares' : 'dá a posição das instalações' },
-      { k: 'disc', nome: 'Instalações (IFC)', feito: tem.length > 0, nota: tem.length + ' de ' + ks.length + (sem.length && tem.length ? ', sem ' + sem.join(' e ') : '') },
+      { k: 'disc', nome: 'Instalações (IFC)', feito: tem.length > 0, nota: tem.length + ' de ' + ks.length + (sem.length && tem.length ? ', sem ' + sem.join(', ').replace(/, ([^,]*)$/, ' e $1') : '') },
       { k: 'contorno', nome: 'Conferir os contornos', feito: fs.length > 0 && conf === fs.length, nota: conf + ' de ' + fs.length },
       { k: 'cotas', nome: 'Propor as cotas', feito: fs.length > 0 && cot === fs.length, nota: cot + ' de ' + fs.length + ' finais' },
       { k: 'selo', nome: 'Preencher o selo', feito: !vazio.length, nota: vazio.length ? 'falta ' + vazio.join(', ') : '' }];

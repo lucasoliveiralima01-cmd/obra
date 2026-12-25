@@ -168,12 +168,12 @@
 
   /* imitação da API do jsPDF num canvas (mm → px), só o que a prancha usa */
   const IMGS = new Map();
-  function telaPdf(ctx, s, aoCarregar) {
+  function telaPdf(ctx, s, aoCarregar, papel) {   // papel: a cor do fundo, no lugar do branco dos miolos e do cinza das máquinas (tema escuro)
     let fs = 10, fonte = 'normal', lw = 0.2; const fonteMm = () => (fonte === 'bold' ? '700 ' : '400 ') + (fs * 0.3528) + 'px Helvetica, Arial, sans-serif'; const cor = v => Array.isArray(v) ? `rgb(${v.join(',')})` : `rgb(${v},${v},${v})`;
     const arg = a => a.length >= 3 ? [a[0], a[1], a[2]] : a[0];
     const imgs = IMGS;   // as mesmas imagens em todas as pré-visualizações: criar de novo a cada desenho recarregava e redesenhava sem parar
     return {
-      setLineWidth: v => { lw = v; }, setDrawColor: (...a) => { ctx.strokeStyle = cor(arg(a)); }, setFillColor: (...a) => { ctx.fillStyle = cor(arg(a)); }, setTextColor: (...a) => { ctx.__txt = cor(arg(a)); },
+      setLineWidth: v => { lw = v; }, setDrawColor: (...a) => { ctx.strokeStyle = cor(arg(a)); }, setFillColor: (...a) => { const c = cor(arg(a)); ctx.fillStyle = !papel ? c : c === 'rgb(255,255,255)' ? papel : c === 'rgb(236,236,236)' ? 'rgba(128,128,128,.25)' : c; }, setTextColor: (...a) => { ctx.__txt = cor(arg(a)); },
       setFont: (f, st) => { fonte = st || 'normal'; }, setFontSize: v => { fs = v; }, setLineDashPattern: (d) => ctx.setLineDash((d || []).map(v => v * s)),
       line: (a, b, c, d) => { ctx.lineWidth = Math.max(0.6, lw * s); ctx.beginPath(); ctx.moveTo(a * s, b * s); ctx.lineTo(c * s, d * s); ctx.stroke(); },
       rect: (x, y, w, h, st) => { ctx.lineWidth = Math.max(0.6, lw * s); if (st === 'F' || st === 'FD') ctx.fillRect(x * s, y * s, w * s, h * s); if (st !== 'F') ctx.strokeRect(x * s, y * s, w * s, h * s); },

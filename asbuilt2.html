@@ -553,16 +553,18 @@ function ligarLado(C, t) {
   C.querySelectorAll('.imp.off').forEach(l => l.onclick = () => toast('Importe antes a estrutura: é ela que dá a posição das instalações.')); C.querySelectorAll('[data-dfile]').forEach(i => i.classList.toggle('tem', !!(t.disc || {})[i.dataset.dfile]));
   $('fRef').onchange = async e => { const arq = e.target.files[0]; if (!arq) return; mD('Lendo ' + arq.name + '…');
     try { await leitores(); const ifc = await IFCReader.readIFC(await arq.text(), { keep: x => /^IFCCOLUMN/.test(x), mesh: () => false }), num = String(pavRef()), niv = X_.niveis(ifc).find(l => l.num === num);
-      if (!niv) throw new Error('não achei o ' + num + 'º pavimento no IFC.'); const enc = DI_.encaixar(base, ifc, niv, DXFLeitor); if (enc.erro) throw new Error('encaixe pelos pilares: ' + enc.erro + '.');
+      if (!niv) throw new Error('não achei o ' + num + 'º pavimento no IFC.'); const enc = DI_.encaixar(base, ifc, niv, DXFLeitor); if (enc.erro) throw new Error(enc.erro);
       t.ref = { M: enc.M, ok: enc.ok, total: enc.total, arquivo: arq.name }; t.pilares = DI_.pilaresPorPav(ifc, X_.niveis(ifc), num, enc.M, base); ED.dp = null; await salvarTipo(); toast('Posição encaixada: ' + enc.ok + ' de ' + enc.total + ' pilares.'); telaBase();
     } catch (er) { console.error(er); mD('Não foi possível: ' + (er.message || er), true); } };
-  C.querySelectorAll('[data-dfile]').forEach(inp => inp.onchange = async () => { const k = inp.dataset.dfile, arq = inp.files[0]; if (!arq) return; mD('Lendo ' + arq.name + '… (arquivos grandes levam alguns segundos)');
-    try { await leitores(); const num = String(pavRef()); let x;
+  C.querySelectorAll('[data-dfile]').forEach(inp => inp.onchange = async () => { let k = inp.dataset.dfile; const arq = inp.files[0]; if (!arq) return; mD('Lendo ' + arq.name + '… (arquivos grandes levam alguns segundos)');
+    try { await leitores(); const num = String(pavRef()), txt = await arq.text(), de = DI_.disciplinaDe(txt, k); let x;
+      if (de === 'obra') throw new Error('este arquivo parece ser de arquitetura ou de estrutura, não de ' + DI_.NOMES[k] + '. Nada foi trocado.');
+      if (de && de !== k) { if (!confirm('Este arquivo parece ser de ' + DI_.NOMES[de] + ', não de ' + DI_.NOMES[k] + '.\n\nImportar em ' + DI_.NOMES[de] + '?' + ((t.disc || {})[de] ? ' Ele entra no lugar do que já está lá.' : '') + ' (Cancelar: nada muda)')) { inp.value = ''; return mD('Nada foi trocado. O arquivo ' + arq.name + ' parece ser de ' + DI_.NOMES[de] + '.'); } k = de; }
       if (k === 'clima') {   // climatização: as peças e os tubos de cobre (o modelo traz suportes, furações e conexões aos milhares)
-        const dis = await IFCReader.readIFC(await arq.text(), { keep: (t, n) => /^IFCFLOWTERMINAL|^IFCBUILDINGELEMENTPROXY$|^IFCFLOWCONTROLLER/.test(t) || t === 'IFCFLOWSEGMENT' && /cobre/i.test(n || ''), mesh: () => false });
+        const dis = await IFCReader.readIFC(txt, { keep: (t, n) => /^IFCFLOWTERMINAL|^IFCBUILDINGELEMENTPROXY$|^IFCFLOWCONTROLLER/.test(t) || t === 'IFCFLOWSEGMENT' && /cobre/i.test(n || ''), mesh: () => false });
         x = DI_.climaDoNivel(dis, X_.niveis(dis), num); if (!x || !x.pontos.length) throw new Error('nenhuma peça de climatização no ' + num + 'º pavimento.');
         Object.assign(x, DI_.tubosClima(dis, x));
-      } else { const dis = await IFCReader.readIFC(await arq.text(), { mesh: () => false }), r = await X_.lerDisciplina(dis, X_.niveis(dis), k, { nome: arq.name });
+      } else { const dis = await IFCReader.readIFC(txt, { mesh: () => false }), r = await X_.lerDisciplina(dis, X_.niveis(dis), k, { nome: arq.name });
         x = r.por.get(num) || (r.por.size === 1 ? [...r.por.values()][0] : null);
         if (!x) throw new Error(r.por.size ? 'nenhum ponto no ' + num + 'º pavimento, o arquivo só tem pontos em: ' + [...r.por.keys()].join(', ') + '.' : 'nenhum ponto de ' + DI_.NOMES[k] + ' no arquivo.'); if (k === 'gas') Object.assign(x, DI_.tubosGas(dis, x)); if (k === 'hidraulica') Object.assign(x, DI_.tubosHid(dis, x, t.ref.M, t.finais, B.cortarSeg, t.disc && t.disc.clima && t.disc.clima.pontos.filter(q => q.k === 'evaporadora'))); }
       const piso = ((t.disc || (t.disc = {}))[k] || {}).piso; t.disc[k] = { arquivo: arq.name, nivel: x.nivel, piso, pontos: DI_.importar(x, t.ref.M, base, raster(), t.finais, B.dentro), ...(x.drenos ? { drenos: x.drenos } : {}) }; acertar(t);
@@ -627,8 +629,8 @@ const COR_DISC = { eletrica: [214, 150, 0], gas: [196, 70, 190], hidraulica: [30
 // tubulação (f.gas: trechos {pts: [[x, y]…], disc}; sem disc é gás, em amarelo, a cor das tubulações de gás natural: NR 26 / NBR 6493)
 const COR_TUBO_PDF = [222, 170, 0], RAIO_TUBO = 0.3;   // raio das curvas do tubo (m), se o trecho não tiver o seu
 const rgb = c => 'rgb(' + c.join(',') + ')', discTb = t => t.disc || 'gas', corDisc = k => k === 'gas' ? COR_TUBO_PDF : COR_DISC[k];
-// os tubos do desenho que estão à vista na aba Base: os de gás sempre, os outros com a camada deles
-const tubosVis = f => ((f && f.gas) || []).filter(t => !t.disc || (S.tipo.vis.disc || {})[t.disc]);
+// os tubos do desenho que estão à vista na aba Base: os da camada marcada; o gás desenhado sem IFC não tem camada e aparece sempre
+const tubosVis = f => ((f && f.gas) || []).filter(t => t.disc ? (S.tipo.vis.disc || {})[t.disc] : !(S.tipo.disc || {}).gas || (S.tipo.vis.disc || {}).gas !== false);
 // tubos que podem se ligar em T a este: os da mesma disciplina e do mesmo serviço; na climatização cada caminho é um só
 const irmaos = (t, f) => t.disc === 'clima' ? [t] : f.gas.filter(o => discTb(o) === discTb(t) && o.s === t.s);
 // raio de cada quina: t.rs é o próprio (arrastando o começo/fim da curva); em cima de um T não há curva
@@ -649,11 +651,11 @@ function desenharPecas(pdf, X, Y, f, u, tubos) { for (const [x, y, ux, uy, t] of
 function desenharTubos(c, f, tubos) { tubos = DI_.naOrdem(tubos.filter(t => t.pts.length > 1)).reverse(); if (!tubos.length) return;
   for (const t of tubos) { const sel = S.aba === 'base' && ED.sel.has(t.id);
     c.strokeStyle = sel ? tok('--sel') : rgb(DI_.corTubo(t)); c.lineWidth = sel ? 4 : t.disc === 'hidraulica' ? 1.8 : 3; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath(); ptsTubo(t, f).forEach((q, i) => i ? c.lineTo(SX(q[0]), SY(q[1])) : c.moveTo(SX(q[0]), SY(q[1]))); c.stroke(); }
-  c.save(); desenharPecas(PR.telaPdf(c, 1), SX, SY, f, Math.max(3.5, Math.min(9, S.view.s * 0.035)), tubos); c.restore(); }
+  c.save(); desenharPecas(PR.telaPdf(c, 1, null, tok('--plan-bg')), SX, SY, f, Math.max(3.5, Math.min(9, S.view.s * 0.035)), tubos); c.restore(); }
 function desenharTubosPdf(pdf, X, Y, f, tubos) { pdf.setLineWidth(0.5); for (const t of DI_.naOrdem(tubos).reverse()) { pdf.setDrawColor(...DI_.corTubo(t)); const q = ptsTubo(t, f); for (let i = 1; i < q.length; i++) pdf.line(X(q[i - 1][0]), Y(q[i - 1][1]), X(q[i][0]), Y(q[i][1])); } desenharPecas(pdf, X, Y, f, 0.9, tubos); }
 const segsTubos = tubos => tubos.flatMap(t => t.pts.slice(1).map((q, i) => [...t.pts[i], ...q]));
 function desenharDiscTela(c, f, todo, uni, selId, so) {
-  const t = S.tipo; if (!t || !t.disc) return; const tp = PR.telaPdf(c, 1, () => {}), kk = Math.max(0.7, Math.min(6, S.view.s * 0.05)), PTt = mm => mm * 1.3 / 0.3528;
+  const t = S.tipo; if (!t || !t.disc) return; const tp = PR.telaPdf(c, 1, () => {}, tok('--plan-bg')), kk = Math.max(0.7, Math.min(6, S.view.s * 0.05)), PTt = mm => mm * 1.3 / 0.3528;
   for (const k of Object.keys(t.disc)) { if (so ? so !== k : !(t.vis.disc || {})[k]) continue;
     const orig = DI_.pontosDisc(t, k).filter(p => todo || !f || p.final === f.final), ed = uni && uni.ed && uni.ed[k];
     // comparar (só na tela): o projeto transparente por baixo e um tracejado até onde o ponto foi
@@ -1329,7 +1331,7 @@ function destacar(c, r) { const ct = itemMedir(); if (!ct) return; const cor = t
     c.beginPath(); for (const [q, w] of [[ct.cota.a, A], [ct.cota.b, Z]]) { c.moveTo(SX(q[0]), SY(q[1])); c.lineTo(...w); } traco(2, cor); c.beginPath(); c.moveTo(...A); c.lineTo(...Z); traco(10, fundo); traco(5, cor);
     c.fillStyle = cor; for (const q of [A, Z]) { c.beginPath(); c.arc(q[0], q[1], 7, 0, 7); c.fill(); traco(2, fundo); }
     x = (A[0] + Z[0]) / 2; y = (A[1] + Z[1]) / 2; dx = -(Z[1] - A[1]) / L; dy = (Z[0] - A[0]) / L; if (dy > 0.01 || (Math.abs(dy) <= 0.01 && dx < 0)) { dx = -dx; dy = -dy; } }
-  else { const p = ct.ponto, d = p.dir || [0, 1]; DI_.desenharPontos(PR.telaPdf(c, 1, () => {}), SX, SY, [p], null, AP_, Math.max(1.6, Math.min(6, S.view.s * 0.05)), () => 0.01, COR_DISC[S.camada], p.id);
+  else { const p = ct.ponto, d = p.dir || [0, 1]; DI_.desenharPontos(PR.telaPdf(c, 1, () => {}, tok('--plan-bg')), SX, SY, [p], null, AP_, Math.max(1.6, Math.min(6, S.view.s * 0.05)), () => 0.01, COR_DISC[S.camada], p.id);
     x = SX(p.x) + d[0] * 11; y = SY(p.y) - d[1] * 11; c.beginPath(); c.arc(x, y, 24, 0, 7); traco(8, fundo); traco(4, cor); dx = d[0]; dy = -d[1]; }
   c.font = '700 18px ' + tok('--f-mono'); const t = String(ct.proj ?? '?'), w = c.measureText(t).width + 16, h = 28, af = (ct.cota ? 10 : 30) + Math.abs(dx) * w / 2 + Math.abs(dy) * h / 2;
   const cx = Math.max(w / 2 + 4, Math.min(r.width - w / 2 - 4, x + dx * af)), cy = Math.max(h / 2 + 4, Math.min(r.height - h / 2 - 4, y + dy * af));

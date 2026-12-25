@@ -209,3 +209,57 @@ test('silhueta das máquinas: do tamanho delas (L x P), a frente para onde sai o
   D.porTubos(t, 'clima', { tubos: [{ ev: 'e', cd: 'c', d: [], pts: [[2, 3], [10.4, 3], [10.4, 4.7]], sobe: [] }] }, [1, 0, 0, 1, 0, 0]); const P = t.finais[0].gas[0].pts, f = P[P.length - 1];
   assert.ok(Math.abs(f[0] - 9.592) < 0.002 && f[1] > 4.837 && f[1] < 5.1, 'termina na tampa: ' + f); assert.ok(P.slice(0, -1).every(q => q[1] < 4.808), 'por fora da máquina');
 });
+
+test('disciplina do arquivo: pelos nomes das peças; arquitetura e estrutura não são instalação; na dúvida não palpita', () => {
+  const ifc = (tipo, nome, n) => Array.from({ length: n }, (_, i) => `#${i + 1}= ${tipo}('g${i}',#18,'${nome}:x',$);`).join('\n');
+  const ele = ifc('IFCFLOWSEGMENT', 'Conduite sem conex\\X\\F5es', 9), hid = ifc('IFCFLOWFITTING', 'UnMEP_CON_AF_PVC_Joelho', 9), gas = ifc('IFCFLOWFITTING', 'G\\X\\C1S_Cotovelo', 9), cli = ifc('IFCBUILDINGELEMENTPROXY', 'B2P-UNIDADE CONDENSADORA', 9), obra = ifc('IFCWALLSTANDARDCASE', 'Parede com tomada baixa', 30);
+  assert.deepStrictEqual([ele, hid, gas, cli, obra, ''].map(t => D.disciplinaDe(t)), ['eletrica', 'hidraulica', 'gas', 'clima', 'obra', null]);
+  assert.strictEqual(D.disciplinaDe(gas + ifc('IFCFLOWFITTING', 'PVC Esgoto_Luva', 2), 'hidraulica'), 'gas', 'o tubo de ventilação do gás não faz dele hidráulica');
+  assert.strictEqual(D.disciplinaDe(ele + hid + obra, 'hidraulica'), 'hidraulica', 'arquivo com várias juntas: vale onde o usuário importou');
+});
+
+test('hidráulica: o ramal que passa pela parede do vizinho é de quem tem as pontas; a saída da pia atrás do armário de hidrômetros fica', () => {
+  const quad = (a, b) => [[a, 0], [b, 0], [b, 5], [a, 5]], finais = [{ final: '01', poly: quad(0, 5) }, { final: '02', poly: quad(5, 10) }], pvc = 'Tubo PVC Marrom Soldável';
+  // 3 m dentro do 01, 1 m no 02, onde estão a saída e o registro
+  const dis = ifcTubos([{ id: 1, tipo: T, nome: pvc, portas: [[2, -1, 0.5], [2, 1, 0.5]], d: 0.025, serv: 'Água Fria' }, { id: 2, tipo: C, nome: 'Joelho', portas: [[2, 1, 0.5], [2.02, 1, 0.5]], serv: 'Água Fria' }, { id: 3, tipo: T, nome: pvc, portas: [[2.02, 1, 0.5], [6, 1, 0.5]], d: 0.025, serv: 'Água Fria' }], [[1, 1, 2, 0], [2, 1, 3, 0]]);
+  const h = x => ({ k: 'hidrometro', x, y: -0.3, z0: 1, z1: 1.1, conteudo: '', circ: [] }), pia = { id: 'pia', k: 'agua', aparelho: 'Pia', x: 8, y: 0.1, z0: 0.5, z1: 0.6, conteudo: 'Água fria, Pia', circ: [] };
+  const x = { nivel: { elev: 0 }, pontos: [h(7.8), h(8), h(8.2), pia, { ...pia, id: 'solta', aparelho: undefined }] }, r = D.tubosHid(dis, x, [1, 0, 0, 1, 0, 0], finais, B.cortarSeg);
+  assert.deepStrictEqual([...new Set(r.tubos.map(t => t.final))], ['02']); assert.deepStrictEqual(x.pontos.map(p => p.id).filter(i => i === 'pia' || i === 'solta'), ['pia']);
+});
+
+test('importar: o contorno vence a rede, menos no dreno; a água da bacia no piso fica sem altura e para medir', () => {
+  const b = base(), fs = B.proporFinais(b), p = (id, k, z) => ({ id, k, x: 2, y: 4.5, z0: z, z1: z, apto: fs[1].final, conteudo: '', circ: [] });
+  const [ag, dr, bc] = D.importar({ soDentro: true, nivel: { elev: 0 }, pontos: [p('a', 'agua', 1.8), p('d', 'dreno', 2), p('b', 'agua', 0)] }, [1, 0, 0, 1, 0, 0], b, B.raster(b, 0.05), fs, B.dentro);
+  assert.deepStrictEqual([ag.final, dr.final], [fs[0].final, fs[1].final]); assert.deepStrictEqual([ag.h, ag.medir, bc.h, bc.medir], [180, undefined, null, 1]);
+});
+
+test('tubo que segue para fora: só a ponta cortada no contorno, sem ponto nem ligação ali; a prumada logo depois do ramal conta', () => {
+  const poly = [[0, 0], [5, 0], [5, 5], [0, 5]], t = (...pts) => ({ s: 'agua', pts }), f = (ts, ps) => D.pontasFora(ts, poly, ps || []).map(q => q.slice(0, 4));
+  assert.deepStrictEqual(f([t([1, 1], [4.92, 1])]), [[4.92, 1, 1, 0]]); assert.deepStrictEqual(f([t([1, 1], [4.92, 1])], [{ x: 4.95, y: 1 }]), []);
+  assert.deepStrictEqual(f([t([1, 1], [4.92, 1]), t([4.92, 1], [4, 2])]), [], 'emenda em outro tubo não é saída');
+  assert.strictEqual(f([t([3, 2], [3, -0.08]), t([1, 1], [1, -0.033], [3, -0.033], [3, 2])]).length, 1, 'passou do ramal: a prumada segue');
+});
+
+test('símbolos: interfone, tomada, monocomando e registro não se confundem nem girados; legenda da gordura e da grelha no forro', () => {
+  const AP = globalThis.AsBuiltPrancha, forma = p => { const o = []; AP.simbNBR(new Proxy({}, { get: (_, k) => (...a) => { if (k === 'circle') o.push('c' + a[2].toFixed(1) + a[3]); if (k === 'lines') o.push('l' + a[0].length + a[4]); } }), p, 0, 0, [1, 0], 1, [0, 0, 0]); return o.sort().join(); };
+  const fs = [{ k: 'interfone', h: 150 }, { k: 'tomada', conteudo: 'Tomada 2P+T 10A', h: 111 }, { k: 'registro', conteudo: 'Registro monocomando', h: 110 }, { k: 'registro', conteudo: 'Registro de gaveta', h: 181 }].map(p => forma({ conteudo: '', ...p }));
+  assert.strictEqual(new Set(fs).size, 4, fs.join(' | '));
+  assert.deepStrictEqual(AP.legendaNBR([{ k: 'esgoto', s: 'gordura', conteudo: '', h: 39 }, { k: 'ventilacao', conteudo: 'Grelha de ventilação no forro', h: null }]).map(i => i.t), ['Esgoto da pia de cozinha (gordura)', 'Grelha de ventilação no forro']);
+});
+
+test('elétrica: o número fica mais perto do seu símbolo que dos outros, ou ganha fio; a luz do teto sai de cima da tomada; circuitos explicados', () => {
+  const AP = globalThis.AsBuiltPrancha, tm = (id, x, y, h, circ, dir) => ({ id, k: 'tomada', conteudo: 'Tomada 2P+T 20A', x, y, h, circ, dir });
+  const pilha = [tm('a', 0, 0, 71, '5,6, 9,10', [0, -1]), tm('b', 0.05, 0, 72, '9', [0, -1]), tm('c', 0.02, 0, 191, '11', [0, -1]), tm('d', 0.2, 0, 111, '4', [0, -1]), tm('e', 0.22, 0, 112, '4', [0, -1]), tm('f', 0.6, -0.1, 171, '7,8', [0, -1]), tm('g', 0.6, -0.1, 113, '4', [0, -1])], luz = { id: 'l', k: 'luz', x: 2.0, y: -0.1, dir: [0, -1], conteudo: '', h: null }, tb = tm('t', 2, 0, 114, '3', [0, -1]);
+  const txt = [], fios = [], cs = [], pdf = o => new Proxy({}, { get: (_, k) => k === 'text' ? (t, x, y) => o.push([String(t), x, y]) : k === 'getTextWidth' ? t => t.length * 1.4 : k === 'splitTextToSize' ? t => String(t).split('\n') : k === 'line' ? (...a) => fios.push(a) : k === 'circle' ? (x, y, r) => cs.push([x, y, r]) : () => {} });
+  D.desenharPontos(pdf(txt), x => x * 33, y => -y * 33, pilha.concat(tb, luz), null, AP, 1, mm => mm);
+  assert.strictEqual(txt.length, 8); assert.ok(txt.some(t => t[0] === '71 C5,6/9,10'));
+  const teto = cs.reduce((m, c) => c[2] > m[2] ? c : m), tomada = cs.filter(c => c !== teto && Math.abs(c[0] - 66) < 3); assert.ok(tomada.length && tomada.every(c => Math.hypot(c[0] - teto[0], c[1] - teto[1]) > teto[2] + c[2]), 'luz em cima da tomada');
+  const leg = []; D.desenharLegenda(pdf(leg), 0, 0, 56, pilha, AP, mm => mm, '', 200, []); const s = leg.map(q => q[0]).join(' '); assert.match(s, /C5,6: um circuito só, que ocupa as posições 5 e 6 do quadro\./); assert.match(s, /Barra: a caixa tem mais de um circuito\./);
+  assert.deepStrictEqual(D.naOrdem([{ s: 'dreno' }, { s: 'agua-quente' }, { s: 'gordura' }, { s: 'agua' }]).map(t => t.s), ['agua', 'agua-quente', 'gordura', 'dreno']);
+});
+
+test('bacia no piso não toma a saída da ducha higiênica na parede', () => {
+  require('../asbuilt-extrator.js'); const X = globalThis.AsBuiltExtrator, q = (id, tipo, nome, z) => ({ id, tipo, nome, portas: [[id / 100, 1, z]], serv: 'Água Fria' });
+  const dis = Object.assign(ifcTubos([q(1, C, 'UnMEP_CON_AF_PVC_Joelho 90° com Bucha de Latao:UnMEP:1', 0.36), q(2, 'IFCFLOWTERMINAL', 'UnMEP_PH_AF_Peça Genérica de Piso:BS - Bacia sanitária:2', 0), q(12, 'IFCFLOWTERMINAL', 'UnMEP_PH_AF_Ducha Higiênica:UnMEP:3', 0.4), q(20, T, 'Tubo', 0.3), q(21, T, 'Tubo', 0.3), q(22, T, 'Tubo', 0.3)], []), { storeys: [{ id: 1, name: '4', elev: 0 }] });
+  return X.lerDisciplina(dis, [{ num: '4', nome: '4', elev: 0 }], 'hidraulica').then(r => { const ps = r.por.get('4').pontos; assert.deepStrictEqual(ps.map(p => [p.z0 > 0.2, /bacia/i.test(p.conteudo), /ducha/i.test(p.conteudo)]), [[true, false, true], [false, true, false]]); });
+});
