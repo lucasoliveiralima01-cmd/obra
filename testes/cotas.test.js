@@ -46,6 +46,16 @@ test('dois cômodos com o mesmo nome: a cota diz qual é; o nome que não repete
   assert.deepStrictEqual([...new Set(cs.map(c => c.amb))].sort(), ['BANHO 1', 'BANHO 2', 'ESTAR']); assert.ok(cs.filter(c => c.amb === 'BANHO 1').every(c => c.a[0] < 3), 'da esquerda para a direita');
 });
 
+test('arrumar: cota arrastada, movida ou criada à mão (mao) não sai do lugar; as outras saem', () => {
+  const b = B.montarBase(DXFLeitor.lerDXF(G.dxf())), [f] = B.proporFinais(b), r = B.recorteFinal(b, f.poly), segs = r.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs);
+  const R = B.raster(b, 0.05), roda = (ja, arrumar) => C.propor(R, f.poly, segs, b.textos, B.dentro, [], [], [], ja, arrumar), cs = roda(), copia = () => JSON.parse(JSON.stringify(cs)), lugar = c => JSON.stringify([c.a, c.b, c.off, c.t]);
+  // cada uma 12 cm para o lado, como arrastando
+  const arrasta = c => { const { n } = C.linha(c); c.a = c.a.map((v, i) => v + n[i] * 0.12); c.b = c.b.map((v, i) => v + n[i] * 0.12); }, sem = copia(), com = copia(); sem.forEach(arrasta); com.forEach(c => { arrasta(c); c.mao = 1; });
+  const s0 = sem.map(lugar), c0 = com.map(lugar), s1 = roda(sem, true), c1 = roda(com, true);
+  assert.ok(sem.some((c, i) => lugar(c) !== s0[i]), 'sem a marca, o Arrumar põe de volta'); assert.deepStrictEqual(com.map(lugar), c0, 'com a marca, nenhuma sai do lugar');
+  assert.deepStrictEqual(c1.filter(c => c.mao).map(c => c.id).sort(), cs.map(c => c.id).sort(), 'os ids ficam'); assert.strictEqual(roda(com).filter(c => c.mao).map(lugar).sort().join(), c0.slice().sort().join(), 'Propor também não move');
+});
+
 test('número da cota na folha: sai de cima da parede e de outro número, e a linha não muda', () => {
   const txt = [], ls = [], pdf = new Proxy({}, { get: (o, k) => k === 'text' ? (t, x, y) => txt.push([t, x, y]) : k === 'line' ? (...a) => ls.push(a) : () => {} }), a = C.nova([0, 0], [60, 0], 0), b = C.nova([30, -40], [30, 40], 0);
   C.desenharPdf(pdf, v => v, v => v, [a, b], null, null, { paredes: [[30, -3.5, 30, -1]] }); const [x, y] = txt[0].slice(1); assert.ok(Math.abs(x - 30) > 5 && y < 0, 'fora da parede: ' + x); assert.ok(ls.some(l => l.join() === '0,0,60,0'), 'a linha fica');

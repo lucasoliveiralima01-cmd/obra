@@ -65,7 +65,7 @@ srv.listen(0, async () => {
     if (noBanco().medidas[id1] !== 251 || noBanco().reg['m|' + id1][1] !== 'ana@teste') falha('a correção da ana foi desfeita: ' + JSON.stringify(noBanco())); else console.log('correção mantida, com quem mediu:', noBanco().reg['m|' + id1].join(' '));
     // as duas editam a Base ao mesmo tempo: finais diferentes se somam; no mesmo final, a que ficou de fora vai para as versões anteriores
     const zlib = require('zlib'), tipoBanco = () => JSON.parse(zlib.gunzipSync(Buffer.from(ARQ.get(REG.get('ab2/tipoA').asset)))), rot = f => (tipoBanco().finais.find(g => g.final === f).rotulo || {}).x;
-    const titulo = async (p, f, vezes) => { await p.click('[data-aba=base]'); await p.click(`[data-fin="${f}"]`); await p.click('[data-ferr=titulo]'); const r = await p.locator('#cv').boundingBox(); await p.mouse.click(r.x + r.width * (0.4 + 0.05 * vezes), r.y + r.height / 2); };   // muda o lugar do título: é de cada final
+    const titulo = async (p, f, vezes) => { await p.click('[data-aba=base]'); await p.click(`[data-fin="${f}"]`); if (!await p.isVisible('[data-ferr=titulo]')) await p.click('[data-pasta=mais]'); await p.click('[data-ferr=titulo]'); const r = await p.locator('#cv').boundingBox(); await p.mouse.click(r.x + r.width * (0.4 + 0.05 * vezes), r.y + r.height / 2); };   // muda o lugar do título: é de cada final
     await titulo(ana, '01', 1); await titulo(bia, '02', 2);
     if (await espera(() => rot('01') != null && rot('02') != null, 'as edições das duas em finais diferentes não se somaram: ' + rot('01') + ' ' + rot('02'))) console.log('Base: edições das duas no banco');
     await titulo(bia, '01', 3); await titulo(ana, '01', 2);
