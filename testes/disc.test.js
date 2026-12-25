@@ -263,3 +263,36 @@ test('bacia no piso não toma a saída da ducha higiênica na parede', () => {
   const dis = Object.assign(ifcTubos([q(1, C, 'UnMEP_CON_AF_PVC_Joelho 90° com Bucha de Latao:UnMEP:1', 0.36), q(2, 'IFCFLOWTERMINAL', 'UnMEP_PH_AF_Peça Genérica de Piso:BS - Bacia sanitária:2', 0), q(12, 'IFCFLOWTERMINAL', 'UnMEP_PH_AF_Ducha Higiênica:UnMEP:3', 0.4), q(20, T, 'Tubo', 0.3), q(21, T, 'Tubo', 0.3), q(22, T, 'Tubo', 0.3)], []), { storeys: [{ id: 1, name: '4', elev: 0 }] });
   return X.lerDisciplina(dis, [{ num: '4', nome: '4', elev: 0 }], 'hidraulica').then(r => { const ps = r.por.get('4').pontos; assert.deepStrictEqual(ps.map(p => [p.z0 > 0.2, /bacia/i.test(p.conteudo), /ducha/i.test(p.conteudo)]), [[true, false, true], [false, true, false]]); });
 });
+
+test('tubos sobrepostos de sistemas diferentes saem lado a lado; a ponta volta ao ponto; o dado não muda', () => {
+  const fria = { s: 'agua', pts: [[0, 0], [5, 0], [5, 3]] }, quente = { s: 'agua-quente', pts: [[0, 0.01], [5.01, 0.01], [5.01, 3]] }, ramal = { s: 'agua-quente', pts: [[2, 0.01], [2, -2]] }, antes = JSON.stringify([fria, quente, ramal]);
+  const [a, b, c] = D.ladoALado([fria, quente, ramal], [{ x: 5.01, y: 3 }], 0.1), vao = (p, i, j) => Math.abs(p[i][j] - a.pts[i][j]);
+  assert.deepStrictEqual(a.pts, fria.pts, 'a primeira da ordem não anda'); assert.ok(vao(b.pts, 0, 1) > 0.097 && vao(b.pts, 2, 0) > 0.097, 'paralelas a 1 mm no papel'); assert.strictEqual(b.pts.length, 3);
+  assert.deepStrictEqual(b.fim, [5.01, 3]); assert.strictEqual(b.ini, null); assert.ok(Math.abs(c.pts[0][1] - b.pts[0][1]) < 1e-9, 'o ramal acompanha o tubo de onde sai'); assert.strictEqual(JSON.stringify([fria, quente, ramal]), antes);
+  const so = D.ladoALado([fria, { s: 'agua-quente', pts: [[0, 1], [4, 1]] }], [], 0.1); assert.deepStrictEqual(so[1].pts, [[0, 1], [4, 1]], 'longe um do outro: ninguém anda');
+});
+
+test('segue para fora: dois ramais saindo juntos dão um sinal; quem acaba na coluna do vizinho e quem acaba fora do contorno também seguem', () => {
+  const poly = [[0, 0], [5, 0], [5, 5], [0, 5]], t = (...pts) => ({ s: 'agua', pts }), n = (ts, vz) => D.pontasFora(ts, poly, [], vz).length;
+  assert.strictEqual(n([t([2, 2], [2, 0.03]), t([3, 2], [2, 2.5], [2, 0.03])]), 1); assert.strictEqual(n([t([1, 1], [4.7, 1])]), 0, 'ponta no meio do apartamento'); assert.strictEqual(n([t([1, 1], [4.7, 1])], [t([4.95, 1], [6, 1])]), 1); assert.strictEqual(n([t([4, 1], [5.9, 1])]), 1);
+});
+
+test('dreno da condensadora: a conexão com rosca no piso da laje vira espera; a ponta sem rosca, não', () => {
+  const finais = [{ final: '01', poly: [[0, 0], [5, 0], [5, 5], [0, 5]] }], pvc = 'Tubo PVC Marrom Soldável', ver = nome => { const x = { nivel: { elev: 0 }, pontos: [] };
+    D.tubosHid(ifcTubos([{ id: 1, tipo: T, nome: pvc, portas: [[1, 1, 2.2], [4, 1, 0.05]], d: 0.025, serv: 'Dreno' }, { id: 2, tipo: C, nome, portas: [[4, 1, 0.05], [4.02, 1, 0.05]], serv: 'Dreno' }], [[1, 1, 2, 0]]), x, [1, 0, 0, 1, 0, 0], finais, B.cortarSeg); return x.pontos.filter(p => /condensadora/.test(p.conteudo)).map(p => [p.k, p.apto, Math.round(p.x)]); };
+  assert.deepStrictEqual(ver('Joelho 90° com Rosca'), [['dreno', '01', 4]]); assert.deepStrictEqual(ver('Joelho 90°'), []);
+});
+
+test('gás: o regulador do abrigo sai ligado ao tubo, com as duas pontas emendadas nele', () => {
+  const nome = 'Tubo Multicamada', dis = ifcTubos([{ id: 1, tipo: T, nome, portas: [[1, 1, 0.5], [2.95, 1, 0.5]], d: 0.02 }, { id: 2, tipo: T, nome, portas: [[3.05, 1, 0.5], [4, 1, 0.5]], d: 0.02 }], []);
+  const r = D.tubosGas(dis, { nivel: { elev: 0 }, pontos: [{ id: 'r', k: 'regulador', x: 3, y: 1, z0: 0.4, z1: 0.6 }] });
+  assert.strictEqual(r.tubos.length, 2); assert.ok(r.tubos.every(t => t.gas === 'r' && t.pts.some(p => Math.hypot(p[0] - 3, p[1] - 1) < 1e-6)));
+});
+
+test('a fila de símbolos não sai do lugar por causa do nome do cômodo; a caixa dela é informada para o nome desviar; bacia explicada na legenda', () => {
+  const AP = globalThis.AsBuiltPrancha, tm = (id, h) => ({ id, k: 'tomada', conteudo: 'Tomada 2P+T 20A', x: 0, y: 0, h, circ: '4', dir: [0, -1] }), ps = [tm('a', 31), tm('b', 71)], X = x => x * 33, Y = y => -y * 33;
+  const riscos = cheio => { const o = []; D.desenharPontos(new Proxy({}, { get: (_, k) => k === 'getTextWidth' ? t => t.length * 1.4 : k === 'circle' ? (x, y) => o.push(x + ',' + y) : () => {} }), X, Y, ps, null, AP, 1, mm => mm, null, null, [], cheio); return o.join(); };
+  assert.ok(riscos([])); assert.strictEqual(riscos([[-8, 1, 8, 5]]), riscos([]));
+  const f = D.filas(X, Y, ps, AP, 1); assert.strictEqual(f.length, 1); assert.ok(f[0][3] - f[0][1] > 6, 'a caixa cobre os dois símbolos');
+  const leg = []; D.desenharLegenda(new Proxy({}, { get: (_, k) => k === 'text' ? t => leg.push(String(t)) : k === 'splitTextToSize' ? t => [t] : k === 'getTextWidth' ? () => 1 : () => {} }), 0, 0, 56, [{ id: 'w', k: 'agua', s: 'agua', x: 0, y: 0, h: null, medir: 1, conteudo: 'Bacia', dir: [0, 1] }], AP, mm => mm, '', 200, []); assert.match(leg.join(' '), /bacia: a saída fica junto ao piso/);
+});

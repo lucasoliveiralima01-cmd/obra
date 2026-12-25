@@ -628,11 +628,17 @@ function desenhar() {
     if (SNAP) { c.strokeStyle = tok('--accent'); c.beginPath(); c.arc(SX(SNAP[0]), SY(SNAP[1]), 9, 0, 7); c.stroke(); } }
 }
 // Medições no computador: anel em volta do ponto da vez
-function marcarPonto(c, f) { const it = itensCampo(f, uniSel()).find(k => k.id === S.cotaSel), p = it && it.ponto; if (!p) return; const d = p.dir || [0, 1]; c.beginPath(); c.arc(SX(p.x) + d[0] * 11, SY(p.y) - d[1] * 11, 20, 0, 7); c.lineWidth = 7; c.strokeStyle = tok('--plan-bg'); c.stroke(); c.lineWidth = 3; c.strokeStyle = tok('--sel'); c.stroke(); }
+// a marca da máquina vai em volta dela, para não cobrir a potência
+function emVolta(c, p) { if (!/^(evapora|condensa)dora$/.test(p.k)) return false; const q = DI_.maquina(p).q, xs = q.map(v => SX(v[0])), ys = q.map(v => SY(v[1])), x = Math.min(...xs) - 2, y = Math.min(...ys) - 2; c.rect(x, y, Math.max(...xs) + 2 - x, Math.max(...ys) + 2 - y); return true; }
+function marcarPonto(c, f) { const it = itensCampo(f, uniSel()).find(k => k.id === S.cotaSel), p = it && it.ponto; if (!p) return; const d = p.dir || [0, 1]; c.beginPath(); if (!emVolta(c, p)) { c.arc(SX(p.x) + d[0] * 11, SY(p.y) - d[1] * 11, 20, 0, 7); c.lineWidth = 7; c.strokeStyle = tok('--plan-bg'); c.stroke(); } c.lineWidth = 3; c.strokeStyle = tok('--sel'); c.stroke(); }
 // pontos das disciplinas na tela, com os símbolos da prancha (telaPdf em px). so: só esta disciplina (Medições)
 const COR_DISC = { eletrica: [214, 150, 0], gas: [196, 70, 190], hidraulica: [30, 160, 205], clima: DI_.COR_CLIMA };
 // tubulação (f.gas: trechos {pts: [[x, y]…], disc}; sem disc é gás, em amarelo, a cor das tubulações de gás natural: NR 26 / NBR 6493)
 const COR_TUBO_PDF = [222, 170, 0], RAIO_TUBO = 0.3;   // raio das curvas do tubo (m), se o trecho não tiver o seu
+// no tema escuro as cores de papel somem no fundo: clareia as escuras. telaDisc: a telaPdf da planta, com o fundo dela
+const noEscuro = () => parseInt(tok('--plan-bg').slice(1, 3), 16) < 128;
+const clarear = c => { const l = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2], k = l < 175 ? (175 - l) / (255 - l) : 0; return c.map(v => Math.round(v + (255 - v) * k)); };
+function telaDisc(c) { const p = PR.telaPdf(c, 1, () => {}, tok('--plan-bg')); if (noEscuro()) for (const k of ['setDrawColor', 'setFillColor', 'setTextColor']) { const f = p[k]; p[k] = (...a) => a.length === 3 ? f(...clarear(a)) : f(...a); } return p; }
 const rgb = c => 'rgb(' + c.join(',') + ')', discTb = t => t.disc || 'gas', corDisc = k => k === 'gas' ? COR_TUBO_PDF : COR_DISC[k];
 // os tubos do desenho que estão à vista na aba Base: os da camada marcada; o gás desenhado sem IFC não tem camada e aparece sempre
 const tubosVis = f => ((f && f.gas) || []).filter(t => t.disc ? (S.tipo.vis.disc || {})[t.disc] : !(S.tipo.disc || {}).gas || (S.tipo.vis.disc || {}).gas !== false);
@@ -649,19 +655,22 @@ function desenharT(pdf, x, y, dirs, u) { const ret = (d, a, b, h, st) => { const
   pdf.setDrawColor(70, 50, 0); pdf.setFillColor(...COR_TUBO_PDF); pdf.setLineWidth(0.15 * u); for (const d of dirs) ret(d, -0.6, 1.6, 0.6, 'FD'); for (const d of dirs) ret(d, -0.5, 1.6, 0.5, 'F'); for (const d of dirs) ret(d, 1.4, 2.1, 0.9, 'FD'); }
 function desenharJoelho(pdf, x, y, u) { pdf.setDrawColor(70, 50, 0); pdf.setFillColor(...COR_TUBO_PDF); pdf.setLineWidth(0.15 * u); pdf.circle(x, y, 0.95 * u, 'FD'); pdf.setFillColor(70, 50, 0); pdf.circle(x, y, 0.3 * u, 'F'); }
 // na climatização as pontas são sempre as máquinas
-const foraDe = (f, tubos) => DI_.pontasFora(tubos.filter(t => t.pts.length > 1 && t.disc !== 'clima'), f.poly, [...new Set(tubos.map(t => t.disc || 'gas'))].flatMap(k => ((S.tipo.disc || {})[k] || { pontos: [] }).pontos.filter(q => q.final === f.final)));
+const pontosTb = (f, tubos) => [...new Set(tubos.map(discTb))].flatMap(k => ((S.tipo.disc || {})[k] || { pontos: [] }).pontos.filter(q => q.final === f.final));
+const foraDe = (f, tubos) => DI_.pontasFora(tubos.filter(t => t.pts.length > 1 && t.disc !== 'clima'), f.poly, pontosTb(f, tubos), S.tipo.finais.flatMap(g => g === f ? [] : (g.gas || []).filter(t => t.disc && t.disc !== 'clima' && t.pts.length > 1)));
+// o caminho de cada tubo no desenho: sistemas diferentes lado a lado (d: metros), voltando ao ponto certo nas pontas; parados: os que não andam (selecionados)
+const caminhos = (f, tubos, d, parados) => { const l = DI_.ladoALado(tubos, pontosTb(f, tubos), d); return new Map(tubos.map((t, i) => { const m = parados && parados.has(t.id) ? { pts: t.pts } : l[i], q = ptsTubo(Object.assign({}, t, { pts: m.pts }), f); return [t, { v: m.pts, q: [...(m.ini ? [m.ini] : []), ...q, ...(m.fim ? [m.fim] : [])] }]; })); };
 // T e joelho do gás; nas outras disciplinas, o símbolo de onde o tubo desce ou sobe na parede
-function desenharPecas(pdf, X, Y, f, u, tubos) { for (const [x, y, ux, uy, t] of foraDe(f, tubos)) DI_.desenharQuebra(pdf, X(x), Y(y), ux, uy, DI_.corTubo(t), u);
+function desenharPecas(pdf, X, Y, f, u, tubos, cam) { for (const [x0, y0, ux, uy, t] of foraDe(f, tubos)) { const v = cam.get(t).v, [x, y] = t.pts[0][0] === x0 && t.pts[0][1] === y0 ? v[0] : v[v.length - 1]; DI_.desenharQuebra(pdf, X(x), Y(y), ux, uy, DI_.corTubo(t), u); }
   if (tubos.some(t => !t.disc)) { for (const k of ED_.conexoes(DI_.tubosDe(f, 'gas')).tes) desenharT(pdf, X(k.p[0]), Y(k.p[1]), k.dirs, u); for (const p of joelhos(f)) desenharJoelho(pdf, X(p[0]), Y(p[1]), u); }
-  for (const t of tubos) for (const v of t.sobe || []) { const q = DI_.naLinha(ptsTubo(t, f), v); if (q) DI_.desenharSobe(pdf, X(q[0]), Y(q[1]), DI_.corTubo(t), u); } }
-function desenharTubos(c, f, tubos) { tubos = DI_.naOrdem(tubos.filter(t => t.pts.length > 1)).reverse(); if (!tubos.length) return;
+  for (const t of tubos) for (const v of t.sobe || []) { const q = DI_.naLinha(cam.get(t).q, v); if (q) DI_.desenharSobe(pdf, X(q[0]), Y(q[1]), DI_.corTubo(t), u); } }
+function desenharTubos(c, f, tubos) { tubos = DI_.naOrdem(tubos.filter(t => t.pts.length > 1)).reverse(); if (!tubos.length) return; const cam = caminhos(f, tubos, 4 / S.view.s, S.aba === 'base' ? ED.sel : null), escuro = noEscuro();
   for (const t of tubos) { const sel = S.aba === 'base' && ED.sel.has(t.id);
-    c.strokeStyle = sel ? tok('--sel') : rgb(DI_.corTubo(t)); c.lineWidth = sel ? 4 : t.disc === 'hidraulica' ? 1.8 : 3; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath(); ptsTubo(t, f).forEach((q, i) => i ? c.lineTo(SX(q[0]), SY(q[1])) : c.moveTo(SX(q[0]), SY(q[1]))); c.stroke(); }
-  c.save(); desenharPecas(PR.telaPdf(c, 1, null, tok('--plan-bg')), SX, SY, f, Math.max(3.5, Math.min(9, S.view.s * 0.035)), tubos); c.restore(); }
-function desenharTubosPdf(pdf, X, Y, f, tubos) { pdf.setLineWidth(0.5); for (const t of DI_.naOrdem(tubos).reverse()) { pdf.setDrawColor(...DI_.corTubo(t)); const q = ptsTubo(t, f); for (let i = 1; i < q.length; i++) pdf.line(X(q[i - 1][0]), Y(q[i - 1][1]), X(q[i][0]), Y(q[i][1])); } desenharPecas(pdf, X, Y, f, 0.9, tubos); }
+    c.strokeStyle = sel ? tok('--sel') : rgb(escuro ? clarear(DI_.corTubo(t)) : DI_.corTubo(t)); c.lineWidth = sel ? 4 : t.disc === 'hidraulica' ? 1.8 : 3; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath(); cam.get(t).q.forEach((q, i) => i ? c.lineTo(SX(q[0]), SY(q[1])) : c.moveTo(SX(q[0]), SY(q[1]))); c.stroke(); }
+  c.save(); desenharPecas(telaDisc(c), SX, SY, f, Math.max(3.5, Math.min(9, S.view.s * 0.035)), tubos, cam); c.restore(); }
+function desenharTubosPdf(pdf, X, Y, f, tubos) { const cam = caminhos(f, tubos, 1 / Math.abs(X(1) - X(0))); pdf.setLineWidth(0.5); for (const t of DI_.naOrdem(tubos).reverse()) { pdf.setDrawColor(...DI_.corTubo(t)); const q = cam.get(t).q; for (let i = 1; i < q.length; i++) pdf.line(X(q[i - 1][0]), Y(q[i - 1][1]), X(q[i][0]), Y(q[i][1])); } desenharPecas(pdf, X, Y, f, 0.9, tubos, cam); return cam; }
 const segsTubos = tubos => tubos.flatMap(t => t.pts.slice(1).map((q, i) => [...t.pts[i], ...q]));
 function desenharDiscTela(c, f, todo, uni, selId, so) {
-  const t = S.tipo; if (!t || !t.disc) return; const tp = PR.telaPdf(c, 1, () => {}, tok('--plan-bg')), kk = Math.max(0.7, Math.min(6, S.view.s * 0.05)), PTt = mm => mm * 1.3 / 0.3528;
+  const t = S.tipo; if (!t || !t.disc) return; const tp = telaDisc(c), kk = Math.max(0.7, Math.min(6, S.view.s * 0.05)), PTt = mm => mm * 1.3 / 0.3528;
   for (const k of Object.keys(t.disc)) { if (so ? so !== k : !(t.vis.disc || {})[k]) continue;
     const orig = DI_.pontosDisc(t, k).filter(p => todo || !f || p.final === f.final), ed = uni && uni.ed && uni.ed[k];
     // comparar (só na tela): o projeto transparente por baixo e um tracejado até onde o ponto foi
@@ -1142,6 +1151,8 @@ async function acrescentarPonto(x, y) { const a = S.addPt, q = DI_.naParede(segs
   S.addPt = null; S.cotaSel = id; await salvarUnis(); toast('Ponto acrescentado no apto ' + S.apto + ': ' + nome + '.'); telaCampo(); }
 // o que se mede: o que tem valor no projeto e a água da bacia, que o projeto deixa sem altura
 const mede = x => x.proj != null || !!(x.ponto && x.ponto.medir);
+// falta medir algo que o projeto não dá a altura (a água da bacia): na folha sai só o símbolo
+const semValor = (id, f, cam) => itensCampo(f, S.unis[id], cam).some(x => mede(x) && x.proj == null && x.real == null), MENOS = ', menos a água da bacia, que sai sem número';
 const semMedida = (id, f, cam) => { const it = itensCampo(f, S.unis[id], cam).filter(mede); return [it.filter(x => x.real == null).length, it.length]; };
 function telaCampo() {
   const C = $('corpo'), F = S.tipo ? S.tipo.finais.filter(f => f.pavs.length && f.poly.length) : [];
@@ -1371,8 +1382,8 @@ function destacar(c, r) { const ct = itemMedir(); if (!ct) return; const cor = t
     c.beginPath(); for (const [q, w] of [[ct.cota.a, A], [ct.cota.b, Z]]) { c.moveTo(SX(q[0]), SY(q[1])); c.lineTo(...w); } traco(2, cor); c.beginPath(); c.moveTo(...A); c.lineTo(...Z); traco(10, fundo); traco(5, cor);
     c.fillStyle = cor; for (const q of [A, Z]) { c.beginPath(); c.arc(q[0], q[1], 7, 0, 7); c.fill(); traco(2, fundo); }
     x = (A[0] + Z[0]) / 2; y = (A[1] + Z[1]) / 2; dx = -(Z[1] - A[1]) / L; dy = (Z[0] - A[0]) / L; if (dy > 0.01 || (Math.abs(dy) <= 0.01 && dx < 0)) { dx = -dx; dy = -dy; } }
-  else { const p = ct.ponto, d = p.dir || [0, 1]; DI_.desenharPontos(PR.telaPdf(c, 1, () => {}, tok('--plan-bg')), SX, SY, [p], null, AP_, Math.max(1.6, Math.min(6, S.view.s * 0.05)), () => 0.01, COR_DISC[S.camada], p.id);
-    x = SX(p.x) + d[0] * 11; y = SY(p.y) - d[1] * 11; c.beginPath(); c.arc(x, y, 24, 0, 7); traco(8, fundo); traco(4, cor); dx = d[0]; dy = -d[1]; }
+  else { const p = ct.ponto, d = p.dir || [0, 1]; DI_.desenharPontos(telaDisc(c), SX, SY, [p], null, AP_, Math.max(1.6, Math.min(6, S.view.s * 0.05)), () => 0.01, COR_DISC[S.camada], p.id);
+    x = SX(p.x) + d[0] * 11; y = SY(p.y) - d[1] * 11; c.beginPath(); if (!emVolta(c, p)) c.arc(x, y, 24, 0, 7); traco(8, fundo); traco(4, cor); dx = d[0]; dy = -d[1]; }
   c.font = '700 18px ' + tok('--f-mono'); const t = String(ct.proj ?? '?'), w = c.measureText(t).width + 16, h = 28, af = (ct.cota ? 10 : 30) + Math.abs(dx) * w / 2 + Math.abs(dy) * h / 2;
   const cx = Math.max(w / 2 + 4, Math.min(r.width - w / 2 - 4, x + dx * af)), cy = Math.max(h / 2 + 4, Math.min(r.height - h / 2 - 4, y + dy * af));
   c.fillStyle = cor; c.beginPath(); c.rect(cx - w / 2, cy - h / 2, w, h); c.fill(); traco(2, fundo); c.fillStyle = fundo; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, cx, cy + 1); c.restore(); }
@@ -1448,13 +1459,11 @@ function paramsPrancha(f = finalSel(), ap = aptoPr(f), dk = folhaPr()) {
     const xy = pts.flatMap(q => /^(evapora|condensa)dora$/.test(q.k) ? DI_.maquina(q).q : [[q.x - 0.25, q.y - 0.25], [q.x + 0.25, q.y + 0.25]]).concat(tubos.flatMap(t => t.pts)), b = rec.bb;
     rec = Object.assign({}, rec, { bb: [Math.min(b[0], ...xy.map(v => v[0])), Math.min(b[1], ...xy.map(v => v[1])), Math.max(b[2], ...xy.map(v => v[0])), Math.max(b[3], ...xy.map(v => v[1]))] });
     const parS = rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs || []); rec.textos = DI_.desviarNomes(rec.textos, pts, parS.concat(segsTubos(tubos)), rec.bb);
-    const tamS = k => Math.max(0.55, Math.min(1.1, k / 22)), linhas = DI_.legendaTubos(tubos, pts), evitar = segsTubos(tubos).concat(parS);
+    const tamS = k => Math.max(0.55, Math.min(1.1, k / 22)), linhas = DI_.legendaTubos(tubos, pts), folhaOri = cfgPr('orient') === 'auto' ? PR.orientar(cfgPr('formato'), rec.bb[2] - rec.bb[0], rec.bb[3] - rec.bb[1], true) : cfgPr('orient');
     if (dk === 'gas' && tubos.length) { if (ED_.conexoes(tubos).tes.length) linhas.push({ nome: 'Conexão em T', desenho: (d, a, b) => desenharT(d, a + 4, b - 0.6, [[1, 0], [-1, 0], [0, -1]], 0.75) }); if (joelhos(f).length) linhas.push({ nome: 'Joelho (o tubo sobe na parede)', desenho: (d, a, b) => desenharJoelho(d, a + 4, b, 0.9) }); }
     const fora = foraDe(f, tubos); if (fora.length) linhas.push({ nome: 'O tubo segue para fora do apartamento', desenho: (d, a, b) => { d.setLineWidth(0.5); d.line(a, b, a + 6, b); DI_.desenharQuebra(d, a + 6, b, 1, 0, DI_.corTubo(fora[0][4]), 0.9); } });
-    const obstaculos = (X, Y, k) => { const s = tamS(k), cx = (x, y, r) => [x - r, y - r, x + r, y + r];   // tubos e símbolos na folha: o nome do cômodo desvia deles
-      return { segs: segsTubos(tubos).map(q => [X(q[0]), Y(q[1]), X(q[2]), Y(q[3])]), caixas: pts.map(q => { if (/^(evapora|condensa)dora$/.test(q.k)) { const m = DI_.maquina(q).q; return [Math.min(...m.map(v => X(v[0]))), Math.min(...m.map(v => Y(v[1]))), Math.max(...m.map(v => X(v[0]))), Math.max(...m.map(v => Y(v[1])))]; }
-        return DI_.noCentro(q) ? cx(X(q.x), Y(q.y), 2.2 * s) : cx(X(q.x) + q.dir[0] * 2.4 * s, Y(q.y) - q.dir[1] * 2.4 * s, 2.4 * s); }) }; };
-    camada = { opacidadeBase: 0.4, obstaculos, desenhar: (pdf, X, Y, k, m) => { desenharTubosPdf(pdf, X, Y, f, tubos); CT_.desenharPdf(pdf, X, Y, cotasDisc(f, k0).filter(c => cotaNaFolha(f, dk, c)), uni, PR.PT, m); DI_.desenharPontos(pdf, X, Y, pts, uni, AP_, tamS(k), PR.PT, null, null, evitar, ((m && m.caixas) || []).map(q => { const a = Math.abs(q.u[0]) * q.hw + Math.abs(q.u[1]) * q.hh, b = Math.abs(q.u[1]) * q.hw + Math.abs(q.u[0]) * q.hh; return [q.c[0] - a, q.c[1] - b, q.c[0] + a, q.c[1] + b]; })); }, legenda: (pdf, x, y, w, h, k) => DI_.desenharLegenda(pdf, x, y, w, pts, AP_, PR.PT, '', h, linhas, k && tamS(k)) }; }
+    const obstaculos = (X, Y, k) => ({ segs: segsTubos(tubos).map(q => [X(q[0]), Y(q[1]), X(q[2]), Y(q[3])]), caixas: DI_.filas(X, Y, pts, AP_, tamS(k)) });   // tubos e símbolos na folha: o nome do cômodo desvia deles
+    camada = { opacidadeBase: 0.4, obstaculos, desenhar: (pdf, X, Y, k, m) => { const cam = desenharTubosPdf(pdf, X, Y, f, tubos), evitar = [...cam.values()].flatMap(v => v.q.slice(1).map((q, i) => [...v.q[i], ...q])).concat(parS), F = PR.folha(cfgPr('formato'), folhaOri), leg = F.area[0] + F.area[2] - 60; CT_.desenharPdf(pdf, X, Y, cotasDisc(f, k0).filter(c => cotaNaFolha(f, dk, c)), uni, PR.PT, m); DI_.desenharPontos(pdf, X, Y, pts, uni, AP_, tamS(k), PR.PT, null, null, evitar, [[leg, 0, leg + 99, 999]].concat(((m && m.caixas) || []).map(q => { const a = Math.abs(q.u[0]) * q.hw + Math.abs(q.u[1]) * q.hh, b = Math.abs(q.u[1]) * q.hw + Math.abs(q.u[0]) * q.hh; return [q.c[0] - a, q.c[1] - b, q.c[0] + a, q.c[1] + b]; }))); }, legenda: (pdf, x, y, w, h, k) => DI_.desenharLegenda(pdf, x, y, w, pts, AP_, PR.PT, '', h, linhas, k && tamS(k)) }; }
   const or = cfgPr('orient'), bb = rec.bb;
   return Object.assign({ formato: cfgPr('formato'), orient: or === 'auto' ? PR.orientar(cfgPr('formato'), bb[2] - bb[0], bb[3] - bb[1], !!camada.legenda) : or, escala: +p.escala || 0, recorte: rec, vis: S.tipo.vis, chave: chaveDe(f.final, pav),
     mesmoComodo: (a, b) => { const R = raster(), l = q => { const c = R.cel(...q); return c < 0 ? -1 : R.lab[c]; }; return l(a) === l(b); },
@@ -1485,7 +1494,7 @@ function telaPrancha() {
         <div class="fld"><label for="pNor">Norte (graus)</label><input id="pNor" inputmode="decimal" value="${esc(cfgPr('norte'))}" placeholder="vazio: não sai"></div></div>
       <div class="fld"><span class="l">Revisões desta folha</span>${revs.concat([['', '', '']]).map(r => `<div class="prev">${['Número', 'Data', 'Descrição'].map((n, i) => `<input data-rev="${i}" value="${esc(r[i] || '')}" placeholder="${n}" aria-label="${n} da revisão">`).join('')}</div>`).join('')}<small>A última linha preenchida é a revisão do selo. Linha apagada sai do quadro.</small></div>
       <p class="msg">${med ? 'Última medida desta folha: ' + hoje(med) + '.' : 'Nenhuma medida nesta folha ainda: a data do selo é a de hoje.'}</p>
-      <p class="msg" id="pFalta">${falta ? `<b>${falta} de ${tot} itens sem medida.</b> Na folha eles saem com o valor do projeto.` : tot ? `Tudo medido (${pl(tot, 'item', 'itens')}).` : ''}</p>
+      <p class="msg" id="pFalta">${falta ? `<b>${falta} de ${tot} itens sem medida.</b> Na folha eles saem com o valor do projeto${semValor(p.apto, f0, folhaPr() || 'cotas') ? MENOS : ''}.` : tot ? `Tudo medido (${pl(tot, 'item', 'itens')}).` : ''}</p>
       <div class="row"><button class="btn" id="pPdf">Baixar PDF</button><span class="msg" id="pMsg" role="status"></span></div>
       <div class="fld"><span class="l">Caderno (um PDF só)</span><div class="row"><button class="btn ghost" id="pCad">${esc(p.apto)}: ${pl(folhasDe(f0).length, 'folha', 'folhas')}</button><button class="btn ghost" id="pCadP">${esc(p.pav)}º pavimento: ${pl(nPav, 'apartamento', 'apartamentos')}</button></div></div>
 </aside>
@@ -1520,7 +1529,7 @@ async function baixarPdf(folhas, nome) {
   const lista = porApto.size > 1 ? [...porApto].map(([ap, v]) => ap + ': faltam ' + v[0]) : faltas.map(x => x[1] + ': faltam ' + x[2] + ' de ' + x[3]);
   const branco = PA_.seloVazio(S.modelo), selo = branco.length ? 'O selo sai sem ' + listaPt(branco) + ' (preencha na aba Modelo).' : '';
   if (!faltas.length && selo && !confirm(selo + '\n\nBaixar assim mesmo?')) return;
-  if (faltas.length && !confirm((selo ? selo + '\n\n' : '') + (so ? faltas[0][2] + ' de ' + faltas[0][3] + ' itens sem medida no ' + faltas[0][0] + ' (' + faltas[0][1] + ').' : 'Itens sem medida' + (porApto.size > 1 ? ' em ' + porApto.size + ' apartamentos' : ' no ' + faltas[0][0]) + ':\n' + lista.join('\n')) + '\n\nNa folha, o que falta sai com o valor do projeto, sem nada que avise. Baixar assim mesmo?')) return;
+  if (faltas.length && !confirm((selo ? selo + '\n\n' : '') + (so ? faltas[0][2] + ' de ' + faltas[0][3] + ' itens sem medida no ' + faltas[0][0] + ' (' + faltas[0][1] + ').' : 'Itens sem medida' + (porApto.size > 1 ? ' em ' + porApto.size + ' apartamentos' : ' no ' + faltas[0][0]) + ':\n' + lista.join('\n')) + '\n\nNa folha, o que falta sai com o valor do projeto' + (folhas.some(([f, ap, dk]) => semValor(ap, f, dk || 'cotas')) ? MENOS : '') + ', sem nada que avise. Baixar assim mesmo?')) return;
   const bts = ['pPdf', 'pCad', 'pCadP'].map(k => $(k)); bts.forEach(b => b.disabled = true); m.className = 'msg'; m.textContent = 'Gerando…';
   try { await carregarJsPdf(); const or = q => q.orient === 'retrato' ? 'portrait' : 'landscape'; let pdf = null, r = null;
     for (const [i, [f, ap, dk]] of folhas.entries()) { const prm = paramsPrancha(f, ap, dk); if (i) { pdf.addPage(fmt, or(prm)); m.textContent = 'Gerando ' + (i + 1) + ' de ' + folhas.length + '…'; await new Promise(ok => setTimeout(ok)); }
