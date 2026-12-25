@@ -311,3 +311,31 @@ test('gás: o regulador que serve a dois medidores é dos dois finais, com o tub
   D.acertarGas(t); D.acertarGas(t); const g = t.disc.gas.pontos[4]; assert.deepStrictEqual(['01', '02', '03'].map(f => D.doFinal(g, f)), [true, true, false]); assert.strictEqual(D.doFinal({ final: '01' }, '02'), false);
   const um = monta(true); assert.ok(um.x.pontos.every(p => !p.liga), 'um medidor só: não é comum'); assert.ok(um.r.tubos.length && um.r.tubos.every(t => t.gas === 'g2'));
 });
+
+test('pilha de tomadas apertada: os números seguem a ordem dos símbolos, os fios não se cruzam nem passam por outro número', () => {
+  const AP = globalThis.AsBuiltPrancha, d = [0, -1], q = (id, x, y, h, circ, k) => ({ id, k: k || 'tomada', conteudo: n[id] || 'Tomada 2P+T 20A', x, y, h, circ, dir: d }), n = { b: '2 Tomadas 2P+T 20A', d: '2 Tomadas 2P+T 20A', i: '2 Teclas Simples', j: 'Campainha Tipo Cigarra', k: 'Interfone', h: 'Caixa 4x2' };
+  const ps = [q('b', 0.61, 0, 111, '4'), q('f', 1.02, -0.2, 171, '7,8'), q('g', 1.02, -0.2, 113, '4'), q('i', 0, 0, 111, '1', 'interruptor'), q('j', 0, 0, 211, '1', 'campainha'), q('d', 0.46, 0, 71, '5,6, 9,10'), q('c', 0.46, 0, 191, '11'), q('k', 0.15, 0, 151, '', 'interfone'), q('h', 1.02, -0.2, 211, '', 'luz-parede')], evitar = [[0.89, 0, 0.89, -0.2], [0.89, -0.2, 1.14, -0.2], [1.14, -0.14, 0.95, -0.14], [0.95, -0.14, 0.95, 0], [1.14, -4.8, 1.14, 0], [1.14, 0, -0.27, 0], [1.16, 0.17, 1.35, 0.17], [1.35, 0.17, 1.35, -0.47], [1.35, -0.47, 1.16, -0.47], [1.16, -0.47, 1.16, 0.17], [1.37, -0.47, 1.56, -0.47], [1.56, -0.47, 1.56, 0.17], [1.37, 0.17, 1.37, -0.47], [1.59, 0, 1.59, -0.5], [1.59, -0.5, 1.38, -0.5], [1.38, -0.5, 1.38, -5]];
+  for (let e = 16; e <= 40; e++) { const txt = [], fios = []; let lw = 0; D.desenharPontos(new Proxy({}, { get: (_, k) => k === 'text' ? (t, x, y) => txt.push([String(t), x, y]) : k === 'getTextWidth' ? t => t.length * 1.35 : k === 'setLineWidth' ? v => { lw = v; } : k === 'line' ? (...a) => { if (lw === 0.1) fios.push(a); } : () => {} }), x => x * e, y => -y * e, ps, null, AP, Math.min(1.1, e / 22), mm => mm, null, null, evitar);
+    const de = s => txt.find(t => t[0] === s); assert.ok(de('171 C7,8')[2] < de('113 C4')[2] && de('113 C4')[2] < de('211')[2] + 0.5, e + ': ' + txt.join(' '));
+    const l = (s, x, y) => (s[2] - s[0]) * (y - s[1]) - (s[3] - s[1]) * (x - s[0]); for (const a of fios) for (const b of fios) assert.ok(!(l(a, b[0], b[1]) * l(a, b[2], b[3]) < 0 && l(b, a[0], a[1]) * l(b, a[2], a[3]) < 0), e + ': fios cruzados'); }
+});
+
+test('a caixa da fila reserva o acento do nome que fica embaixo dela', () => {
+  const AP = globalThis.AsBuiltPrancha, p = { id: 'a', k: 'forca', conteudo: 'Ponto de força', x: 0, y: 0, h: 31, circ: '4', dir: [0, -1] }, [b] = D.filas(x => x * 33, y => -y * 33, [p], AP, 1);
+  assert.ok(b[3] >= AP.simbNBR(new Proxy({}, { get: () => () => {} }), p, 0, 0, [0, -1], 1, [0, 0, 0]) + 0.99, 'embaixo: ' + b[3]);
+});
+
+test('dreno: o ramal desenhado duas vezes no projeto vira um, que acaba nas esperas das duas condensadoras em vez de ir e voltar', () => {
+  const nome = 'Tubo PVC Marrom Soldável', te = 'Te', j = 'Joelho 90° com Rosca', s = { serv: 'Dreno', d: 0.025 }, finais = [{ final: '10', poly: [[0, 0], [5, 0], [5, 5], [0, 5]] }, { final: '11', poly: [[4.9, 0], [9, 0], [9, 5.5], [4.9, 5.5]] }];
+  const jogo = n => [{ id: n + 1, tipo: C, nome: te, portas: [[4, 4, 0.03], [4, 4, -0.03], [4.03, 4, 0]], ...s }, { id: n + 2, tipo: T, nome, portas: [[4.03, 4, 0], [5.2, 4, 0]], ...s }, { id: n + 3, tipo: T, nome, portas: [[5.2, 4, 0], [5.2, 4.9, 0]], ...s }, { id: n + 4, tipo: C, nome: j, portas: [[5.2, 4.9, 0], [5.2, 4.92, 0.02]], ...s }];
+  const liga = n => [[n + 1, 2, n + 2, 0], [n + 2, 1, n + 3, 0], [n + 3, 1, n + 4, 0]], x = { nivel: { elev: 0 }, pontos: [] };
+  const r = D.tubosHid(ifcTubos([{ id: 50, tipo: T, nome, portas: [[4, 1, 2.3], [4, 4, 2.3]], ...s }, { id: 51, tipo: T, nome, portas: [[4, 4, 2.3], [4, 4, 0.03]], ...s }, ...jogo(100), ...jogo(200)], [[50, 1, 51, 0], [51, 1, 101, 0], ...liga(100), ...liga(200)]), x, [1, 0, 0, 1, 0, 0], finais, B.cortarSeg);
+  assert.deepStrictEqual(x.pontos.filter(p => /condensadora/.test(p.conteudo)).map(p => [p.apto, p.x.toFixed(1), p.y.toFixed(1)]), [['11', '5.2', '4.9']]);
+  const idas = r.tubos.filter(t => t.pts.some(p => p[0] > 4.9)); assert.strictEqual(idas.length, 1); assert.strictEqual(new Set(idas[0].pts.map(String)).size, idas[0].pts.length, 'foi e voltou: ' + JSON.stringify(idas[0].pts)); assert.strictEqual(D.pontasFora(idas, finais[0].poly, []).length, 1, 'segue para fora');
+});
+
+test('gás: o regulador ao lado do tubo ganha a haste até ele; longe do tubo ou no fogão, não', () => {
+  const p = (k, y) => ({ id: k, k, x: 1, y, dir: [0, -1], h: 50, conteudo: '' }), segs = [[0, 2, 3, 2]], f = (k, y) => D.ateOTubo([p(k, y)], segs)[0].tb;
+  assert.deepStrictEqual(f('regulador', 1.96).map(v => +v.toFixed(3)), [1, 2]); assert.strictEqual(f('regulador', 1.5), undefined); assert.strictEqual(f('gas', 1.96), undefined); assert.strictEqual(f('regulador', 2.05), undefined, 'o símbolo já passa pelo tubo');
+  const l = []; D.desenharPontos(new Proxy({}, { get: (_, k) => k === 'line' ? (...a) => l.push(a.map(v => +v.toFixed(1)).join()) : k === 'getTextWidth' ? () => 3 : () => {} }), x => x * 30, y => -y * 30, D.ateOTubo([p('regulador', 1.96)], segs), null, globalThis.AsBuiltPrancha, 1, mm => mm); assert.ok(l.includes('30,-60,30,-58.8'), l.join(' '));
+});
