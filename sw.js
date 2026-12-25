@@ -1,24 +1,38 @@
 /* =====================================================================
    Abertura rápida e funcionamento sem sinal.
    - Páginas, scripts, ícones e bibliotecas: abre na hora com a cópia guardada no
-     aparelho e, ao mesmo tempo, busca a versão publicada para a próxima abertura.
-     Se o conteúdo publicado mudou, avisa a página, que se atualiza sozinha (app.js).
+     aparelho e, ao mesmo tempo, confere a versão publicada para a próxima abertura.
+     Se o conteúdo publicado mudou, baixa tudo de novo e só troca a cópia quando tudo chegou
+     (com sinal ruim fica a versão anterior inteira, nunca metade de cada uma);
+     aí avisa a página, que se atualiza sozinha (app.js).
    - Sem cópia guardada (primeira vez): vai à internet normalmente.
    Os dados (Supabase) não passam por aqui.
    ===================================================================== */
 // Só troque o número se mudar a lista BASICO (o que é guardado já na instalação).
-const CACHE = 'obra-v27';
+const CACHE = 'obra-v28';
 const BASICO = ['./', 'index.html', 'pendencias.html', 'personalizacoes.html', 'ceramicas.html', 'almoxarifado.html', 'planejamento.html', 'conferencia.html', 'risco.html', 'concretagem.html', 'fachadas.html',
   'estilo.css', 'listas-comum.js', 'plan-pdf.js', 'fvq-voz.js', 'fvq-modelos.js', 'relatorio-pdf.js', 'ifc-leitor.js', 'asbuilt2.html', 'dxf-leitor.js', 'ab2-base.js', 'ab2-prancha.js', 'ab2-editor.js', 'ab2-cotas.js', 'ab2-disc.js', 'ab2-campo.js', 'ab2-painel.js', 'asbuilt-extrator.js', 'asbuilt-prancha.js', 'foto-geo.js', 'nuvem.js', 'config.js', 'app.js', 'manifest.webmanifest', 'icone-192.png', 'icones/aviso.png',
   'icones/principal.svg', 'icones/pendencias.svg', 'icones/risco.svg', 'icones/concretagem.svg', 'icones/fachadas.svg', 'icones/personalizacoes.svg', 'icones/ceramicas.svg', 'icones/almoxarifado.svg', 'icones/planejamento.svg', 'icones/conferencia.svg', 'icones/asbuilt.svg',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'];
 
+// baixa todos por completo ou falha: devolve [[endereço, resposta]…]. Arquivo que não existe no site (404) fica de fora
+// e não trava a atualização. Bibliotecas de fora têm versão fixa no endereço: serve a cópia que já está no aparelho.
+const baixar = us => Promise.all(us.map(async u => {
+  const fora = /^https:/.test(u) && !u.startsWith(self.location.origin), tem = fora && await caches.match(u); if (tem) return [u, tem];
+  const r = await fetch(u, { cache: 'no-cache', credentials: 'same-origin' }); if (r.status === 404 || r.status === 410) return null;
+  if (!r.ok) throw new Error(u + ': ' + r.status);
+  return [u, new Response(await r.arrayBuffer(), { headers: r.headers })];   // até o último byte, antes de gravar qualquer um
+})).then(l => l.filter(Boolean));
+const gravarTodos = async (c, l) => { await Promise.all(l.map(([u, r]) => c.put(u, r))); };
+
+// falhou no meio: a instalação é descartada, a versão anterior continua com a cópia dela e o navegador tenta de novo na próxima abertura
 self.addEventListener('install', ev => {
-  ev.waitUntil(caches.open(CACHE).then(c => Promise.all(BASICO.map(u => c.add(u).catch(() => null)))).then(() => self.skipWaiting()));
+  ev.waitUntil(baixar(BASICO).then(async l => gravarTodos(await caches.open(CACHE), l)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', ev => {
-  ev.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'obra-arquivos').map(k => caches.delete(k)))).then(() => self.clients.claim()));   // 'obra-arquivos': cópias dos arquivos do banco (nuvem.js), ficam entre as versões do site
+  ev.waitUntil(caches.keys().then(async ks => { const velhos = ks.filter(k => k !== CACHE && k !== 'obra-arquivos');   // 'obra-arquivos': cópias dos arquivos do banco (nuvem.js), ficam entre as versões do site
+    await Promise.all(velhos.map(k => caches.delete(k))); await self.clients.claim(); if (velhos.length) await avisarNovidade(); }));
 });
 
 /* ---------------- avisos (Web Push) ---------------- */
@@ -64,6 +78,15 @@ async function igual(a, b) {
   } catch (e) { return true; }
 }
 
+// algum arquivo do site mudou: renova a cópia inteira de uma vez
+let renovando = null;
+const renovar = () => renovando || (renovando = (async () => {
+  const reg = await self.registration.update().catch(() => null); if (!reg || self.registration.installing || self.registration.waiting) return;   // sem sinal, ou a versão nova traz outra lista: a instalação dela cuida
+  const c = await caches.open(CACHE), ks = (await c.keys()).map(k => k.url).filter(u => u.startsWith(self.location.origin)), l = await baixar(ks), novos = [];
+  for (const [u, r] of l) { const v = await c.match(u); if (!v || !await igual(v, r)) novos.push(u); }
+  await gravarTodos(c, l); if (novos.some(u => /\.(html|js|css)$|\/$/.test(u))) await avisarNovidade();
+})().finally(() => { renovando = null; }));
+
 self.addEventListener('fetch', ev => {
   const r = ev.request; if (r.method !== 'GET') return;
   const u = new URL(r.url);
@@ -78,9 +101,8 @@ self.addEventListener('fetch', ev => {
     let depois = Promise.resolve();
     const rede = (meu ? fetch(u.origin + u.pathname + u.search, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(r)).then(res => {
       if (res && (res.ok || res.type === 'opaque')) {
-        const mudou = meu && velho && marca(velho) !== marca(res) && /\.(html|js|css)$|\/$/.test(u.pathname);
-        const grava = c.put(k, res.clone()).catch(() => {});
-        if (mudou) depois = Promise.all([igual(copia, res), grava]).then(([ig]) => ig ? null : avisarNovidade());
+        if (!copia) depois = c.put(k, res.clone()).catch(() => {});
+        else if (marca(copia) !== marca(res)) { const nova = res.clone(); depois = igual(copia, res).then(ig => ig ? c.put(k, nova) : renovar()); }
       }
       return res;
     });
