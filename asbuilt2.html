@@ -63,6 +63,7 @@ details>summary{font:700 .95rem var(--f-disp);cursor:pointer;min-height:32px}
 .clista{display:grid;gap:2px;margin-top:10px;max-height:40vh;overflow:auto}.clin{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:baseline;text-align:left;padding:8px;border:1px solid transparent;border-radius:8px;background:none;color:var(--ink);font:inherit;cursor:pointer}
 .clin[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}.clin small{color:var(--muted);font-family:var(--f-mono)}.clin b{font-family:var(--f-mono)}
 .barra{display:block;height:6px;border-radius:3px;background:var(--line);margin-bottom:6px;overflow:hidden}.barra i{display:block;height:100%;background:var(--ok)}.chk{display:flex;gap:8px;align-items:center;font-size:.92rem;min-height:34px}.chk input{width:20px;height:20px;flex:none}
+.prev{display:grid;grid-template-columns:1fr 1.6fr;gap:4px;margin-bottom:6px}.prev input:last-child{grid-column:1/-1}
 .folha{background:#fff;border:1px solid var(--line);border-radius:6px;width:100%;display:block}
 .logo{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.logo img{max-height:48px;max-width:140px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:2px}
 .vazio{border:1px dashed var(--line);border-radius:var(--r);padding:24px;display:grid;gap:10px;justify-items:start}
@@ -599,7 +600,7 @@ function telaEditor() {
       ${grp('Modificar', fb('sel') + fb('mover') + fb('copiar') + fb('aparar') + fb('estender') + bt('id="edDel"', 'apagar', 'Apagar', 'Del'))}
       ${grp('Precisão', bt('id="edOrto"', 'orto', 'Orto', 'F8', `aria-pressed="${ED.orto}"`) + fb('alinhar').replace('data-ferr="alinhar"', 'id="edAlin" data-ferr="alinhar"').replace('</span></button>', ' <small id="edAng">' + (ED.refAng ? angTxt(ED.refAng) : '') + '</small></span></button>'))}
       ${grp('Área', fb('contorno'))}
-      ${grp('Cotas', fb('cota') + bt('id="edPropor"', 'propor', 'Propor cotas', ''))}
+      ${grp('Cotas', fb('cota') + bt('id="edPropor"', 'propor', 'Propor cotas', '') + bt('id="edArrumar"', 'propor', 'Arrumar cotas', ''))}
       ${grp('Disciplinas', `<button class="tb pasta" data-pasta="gas" aria-expanded="${pastaAberta('gas')}" title="Ferramentas de gás">${ico('tubo')}<span>Gás ▾</span></button><span class="pastac" data-pastac="gas" ${pastaAberta('gas') ? '' : 'hidden'}>${fb('tubo') + fb('cotag')}</span>`)}
       ${grp('Título', fb('titulo') + `<button class="tb" id="edTmenos" title="Título menor" ${ED.ferr === 'titulo' ? '' : 'hidden'}><b class="tt">A−</b><span>Menor</span></button><button class="tb" id="edTmais" title="Título maior" ${ED.ferr === 'titulo' ? '' : 'hidden'}><b class="tt">A+</b><span>Maior</span></button>`)}
     </div>
@@ -618,6 +619,8 @@ function telaEditor() {
   $('edPropor').onclick = () => { const fs = S.tipo.finais, todos = fs.length > 1 && confirm('Acrescentar as cotas que faltam em todos os ' + fs.length + ' finais? (Cancelar: só no final ' + S.sel + ')\n\nNada é apagado: as cotas que já existem ficam, com as medidas feitas.');
     guardar(); let n = 0; for (const f of todos ? fs : [finalSel()]) { const antes = (f.cotas || []).length; f.cotas = proporCotas(f); n += f.cotas.length - antes; }
     salvarLogo(); desenharEd(); toast(n ? n + ' cota(s) acrescentada(s). Confira e apague as que não quiser medir.' : 'Nada a acrescentar: as cotas propostas já estão no desenho.', 7000); };
+  $('edArrumar').onclick = () => { if (!confirm('Arrumar as cotas do final ' + S.sel + '?\n\nAs cotas propostas pelo sistema mudam de lugar para ficar alinhadas e com o número livre, e as que faltam entram. As medidas feitas ficam. As que você criou à mão não mudam. Dá para desfazer.')) return;
+    guardar(); const f = finalSel(); f.cotas = proporCotas(f, true); salvarLogo(); desenharEd(); toast('Cotas do final ' + S.sel + ' arrumadas. Confira na prancha.'); };
   $('edDel').onclick = apagarSel;
   $('edRaioOk').onclick = () => { const t = (finalSel().gas || []).find(x => ED.sel.has(x.id)), v = +String($('edRaioV').value).replace(',', '.'); if (!t) return; if (!(v >= 0 && v <= 300)) return toast('Raio em cm, de 0 (quina, com joelho) a 300.'); guardar(); t.r = v / 100; delete t.rs; salvarLogo(); desenharEd(); infoEd(); };
   C.querySelectorAll('[data-pasta]').forEach(b => b.onclick = () => { const k = b.dataset.pasta; ED.pastas = Object.assign(ED.pastas || {}, { [k]: !pastaAberta(k) }); mostrarPastas(); });
@@ -636,8 +639,8 @@ function apagarCanto(i) { const P0 = finalSel().poly; if (i == null || i < 0 || 
   if (ED.ferr !== 'contorno') ferramenta('contorno'); guardar(); P0.splice(i, 1); ED.vSel = null; RECS.delete(S.sel); salvarLogo(); desenharEd(); }
 // cotas do final com as propostas que faltam, medidas no desenho atual (editado ou automático); as que já existem ficam
 let RASTER = null; const raster = () => RASTER && RASTER.base === S.tipo.base ? RASTER.R : (RASTER = { base: S.tipo.base, R: B.raster(S.tipo.base, 0.05) }).R;
-function proporCotas(f) { const rec = recorte(f), segs = rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs), esq = rec.linhas.filter(l => l.cat === 'esquadria').flatMap(l => l.segs), portas = S.tipo.base.linhas.filter(l => l.cat === 'esquadria' && l.pts.length >= 6 && l.pts.some(q => B.dentro(q[0], q[1], f.poly))).map(l => l.pts);   // arcos das portas: do DXF (o desenho editado guarda trechos soltos)
-  return CT_.propor(raster(), f.poly, segs, S.tipo.base.textos, B.dentro, esq, portas, S.tipo.base.pecas, f.cotas); }
+function proporCotas(f, arrumar) { const rec = recorte(f), segs = rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs), esq = rec.linhas.filter(l => l.cat === 'esquadria').flatMap(l => l.segs), portas = S.tipo.base.linhas.filter(l => l.cat === 'esquadria' && l.pts.length >= 6 && l.pts.some(q => B.dentro(q[0], q[1], f.poly))).map(l => l.pts);   // arcos das portas: do DXF (o desenho editado guarda trechos soltos)
+  return CT_.propor(raster(), f.poly, segs, S.tipo.base.textos, B.dentro, esq, portas, S.tipo.base.pecas, f.cotas, arrumar); }
 const cotasDe = f => f.cotas || (f.cotas = proporCotas(f));   // primeira vez: propõe
 // f.cotas guarda as da arquitetura (sem disc) e as de uma disciplina (disc: 'gas' = cota da tubulação de gás, medida em cada apartamento)
 const cotasArq = f => cotasDe(f).filter(c => !c.disc), cotasDisc = (f, k) => (f.cotas || []).filter(c => c.disc === k);
@@ -965,31 +968,38 @@ function irPara(id) { S.cotaSel = id; const ct = id && itensCampo(finalSel(), un
   painelCota(); desenhar(); }
 
 /* ======================= prancha ======================= */
-const hoje = () => { const d = new Date(); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear(); };
+const hoje = quando => { const d = quando ? new Date(quando) : new Date(); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear(); };
 // apartamento da prancha: o escolhido; sem escolha, o primeiro do final; '' = o tipo
 // prancha: sempre de um apartamento (pavimento + final); o final escolhido acompanha o apartamento
 const pavsTipo = () => [...new Set(S.tipo.finais.flatMap(f => f.pavs))].sort((a, b) => a - b);
 const aptoPr = f => aptosDe(f).includes(S.pr.apto) ? S.pr.apto : aptosDe(f)[0] || '';
-const conteudoPr = () => { const dk = discPr(); return 'Planta baixa ' + (dk ? ADJ_DISC[dk][0] : 'arquitetônica'); };
+const conteudoPr = dk => dk ? 'Planta baixa ' + (ADJ_DISC[dk] || [DI_.NOMES[dk] || dk])[0] : 'Planta baixa arquitetônica';
+const siglaDisc = dk => dk ? (ADJ_DISC[dk] || [, , dk.slice(0, 3).toUpperCase()])[2] : 'ARQ', nomeDisc = dk => dk ? DI_.NOMES[dk] || dk : 'Arquitetura';
+const folhasDe = f => ['', ...discDe(f)];   // as folhas de um apartamento: a arquitetura e as disciplinas que ele tem
+// número do desenho (401-ARQ-01) e revisões "número|data|descrição", uma por linha: do apartamento e da disciplina, no modelo da obra
+const desPr = (f, ap, dk) => (ap || f.final) + '-' + siglaDisc(dk), numeroPr = d => S.modelo['num_' + d] || d + '-01';
+const revsPr = (d, data) => { const r = (S.modelo['rev_' + d] || '').split('\n').filter(Boolean).map(l => l.split('|')), n = S.modelo.revisao || 'R00'; return r.length ? r : [[n, data, n === 'R00' ? 'Emissão inicial' : '']]; };
+// data da folha: a da medida mais recente do apartamento nessa disciplina; '' = ainda sem medida
+const dataMedida = (f, ap, dk) => { const u = S.unis[ap]; if (!u) return ''; const ks = itensCampo(f, u, dk || 'cotas').filter(x => x.real != null || x.ponto && (x.ponto.movido || x.ponto.novo)).flatMap(x => [x.k, 'e|' + dk + '|' + x.id]), ds = ks.map(k => ((u.reg || {})[k] || [])[0]).filter(Boolean).sort(); return ds.pop() || (ks.length ? u.em || '' : ''); };
 const ADJ_DISC = { eletrica: ['elétrica', 'ELÉTRICA', 'ELE'], gas: ['de gás', 'DE GÁS', 'GAS'], hidraulica: ['hidráulica', 'HIDRÁULICA', 'HID'], clima: ['de climatização', 'DE CLIMATIZAÇÃO', 'CLI'] };
 const discPr = () => discDe(finalSel()).includes(S.pr.disc) ? S.pr.disc : '';   // '' = arquitetura
 // folha, orientação e notas ficam no modelo da obra: as mesmas para todos e na próxima vez que abrir. A escala não: cada apartamento tem a sua
 const PR_PADRAO = { formato: 'a3', orient: 'paisagem', notas: 'Medidas em centímetros.' }, cfgPr = k => S.modelo[k] ?? PR_PADRAO[k];
-const doSelo = () => { const m = S.modelo; return { empresa: m.empresa, empreendimento: m.empreendimento, endereco: m.endereco, proprietario: m.proprietario, responsavel: m.responsavel, registro: m.registro, art: m.art, assinatura: m.assinatura, logoEmpresa: m.logoEmpresa, logoEmpreendimento: m.logoEmpreendimento, revisao: m.revisao || 'R00' }; };
-function paramsPrancha() {
-  const f = finalSel(), p = S.pr, ap = aptoPr(f), uni = ap ? S.unis[ap] || { medidas: {} } : null, cs = cotasArq(f), dk = discPr();
+const doSelo = () => { const m = S.modelo; return { empresa: m.empresa, empreendimento: m.empreendimento, endereco: m.endereco, proprietario: m.proprietario, responsavel: m.responsavel, registro: m.registro, art: m.art, assinatura: m.assinatura, logoEmpresa: m.logoEmpresa, logoEmpreendimento: m.logoEmpreendimento }; };
+function paramsPrancha(f = finalSel(), ap = aptoPr(f), dk = discPr()) {
+  const p = S.pr, uni = ap ? S.unis[ap] || { medidas: {} } : null, cs = cotasArq(f), fls = folhasDe(f), des = desPr(f, ap, dk), med = dataMedida(f, ap, dk), data = hoje(med), revs = revsPr(des, data);
   const notas = cfgPr('notas').split('\n').map(s => s.trim()).filter(Boolean);
-  let rec = recorte(f), camada = { desenhar: (pdf, X, Y) => cs.forEach(c => CT_.desenharPdf(pdf, X, Y, c, uni, PR.PT)) };
+  let rec = recorte(f), camada = { desenhar: (pdf, X, Y, k, m) => CT_.desenharPdf(pdf, X, Y, cs, uni, PR.PT, m) };
   if (dk) { const pts = ap ? pontosDe(dk, f, uni) : S.tipo.disc[dk].pontos.filter(q => q.final === f.final);
     // condensadora na laje técnica, medidor no armário do corredor: a folha vai até eles (a máquina com a medida dela; o símbolo com 25 cm de folga)
     const xy = pts.flatMap(q => q.desenho ? q.desenho.flat().map(v => [q.x + v[0], q.y + v[1]]) : [[q.x - 0.25, q.y - 0.25], [q.x + 0.25, q.y + 0.25]]), b = rec.bb;
     rec = Object.assign({}, rec, { bb: [Math.min(b[0], ...xy.map(v => v[0])), Math.min(b[1], ...xy.map(v => v[1])), Math.max(b[2], ...xy.map(v => v[0])), Math.max(b[3], ...xy.map(v => v[1]))] });
-    const tubos = dk === 'gas' && (f.gas || []).some(t => t.pts.length > 1);
-    camada = { opacidadeBase: 0.4, desenhar: (pdf, X, Y, k) => { if (tubos) desenharTubosPdf(pdf, X, Y, f); for (const c of cotasDisc(f, dk)) CT_.desenharPdf(pdf, X, Y, c, uni, PR.PT); DI_.desenharPontos(pdf, X, Y, pts, uni, AP_, Math.max(0.55, Math.min(1.1, k / 22)), PR.PT); }, legenda: (pdf, x, y, w, h) => DI_.desenharLegenda(pdf, x, y, w, pts, AP_, PR.PT, '', h, tubos ? [{ cor: COR_TUBO_PDF, nome: 'Tubulação de gás' }].concat(ED_.conexoes(f.gas).tes.length ? [{ nome: 'Conexão em T', desenho: (d, a, b) => desenharT(d, a + 4, b - 0.6, [[1, 0], [-1, 0], [0, -1]], 0.75) }] : [], joelhos(f).length ? [{ nome: 'Joelho (o tubo sobe na parede)', desenho: (d, a, b) => desenharJoelho(d, a + 4, b, 0.9) }] : []) : []) }; }
+    const kk = k => Math.max(0.55, Math.min(1.1, k / 22)), tubos = dk === 'gas' && (f.gas || []).some(t => t.pts.length > 1);
+    camada = { opacidadeBase: 0.4, desenhar: (pdf, X, Y, k, m) => { if (tubos) desenharTubosPdf(pdf, X, Y, f); CT_.desenharPdf(pdf, X, Y, cotasDisc(f, dk), uni, PR.PT, m); DI_.desenharPontos(pdf, X, Y, pts, uni, AP_, kk(k), PR.PT_MIN); }, legenda: (pdf, x, y, w, h, k) => DI_.desenharLegenda(pdf, x, y, w, pts, AP_, PR.PT_MIN, '', h, tubos ? [{ cor: COR_TUBO_PDF, nome: 'Tubulação de gás' }].concat(ED_.conexoes(f.gas).tes.length ? [{ nome: 'Conexão em T', desenho: (d, a, b) => desenharT(d, a + 4, b - 0.6, [[1, 0], [-1, 0], [0, -1]], 0.75) }] : [], joelhos(f).length ? [{ nome: 'Joelho (o tubo sobe na parede)', desenho: (d, a, b) => desenharJoelho(d, a + 4, b, 0.9) }] : []) : [], kk(k)) }; }
   return Object.assign({ formato: cfgPr('formato'), orient: cfgPr('orient'), escala: +p.escala || 0, recorte: rec, vis: S.tipo.vis, chave: { linhas: segsBase(), finais: S.tipo.finais, sel: f.final },
-    notas,
-    d: { ...doSelo(),
-      conteudo: conteudoPr(), unidade: ap || faixa(f), pavimentos: (ap ? ap.slice(0, -f.final.length) + 'º' : pavsTexto(f)) + ' pavimento', disciplina: dk ? DI_.NOMES[dk] : 'Arquitetura', data: hoje(), folha: '01/01' } }, camada);
+    notas, revisoes: revs, norte: S.modelo.norte,
+    d: { ...doSelo(), conteudo: conteudoPr(dk), unidade: ap || faixa(f), pavimentos: ap ? ap.slice(0, -f.final.length) + 'º' : pavsTexto(f), rotuloData: med ? 'Data da medição' : 'Data', data,
+      revisao: revs[revs.length - 1][0], numero: numeroPr(des), folha: (fls.indexOf(dk) + 1) + '/' + fls.length } }, camada);
 }
 function telaPrancha() {
   const C = $('corpo'); if (!S.tipo || !S.tipo.finais.length) { C.innerHTML = `<div class="card"><p class="muted">Carregue a base do tipo e confira os finais primeiro.</p></div>`; return; }
@@ -999,7 +1009,7 @@ function telaPrancha() {
   const doPav = S.tipo.finais.filter(f => f.pavs.includes(+p.pav)).map(f => [p.pav + f.final, p.pav + f.final]);
   if (!doPav.some(o => o[0] === p.apto)) p.apto = (doPav[0] || [''])[0];
   const fa = S.tipo.finais.find(f => p.pav + f.final === p.apto); if (fa) S.sel = fa.final;
-  const [falta, tot] = semMedida(p.apto, finalSel(), discPr() || 'cotas');
+  const f0 = finalSel(), [falta, tot] = semMedida(p.apto, f0, discPr() || 'cotas'), des = desPr(f0, p.apto, discPr()), med = dataMedida(f0, p.apto, discPr()), revs = revsPr(des, hoje(med)), nPav = doPav.length;
   C.innerHTML = `<div class="lay"><aside class="card"><h2>Prancha</h2>
       <div class="topo"><div class="fld"><label for="pPav">Pavimento</label>${sel('pPav', p.pav, pavs.map(v => [v, v + 'º']))}</div>
         <div class="fld"><label for="pApt">Apartamento</label>${sel('pApt', p.apto, doPav)}</div></div>
@@ -1008,33 +1018,51 @@ function telaPrancha() {
         <div class="fld"><label for="pOri">Orientação</label>${sel('pOri', cfgPr('orient'), [['paisagem', 'Paisagem'], ['retrato', 'Retrato']])}</div></div>
       <div class="fld"><label for="pEsc">Escala</label>${sel('pEsc', p.escala, [[0, 'A maior que cabe']].concat([20, 25, 30, 35, 40, 45, 50, 60, 75, 100, 125].map(e => [e, '1:' + e])))}</div>
       <div class="fld"><label for="pNot">Notas (uma por linha)</label><textarea id="pNot" rows="3">${esc(cfgPr('notas'))}</textarea></div>
+      <div class="topo"><div class="fld"><label for="pNum">Número do desenho</label><input id="pNum" value="${esc(S.modelo['num_' + des] || '')}" placeholder="${esc(des)}-01"></div>
+        <div class="fld"><label for="pNor">Norte (graus)</label><input id="pNor" inputmode="decimal" value="${esc(S.modelo.norte || '')}" placeholder="vazio: não sai"></div></div>
+      <div class="fld"><span class="l">Revisões desta folha</span>${revs.concat([['', '', '']]).map(r => `<div class="prev">${['Número', 'Data', 'Descrição'].map((n, i) => `<input data-rev="${i}" value="${esc(r[i] || '')}" placeholder="${n}" aria-label="${n} da revisão">`).join('')}</div>`).join('')}<small>A última linha preenchida é a revisão do selo. Linha apagada sai do quadro.</small></div>
+      <p class="msg">${med ? 'Última medida desta folha: ' + hoje(med) + '.' : 'Nenhuma medida nesta folha ainda: a data do selo é a de hoje.'}</p>
       <p class="msg" id="pFalta">${falta ? `<b>${falta} de ${tot} itens sem medida.</b> Na folha eles saem com o valor do projeto.` : tot ? `Tudo medido (${tot} itens).` : ''}</p>
-      <div class="row"><button class="btn" id="pPdf">Baixar PDF</button><span class="msg" id="pMsg"></span></div>
+      <div class="row"><button class="btn" id="pPdf">Baixar PDF</button><span class="msg" id="pMsg" role="status"></span></div>
+      <div class="fld"><span class="l">Caderno (um PDF só)</span><div class="row"><button class="btn ghost" id="pCad">${esc(p.apto)}: ${folhasDe(f0).length} folha(s)</button><button class="btn ghost" id="pCadP">${esc(p.pav)}º pavimento: ${nPav} apartamento(s)</button></div></div>
 </aside>
     <div class="card"><canvas class="folha" id="pCv" aria-label="Pré-visualização da prancha"></canvas></div></div>`;
   $('pPav').onchange = () => { const fin = p.apto.slice(String(p.pav).length); p.pav = +$('pPav').value; p.apto = p.pav + fin; telaPrancha(); };   // troca o andar, fica o mesmo final
   $('pApt').onchange = () => { p.apto = $('pApt').value; telaPrancha(); }; if ($('pDis')) $('pDis').onchange = () => { p.disc = $('pDis').value; telaPrancha(); };
   for (const [id, k, ev] of [['pFmt', 'formato', 'onchange'], ['pOri', 'orient', 'onchange'], ['pNot', 'notas', 'oninput']]) $(id)[ev] = () => { S.modelo[k] = $(id).value; salvarModelo(k); previa(); };
   $('pEsc').onchange = () => { p.escala = +$('pEsc').value; previa(); };
-  $('pPdf').onclick = baixarPdf; previa();
+  $('pNum').oninput = () => { S.modelo['num_' + des] = $('pNum').value.trim(); salvarModelo('num_' + des); previa(); };
+  $('pNor').oninput = () => { S.modelo.norte = $('pNor').value.trim().replace(',', '.'); salvarModelo('norte'); previa(); };
+  C.querySelectorAll('[data-rev]').forEach(i => { i.oninput = () => { S.modelo['rev_' + des] = [...C.querySelectorAll('.prev')].map(l => [...l.children].map(e => e.value.replace(/[|\n]/g, ' ').trim())).filter(l => l.some(Boolean)).map(l => l.join('|')).join('\n'); salvarModelo('rev_' + des); previa(); };
+    i.onchange = () => { if (C.querySelector('.prev:last-of-type input[data-rev="0"]').value) setTimeout(() => { if (!C.contains(document.activeElement) || !document.activeElement.dataset.rev) telaPrancha(); }, 0); }; });
+  $('pPdf').onclick = () => baixarPdf([[f0, p.apto, discPr()]]);
+  $('pCad').onclick = () => baixarPdf(folhasDe(f0).map(k => [f0, p.apto, k]), 'apto' + p.apto);
+  $('pCadP').onclick = () => baixarPdf(S.tipo.finais.filter(f => f.pavs.includes(+p.pav)).flatMap(f => folhasDe(f).map(k => [f, p.pav + f.final, k])), 'pavimento' + p.pav);
+  previa();
 }
 function previa() {
   const cv = $('pCv'); if (!cv || !finalSel()) return; const F = PR.folha(cfgPr('formato'), cfgPr('orient')), w = cv.clientWidth, s = w / F.W, dpr = window.devicePixelRatio || 1;
   cv.style.height = (F.H * s) + 'px'; cv.width = Math.round(w * dpr); cv.height = Math.round(F.H * s * dpr); const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.fillStyle = '#fff'; c.fillRect(0, 0, w, F.H * s);
-  try { const r = PR.prancha(PR.telaPdf(c, s, () => previa()), paramsPrancha()); const m = $('pMsg'); if (m) { m.className = 'msg'; m.textContent = 'Escala 1:' + r.escala; } } catch (e) { console.error(e); }
+  try { const r = PR.prancha(PR.telaPdf(c, s, () => previa()), paramsPrancha()); const m = $('pMsg'); if (m) { m.className = 'msg'; m.textContent = 'Escala 1:' + r.escala + (r.naoCabe ? ' (1:' + S.pr.escala + ' não cabe nesta folha)' : '') + (r.coube ? '' : '. As notas ou as revisões não couberam todas.'); } } catch (e) { console.error(e); }
 }
 function carregarJsPdf() { return window.jspdf ? Promise.resolve() : (window.AppObra && AppObra.lib ? AppObra.lib('jspdf') : new Promise((ok, er) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'; s.onload = ok; s.onerror = er; document.head.appendChild(s); })); }
 async function baixar(nome, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }
-async function baixarPdf() {
-  const m = $('pMsg'), f = finalSel(), ap = aptoPr(f), un = ap ? 'apto' + ap : 'final' + f.final, dk = discPr(), fmt = cfgPr('formato'), [falta, tot] = semMedida(ap, f, dk || 'cotas');
-  if (falta && !confirm(falta + ' de ' + tot + ' itens sem medida no ' + (ap || 'final ' + f.final) + ' (' + (dk ? DI_.NOMES[dk] : 'Arquitetura') + ').\n\nNa folha, o que falta sai com o valor do projeto, sem nada que avise. Baixar assim mesmo?')) return;
-  m.className = 'msg'; m.textContent = 'Gerando…';
-  try { await carregarJsPdf(); const F = PR.folha(fmt, cfgPr('orient'));
-    const pdf = PR.centrarGirado(new window.jspdf.jsPDF({ orientation: F.orient === 'retrato' ? 'portrait' : 'landscape', unit: 'mm', format: fmt, compress: true }));
-    const prm = paramsPrancha(); pdf.setProperties({ title: prm.d.conteudo, creator: 'As-built' }); const r = PR.prancha(pdf, prm);
-    await baixar(('AsBuilt_' + (dk ? ADJ_DISC[dk][2] : 'ARQ') + '_' + un + '_' + fmt.toUpperCase() + '.pdf'), pdf.output('blob')); m.textContent = 'PDF baixado (escala 1:' + r.escala + ').'; }
+// folhas: [[final, apartamento, disciplina]]. Várias viram um PDF só (o caderno: "nome" entra no nome do arquivo)
+async function baixarPdf(folhas, nome) {
+  const m = $('pMsg'), fmt = cfgPr('formato'), faltas = folhas.map(([f, ap, dk]) => [ap || 'final ' + f.final, nomeDisc(dk), ...semMedida(ap, f, dk || 'cotas')]).filter(x => x[2]), so = !nome;
+  // por apartamento no pavimento inteiro; por folha no resto
+  const porApto = new Map(); for (const [ap, , falta, tot] of faltas) { const v = porApto.get(ap) || [0, 0]; porApto.set(ap, [v[0] + falta, v[1] + tot]); }
+  const lista = porApto.size > 1 ? [...porApto].map(([ap, v]) => ap + ': faltam ' + v[0]) : faltas.map(x => x[1] + ': faltam ' + x[2] + ' de ' + x[3]);
+  if (faltas.length && !confirm((so ? faltas[0][2] + ' de ' + faltas[0][3] + ' itens sem medida no ' + faltas[0][0] + ' (' + faltas[0][1] + ').' : 'Itens sem medida' + (porApto.size > 1 ? ' em ' + porApto.size + ' apartamentos' : ' no ' + faltas[0][0]) + ':\n' + lista.join('\n')) + '\n\nNa folha, o que falta sai com o valor do projeto, sem nada que avise. Baixar assim mesmo?')) return;
+  const bts = ['pPdf', 'pCad', 'pCadP'].map(k => $(k)); bts.forEach(b => b.disabled = true); m.className = 'msg'; m.textContent = 'Gerando…';
+  try { await carregarJsPdf(); const F = PR.folha(fmt, cfgPr('orient')), or = F.orient === 'retrato' ? 'portrait' : 'landscape';
+    const pdf = PR.centrarGirado(new window.jspdf.jsPDF({ orientation: or, unit: 'mm', format: fmt, compress: true })); let r = null;
+    for (const [i, [f, ap, dk]] of folhas.entries()) { if (i) { pdf.addPage(fmt, or); m.textContent = 'Gerando ' + (i + 1) + ' de ' + folhas.length + '…'; await new Promise(ok => setTimeout(ok)); }
+      const prm = paramsPrancha(f, ap, dk); if (!i) pdf.setProperties({ title: so ? prm.d.conteudo + ' ' + prm.d.numero : 'As built ' + nome, creator: 'As-built' }); r = PR.prancha(pdf, prm); }
+    const [f, ap, dk] = folhas[0]; await baixar('AsBuilt_' + (so ? siglaDisc(dk) + '_' + (ap ? 'apto' + ap : 'final' + f.final) : 'caderno_' + nome) + '_' + fmt.toUpperCase() + '.pdf', pdf.output('blob')); m.textContent = so ? 'PDF baixado (escala 1:' + r.escala + ').' : 'Caderno baixado: ' + folhas.length + ' folhas.'; }
   catch (e) { console.error(e); m.className = 'msg err'; m.textContent = 'Não foi possível gerar: ' + (e.message || e); }
+  bts.forEach(b => b.disabled = false);
 }
 
 /* ======================= modelo de exportação ======================= */
@@ -1083,7 +1111,7 @@ function telaModelo() {
     const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#fff'; c.fillRect(0, 0, w, 56 * s);
     let d = null; try { if (S.tipo && S.tipo.finais.length) { if (!pavsTipo().includes(+S.pr.pav)) S.pr.pav = pavsTipo()[0]; if (!finalSel()) S.sel = S.tipo.finais[0].final; const f = finalSel(); if (!aptosDe(f).includes(S.pr.apto)) S.pr.apto = aptosDe(f)[0]; d = paramsPrancha().d; } } catch (e) { console.error(e); }
     // o mesmo selo da prancha (apartamento escolhido na aba Prancha); sem planta carregada, um exemplo
-    PR.selo(PR.telaPdf(c, s, prev), [1, 2, 178, 52], Object.assign({}, d || { conteudo: 'Planta baixa arquitetônica', unidade: '401', pavimentos: '4º pavimento', disciplina: 'Arquitetura', data: hoje(), folha: '01/01' }, doSelo(), { escala: '1:50' })); };
+    PR.selo(PR.telaPdf(c, s, prev), [1, 2, 178, 52], Object.assign({}, d || { conteudo: 'Planta baixa arquitetônica', unidade: '401', pavimentos: '4º', data: hoje(), revisao: S.modelo.revisao || 'R00', numero: '401-ARQ-01', folha: '1/1' }, doSelo(), { escala: '1:50' })); };
   // sempre em S.modelo, nunca numa cópia: o que chega do banco troca o objeto no meio da digitação
   C.querySelectorAll('[data-m]').forEach(i => i.oninput = () => { S.modelo[i.dataset.m] = i.value; salvarModelo(i.dataset.m); prev(); });
   C.querySelectorAll('[data-logo]').forEach(i => i.onchange = async () => { if (!i.files[0]) return; const k = i.dataset.logo, ass = k === 'assinatura';

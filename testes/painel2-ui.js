@@ -172,7 +172,7 @@ srv.listen(0, async () => {
     // prancha
     await p.getByRole('button', { name: 'Prancha', exact: true }).click(); await p.waitForSelector('#pCv');
     const esc = await p.textContent('#pMsg'); if (!/1:20$/.test(esc)) falha('escala na A3: ' + esc);
-    await p.selectOption('#pFmt', 'a4'); await p.selectOption('#pOri', 'retrato'); const esc4 = await p.textContent('#pMsg'); console.log('escalas automáticas: A3', esc, '· A4 retrato', esc4); if (!/1:50$/.test(esc4)) falha('escala na A4 retrato: ' + esc4);
+    await p.selectOption('#pFmt', 'a4'); await p.selectOption('#pOri', 'retrato'); const esc4 = await p.textContent('#pMsg'); console.log('escalas automáticas: A3', esc, '· A4 retrato', esc4); if (!/1:35$/.test(esc4)) falha('escala na A4 retrato: ' + esc4);
     await p.selectOption('#pFmt', 'a3'); await p.selectOption('#pOri', 'paisagem'); await tela('3-prancha');
     // falta medir: a tela diz quanto e o PDF só sai se a pessoa confirmar
     const falta = await p.textContent('#pFalta'); if (!/^\d+ de \d+ itens sem medida/.test(falta)) falha('aviso do que falta medir: ' + falta);
@@ -193,6 +193,12 @@ srv.listen(0, async () => {
     await p.selectOption('#pApt', '101'); await p.selectOption('#pDis', 'eletrica'); await tela('3c-prancha-ele');
     const dl3 = await pdfDe(true); console.log('prancha elétrica:', dl3.suggestedFilename());
     if (!/^AsBuilt_ELE_apto101_A3\.pdf$/.test(dl3.suggestedFilename())) falha('nome do PDF da elétrica: ' + dl3.suggestedFilename()); await dl3.saveAs(path.join(SAIDA, 'ab2-ele101.pdf'));
+    // caderno: um PDF com todas as folhas do apartamento, ou do pavimento; número do desenho e revisões por folha
+    await p.fill('#pNum', 'X-77'); await p.fill('.prev:nth-of-type(1) [data-rev="2"]', 'Primeira emissão'); await p.fill('.prev:last-of-type [data-rev="0"]', 'R01'); await p.selectOption('#pDis', ''); if (await p.inputValue('#pNum') !== '') falha('o número é de cada folha'); await p.selectOption('#pDis', 'eletrica');
+    if (await p.inputValue('#pNum') !== 'X-77' || await p.$$eval('.prev', l => l.length) !== 3) falha('número ou revisões da folha não ficaram');
+    for (const [b, nomeArq] of [['#pCad', 'AsBuilt_caderno_apto101_A3.pdf'], ['#pCadP', 'AsBuilt_caderno_pavimento1_A3.pdf']]) { let q = ''; p.once('dialog', d => { q = d.message(); d.accept(); }); const n = +(await p.textContent(b)).match(/(\d+) folha/)?.[1] || 0, [d] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click(b)]), arq = path.join(SAIDA, d.suggestedFilename()); await d.saveAs(arq);
+      const pg = (fs.readFileSync(arq, 'latin1').match(/\/Type \/Page\b(?!s)/g) || []).length; console.log('caderno:', d.suggestedFilename(), pg, 'folhas'); if (d.suggestedFilename() !== nomeArq || pg < 2 || (n && pg !== n) || !/faltam \d+/.test(q)) falha('caderno: ' + [d.suggestedFilename(), pg, n, q]); }
+    await p.fill('#pNum', '');
     // modelo de exportação: preencher e conferir que ficou salvo depois de recarregar
     await p.getByRole('button', { name: 'Modelo', exact: true }).click(); await p.fill('#m_empreendimento', 'Edifício Teste'); await p.waitForTimeout(600);
     // logotipo no modelo: a pré-visualização da prancha desenha uma vez e para (antes recarregava a imagem sem fim e travava a aba)

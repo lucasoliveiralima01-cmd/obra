@@ -1,7 +1,7 @@
 /* Testes do As-built 2 (base do tipo pelo DXF e folha NBR). Rodar: node --test testes/*.test.js */
 'use strict';
 const test = require('node:test'), assert = require('node:assert');
-require('../dxf-leitor.js'); require('../ab2-base.js'); require('../ab2-prancha.js');
+require('../dxf-leitor.js'); require('../ab2-base.js'); require('../ab2-prancha.js'); require('../ab2-cotas.js');
 const B = globalThis.AB2Base, F = globalThis.AB2Prancha, G = require('./gerar-dxf.js');
 const base = () => B.montarBase(DXFLeitor.lerDXF(G.dxf()));
 
@@ -49,13 +49,22 @@ test('folha NBR: margens, selo de 178 mm, dobras do A3, escala que cabe', () => 
 });
 
 test('selo: assinatura dentro da caixa dela, ART e folha escritas; sem assinatura, o espaço fica vazio', () => {
-  const pdf = () => { const l = [], im = []; return { l, im, getImageProperties: () => ({ width: 700, height: 240 }), addImage: (s, ...r) => im.push([s, ...r]), text: (t, x, y) => l.push([String(t), x, y]), splitTextToSize: t => [t],
+  const pdf = () => { const l = [], im = []; return { l, im, getImageProperties: () => ({ width: 700, height: 240 }), addImage: (s, ...r) => im.push([s, ...r]), text: (t, x, y) => l.push([String(t), x, y]), getTextWidth: t => t.length * 1.8,
     ...Object.fromEntries(['setDrawColor', 'setLineWidth', 'setFont', 'setFontSize', 'setTextColor', 'rect', 'line'].map(k => [k, () => {}])) }; };
-  const r = [107, 153, 178, 46], d = { conteudo: 'Planta', unidade: '401', art: 'SI123', folha: '01/01', responsavel: 'Fulano', registro: 'CREA 1' }, a = pdf(), b = pdf();
+  const r = [107, 151, 178, 52], d = { conteudo: 'Planta', unidade: '401', art: 'SI123', folha: '2/4', numero: '401-ELE-01', responsavel: 'Fulano', registro: 'CREA 1' }, a = pdf(), b = pdf();
   F.selo(a, r, { ...d, assinatura: 'png' }); F.selo(b, r, d); assert.deepStrictEqual(b.im, []);
-  const [, x, y, w, h] = a.im[0]; assert.ok(Math.abs(w / h - 700 / 240) < 1e-6, 'sem deformar'); const rot = a.l.find(t => t[0] === 'ASSINATURA');
+  const [, x, y, w, h] = a.im[0]; assert.ok(Math.abs(w / h - 700 / 240) < 1e-6, 'sem deformar'); const rot = a.l.find(t => t[0] === 'Assinatura');
   assert.ok(x >= rot[1] && x + w <= r[0] + r[2] && y >= rot[2] && y + h <= r[1] + r[3], 'dentro da caixa: ' + [x, y, w, h]);
-  for (const t of ['ART / RRT', 'SI123', 'FOLHA', '01/01', 'Fulano · CREA 1']) assert.ok(a.l.some(v => v[0] === t), 'falta no selo: ' + t);
+  for (const t of ['AS BUILT', 'ART ou RRT', 'SI123', 'Folha', '2/4', '401-ELE-01', 'Fulano', 'CREA 1']) assert.ok(a.l.some(v => v[0] === t), 'falta no selo: ' + t);
+});
+
+test('prancha: nenhuma letra abaixo de 2,5 mm, nada fora da margem, e a escala que não cabe dá lugar à que cabe', () => {
+  const rec = { bb: [0, 0, 9, 6], pecas: [], textos: [{ k: 'nome', t: 'ESTAR', x: 2, y: 2, h: 0.05, rot: 0 }], linhas: [{ cat: 'parede', segs: [[0, 0, 9, 0], [9, 0, 9, 6]], pts: [] }] };
+  const chave = { sel: '01', linhas: [[0, 0, 9, 6]], finais: [{ final: '01', poly: [[0, 0], [9, 0], [9, 6]] }] }, d = { unidade: '401', conteudo: 'Planta', responsavel: 'Nome muito comprido '.repeat(9), data: '01/01/2027' };
+  for (const formato of ['a3', 'a4']) for (const orient of ['paisagem', 'retrato']) { let fs = 0; const alt = [], ts = [], pdf = { setFontSize: v => { fs = v; }, getTextWidth: t => t.length * fs * 0.2, splitTextToSize: t => [t], text: (t, x, y) => { alt.push(fs * 0.7 * 0.3528); ts.push([t, x, y]); }, ...Object.fromEntries(['setDrawColor', 'setFillColor', 'setLineWidth', 'setFont', 'setTextColor', 'rect', 'line', 'lines', 'circle'].map(k => [k, () => {}])) };
+    const r = F.prancha(pdf, { formato, orient, recorte: rec, escala: 10, chave, norte: '30', notas: ['Nota'], revisoes: [['R00', '01/01/2027', 'Emissão inicial'], ['R01', '02/01/2027', 'Cozinha']], d }), q = r.folha.quadro;
+    assert.ok(Math.min(...alt) > 2.499, formato + ' ' + orient + ': letra de ' + Math.min(...alt)); assert.ok(r.naoCabe && r.escala > 10 && r.coube, 'escala 1:10 não cabe');
+    for (const [t, x, y] of ts) assert.ok(x > q[0] && x < q[0] + q[2] && y > q[1] && y < q[1] + q[3], 'fora da margem: ' + t); for (const t of ['N', 'R01', 'Cozinha']) assert.ok(ts.some(v => v[0] === t), 'falta ' + t); }
 });
 
 test('texto girado e centralizado: o meio do texto fica no ponto pedido, como na pré-visualização', () => {
