@@ -168,7 +168,8 @@ html.medindo .toast{top:calc(116px + env(safe-area-inset-top));bottom:auto;width
   .ed{display:flex;flex-direction:column;height:calc(100dvh - 136px);min-height:480px}.edcorpo{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch}.edcorpo>.lado{max-height:none}.ed-plano{height:auto;min-height:0}
   .faixa{padding:3px 4px}.grp{padding:0 3px;align-content:start}.bts{align-items:start}.tb{min-width:46px;min-height:46px;justify-items:center;align-content:start}.tb>span:not(.pastac){max-width:52px;line-height:1.1;text-align:center}
   .lay.mod{grid-template-columns:minmax(400px,540px) minmax(0,1fr)}.lay.mod>.card:last-child{position:sticky;top:12px}}
-@media (min-width:1200px){.row:has(>#pPdf){position:sticky;bottom:0;background:var(--panel);padding:8px 0;z-index:1}}
+@media (min-width:1200px) and (max-width:1365px){.selfin #edSelN{display:none}.selfin #edLado{margin-left:auto}.selfin #edPav{max-width:92px}.selfin #edPavVolta{max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.selfin{gap:6px}}
+@media (min-width:1200px){.fins-ed{min-width:380px}.row:has(>#pPdf){position:sticky;bottom:0;background:var(--panel);padding:8px 0;z-index:1}}
 @media (min-width:1200px) and (max-height:850px){.grp>small{display:none}}
 .edrod .btn{min-height:32px;height:32px;padding:3px 12px;font-size:.88rem;white-space:nowrap}
 .mod h2{font-size:.98rem}.mod .card{gap:8px}.mod .fld{gap:3px}.mod .fld input:not([type=file]){padding:6px 9px}.mod .fld .btn{min-height:38px;padding:5px 12px}.mod .tres{display:grid;grid-template-columns:110px 1fr 1fr;gap:8px}.mod .card>h2:not(:first-child){border-top:1px solid var(--line);padding-top:9px}
@@ -550,15 +551,15 @@ function ligarLado(C, t) {
   let imp = ''; C.querySelector('.disc').addEventListener('change', e => { const i = e.target; if (i.type !== 'file' || !i.files[0]) return; imp = ''; i.closest('.dlin').after($('mDisc')); const er = PA_.arquivoErrado(i.files[0].name, i.accept.slice(1)); if (er) { e.stopPropagation(); i.value = ''; return mD(er, true); }
     imp = i.id === 'fCliDxf' ? '' : i.dataset.dfile ? DI_.NOMES[i.dataset.dfile] : 'Estrutura'; }, true);
   C.querySelectorAll('.imp.off').forEach(l => l.onclick = () => toast('Importe antes a estrutura: é ela que dá a posição das instalações.')); C.querySelectorAll('[data-dfile]').forEach(i => i.classList.toggle('tem', !!(t.disc || {})[i.dataset.dfile]));
-  $('fRef').onchange = async e => { const arq = e.target.files[0]; if (!arq) return; mD('Lendo ' + arq.name + '…');
+  $('fRef').onchange = async e => { const arq = e.target.files[0]; if (!arq) return; e.target.value = ''; mD('Lendo ' + arq.name + '…');
     try { await leitores(); const ifc = await IFCReader.readIFC(await arq.text(), { keep: x => /^IFCCOLUMN/.test(x), mesh: () => false }), num = String(pavRef()), niv = X_.niveis(ifc).find(l => l.num === num);
       if (!niv) throw new Error('não achei o ' + num + 'º pavimento no IFC.'); const enc = DI_.encaixar(base, ifc, niv, DXFLeitor); if (enc.erro) throw new Error(enc.erro);
       t.ref = { M: enc.M, ok: enc.ok, total: enc.total, arquivo: arq.name }; t.pilares = DI_.pilaresPorPav(ifc, X_.niveis(ifc), num, enc.M, base); ED.dp = null; await salvarTipo(); toast('Posição encaixada: ' + enc.ok + ' de ' + enc.total + ' pilares.'); telaBase();
     } catch (er) { console.error(er); mD('Não foi possível: ' + (er.message || er), true); } };
-  C.querySelectorAll('[data-dfile]').forEach(inp => inp.onchange = async () => { let k = inp.dataset.dfile; const arq = inp.files[0]; if (!arq) return; mD('Lendo ' + arq.name + '… (arquivos grandes levam alguns segundos)');
+  C.querySelectorAll('[data-dfile]').forEach(inp => inp.onchange = async () => { let k = inp.dataset.dfile; const arq = inp.files[0]; if (!arq) return; inp.value = ''; /* o mesmo arquivo pode ser escolhido de novo */ mD('Lendo ' + arq.name + '… (arquivos grandes levam alguns segundos)');
     try { await leitores(); const num = String(pavRef()), txt = await arq.text(), de = DI_.disciplinaDe(txt, k); let x;
       if (de === 'obra') throw new Error('este arquivo parece ser de arquitetura ou de estrutura, não de ' + DI_.NOMES[k] + '. Nada foi trocado.');
-      if (de && de !== k) { if (!confirm('Este arquivo parece ser de ' + DI_.NOMES[de] + ', não de ' + DI_.NOMES[k] + '.\n\nImportar em ' + DI_.NOMES[de] + '?' + ((t.disc || {})[de] ? ' Ele entra no lugar do que já está lá.' : '') + ' (Cancelar: nada muda)')) { inp.value = ''; return mD('Nada foi trocado. O arquivo ' + arq.name + ' parece ser de ' + DI_.NOMES[de] + '.'); } k = de; }
+      if (de && de !== k) { if (!confirm('Este arquivo parece ser de ' + DI_.NOMES[de] + ', não de ' + DI_.NOMES[k] + '.\n\nImportar em ' + DI_.NOMES[de] + '?' + ((t.disc || {})[de] ? ' Ele entra no lugar do que já está lá.' : '') + ' (Cancelar: nada muda)')) { return mD('Nada foi trocado. O arquivo ' + arq.name + ' parece ser de ' + DI_.NOMES[de] + '.'); } k = de; }
       if (k === 'clima') {   // climatização: as peças e os tubos de cobre (o modelo traz suportes, furações e conexões aos milhares)
         const dis = await IFCReader.readIFC(txt, { keep: (t, n) => /^IFCFLOWTERMINAL|^IFCBUILDINGELEMENTPROXY$|^IFCFLOWCONTROLLER/.test(t) || t === 'IFCFLOWSEGMENT' && /cobre/i.test(n || ''), mesh: () => false });
         x = DI_.climaDoNivel(dis, X_.niveis(dis), num); if (!x || !x.pontos.length) throw new Error('nenhuma peça de climatização no ' + num + 'º pavimento.');
