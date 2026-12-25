@@ -198,3 +198,14 @@ test('pilares por pavimento: só os que diferem do pavimento da planta; andar se
   const r = D.pilaresPorPav(ifc, [{ num: '2', elev: 0 }, { num: '3', elev: 3 }, { num: '4', elev: 6 }], '3', [1, 0, 0, 1, 0, 0], { bb: [0, 0, 10, 6] });
   assert.deepStrictEqual(r, { 2: [{ de: [1, 1, 1.2, 1.6], para: [1, 0.7, 1.2, 1.6] }], 5: [{ de: [4, 1, 4.2, 1.6], para: null }] });
 });
+
+test('silhueta das máquinas: do tamanho delas (L x P), a frente para onde sai o ar, a tampa das ligações do lado certo e o tubo chegando nela', () => {
+  const cd = { id: 'c', k: 'condensadora', x: 10, y: 5, L: 0.908, P: 0.385, ax: [1, 0], fr: [0, 1], dir: [0, 1] }, ev = { id: 'e', k: 'evaporadora', x: 2, y: 3, L: 1.05, P: 0.311, dir: [-1, 0] };
+  const caixa = p => { const m = D.maquina(p), q = D.silhueta(p).flatMap(t => t.q).map(([a, b]) => [p.x + m.u[0] * a + m.w[0] * b, p.y + m.u[1] * a + m.w[1] * b]); return [Math.min(...q.map(v => v[0])), Math.min(...q.map(v => v[1])), Math.max(...q.map(v => v[0])), Math.max(...q.map(v => v[1]))].map(v => Math.round(v * 1000) / 1000); };
+  assert.deepStrictEqual(caixa(cd), [9.546, 4.808, 10.454, 5.193]); assert.deepStrictEqual(caixa(ev), [1.744, 2.475, 2, 3.525], 'costas na parede; sem os 5,5 cm de ligações');
+  const s = D.silhueta(cd), tampa = s[s.length - 2].q, grade = s[4].q; assert.ok(D.maquina(cd).w[0] === -1 && Math.max(...tampa.map(v => v[1])) === 0.454, 'soprando para cima, a tampa fica à esquerda'); assert.ok(Math.max(...grade.map(v => v[0])) > 0.15, 'grade na frente');
+  // o projeto larga o tubo na parede, no outro lado da máquina: ele segue por trás dela até a tampa
+  const t = { finais: [{ final: '01' }], disc: { clima: { pontos: [Object.assign({ final: '01' }, ev), Object.assign({ final: '01' }, cd)] } } };
+  D.porTubos(t, 'clima', { tubos: [{ ev: 'e', cd: 'c', d: [], pts: [[2, 3], [10.4, 3], [10.4, 4.7]], sobe: [] }] }, [1, 0, 0, 1, 0, 0]); const P = t.finais[0].gas[0].pts, f = P[P.length - 1];
+  assert.ok(Math.abs(f[0] - 9.592) < 0.002 && f[1] > 4.837 && f[1] < 5.1, 'termina na tampa: ' + f); assert.ok(P.slice(0, -1).every(q => q[1] < 4.808), 'por fora da máquina');
+});
