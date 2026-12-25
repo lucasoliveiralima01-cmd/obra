@@ -124,11 +124,11 @@ html.medindo{overflow:hidden;scrollbar-gutter:auto;overscroll-behavior:none}html
 .tc-val label{display:flex;align-items:center;gap:4px;background:var(--panel);border:2px solid var(--accent);border-radius:10px;padding-right:10px;min-height:50px}.tc-val input{flex:1;width:100%;border:0;background:none;outline:0;font:700 1.8rem var(--f-mono);color:var(--ink);text-align:right;padding:0}.tc-val input::placeholder{font:500 1.05rem var(--f-body);color:var(--muted);opacity:1}.tc-val label span{padding-top:.5em}.tc-val label:focus-within{outline:2px solid var(--accent);outline-offset:1px}
 .tc .mdif{font-size:.95rem;line-height:1.25;height:1.25em;min-height:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
 .tc-tec{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:var(--tk);gap:5px}.tk{border:1px solid var(--muted);border-radius:9px;background:var(--panel);color:var(--ink);font:700 1.55rem var(--f-body);display:grid;align-content:center;justify-items:center;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}.tk:active{background:var(--accent-soft)}
-.tk small{font:700 .84rem/1.1 var(--f-body)}.tk.ac{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}.tk.okk{grid-row:span 2;background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.tk.okk:active{filter:brightness(1.25)}
+.tk.ac{padding:0 6px}.tk small{font:700 .84rem/1.1 var(--f-body)}.tk.ac{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}.tk.okk{grid-row:span 2;background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.tk.okk:active{filter:brightness(1.25)}
 .tc-fim{display:grid;gap:10px;padding:12px 4px;text-align:center}.tc-fim b{font-size:1.1rem}.tc-fim .btn{min-height:56px;font-size:1.1rem}
 .tfoto{position:relative;width:50px;height:50px;padding:0;border:2px solid var(--accent);border-radius:9px;overflow:hidden;background:var(--panel)}.tfoto img{width:100%;height:100%;object-fit:cover;display:block}.tfoto span{position:absolute;right:0;bottom:0;background:var(--accent);color:var(--accent-ink);font:700 .8rem var(--f-body);padding:0 5px;border-radius:6px 0 0 0}.tfoto em{font:600 .6rem var(--f-body)}
 @media (orientation:landscape){.tc{grid-template:"topo cams" auto "plano painel" minmax(0,1fr)/minmax(0,1fr) minmax(300px,34%)}.tc-p{align-content:end;overflow:auto}}
-@media (orientation:landscape) and (max-height:480px){.tc{--tk:44px;gap:4px;padding-top:max(4px,env(safe-area-inset-top));padding-bottom:max(4px,env(safe-area-inset-bottom));grid-template-columns:minmax(0,1fr) minmax(330px,42%)}.tc-p{gap:3px}.tc-inf{gap:2px}.tc-tec{gap:3px}.tc-item>div,.tc-cams button{min-height:44px}.tc-val label{min-height:44px}.tfoto{height:44px}}
+@media (orientation:landscape) and (max-height:480px){.tc{--tk:44px;gap:4px;padding-top:max(4px,env(safe-area-inset-top));padding-bottom:max(4px,env(safe-area-inset-bottom));grid-template-columns:minmax(0,1fr) minmax(330px,42%)}.tc-p{gap:3px}.tc-inf{gap:2px}.tc-tec{gap:3px}.tc-item>div,.tc-cams button{min-height:44px}.tc-cams b{font-size:.76rem;letter-spacing:-.01em}.tc-val label{min-height:44px}.tfoto{height:44px}}
 @media (orientation:landscape) and (min-height:600px){.tc{--tk:68px}}
 @media (orientation:portrait) and (min-width:700px){.tc{--tk:62px}.tc-p{grid-template-columns:minmax(0,1fr) 380px;gap:14px;align-items:end}.tc-fim{grid-column:1/-1}.tc-inf{gap:12px}}
 /* mover e acrescentar ponto no celular: a planta fica à vista também com o teclado do aparelho aberto */
@@ -1038,7 +1038,7 @@ function telaMedir(C, f, pav, pavs, doPav, cams) {
     <div class="tc-p" id="cCota"></div></div>`;
   $('tMenu').onclick = () => menuMedir(f, pav, pavs, doPav); $('tLista').onclick = listaMedir;
   C.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => { largar(); S.camada = b.dataset.cam; S.cotaSel = null; S.view = null; telaCampo(); });
-  if ($('tMover')) $('tMover').onclick = () => { largar(); S.editPts = true; telaCampo(); };
+  if ($('tMover')) $('tMover').onclick = () => { largar(); S.editPts = true; telaCampo(); irPara(S.cotaSel); };
   $('bFit').onclick = () => { S.tudo = !S.tudo; $('bFit').textContent = S.tudo ? 'Ver o item' : 'Ver tudo'; if (S.tudo) { S.view = null; desenhar(); } else irPara(S.cotaSel); };
   const tc = C.querySelector('.tc'); tc.onpointerdown = () => { S.dedo = 1; }; tc.onpointerup = tc.onpointercancel = () => { S.dedo = 0; };
   ligarPlano(); estadoMedir(); CV = $('cv'); if (S.tudo || !S.cotaSel) { S.view = null; painelMedir(); desenhar(); } else irPara(S.cotaSel);
@@ -1085,7 +1085,7 @@ function largar() { const ct = itemMedir(), k = ct && kRasc(ct), t = k && S.rasc
 function gravarMedidas(pares, onde) { const u = uniSel(), ult = pares[pares.length - 1];
   S.desf = { apto: S.apto, cam: S.camada, id: pares[0][0].id, txt: onde || pares[0][0].comodo + ', ' + nomeItem(pares[0][0]), its: pares.map(([c, v]) => { const antes = c.real; anotar(c.k, v); delete S.rasc[kRasc(c)]; return [c.k, antes, u.reg[c.k][0]]; }) };
   salvarUnis(); const l = filaDe(), j = l.findIndex(c => c.id === ult[0].id), prox = ult[1] == null ? l[j] : l.slice(j + 1).concat(l.slice(0, j)).find(c => c.real == null);
-  if (onde) { toast(pares.length + (pares.length > 1 ? ' itens iguais' : ' item igual') + ' ao projeto: ' + onde + '. ', 9000); const b = document.createElement('button'); b.textContent = 'Desfazer'; b.onclick = desfazerMedida; $('toast').append(b); }
+  if (onde) { toast(pares.length + (pares.length > 1 ? ' itens iguais' : ' item igual') + ' ao projeto: ' + onde, 9000); const b = document.createElement('button'); b.textContent = 'Desfazer'; b.onclick = desfazerMedida; $('toast').append(b); }
   if (prox) return irPara(prox.id); S.cotaSel = null; S.view = null; painelMedir(); desenhar(); }
 function desfazerMedida() { const d = S.desf; if (!d) return; S.desf = null; $('toast').hidden = true; if (S.apto !== d.apto || S.camada !== d.cam) { S.apto = d.apto; S.camada = d.cam; S.cotaSel = d.id; telaCampo(); }
   let nao = 0; for (const [k, antes, em] of d.its) if (((uniSel().reg || {})[k] || [])[0] === em) anotar(k, antes == null ? null : antes); else nao++;   // outra pessoa já mudou: fica a dela
@@ -1141,7 +1141,7 @@ function tirarFoto(ct) { const m = { apto: S.apto, cam: S.camada, item: ct.id, c
 async function guardarFoto(arq, m) { toast('Guardando a foto…', 20000);
   try { const cv = await reduzirImg(arq, 1600), b = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.75)); cv.width = cv.height = 0; if (!b) throw new Error('imagem');
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); await DB.gravar('foto|' + id, await b.arrayBuffer()); S.fotos[id] = Object.assign(m, { em: new Date().toISOString(), por: quem(), so: 1 }); await DB.gravar('fotos', S.fotos);
-    toast('Foto guardada: ' + (m.comodo || 'apto ' + m.apto) + '.'); if (S.aba === 'campo') painelCota(); if (NV.n) { sinc('salvando…'); clearTimeout(NV.t); NV.t = setTimeout(subir, 1200); } }
+    toast('Foto guardada: ' + (m.comodo || 'apto ' + m.apto)); if (S.aba === 'campo') painelCota(); if (NV.n) { sinc('salvando…'); clearTimeout(NV.t); NV.t = setTimeout(subir, 1200); } }
   catch (e) { console.warn(e); toast('Não foi possível guardar a foto. Tire outra.', 7000); } }
 async function subirFotos() { for (const id of fotosAqui()) { const m = S.fotos[id], n = NV.n; if (Object.keys(NV.pend.unis).length) return;   // medida nova passa na frente das fotos
     if (!m.asset) { const b = await DB.ler('foto|' + id); if (!b) { SEMB.add(id); toast('Uma foto deste aparelho não pôde ser lida e não subiu.'); continue; } m.asset = (await n.assets.upload(new File([b], id + '.jpg', { type: 'image/jpeg' }))).id; await DB.gravar('fotos', S.fotos); }
@@ -1154,7 +1154,7 @@ function verFotos(ct) { const l = fotosDe(ct), d = folhaMedir('Fotos: ' + esc(ct
 
 // teclado do aparelho aberto (posição e altura do ponto novo): a tela ocupa só o que sobrou, sem pular; girou o aparelho: o item continua no meio
 { const ve = window.visualViewport, st = document.documentElement.style, aj = () => { const kb = ve && innerHeight - ve.height > 120 && ve.scale < 1.05; st.setProperty('--vh', kb ? ve.height + 'px' : ''); st.setProperty('--vt', kb ? ve.offsetTop + 'px' : '');
-    if (S.aba !== 'campo' || !toque() || !$('cv')) return; if (S.cotaSel && !S.tudo && !S.editPts) { const v = finalSel() && itemMedir(); if (v) { irParaVista(v); return desenhar(); } } S.view = S.tudo ? null : S.view; desenhar();
+    if (S.aba !== 'campo' || !toque() || !$('cv')) return; if (S.cotaSel && !S.tudo && !S.addPt) { const v = finalSel() && itensCampo(finalSel(), uniSel()).find(c => c.id === S.cotaSel); if (v) { irParaVista(v); return desenhar(); } } S.view = S.tudo ? null : S.view; desenhar();
     if (kb && document.activeElement) document.activeElement.scrollIntoView({ block: 'nearest' }); };
   addEventListener('resize', aj); if (ve) { ve.addEventListener('resize', aj); ve.addEventListener('scroll', aj); } }
 
