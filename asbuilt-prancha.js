@@ -8,8 +8,8 @@
     exaustor: ['E', 'Exaustor'], luz: ['L', 'Ponto de luz (teto)'], 'luz-parede': ['L', 'Ponto de luz na parede'], caixa: ['CX', 'Caixa'], passagem: ['CP', 'Caixa de passagem'], 'caixa-piso': ['P', 'Caixa de piso'],
     qd: ['QD', 'Quadro de distribuição'],
     // hidráulica
-    agua: ['AF', 'Água fria'], 'agua-quente': ['AQ', 'Água quente'], esgoto: ['ES', 'Esgoto'], ralo: ['RA', 'Ralo'], 'caixa-sifonada': ['CS', 'Caixa sifonada'],
-    registro: ['RG', 'Registro / válvula'], hidrometro: ['HD', 'Hidrômetro'], dreno: ['DR', 'Dreno (ar-condicionado)'],
+    agua: ['AF', 'Água fria'], 'agua-quente': ['AQ', 'Água quente'], esgoto: ['ES', 'Esgoto'], 'esgoto-piso': ['ES', 'Esgoto da bacia'], ralo: ['RA', 'Ralo'], 'caixa-sifonada': ['CS', 'Caixa sifonada'],
+    registro: ['RG', 'Registro / válvula'], hidrometro: ['HD', 'Hidrômetro'], dreno: ['DR', 'Dreno (ar-condicionado)'], coluna: ['CO', 'Coluna'],
     // gás
     gas: ['G', 'Ponto de gás'], 'registro-gas': ['RG', 'Registro de gás'], medidor: ['MD', 'Medidor de gás'], regulador: ['RE', 'Regulador'], ventilacao: ['V', 'Ventilação'],
     terminal: ['?', 'Terminal'], novo: ['+', 'Ponto adicionado']
@@ -26,7 +26,7 @@
   function teclas(t) { t = String(t || '').toLowerCase(); if (/intermedi/.test(t)) return 'i'; if (/paralel/.test(t)) return 'p'; const m = t.match(/(\d)\s*(teclas?|se[cç])/); return m && +m[1] > 1 ? m[1] : '1'; }
   const saidaDados = t => /tv|antena|coax/i.test(t) ? 'TV' : /telef/i.test(t) ? 'TF' : 'RJ';
   const NOME_TECLA = { 1: 'Interruptor simples', 2: 'Interruptor de 2 teclas', 3: 'Interruptor de 3 teclas', p: 'Interruptor paralelo', i: 'Interruptor intermediário' };
-  const NO_CENTRO = new Set(['luz', 'exaustor', 'caixa-piso', 'tomada-piso', 'ralo', 'caixa-sifonada', 'coluna']);
+  const NO_CENTRO = new Set(['luz', 'exaustor', 'caixa-piso', 'tomada-piso', 'ralo', 'caixa-sifonada', 'coluna', 'esgoto-piso']);
   /* símbolo do ponto, pela legenda do projeto elétrico da obra (NBR 5444): um risquinho saindo da face da parede e os símbolos em fila,
      cada um diferente pela forma, sem letra miúda. d: para dentro do cômodo; k: tamanho (1 = a tomada com 2,4 mm); "a" entra no cômodo e
      "b" corre ao longo da parede. Devolve onde a fila acaba (em a). Os do meio do cômodo ficam centrados no ponto (devolve 0) */
@@ -49,6 +49,7 @@
       case 'tomada-piso': oco(() => poli([[-1.7, -1.7], [1.7, -1.7], [1.7, 1.7], [-1.7, 1.7]], 'FD')); poli([[-1, -1], [1.1, 0], [-1, 1]], /20\s*A/i.test(p.conteudo) ? 'FD' : 'S'); return 0;
       case 'ralo': oco(() => circ(0, 0, 1.2, 'FD')); circ(0, 0, 0.4, 'F'); return 0;
       case 'caixa-sifonada': oco(() => poli([[-1.6, -1.6], [1.6, -1.6], [1.6, 1.6], [-1.6, 1.6]], 'FD')); circ(0, 0, 1, 'S'); return 0;
+      case 'esgoto-piso': oco(() => circ(0, 0, 1.4, 'FD')); circ(0, 0, 0.6, 'S'); return 0;
       case 'coluna': oco(() => circ(0, 0, 1.8, 'FD')); circ(0, 0, 1.1, 'FD'); return 0;
       case 'qd': oco(() => poli([[0, -3.2], [2, -3.2], [2, 3.2], [0, 3.2]], 'FD')); poli([[0, -3.2], [2, 3.2], [0, 3.2]], 'FD'); return 2;
     }
@@ -79,6 +80,7 @@
     }
   }
   // itens da legenda, pelo que aparece na prancha
+  const NOME_HID = { agua: 'Ponto de água', 'agua-quente': 'Ponto de água', esgoto: 'Ponto de esgoto', registro: 'Registro', coluna: 'Coluna' };
   function legendaNBR(pontos) { const L = new Map(); const add = (ch, p, t) => { if (!L.has(ch)) L.set(ch, { p, t }); };
     for (const q of pontos) { const c = classeAlt(q.h), base = { k: q.k, conteudo: q.conteudo, h: q.h, circ: '', s: q.s }, tom = t => add('t' + t + c, Object.assign({}, base, { k: 'tomada', conteudo: 'Tomada ' + (t === 2 ? '20A' : '10A') }), 'Tomada de ' + (t === 2 ? '20 A ' : '10 A ') + NOME_ALT[c]);
       if (q.k === 'tomada') tomadas(q.conteudo).forEach(tom);
@@ -89,6 +91,8 @@
       else if (q.k === 'dados') { const t = saidaDados(q.conteudo); add('d' + t, base, { TV: 'Tomada de TV', TF: 'Tomada de telefone', RJ: 'Dados (RJ45)' }[t]); }
       else if (q.k === 'gas') add('g', base, 'Ponto de gás');
       else if (q.k === 'ventilacao') { const e = /exaust/i.test(q.conteudo || ''); add('v' + e, base, e ? 'Terminal de exaustão' : 'Grelha de ventilação'); }
+      else if (q.s && NOME_HID[q.k]) add(NOME_HID[q.k], Object.assign(base, { s: null }), NOME_HID[q.k]);   // a cor do sistema já está na linha do tubo
+      else if (q.k === 'registro' && /monocomando/i.test(q.conteudo)) add('rm', base, 'Monocomando do chuveiro');
       else add(q.k + (q.s || ''), Object.assign(base, q.k === 'luz' && q.circ ? { circ: '1' } : {}), q.k === 'luz' ? 'Ponto de luz no teto' + (q.circ ? ', com o circuito' : '') : (SIMB[q.k] || SIMB.terminal)[1]); }
     const ord = Object.keys(SIMB); return [...L.values()].sort((a, b) => ord.indexOf(a.p.k) - ord.indexOf(b.p.k) || a.t.slice(0, 14).localeCompare(b.t.slice(0, 14)) || classeAlt(a.p.h) - classeAlt(b.p.h)); }
 

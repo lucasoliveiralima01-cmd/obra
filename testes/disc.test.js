@@ -91,6 +91,20 @@ function ifcTubos(pecas, liga, elementos) {
 }
 const T = 'IFCFLOWSEGMENT', C = 'IFCFLOWFITTING';
 
+test('hidráulica: o tubo fica no apartamento dono da rede, a coluna vira um ponto, a saída sem aparelho aparece e a rede do prédio não entra', () => {
+  const finais = [{ final: '01', poly: [[0, 0], [5.1, 0], [5.1, 5], [0, 5]] }, { final: '02', poly: [[4.9, 0], [10, 0], [10, 5], [4.9, 5]] }], M = [1, 0, 0, 1, 0, 0];   // a parede de divisa está nos dois contornos
+  const pvc = 'Tubo PVC Marrom Soldável', pecas = [
+    { id: 1, tipo: T, nome: pvc, portas: [[2, 1, 2.4], [5, 1, 2.4]], d: 0.025, serv: 'Água Fria' }, { id: 2, tipo: C, nome: 'Joelho', portas: [[5, 1, 2.4], [5, 1.02, 2.38]], serv: 'Água Fria' }, { id: 3, tipo: T, nome: pvc, portas: [[5, 1.02, 2.38], [5, 3, 2.38]], d: 0.025, serv: 'Água Fria' },
+    { id: 4, tipo: C, nome: 'Joelho', portas: [[5, 3, 2.38], [5, 3.02, 2.36]], serv: 'Água Fria' }, { id: 5, tipo: T, nome: pvc, portas: [[5, 3.02, 2.36]], d: 0.025, serv: 'Água Fria' },
+    { id: 6, tipo: T, nome: 'Tubo PVC Esgoto Série Normal', portas: [[7, 1, -0.3], [9, 1, -0.3]], d: 0.1, serv: 'Esgoto' }, { id: 7, tipo: C, nome: 'SN_Te_Juncao', portas: [[9, 1, -0.3], [9.05, 1, -0.35]], serv: 'Esgoto' },
+    { id: 8, tipo: T, nome: pvc, portas: [[1, 4, 2.4], [4, 4, 2.4]], d: 0.05, serv: 'Água Fria' }];
+  const dis = ifcTubos(pecas, [[1, 1, 2, 0], [2, 1, 3, 0], [3, 1, 4, 0], [4, 1, 5, 0], [6, 1, 7, 0]]); dis.elements.find(q => q.eid === 5).bb = [4.99, 3.01, 0.6, 5.01, 3.03, 2.36];   // no projeto, a ponta do lavatório não tem porta
+  const x = { nivel: { elev: 0 }, pontos: [] }, r = D.tubosHid(dis, x, M, finais, B.cortarSeg), de = (f, s) => r.tubos.filter(t => t.final === f && t.s === s);
+  assert.strictEqual(r.tubos.length, 2, 'a água de 50 mm é do prédio'); assert.strictEqual(de('01', 'agua').length, 1, 'na parede de divisa, só do dono'); assert.deepStrictEqual([de('01', 'agua')[0].d, de('01', 'agua')[0].mat], [['25 mm'], 'PVC marrom']);
+  assert.deepStrictEqual([de('02', 'esgoto')[0].d, de('02', 'esgoto')[0].mat], [['100 mm'], 'PVC série normal']);
+  assert.deepStrictEqual(x.pontos.map(p => [p.k, p.s, p.apto, Math.round(p.x)]), [['agua', 'agua', '01', 5], ['coluna', 'esgoto', '02', 9]].concat([])); assert.ok(Math.abs(x.pontos[0].z0 - 0.6) < 0.01, 'altura da saída');
+});
+
 test('climatização: um caminho por par sucção/líquido, da evaporadora à condensadora da mesma capacidade, também onde o projeto deixou folga', () => {
   // evaporadora em (0 a 0,3; 0 a 1); os dois tubos descem pela parede e vão até a condensadora de 9k; no meio da sucção falta 1 cm
   const linha = (id, dx, s, d) => [{ id, tipo: T, nome: 'Tubo de cobre', portas: [[0.1 + dx, 1, 2.2], [0.1 + dx, 3, 2.2]], d, serv: s }, { id: id + 1, tipo: C, nome: 'Curva', portas: [[0.1 + dx, 3, 2.2], [0.1 + dx, 3.02, 2.18]], serv: s },

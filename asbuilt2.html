@@ -407,7 +407,7 @@ function ligarLado(C, t) {
         Object.assign(x, DI_.tubosClima(dis, x));
       } else { const dis = await IFCReader.readIFC(await arq.text(), { mesh: () => false }), r = await X_.lerDisciplina(dis, X_.niveis(dis), k, { nome: arq.name });
         x = r.por.get(num) || (r.por.size === 1 ? [...r.por.values()][0] : null);
-        if (!x) throw new Error(r.avisos[0] || 'nenhum ponto no ' + num + 'º pavimento (o arquivo tem pontos em: ' + [...r.por.keys()].join(', ') + ').'); if (k === 'gas') Object.assign(x, DI_.tubosGas(dis, x)); }
+        if (!x) throw new Error(r.avisos[0] || 'nenhum ponto no ' + num + 'º pavimento (o arquivo tem pontos em: ' + [...r.por.keys()].join(', ') + ').'); if (k === 'gas') Object.assign(x, DI_.tubosGas(dis, x)); if (k === 'hidraulica') Object.assign(x, DI_.tubosHid(dis, x, t.ref.M, t.finais, B.cortarSeg, t.disc && t.disc.clima && t.disc.clima.pontos.filter(q => q.k === 'evaporadora'))); }
       const piso = ((t.disc || (t.disc = {}))[k] || {}).piso; t.disc[k] = { arquivo: arq.name, nivel: x.nivel, piso, pontos: DI_.importar(x, t.ref.M, base, raster(), t.finais, B.dentro) }; acertar(t);
       t.vis.disc = Object.assign(t.vis.disc || {}, { [k]: true }); await salvarTipo();
       const fora = t.disc[k].pontos.filter(p => !p.final).length, avisos = [DI_.pontosDisc(t, k).length + ' pontos de ' + DI_.NOMES[k] + (fora ? ' (' + fora + ' fora dos finais)' : '') + '.'];
@@ -622,7 +622,7 @@ function telaEditor() {
     <div class="row edrod"><span class="cmd" id="edCmd" role="status"></span>
       <span id="edComp" hidden class="row"><label class="fld in">Comprimento (cm)<input id="edCompV" inputmode="decimal" style="width:90px"></label><button class="opt" id="edCompOk">Aplicar</button><small class="muted" id="edCompAng"></small>
         <label class="fld in">Tipo<select id="edSelCat">${CATS_LINHA.map(c => `<option value="${c[0]}">${c[1]}</option>`).join('')}</select></label></span>
-      <span id="edRaio" hidden class="row"><label class="fld in">Raio das curvas (cm)<input id="edRaioV" inputmode="decimal" style="width:70px"></label><button class="opt" id="edRaioOk">Aplicar</button></span><label class="fld in" id="edValL" hidden>Medida <input id="edVal" inputmode="decimal" placeholder="250 · 250<45 · @30;-12" style="width:150px"></label></div></div>`;
+      <span id="edRaio" hidden class="row"><label class="fld in">Raio das curvas (cm)<input id="edRaioV" inputmode="decimal" style="width:70px"></label><button class="opt" id="edRaioOk">Aplicar</button></span><label class="fld in" id="edValL" hidden>Medida <input id="edVal" inputmode="decimal" placeholder="250 ou 250<45" style="width:150px"></label></div></div>`;
   document.querySelectorAll('[data-ferr]').forEach(b => b.onclick = () => ferramenta(b.dataset.ferr, b.dataset.dt));
   C.querySelectorAll('[data-fin]').forEach(b => b.onclick = () => { S.sel = b.dataset.fin; ED.sel.clear(); S.view = null; telaBase(); });
   $('edLado').onclick = () => { S.lado = !lado; telaEditor(); };
@@ -939,7 +939,7 @@ function painelCota() {
   el.innerHTML = `<div class="prog">${prog}</div><div class="medir">${cab}
       <div class="mproj">${ct.tipo === 'cota' ? 'Projeto' : 'Do contrapiso'} <b>${ct.proj} cm</b>${ct.ponto && ct.ponto.hp != null && ct.ponto.hp !== ct.proj ? ` <small class="muted">(${CT_.fmt(ct.ponto.hp)} no projeto, do ${DI_.PISOS[S.tipo.disc[S.camada].piso]})</small>` : ''}${ct.real != null ? ' <button class="lnk" id="cLimpa">Limpar medida</button>' : ''}</div>
       <div class="minp"><button class="ibtn" data-pass="-1" aria-label="Menos 1 cm">−1</button><input id="cVal" type="text" inputmode="decimal" autocomplete="off" value="${ct.real == null ? '' : CT_.fmt(ct.real)}" placeholder="${ct.proj}" aria-label="Medida da obra em centímetros"><span>cm</span><button class="ibtn" data-pass="1" aria-label="Mais 1 cm">+1</button></div>
-      <div class="mdif" id="cDif" aria-live="polite"></div>${ct.real != null && (u.reg || {})[ct.k] ? `<small class="muted">${esc(nomeDe(u.reg[ct.k][1]) || 'Medido')} · ${dataHora(u.reg[ct.k][0])}</small>` : ''}
+      <div class="mdif" id="cDif" aria-live="polite"></div>${ct.real != null && (u.reg || {})[ct.k] ? `<small class="muted">${esc(nomeDe(u.reg[ct.k][1]) || 'Medido')} em ${dataHora(u.reg[ct.k][0])}</small>` : ''}
       ${(() => { const r = med.slice(im + 1).concat(med.slice(0, im)).find(c => c.real == null); return r ? `<small class="muted">Depois: ${esc(r.nome)}</small>` : ''; })()}
       <div class="mbts"><button class="ibtn" id="cAnt" ${im > 0 ? '' : 'disabled'} aria-label="Anterior">◀</button><button class="btn" id="cOk">Salvar ▶</button><button class="ibtn" id="cIgual">= projeto</button></div>${pos}</div>${lista}`;
   const ler = () => { const t = String($('cVal').value).trim().replace(',', '.'); return t === '' ? null : +t; };
@@ -990,7 +990,9 @@ const hoje = () => { const d = new Date(); return String(d.getDate()).padStart(2
 // prancha: sempre de um apartamento (pavimento + final); o final escolhido acompanha o apartamento
 const pavsTipo = () => [...new Set(S.tipo.finais.flatMap(f => f.pavs))].sort((a, b) => a - b);
 const aptoPr = f => aptosDe(f).includes(S.pr.apto) ? S.pr.apto : aptosDe(f)[0] || '';
-const conteudoPr = () => { const dk = discPr(); return 'Planta baixa ' + (dk ? ADJ_DISC[dk][0] : 'arquitetônica'); };
+const conteudoPr = () => { const dk = discPr(); return 'Planta baixa ' + (dk ? ADJ_DISC[dk][0] : 'arquitetônica') + (dk === 'hidraulica' && SIS_HID[S.pr.sis] ? ', ' + SIS_HID[S.pr.sis][0].toLowerCase() : ''); };
+// hidráulica: a folha pode sair inteira ou só com um lado dos sistemas, quando fica cheia demais
+const SIS_HID = { agua: ['Água fria e quente', 'AGUA', /^agua/], esgoto: ['Esgoto e drenos', 'ESG', /^(esgoto|gordura|ventilacao|dreno)$/] }, doSis = (dk, v) => dk !== 'hidraulica' || !SIS_HID[S.pr.sis] || SIS_HID[S.pr.sis][2].test(v.s || 'agua');
 const ADJ_DISC = { eletrica: ['elétrica', 'ELÉTRICA', 'ELE'], gas: ['de gás', 'DE GÁS', 'GAS'], hidraulica: ['hidráulica', 'HIDRÁULICA', 'HID'], clima: ['de climatização', 'DE CLIMATIZAÇÃO', 'CLI'] };
 const discPr = () => discDe(finalSel()).includes(S.pr.disc) ? S.pr.disc : '';   // '' = arquitetura
 // folha, orientação e notas ficam no modelo da obra: as mesmas para todos e na próxima vez que abrir. A escala não: cada apartamento tem a sua
@@ -1000,8 +1002,8 @@ function paramsPrancha() {
   const f = finalSel(), p = S.pr, ap = aptoPr(f), uni = ap ? S.unis[ap] || { medidas: {} } : null, cs = cotasArq(f), dk = discPr();
   const notas = cfgPr('notas').split('\n').map(s => s.trim()).filter(Boolean);
   let rec = recorte(f), camada = { desenhar: (pdf, X, Y) => cs.forEach(c => CT_.desenharPdf(pdf, X, Y, c, uni, PR.PT)) };
-  if (dk) { const pts = ap ? pontosDe(dk, f, uni) : DI_.pontosDisc(S.tipo, dk).filter(q => q.final === f.final);
-    const tubos = DI_.tubosDe(f, dk).filter(t => t.pts.length > 1);
+  if (dk) { const pts = (ap ? pontosDe(dk, f, uni) : DI_.pontosDisc(S.tipo, dk).filter(q => q.final === f.final)).filter(q => doSis(dk, q));
+    const tubos = DI_.tubosDe(f, dk).filter(t => t.pts.length > 1 && doSis(dk, t));
     // condensadora na laje técnica, medidor no armário do corredor: a folha vai até eles (a máquina com a medida dela; o símbolo com 25 cm de folga) e até os tubos
     const xy = pts.flatMap(q => /^(evapora|condensa)dora$/.test(q.k) ? DI_.maquina(q).q : [[q.x - 0.25, q.y - 0.25], [q.x + 0.25, q.y + 0.25]]).concat(tubos.flatMap(t => t.pts)), b = rec.bb;
     rec = Object.assign({}, rec, { bb: [Math.min(b[0], ...xy.map(v => v[0])), Math.min(b[1], ...xy.map(v => v[1])), Math.max(b[2], ...xy.map(v => v[0])), Math.max(b[3], ...xy.map(v => v[1]))] });
@@ -1027,6 +1029,7 @@ function telaPrancha() {
       <div class="topo"><div class="fld"><label for="pPav">Pavimento</label>${sel('pPav', p.pav, pavs.map(v => [v, v + 'º']))}</div>
         <div class="fld"><label for="pApt">Apartamento</label>${sel('pApt', p.apto, doPav)}</div></div>
       ${Object.keys(S.tipo.disc || {}).length ? `<div class="fld"><label for="pDis">Disciplina</label>${sel('pDis', discPr(), [['', 'Arquitetura']].concat(discDe(finalSel()).map(k => [k, DI_.NOMES[k]])))}</div>` : ''}
+      ${discPr() === 'hidraulica' ? `<div class="fld"><label for="pSis">Sistemas na folha</label>${sel('pSis', p.sis || '', [['', 'Todos']].concat(Object.entries(SIS_HID).map(([k, v]) => [k, v[0]])))}${cfgPr('formato') === 'a4' && !SIS_HID[p.sis] ? '<p class="msg">Em A4 fica apertado com todos: tire uma folha da água e outra do esgoto.</p>' : ''}</div>` : ''}
       <div class="topo"><div class="fld"><label for="pFmt">Folha</label>${sel('pFmt', cfgPr('formato'), [['a4', 'A4'], ['a3', 'A3']])}</div>
         <div class="fld"><label for="pOri">Orientação</label>${sel('pOri', cfgPr('orient'), [['paisagem', 'Paisagem'], ['retrato', 'Retrato']])}</div></div>
       <div class="fld"><label for="pEsc">Escala</label>${sel('pEsc', p.escala, [[0, 'A maior que cabe']].concat([20, 25, 30, 35, 40, 45, 50, 60, 75, 100, 125].map(e => [e, '1:' + e])))}</div>
@@ -1037,7 +1040,8 @@ function telaPrancha() {
     <div class="card"><canvas class="folha" id="pCv" aria-label="Pré-visualização da prancha"></canvas></div></div>`;
   $('pPav').onchange = () => { const fin = p.apto.slice(String(p.pav).length); p.pav = +$('pPav').value; p.apto = p.pav + fin; telaPrancha(); };   // troca o andar, fica o mesmo final
   $('pApt').onchange = () => { p.apto = $('pApt').value; telaPrancha(); }; if ($('pDis')) $('pDis').onchange = () => { p.disc = $('pDis').value; telaPrancha(); };
-  for (const [id, k, ev] of [['pFmt', 'formato', 'onchange'], ['pOri', 'orient', 'onchange'], ['pNot', 'notas', 'oninput']]) $(id)[ev] = () => { S.modelo[k] = $(id).value; salvarModelo(k); previa(); };
+  if ($('pSis')) $('pSis').onchange = () => { p.sis = $('pSis').value; telaPrancha(); };
+  for (const [id, k, ev] of [['pFmt', 'formato', 'onchange'], ['pOri', 'orient', 'onchange'], ['pNot', 'notas', 'oninput']]) $(id)[ev] = () => { S.modelo[k] = $(id).value; salvarModelo(k); if (id === 'pFmt' && discPr() === 'hidraulica') telaPrancha(); else previa(); };
   $('pEsc').onchange = () => { p.escala = +$('pEsc').value; previa(); };
   $('pPdf').onclick = baixarPdf; previa();
 }
@@ -1056,7 +1060,7 @@ async function baixarPdf() {
   try { await carregarJsPdf(); const F = PR.folha(fmt, cfgPr('orient'));
     const pdf = PR.centrarGirado(new window.jspdf.jsPDF({ orientation: F.orient === 'retrato' ? 'portrait' : 'landscape', unit: 'mm', format: fmt, compress: true }));
     const prm = paramsPrancha(); pdf.setProperties({ title: prm.d.conteudo, creator: 'As-built' }); const r = PR.prancha(pdf, prm);
-    await baixar(('AsBuilt_' + (dk ? ADJ_DISC[dk][2] : 'ARQ') + '_' + un + '_' + fmt.toUpperCase() + '.pdf'), pdf.output('blob')); m.textContent = 'PDF baixado (escala 1:' + r.escala + ').'; }
+    await baixar(('AsBuilt_' + (dk ? ADJ_DISC[dk][2] : 'ARQ') + (dk === 'hidraulica' && SIS_HID[S.pr.sis] ? '_' + SIS_HID[S.pr.sis][1] : '') + '_' + un + '_' + fmt.toUpperCase() + '.pdf'), pdf.output('blob')); m.textContent = 'PDF baixado (escala 1:' + r.escala + ').'; }
   catch (e) { console.error(e); m.className = 'msg err'; m.textContent = 'Não foi possível gerar: ' + (e.message || e); }
 }
 
