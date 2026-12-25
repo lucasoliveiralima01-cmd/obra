@@ -113,7 +113,7 @@ html.medindo{overflow:hidden;scrollbar-gutter:auto;overscroll-behavior:none}html
 .tc,html.medindo .lay.campo{position:fixed;left:0;right:0;top:var(--vt,0px);height:var(--vh,100dvh);z-index:20;background:var(--bg);padding:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));gap:6px;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 .tc{--tk:46px;display:grid;grid-template:"topo" auto "cams" auto "plano" minmax(0,1fr) "painel" auto/minmax(0,1fr)}
 @media (min-height:760px){.tc{--tk:56px}}
-.tc .ibtn{border-color:var(--muted);font-size:1rem;display:inline-flex;align-items:center;justify-content:center;gap:8px}.tc .ibtn:disabled{opacity:.35}
+.tc .ibtn{border-color:var(--muted);font-size:1rem;display:inline-flex;align-items:center;justify-content:center;gap:8px}.tc .ibtn:disabled,.tk:disabled{opacity:.35}
 .tc-topo{grid-area:topo;display:flex;gap:6px;align-items:center}.tc-topo b{font:700 1.1rem var(--f-body);white-space:nowrap}#tEst{flex:1;text-align:center;font-size:.86rem;line-height:1.15;color:var(--muted)}#tEst.so{color:var(--warn);font-weight:700}
 .tc-cams{grid-area:cams;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}.tc-cams button{min-height:46px;padding:3px 2px;border:1px solid var(--muted);border-radius:8px;background:var(--panel);color:var(--ink);display:grid;align-content:center;justify-items:center;line-height:1.15}
 .tc-cams b{font:700 .84rem var(--f-body);max-width:100%;overflow:hidden;text-overflow:ellipsis}.tc-cams small{font:600 .8rem var(--f-body);color:var(--muted)}.tc-cams [aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.tc-cams [aria-pressed=true] small{color:inherit}
@@ -643,7 +643,8 @@ const joelhos = f => { const g = S.tipo.disc && S.tipo.disc.gas, ps = g ? g.pont
 function desenharT(pdf, x, y, dirs, u) { const ret = (d, a, b, h, st) => { const q = [[a, -h], [b, -h], [b, h], [a, h]].map(([s, l]) => [x + (d[0] * s - d[1] * l) * u, y - (d[1] * s + d[0] * l) * u]); pdf.lines(q.slice(1).map((v, i) => [v[0] - q[i][0], v[1] - q[i][1]]), q[0][0], q[0][1], [1, 1], st, true); };
   pdf.setDrawColor(70, 50, 0); pdf.setFillColor(...COR_TUBO_PDF); pdf.setLineWidth(0.15 * u); for (const d of dirs) ret(d, -0.6, 1.6, 0.6, 'FD'); for (const d of dirs) ret(d, -0.5, 1.6, 0.5, 'F'); for (const d of dirs) ret(d, 1.4, 2.1, 0.9, 'FD'); }
 function desenharJoelho(pdf, x, y, u) { pdf.setDrawColor(70, 50, 0); pdf.setFillColor(...COR_TUBO_PDF); pdf.setLineWidth(0.15 * u); pdf.circle(x, y, 0.95 * u, 'FD'); pdf.setFillColor(70, 50, 0); pdf.circle(x, y, 0.3 * u, 'F'); }
-const foraDe = (f, tubos) => DI_.pontasFora(tubos.filter(t => t.pts.length > 1), f.poly, [...new Set(tubos.map(t => t.disc || 'gas'))].flatMap(k => ((S.tipo.disc || {})[k] || { pontos: [] }).pontos.filter(q => q.final === f.final)));
+// na climatização as pontas são sempre as máquinas
+const foraDe = (f, tubos) => DI_.pontasFora(tubos.filter(t => t.pts.length > 1 && t.disc !== 'clima'), f.poly, [...new Set(tubos.map(t => t.disc || 'gas'))].flatMap(k => ((S.tipo.disc || {})[k] || { pontos: [] }).pontos.filter(q => q.final === f.final)));
 // T e joelho do gás; nas outras disciplinas, o símbolo de onde o tubo desce ou sobe na parede
 function desenharPecas(pdf, X, Y, f, u, tubos) { for (const [x, y, ux, uy, t] of foraDe(f, tubos)) DI_.desenharQuebra(pdf, X(x), Y(y), ux, uy, DI_.corTubo(t), u);
   if (tubos.some(t => !t.disc)) { for (const k of ED_.conexoes(DI_.tubosDe(f, 'gas')).tes) desenharT(pdf, X(k.p[0]), Y(k.p[1]), k.dirs, u); for (const p of joelhos(f)) desenharJoelho(pdf, X(p[0]), Y(p[1]), u); }
