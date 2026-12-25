@@ -51,6 +51,10 @@
       const M = dis.place(p.a[5]), q = { p: a[4].r, e: a[5].r, x: [M[9] * sc, M[10] * sc, M[11] * sc] }; (portas.get(q.e) || portas.set(q.e, []).get(q.e)).push(q); dono.set(q.p, q); }
     for (const [e, ps] of portas) { const [z0, z1] = zs(serv.get(e) || ''), z = ps.reduce((t, q) => t + q.x[2], 0) / ps.length; if (z < z0 || z >= z1) { portas.delete(e); for (const q of ps) dono.delete(q.p); } }
     for (const id of F.of('IFCRELCONNECTSPORTS')) { const a = F.get(id).a, x = a[4] && dono.get(a[4].r), y = a[5] && dono.get(a[5].r); if (x && y) { par.set(x.p, y); par.set(y.p, x); } }
+    // peça desenhada duas vezes no mesmo lugar: fica uma (as pontas livres das duas se ligariam entre si e o ramal iria e voltaria)
+    const pc = [...portas].map(([e, ps]) => ({ e, t: F.type(e), s: serv.get(e), n: ps.length, c: [0, 1, 2].map(i => ps.reduce((t, q) => t + q.x[i], 0) / ps.length), ps })).filter(q => q.n > 1).sort((a, b) => a.c[0] - b.c[0] || a.e - b.e), fora = new Set();
+    pc.forEach((a, i) => { if (!fora.has(a.e)) for (let j = i + 1; j < pc.length && pc[j].c[0] - a.c[0] < 0.005; j++) { const b = pc[j]; if (a.t === b.t && a.s === b.s && a.n === b.n && D3(a.c, b.c) < 0.005 && b.ps.every(q => a.ps.some(o => D3(o.x, q.x) < 0.005))) fora.add(b.e); } });
+    for (const e of fora) { for (const q of portas.get(e)) { const o = par.get(q.p); if (o) par.delete(o.p); par.delete(q.p); dono.delete(q.p); } portas.delete(e); }
     // tubo com uma porta só (a outra ponta ficou livre no projeto): a ponta de lá sai da caixa do tubo
     for (const [e, ps] of portas) { const b = ps.length === 1 && ehT(e) && (bb.get(e) || {}).bb; if (!b) continue; const o = dis.origin || [0, 0, 0], h = [0, 1, 2].reduce((m, i) => b[i + 3] - b[i] > b[m + 3] - b[m] ? i : m, 0), x = ps[0].x.slice(), lo = b[h] + o[h], hi = b[h + 3] + o[h];
       x[h] = Math.abs(x[h] - lo) < Math.abs(x[h] - hi) ? hi : lo; const q = { p: 'livre' + e, e, x }; ps.push(q); dono.set(q.p, q); }
@@ -498,8 +502,15 @@
      diferença entre projeto e obra), menos o ponto personalizado. kk: tamanho do símbolo; cor0: cor da camada, só na tela (medido = verde,
      mudado = vermelho, selId = laranja); evitar: [[x1, y1, x2, y2]] (m) de paredes e tubos, que o número não deve cruzar;
      cheio: [[x0, y0, x1, y1]] (já no papel) onde não se desenha, os nomes dos cômodos */
-  // as caixas dos símbolos na folha (as filas inteiras), para os nomes dos cômodos desviarem delas
-  const filas = (X, Y, pontos, AP, kk) => desenharPontos(null, X, Y, pontos, null, AP, kk);
+  // as caixas dos símbolos na folha (as filas inteiras), para os nomes dos cômodos desviarem delas; 1 mm a mais embaixo e à direita, de onde vem o acento do nome (a caixa do nome não conta com ele)
+  const filas = (X, Y, pontos, AP, kk) => desenharPontos(null, X, Y, pontos, null, AP, kk).map(b => [b[0], b[1], b[2] + 1, b[3] + 1]);
+  // gás: o ponto encostado num tubo ganha a haste até ele (tb), para o regulador não parecer solto. segs: [[x1, y1, x2, y2]] dos tubos
+  function ateOTubo(pontos, segs) {
+    return pontos.map(p => { if (!/^(medidor|regulador|registro)$/.test(p.k) || !p.dir) return p; let m = 0.2;
+      for (const [x1, y1, x2, y2] of segs) { const a = x2 - x1, b = y2 - y1, k = b * p.dir[0] - a * p.dir[1]; if (Math.abs(k) < 1e-6) continue;   // tubo paralelo à haste
+        const w = [p.x - x1, p.y - y1], e = (w[0] * b - w[1] * a) / k, t = (w[0] * p.dir[1] - w[1] * p.dir[0]) / -k; if (e > 0.005 && e < m && t > -0.01 && t < 1.01) m = e; }
+      return m < 0.2 ? Object.assign({}, p, { tb: [p.x - p.dir[0] * m, p.y - p.dir[1] * m] }) : p; });
+  }
   function desenharPontos(pdf, X, Y, pontos, uni, AP, kk, PT, cor0, selId, evitar, cheio) {
     // caixa polar e dreno atrás de uma evaporadora (e o dreno junto da condensadora): na ponta do aparelho, ao longo da parede
     const evs = pontos.filter(EH_MAQ), evDe = q => evs.find(e => (e.k === 'evaporadora' || q.k === 'dreno') && (() => { const w = aoLongo(e.dir), dx = q.x - e.x, dy = q.y - e.y; return Math.abs(dx * w[0] + dy * w[1]) < (e.L || 0.9) / 2 + 0.1 && Math.abs(dx * e.dir[0] + dy * e.dir[1]) < 0.4; })());
@@ -516,7 +527,7 @@
       // em cima de outro símbolo (dois pontos vizinhos, canto): a fila começa mais longe da parede, com o risquinho até lá
       let ini = 0; while (ini < 14 && bate(caixa(P(ini + 0.3, -1.25), P(ini + tot, 1.25))) > 0.3 * kk * kk) ini += 0.5; if (ini >= 14) ini = 0;
       ocup.push(caixa(P(ini + 0.3, -1.25), P(ini + tot, 1.25))); g.ini = ini; let a = ini;
-      g.forEach((p, i) => { const b0 = a; a += exts[i]; const larg = p.k === 'qd' ? 3.2 : p.k === 'medidor' ? 2 : 1.4; rot.push({ p, c: P((b0 + 0.9 + a) / 2, 0), u, v, ru: (a - b0 - 0.9) / 2 * kk, rv: larg * kk }); }); }
+      g.forEach((p, i) => { const b0 = a; a += exts[i]; const larg = p.k === 'qd' ? 3.2 : p.k === 'medidor' ? 2 : 1.4; rot.push({ p, g, c: P((b0 + 0.9 + a) / 2, 0), u, v, ru: (a - b0 - 0.9) / 2 * kk, rv: larg * kk }); }); }
     if (!pdf) return ocup.concat(pontos.filter(p => !EH_MAQ(p) && CENTRO(p)).map(p => [X(p.x) - 2.2 * kk, Y(p.y) - 2.2 * kk, X(p.x) + 2.2 * kk, Y(p.y) + 2.2 * kk]));
     for (const b of cheio || []) ocup.push(b);   // a fila de símbolos não sai do lugar por causa de um nome: a haste riscaria o nome
     for (const p of pontos) if (EH_MAQ(p)) desenharMaquina(pdf, X, Y, p, corDe(p), !!cor0);
@@ -526,21 +537,32 @@
       ocup.push(cx(m[0], m[1])); simbolo(pdf, p, X(p.x) + m[0], Y(p.y) + m[1], p.dir, kk, corDe(p), AP); }
     for (const g of grupos) { const d = g[0].dir, x0 = X(g[0].x), y0 = Y(g[0].y); let a = g.ini;
       if (a) { pdf.setDrawColor(...corDe(g[0])); pdf.setLineWidth(0.22 * kk); pdf.line(x0, y0, x0 + d[0] * a * kk, y0 - d[1] * a * kk); }
+      const tb = (g.find(p => p.tb) || {}).tb; if (tb) { pdf.setDrawColor(...corDe(g[0])); pdf.setLineWidth(0.22 * kk); pdf.line(X(tb[0]), Y(tb[1]), x0, y0); }
       for (const p of g) a += simbolo(pdf, Object.assign({}, p, { h: valor(p) }), x0 + d[0] * a * kk, y0 - d[1] * a * kk, d, kk, corDe(p), AP); }
     for (const p of pontos) if (p.k === 'evaporadora') { const m = maquina(p), c = [p.x + m.u[0] * m.P / 2, p.y + m.u[1] * m.P / 2], k = Math.abs(X(1) - X(0)); rot.push({ p, c: [X(c[0]), Y(c[1])], u: [p.dir[0], -p.dir[1]], v: [p.dir[1], p.dir[0]], ru: m.P / 2 * k, rv: m.L * k, frente: true }); }
     const segs = (evitar || []).map(s => [X(s[0]), Y(s[1]), X(s[2]), Y(s[3])]), H = cor0 ? 2 * kk : 2.5;
     // quanto do segmento passa por dentro da caixa (mm)
     const dentroDe = (s, b) => { let t0 = 0, t1 = 1; const dx = s[2] - s[0], dy = s[3] - s[1]; for (const [p, q] of [[-dx, s[0] - b[0]], [dx, b[2] - s[0]], [-dy, s[1] - b[1]], [dy, b[3] - s[1]]]) { if (Math.abs(p) < 1e-9) { if (q < 0) return 0; continue; } const r = q / p; if (p < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r); if (t0 >= t1) return 0; } return (t1 - t0) * Math.hypot(dx, dy); };
     const cxSim = o => { const x = Math.abs(o.u[0]) * o.ru + Math.abs(o.v[0]) * o.rv, y = Math.abs(o.u[1]) * o.ru + Math.abs(o.v[1]) * o.rv; return [o.c[0] - x, o.c[1] - y, o.c[0] + x, o.c[1] + y]; };
+    // o fio do número até a borda do símbolo (por dentro ele viraria outro símbolo)
+    const fioDe = (r, bx) => { const q = [Math.max(bx[0], Math.min(bx[2], r.c[0])), Math.max(bx[1], Math.min(bx[3], r.c[1]))], b = cxSim(r), z = [Math.max(b[0], Math.min(b[2], q[0])), Math.max(b[1], Math.min(b[3], q[1]))]; return [z[0], z[1], q[0], q[1]]; };
+    const lado = (s, x, y) => (s[2] - s[0]) * (y - s[1]) - (s[3] - s[1]) * (x - s[0]), cruzam = (a, b) => lado(a, b[0], b[1]) * lado(a, b[2], b[3]) < 0 && lado(b, a[0], a[1]) * lado(b, a[2], a[3]) < 0;
+    // dois números de símbolos vizinhos em ordem trocada, ou os fios deles cruzados: um seria lido como do outro
+    const inverte = (r, c, bx, o) => { const dx = o.r.c[0] - r.c[0], dy = o.r.c[1] - r.c[1], L = Math.hypot(dx, dy); if (L > 12 || L < 0.1) return false;
+      return o.r.g === r.g && ((o.best.c[0] - c[0]) * dx + (o.best.c[1] - c[1]) * dy) / L < -0.5 || cruzam(fioDe(r, bx), fioDe(o.r, o.best.bx)); };
+    const vao = (b, o) => { const x = Math.abs(o.u[0]) * o.ru + Math.abs(o.v[0]) * o.rv, y = Math.abs(o.u[1]) * o.ru + Math.abs(o.v[1]) * o.rv; return Math.hypot(Math.max(b[0] - o.c[0] - x, 0, o.c[0] - x - b[2]), Math.max(b[1] - o.c[1] - y, 0, o.c[1] - y - b[3])); };
+    const trocadoDe = (r, b) => { const d = vao(b, r); return rot.some(o => o !== r && vao(b, o) < d + 0.5); };
+    // o fio também não passa por cima de outro número (mm)
+    const comFio = (lg, tr) => lg > 2.5 || tr, sobre = (r, bx, lg, out) => { const f = comFio(lg, lg > 1 && trocadoDe(r, bx)) && fioDe(r, bx); return out.reduce((t, o) => t + 3 * ((f ? dentroDe(f, o.best.bx) : 0) + (comFio(o.best.longe, o.tr) ? dentroDe(fioDe(o.r, o.best.bx), bx) : 0)), 0); };
     const lugar = rs => { const oc0 = ocup.length, out = []; let soma = 0; for (const r of rs) { const p = r.p, a = altura(p, uni), h = valor(p); if (h == null) continue; const mudou = !!cor0 && a.mudou;
       const circ = !cor0 && p.k !== 'qd' && /^\d/.test(p.circ || '') ? ' C' + circTexto(p) : '', tx = String(Math.round(h)) + (p.k === 'gas' && AP.aparelhoGas ? ' ' + AP.aparelhoGas(p) : '') + circ + (mudou && a.proj != null ? ' (' + a.proj + ')' : '');
       pdf.setFont('helvetica', mudou ? 'bold' : 'normal'); pdf.setFontSize(PT ? PT(cor0 ? 1.6 * kk : 2.5) : 7); const w = pdf.getTextWidth ? pdf.getTextWidth(tx) : tx.length * H * 0.75, gap = 0.7 * (cor0 ? kk : 1);
       // mais perto do símbolo de outro ponto do que do seu: o número seria lido como do outro
-      const vao = (b, o) => { const x = Math.abs(o.u[0]) * o.ru + Math.abs(o.v[0]) * o.rv, y = Math.abs(o.u[1]) * o.ru + Math.abs(o.v[1]) * o.rv; return Math.hypot(Math.max(b[0] - o.c[0] - x, 0, o.c[0] - x - b[2]), Math.max(b[1] - o.c[1] - y, 0, o.c[1] - y - b[3])); }, trocado = b => { const d = vao(b, r); return rot.some(o => o !== r && vao(b, o) < d + 0.5); };
+      const trocado = b => trocadoDe(r, b);
       let best = null; const du = (Math.abs(r.u[0]) * w + Math.abs(r.u[1]) * H) / 2, dv = (Math.abs(r.v[0]) * w + Math.abs(r.v[1]) * H) / 2;
       const tenta = (a, b, custo) => { const c = [r.c[0] + r.u[0] * a + r.v[0] * b, r.c[1] + r.u[1] * a + r.v[1] * b], bx = [c[0] - w / 2 - 0.3, c[1] - H / 2 - 0.3, c[0] + w / 2 + 0.3, c[1] + H / 2 + 0.3];
         const lg = Math.max(0, Math.abs(a) - r.ru - du, Math.abs(b) - r.rv - dv), fio = lg > 2.5 * (cor0 ? kk : 1) ? [r.c[0], r.c[1], Math.max(bx[0], Math.min(bx[2], r.c[0])), Math.max(bx[1], Math.min(bx[3], r.c[1]))] : null;   // o fio até o número também não passa por cima do nome do cômodo
-        const n = custo + (trocado(bx) ? lg > 1.5 ? 1.5 : 9 : 0) + (fio ? (cheio || []).reduce((t, q) => t + 3 * dentroDe(fio, q), 0) + (cor0 ? 0 : rot.reduce((t, o) => t + (o === r ? 0 : dentroDe(fio, cxSim(o))), 0)) : 0) + 4 * bate(bx) + (evitar ? segs.reduce((t, s) => t + dentroDe(s, bx), 0) : 0); if (!best || n < best.n - 1e-6) best = { n, c, bx, longe: lg }; };
+        const n = custo + (!cor0 && out.some(o => inverte(r, c, bx, o)) ? 9 : 0) + (cor0 ? 0 : sobre(r, bx, lg, out)) + (trocado(bx) ? lg > 1.5 ? 1.5 : 9 : 0) + (fio ? (cheio || []).reduce((t, q) => t + 3 * dentroDe(fio, q), 0) + (cor0 ? 0 : rot.reduce((t, o) => t + (o === r ? 0 : dentroDe(fio, cxSim(o))), 0)) : 0) + 4 * bate(bx) + (evitar ? segs.reduce((t, s) => t + dentroDe(s, bx), 0) : 0); if (!best || n < best.n - 1e-6) best = { n, c, bx, longe: lg }; };
       const passo = H * 0.8; for (const e of [0, 1, 2, 3, 4, 5, 6]) { if (best && best.n < e * 0.8) break;
         tenta(r.ru + gap + du + e * passo, 0, e * 0.8 + (r.frente ? 0 : 0.7)); for (const s of [1, -1]) for (const t of [0, 1, -1, 2, -2, 3, -3]) tenta(t * passo, s * (r.rv + gap + dv + e * passo), e * 0.8 + Math.abs(t) * 0.5 + (r.frente ? 3 : 0)); }
       ocup.push(best.bx); soma += best.n; out.push({ r, p, tx, best, mudou, tr: trocado(best.bx) }); } ocup.length = oc0; return { soma, out }; };
@@ -548,10 +570,7 @@
     const ops = cor0 ? [rot] : [rot, rot.slice().reverse(), rot.slice().sort((a, b) => a.c[0] - b.c[0]), rot.slice().sort((a, b) => b.c[0] - a.c[0])];
     for (const { r, p, tx, best, mudou, tr } of ops.map(lugar).reduce((m, q) => q.soma < m.soma - 1e-6 ? q : m).out) { const cor = corDe(p); if (!cor0) { pdf.setFillColor(255, 255, 255); pdf.rect(best.bx[0], best.bx[1], best.bx[2] - best.bx[0], best.bx[3] - best.bx[1], 'F'); }   // no papel, as linhas claras da planta não passam por dentro do número
       pdf.setFont('helvetica', mudou ? 'bold' : 'normal'); pdf.setFontSize(PT ? PT(cor0 ? 1.6 * kk : 2.5) : 7); pdf.setTextColor(...cor);
-      if (best.longe > 2.5 * (cor0 ? kk : 1) || !cor0 && tr) { const q = [Math.max(best.bx[0], Math.min(best.bx[2], r.c[0])), Math.max(best.bx[1], Math.min(best.bx[3], r.c[1]))]; pdf.setDrawColor(...cor); pdf.setLineWidth(cor0 ? 0.8 : 0.1); 
-        // o fio para na borda do símbolo: por dentro ele viraria outro símbolo
-        const ex = Math.abs(r.u[0]) * r.ru + Math.abs(r.v[0]) * r.rv, ey = Math.abs(r.u[1]) * r.ru + Math.abs(r.v[1]) * r.rv, z = [Math.max(r.c[0] - ex, Math.min(r.c[0] + ex, q[0])), Math.max(r.c[1] - ey, Math.min(r.c[1] + ey, q[1]))];
-        if (Math.hypot(z[0] - q[0], z[1] - q[1]) > 1) pdf.line(z[0], z[1], q[0], q[1]); }
+      if (best.longe > 2.5 * (cor0 ? kk : 1) || !cor0 && tr) { const f = fioDe(r, best.bx); pdf.setDrawColor(...cor); pdf.setLineWidth(cor0 ? 0.8 : 0.1); if (Math.hypot(f[2] - f[0], f[3] - f[1]) > 1) pdf.line(...f); }
       pdf.text(tx, best.c[0], best.c[1] + H / 2, { align: 'center' }); }
   }
   const SERV = { agua: ['Água fria', [30, 105, 215]], 'agua-quente': ['Água quente', [210, 40, 60]], esgoto: ['Esgoto', [150, 95, 50]], gordura: ['Gordura', [235, 120, 80]], ventilacao: ['Ventilação', [185, 160, 0]], dreno: ['Dreno do ar-condicionado', [0, 155, 110]] };
@@ -587,5 +606,5 @@
     return yy + 2 + ln.length * 3.6 - y;
   }
 
-  root.AB2Disc = { disciplinaDe, pontasFora, ladoALado, filas, doFinal, desenharQuebra, naOrdem, pontosDisc, btu, cadeias, planificar, tubosClima, tubosGas, tubosHid, drenosDe, sistema, tubosDe, porTubos, NOMES, SIMB_CLIMA, climaDoNivel, COR_PERS, COR_CLIMA, SERV, corTubo, naLinha, desenharSobe, legendaTubos, maquina, silhueta, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, PISOS, acertarAlturas, acertarGas, pilaresPorPav, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
+  root.AB2Disc = { disciplinaDe, pontasFora, ladoALado, filas, ateOTubo, doFinal, desenharQuebra, naOrdem, pontosDisc, btu, cadeias, planificar, tubosClima, tubosGas, tubosHid, drenosDe, sistema, tubosDe, porTubos, NOMES, SIMB_CLIMA, climaDoNivel, COR_PERS, COR_CLIMA, SERV, corTubo, naLinha, desenharSobe, legendaTubos, maquina, silhueta, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, PISOS, acertarAlturas, acertarGas, pilaresPorPav, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
 })(typeof window !== 'undefined' ? window : globalThis);
