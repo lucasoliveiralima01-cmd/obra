@@ -148,7 +148,7 @@ srv.listen(0, async () => {
     await p.setInputFiles('[data-dfile="eletrica"]', path.join(SITE, 'exemplos', 'ab2-ele.ifc')); await p.waitForSelector('[data-dvis="eletrica"]:not([disabled])', { state: 'attached', timeout: 20000 }); if (!/Elétrica 6/.test(await p.textContent('.base'))) falha('contagem da elétrica');
     const pE = await p.evaluate(() => new Promise(ok => { const q = indexedDB.open('asbuilt2'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('tipoA'); g.onsuccess = () => ok(g.result.disc.eletrica.pontos); }; }));
     console.log('elétrica:', pE.map(q => q.final + '@' + q.x + ',' + q.y + ' h' + q.h).join(' '));
-    if (pE.filter(q => q.final === '01').length !== 4 || !pE.some(q => q.x === 1.5 && q.y === 5.83 && q.hp === 30 && q.h === 31)) falha('pontos da elétrica fora do lugar');
+    if (pE.filter(q => q.final === '01').length !== 4 || !pE.some(q => q.x === 1.5 && q.y === 5.85 && q.hp === 30 && q.h === 31)) falha('pontos da elétrica fora do lugar');
     await tela('2d-disciplinas');
     // altura medida no campo (camada Elétrica)
     await p.getByRole('button', { name: 'Medições' }).click(); await p.selectOption('#cCam', 'eletrica'); await p.waitForSelector('#cVal');
@@ -161,9 +161,9 @@ srv.listen(0, async () => {
     const ids = await p.$$eval('[data-ct]', b => b.map(x => x.dataset.ct)), pid = id => pE.find(q => q.id === id);
     const i15 = ids.find(id => pid(id) && pid(id).x === 1.5), i25 = ids.find(id => pid(id) && pid(id).x === 2.5), i35 = ids.find(id => pid(id) && pid(id).x === 3.5);
     await p.click(`[data-ct="${i15}"]`); await p.fill('#cDesl', '20'); await p.click('#cDeslOk'); await p.waitForTimeout(300);
-    let U = await lerUni(); console.log('deslocado:', JSON.stringify(U.ed.eletrica.mov[i15])); if (!U.ed.eletrica.mov[i15] || Math.abs(U.ed.eletrica.mov[i15][0] - 1.7) > 1e-6 || U.ed.eletrica.mov[i15][1] !== 5.83) falha('deslocar 20 cm ao longo da parede');
-    const [qx, qy] = await tela2(2.5, 5.83); await p.mouse.move(qx, qy); await p.mouse.down(); await p.mouse.move(qx + 20, qy + 15, { steps: 4 }); await p.mouse.move(qx + 40, qy + 30, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(300);
-    U = await lerUni(); const m25 = U.ed.eletrica.mov[i25]; console.log('arrastado:', JSON.stringify(m25)); if (!m25 || !(m25[0] > 2.6) || m25[1] !== 5.83) falha('arrastar: o ponto devia correr só ao longo da parede');
+    let U = await lerUni(); console.log('deslocado:', JSON.stringify(U.ed.eletrica.mov[i15])); if (!U.ed.eletrica.mov[i15] || Math.abs(U.ed.eletrica.mov[i15][0] - 1.7) > 1e-6 || U.ed.eletrica.mov[i15][1] !== 5.85) falha('deslocar 20 cm ao longo da parede');
+    const [qx, qy] = await tela2(2.5, 5.85); await p.mouse.move(qx, qy); await p.mouse.down(); await p.mouse.move(qx + 20, qy + 15, { steps: 4 }); await p.mouse.move(qx + 40, qy + 30, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(300);
+    U = await lerUni(); const m25 = U.ed.eletrica.mov[i25]; console.log('arrastado:', JSON.stringify(m25)); if (!m25 || !(m25[0] > 2.6) || m25[1] !== 5.85) falha('arrastar: o ponto devia correr só ao longo da parede');
     await p.click(`[data-ct="${i35}"]`); await p.click('#cApag'); await p.waitForTimeout(300); U = await lerUni(); if (!U.ed.eletrica.apag[i35] || !(await p.$('[data-rest]'))) falha('apagar ponto');
     await p.click('#cMais'); await p.selectOption('#cTipo', 'tomada'); await p.fill('#cAlt', '30'); await p.click('#cAdd'); await p.click('#bFit'); const [nx, ny] = await tela2(2.0, 5.55); await p.mouse.click(nx, ny); await p.waitForTimeout(400);
     U = await lerUni(); const nv = U.ed.eletrica.novos[0]; console.log('novo:', JSON.stringify(nv)); if (!nv || Math.abs(nv.y - 5.85) > 0.01 || nv.dir[1] !== -1 || nv.h !== 30) falha('o ponto novo devia encostar na parede norte e abrir para o cômodo');

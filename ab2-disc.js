@@ -13,6 +13,11 @@
      tubulação, conexões, furações de viga, suportes e filtros ficam de fora */
   const CLIMA = [[/caixa polar/i, 'caixa-polar'], [/evaporadora/i, 'evaporadora'], [/condensadora/i, 'condensadora'], [/espera para dreno/i, 'dreno'],
     [/silent|ventilador/i, 'ventilador'], [/grelha|ventidec/i, 'grelha'], [/veneziana/i, 'veneziana'], [/al[cç]ap[aã]o/i, 'alcapao']];
+  // o padrão mostra só as máquinas (e a tubulação entre elas); o resto aparece com t.vis.climaTudo
+  const CLIMA_PADRAO = ['evaporadora', 'condensadora'];
+  const pontosDisc = (t, k) => k !== 'clima' || (t.vis || {}).climaTudo ? t.disc[k].pontos : t.disc[k].pontos.filter(p => CLIMA_PADRAO.includes(p.k));
+  // capacidade curta: "… 18.000Btu/h" → 18k (sem capacidade no nome: vazio)
+  const btu = p => { const m = String(p.conteudo || '').match(/(\d{1,3}(?:\.\d{3})+)\s*btu/i); return m ? Math.round(+m[1].replace(/\./g, '') / 1000) + 'k' : ''; };
   const SIMB_CLIMA = { evaporadora: ['EV', 'Evaporadora'], condensadora: ['CD', 'Unidade condensadora'], 'caixa-polar': ['PL', 'Caixa polar da evaporadora'],
     dreno: ['DR', 'Espera para dreno'], ventilador: ['VT', 'Exaustor / ventilador'], grelha: ['GR', 'Grelha / difusor'], veneziana: ['VZ', 'Veneziana'], alcapao: ['AL', 'Alçapão'] };
   if (root.AsBuiltPrancha) { Object.assign(root.AsBuiltPrancha.SIMB, SIMB_CLIMA); root.AsBuiltPrancha.TIPOS.clima = Object.keys(SIMB_CLIMA); }
@@ -22,9 +27,117 @@
     const z0 = L[i].elev - 0.15, z1 = L[i + 1] ? L[i + 1].elev - 0.15 : Infinity, pontos = [];
     for (const e of dis.elements) { if (!e.bb) continue; const z = e.bb[2] + o[2], c = CLIMA.find(x => x[0].test(e.name || '')); if (!c || z < z0 || z >= z1) continue;
       const nome = String(e.name).replace(/:\d+$/, ''), [fam, tipo] = nome.split(':');
-      pontos.push({ id: e.gid, k: c[1], x: (e.bb[0] + e.bb[3]) / 2 + o[0], y: (e.bb[1] + e.bb[4]) / 2 + o[1], z0: z, z1: e.bb[5] + o[2], L: r3(Math.max(e.bb[3] - e.bb[0], e.bb[4] - e.bb[1])), P: r3(Math.min(e.bb[3] - e.bb[0], e.bb[4] - e.bb[1])),
-        nome: SIMB_CLIMA[c[1]][1], conteudo: (fam.replace(/^B2P-/, '') + (tipo ? ' · ' + tipo : '')).trim(), circ: [] }); }
-    return { nivel: { nome: L[i].nome, elev: L[i].elev }, pontos };
+      pontos.push({ id: e.gid, k: c[1], x: (e.bb[0] + e.bb[3]) / 2 + o[0], y: (e.bb[1] + e.bb[4]) / 2 + o[1], z0: z, z1: e.bb[5] + o[2], L: r3(Math.max(e.bb[3] - e.bb[0], e.bb[4] - e.bb[1])), P: r3(Math.min(e.bb[3] - e.bb[0], e.bb[4] - e.bb[1])), ax: e.bb[3] - e.bb[0] >= e.bb[4] - e.bb[1] ? [1, 0] : [0, 1],
+        nome: SIMB_CLIMA[c[1]][1], conteudo: (fam.replace(/^B2P-/, '') + (tipo ? ', ' + tipo : '')).trim(), circ: [] }); }
+    return { nivel: { nome: L[i].nome, elev: L[i].elev }, pontos, z: [z0, z1] };
+  }
+
+  /* ---------------- tubulação do IFC ----------------
+     cadeias: os tubos do pavimento emendados em caminhos. Liga pelas portas do IFC (IfcRelConnectsPorts) e, onde o projeto deixou
+     folga, pelas pontas livres a até 5 cm do mesmo serviço. O caminho para nas máquinas e registros, numa ponta livre ou num T.
+     tubo(nome): é tubo desta disciplina; zs(serviço): faixa de cota do pavimento. Cada caminho: { tr: [{ a, b, d }] em ordem, ini, fim: { eid, x, t }, serv, rede } */
+  function servicoDe(s) {
+    s = String(s || '').toLowerCase();
+    return /l\.s\.|suc/.test(s) ? 'succao' : /l\.l\.|l[ií]quid/.test(s) ? 'liquido' : /dreno|dac\b/.test(s) ? 'dreno' : /ventila/.test(s) ? 'ventilacao' : /gordura/.test(s) ? 'gordura' : /esgoto|cloacal/.test(s) ? 'esgoto'
+      : /pluv/.test(s) ? 'pluvial' : /aaq|quente/.test(s) ? 'agua-quente' : /aaf|fria/.test(s) ? 'agua' : /g[aá]s/.test(s) ? 'gas' : '';
+  }
+  function cadeias(dis, tubo, zs) {
+    const F = dis.step, sc = dis.scale, D3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), serv = new Map(), portas = new Map(), dono = new Map(), par = new Map();
+    for (const id of F.of('IFCRELASSIGNSTOGROUP')) { const a = F.get(id).a, g = a[6] && F.get(a[6]); if (!g || !/SYSTEM/.test(g.type)) continue; const s = servicoDe(g.a[2] + ' ' + (g.a[4] || '')); if (s) for (const o of a[4] || []) if (!serv.has(o.r)) serv.set(o.r, s); }
+    const bb = new Map(dis.elements.map(e => [e.eid, e])), ehT = id => F.type(id) === 'IFCFLOWSEGMENT' && tubo(F.get(id).a[2] || ''), ehC = id => F.type(id) === 'IFCFLOWFITTING';
+    for (const id of F.of('IFCRELCONNECTSPORTTOELEMENT')) { const a = F.get(id).a; if (!a[4] || !a[5]) continue; const p = F.get(a[4].r); if (!p || !p.a[5]) continue;
+      const M = dis.place(p.a[5]), q = { p: a[4].r, e: a[5].r, x: [M[9] * sc, M[10] * sc, M[11] * sc] }; (portas.get(q.e) || portas.set(q.e, []).get(q.e)).push(q); dono.set(q.p, q); }
+    for (const [e, ps] of portas) { const [z0, z1] = zs(serv.get(e) || ''), z = ps.reduce((t, q) => t + q.x[2], 0) / ps.length; if (z < z0 || z >= z1) { portas.delete(e); for (const q of ps) dono.delete(q.p); } }
+    for (const id of F.of('IFCRELCONNECTSPORTS')) { const a = F.get(id).a, x = a[4] && dono.get(a[4].r), y = a[5] && dono.get(a[5].r); if (x && y) { par.set(x.p, y); par.set(y.p, x); } }
+    // folgas do projeto: pontas livres, da mais perto para a mais longe
+    const liv = [...dono.values()].filter(q => !par.has(q.p)).sort((a, b) => a.x[0] - b.x[0]), pares = [];
+    for (let i = 0; i < liv.length; i++) for (let j = i + 1; j < liv.length && liv[j].x[0] - liv[i].x[0] < 0.05; j++) { const a = liv[i], b = liv[j], d = D3(a.x, b.x), sa = serv.get(a.e), sb = serv.get(b.e);
+      if (d < 0.05 && a.e !== b.e && !(sa && sb && sa !== sb) && (ehT(a.e) || ehT(b.e) || ehC(a.e) && ehC(b.e))) pares.push([d, a, b]); }
+    for (const [, a, b] of pares.sort((p, q) => p[0] - q[0])) if (!par.has(a.p) && !par.has(b.p)) { par.set(a.p, b); par.set(b.p, a); }
+    // redes (o que está ligado, contando os T) e centro de cada T: o meio das duas portas mais afastadas
+    const rd = new Map(), raiz = e => { let r = e; while (rd.has(r) && rd.get(r) !== r) r = rd.get(r); return r; };
+    for (const q of dono.values()) { const o = par.get(q.p); if (!o || !(ehT(q.e) || ehC(q.e)) || !(ehT(o.e) || ehC(o.e))) continue; const a = raiz(q.e), b = raiz(o.e); if (a !== b) rd.set(a, b); }
+    const extremos = ps => { let m = null; for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) { const d = D3(ps[i].x, ps[j].x); if (!m || d > m[0]) m = [d, ps[i], ps[j]]; } return m && [m[1], m[2]]; };
+    const usado = new Set(), out = [], diam = e => { const b = bb.get(e) && bb.get(e).bb; return b ? [b[3] - b[0], b[4] - b[1], b[5] - b[2]].sort((p, q) => p - q)[0] : 0; };
+    // a partir da porta q (saída do tubo) até onde o caminho acaba
+    const andar = q => { const tr = []; for (;;) { const o = par.get(q.p); if (!o) return { tr, fim: { x: q.x } }; const ps = portas.get(o.e);
+      if (ehT(o.e)) { const xs = extremos(ps); if (usado.has(o.e) || !xs || !xs.includes(o)) return { tr, fim: { x: o.x, eid: o.e, t: true } }; usado.add(o.e); const s = xs[0] === o ? xs[1] : xs[0]; tr.push({ a: o.x, b: s.x, d: diam(o.e) }); q = s; continue; }
+      if (!ehC(o.e)) return { tr, fim: { x: o.x, eid: o.e } };
+      const sai = ps.filter(z => z !== o && par.has(z.p));
+      if (sai.length > 1) { const xs = extremos(ps); return { tr, fim: { x: [0, 1, 2].map(i => (xs[0].x[i] + xs[1].x[i]) / 2), eid: o.e, t: true } }; }
+      if (!sai.length || tr.n > 500) return { tr, fim: { x: (ps.find(z => z !== o) || o).x, eid: o.e } };
+      tr.n = (tr.n || 0) + 1; q = sai[0]; } };
+    for (const e0 of portas.keys()) { if (!ehT(e0) || usado.has(e0)) continue; const ex = extremos(portas.get(e0)); if (!ex) continue; usado.add(e0);
+      const A = andar(ex[0]), Z = andar(ex[1]);
+      out.push({ tr: A.tr.reverse().map(t => ({ a: t.b, b: t.a, d: t.d })).concat([{ a: ex[0].x, b: ex[1].x, d: diam(e0) }], Z.tr), ini: A.fim, fim: Z.fim, serv: serv.get(e0) || '', rede: raiz(e0) }); }
+    return out;
+  }
+  const inverter = c => Object.assign({}, c, { tr: c.tr.slice().reverse().map(t => ({ a: t.b, b: t.a, d: t.d })), ini: c.fim, fim: c.ini });
+  /* caminho em planta: trechos retos que fecham nas quinas (a curva do projeto vira o encontro das duas retas; o editor arredonda).
+     sobe: onde a tubulação anda mais de 50 cm na vertical, [x, y, +1 sobe / -1 desce] */
+  function planificar(c) {
+    const xy = p => [p[0], p[1]], dd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), sobe = [], tr = [];
+    for (const t of c.tr) { const h = dd(t.a, t.b), dz = t.b[2] - t.a[2];
+      if (h < Math.abs(dz) * 0.2) { const u = sobe[sobe.length - 1]; if (u && dd(u, t.a) < 0.05) u[2] += dz; else sobe.push([t.a[0], t.a[1], dz]); } else if (h > 0.03) tr.push({ a: xy(t.a), b: xy(t.b), u: [(t.b[0] - t.a[0]) / h, (t.b[1] - t.a[1]) / h], h }); }
+    const pts = [xy(c.ini.x)];
+    tr.forEach((s, i) => { const o = tr[i + 1]; if (!o) return; const cr = s.u[0] * o.u[1] - s.u[1] * o.u[0], w = [o.a[0] - s.b[0], o.a[1] - s.b[1]];
+      if (Math.abs(cr) > 0.05) { const k = (w[0] * o.u[1] - w[1] * o.u[0]) / cr, q = [s.b[0] + s.u[0] * k, s.b[1] + s.u[1] * k]; if (dd(q, s.b) < 0.4) pts.push(q); else pts.push(s.b, o.a); }
+      else if (Math.abs(w[0] * s.u[1] - w[1] * s.u[0]) > 0.03 || s.u[0] * o.u[0] + s.u[1] * o.u[1] < 0 && s.h > 0.3) pts.push(s.b, o.a); });
+    pts.push(xy(c.fim.x)); return { pts: enxugar(pts), sobe: sobe.filter(v => Math.abs(v[2]) > 0.5).map(v => [v[0], v[1], Math.sign(v[2])]) };
+  }
+  // tira pontos repetidos e os do meio de uma reta (até 1,5 cm fora dela)
+  function enxugar(P) { const o = []; for (const p of P) { if (o.length && Math.hypot(p[0] - o[o.length - 1][0], p[1] - o[o.length - 1][1]) < 0.015) continue; o.push(p); }
+    for (let i = 1; i + 1 < o.length;) { const a = o[i - 1], b = o[i], c = o[i + 1], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 0.015 || Math.abs((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / L < 0.015) { o.splice(i, 1); if (i > 1) i--; } else i++; }
+    return o; }
+  const mediana = v => v.slice().sort((a, b) => a - b)[Math.floor(v.length / 2)] || 0;
+  const POL = [[6.35, '1/4"'], [9.52, '3/8"'], [12.7, '1/2"'], [15.87, '5/8"'], [19.05, '3/4"'], [22.2, '7/8"']], polegada = m => POL.reduce((b, q) => Math.abs(q[0] - m * 1000) < Math.abs(b[0] - m * 1000) ? q : b)[1];
+
+  /* climatização: um caminho por par sucção/líquido, da evaporadora à condensadora. x: o resultado de climaDoNivel. Devolve
+     { tubos: [{ ev, cd, pts, sobe, d: ['1/4"', '3/8"'] }], sem: [evaporadoras sem caminho certo] } */
+  function tubosClima(dis, x) {
+    const ps = new Map(dis.elements.map(e => [e.eid, e])), evs = x.pontos.filter(p => p.k === 'evaporadora'), cds = x.pontos.filter(p => p.k === 'condensadora'), cs = cadeias(dis, n => /cobre/i.test(n), () => x.z);
+    const el = new Map([...ps.values()].map(e => [e.gid, e])), o = dis.origin, caixa = p => { const b = el.get(p.id).bb; return [b[0] + o[0], b[1] + o[1], b[3] + o[0], b[4] + o[1]]; };
+    const aCaixa = (q, b) => Math.hypot(Math.max(b[0] - q[0], 0, q[0] - b[2]), Math.max(b[1] - q[1], 0, q[1] - b[3])), sem = [], rotas = [];
+    for (const ev of evs) { const b = caixa(ev), z = [ev.z0 - 0.1, ev.z1 + 0.1], toca = q => (q.eid && ps.get(q.eid) && ps.get(q.eid).gid === ev.id) || (!q.eid && q.x[2] > z[0] && q.x[2] < z[1] && aCaixa(q.x, b) < 0.08);
+      const meus = cs.map(c => toca(c.ini) ? c : toca(c.fim) ? inverter(c) : null).filter(c => c && !c.fim.t), S = meus.find(c => c.serv === 'succao'), Lq = meus.find(c => c.serv === 'liquido'), c = S || Lq;
+      if (!c || S && Lq && Math.hypot(S.fim.x[0] - Lq.fim.x[0], S.fim.x[1] - Lq.fim.x[1]) > 0.15) { sem.push(ev); continue; }   // os dois tubos têm de chegar juntos
+      rotas.push({ ev, c, d: [Lq, S].filter(Boolean).map(q => polegada(mediana(q.tr.map(t => t.d)))) }); }
+    // condensadora de cada caminho: da mesma capacidade, da mais perto para a mais longe (até 2 m do fim do tubo)
+    const pares = rotas.flatMap(r => cds.filter(c => btu(c) === btu(r.ev)).map(c => [aCaixa(r.c.fim.x, caixa(c)), r, c])).filter(p => p[0] < 2).sort((a, b) => a[0] - b[0]), usadas = new Set(), tubos = [];
+    for (const [, r, cd] of pares) { if (r.cd || usadas.has(cd)) continue; r.cd = cd; usadas.add(cd); }
+    for (const r of rotas) { if (r.cd) tubos.push(Object.assign({ ev: r.ev.id, cd: r.cd.id, d: r.d }, planificar(r.c))); else sem.push(r.ev); }
+    return { tubos, sem };
+  }
+  // gás: os caminhos ligados a um ponto de gás do pavimento, do medidor aos pontos (os T partem o caminho). x: o pavimento de lerDisciplina
+  function tubosGas(dis, x) {
+    const el = new Map(dis.elements.map(e => [e.eid, e.gid])), e = x.nivel.elev, k = new Map(x.pontos.map(p => [p.id, p])), cs = cadeias(dis, n => /multicamada|gaspex|pex|cobre|a[cç]o/i.test(n), s => s === 'ventilacao' ? [0, 0] : [e - 0.15, e + 2.5]), redes = new Map();
+    for (const c of cs) for (const q of [c.ini, c.fim]) { const p = q.eid && k.get(el.get(q.eid)); if (p && p.k === 'gas') (redes.get(c.rede) || redes.set(c.rede, []).get(c.rede)).push(p.id); }
+    return { tubos: cs.filter(c => redes.has(c.rede)).map(c => ({ gas: redes.get(c.rede)[0], pts: planificar(c).pts, d: [Math.round(mediana(c.tr.map(t => t.d)) * 1000) + ' mm'], mat: 'multicamada' })).filter(t => t.pts.length > 1), sem: x.pontos.filter(p => p.k === 'gas' && ![...redes.values()].some(r => r.includes(p.id))) };
+  }
+  /* na base: o trecho atrás da evaporadora anda com ela até a parede (p.ajuste) e a ponta de fora chega à condensadora. O projeto acaba o
+     tubo na parede da laje técnica; quando a máquina está mais para o lado, a linha segue entre a parede e as máquinas até a dela.
+     Devolve esse complemento em metros (0: o tubo do projeto já chega na máquina) */
+  function assentar(o, ev, cd) {
+    const pts = o.pts, aj = ev.ajuste || 0, mv = q => { q[0] = r3(q[0] + ev.dir[0] * aj); q[1] = r3(q[1] + ev.dir[1] * aj); }, w = q => q[0] * ev.dir[0] + q[1] * ev.dir[1], w0 = w(pts[0]);
+    if (aj) { let n = 0; while (n < pts.length && Math.abs(w(pts[n]) - w0) < 0.03) n++; for (const v of o.sobe || []) if (Math.abs(w(v) - w0) < 0.03) mv(v); for (let i = 0; i < n; i++) mv(pts[i]); }
+    const h = cd.ax && Math.abs(cd.ax[1]) > 0.5 ? 1 : 0, v = 1 - h, c = [cd.x, cd.y], a = (cd.L || 0.9) / 2, b = (cd.P || 0.39) / 2, E = pts[pts.length - 1], de = pts[pts.length - 2] || E;
+    if (Math.abs(E[h] - c[h]) <= a + 0.02 && Math.abs(E[v] - c[v]) <= b + 0.05) return 0;
+    const s = de[v] > c[v] ? 1 : -1, yb = c[v] + s * b, fora = (E[v] - yb) * s, yp = fora > 0.02 && fora < 0.25 ? E[v] : yb + s * 0.05, lado = Math.max(c[h] - a + 0.08, Math.min(c[h] + a - 0.08, E[h])), P = (x, y) => (h ? [y, x] : [x, y]).map(r3);
+    if (Math.abs(de[h] - E[h]) < 0.03) pts.pop(); pts.push(P(E[h], yp), P(lado, yp), P(lado, yb - s * 0.02)); o.pts = enxugar(pts); return r3(Math.abs(lado - E[h]));
+  }
+  /* tubos do IFC nos finais: entram em f.gas (o mesmo editor de tubos do gás), com disc quando não são de gás. p0 guarda como veio do
+     projeto: importar de novo troca só o que ninguém mexeu. O final em que o usuário já desenhou ou ajustou tubos desta disciplina
+     fica como está (trocar: vale o do projeto). Devolve { postos, mantidos: [finais] } */
+  const tubosDe = (f, k) => ((f && f.gas) || []).filter(t => (t.disc || 'gas') === k);
+  function porTubos(t, k, x, M, trocar) {
+    const final = id => (t.disc[k].pontos.find(p => p.id === id) || {}).final, porF = new Map(), R2 = q => aplicar(M, q[0], q[1]).map(r3), mantidos = []; let n = 0, postos = 0;
+    for (const u of x.tubos) { const fin = u.final || final(u.ev || u.gas); if (!fin) continue; const o = { id: 'x' + k[0] + (n++), pts: u.pts.map(R2), d: u.d, r: 0.12 }; if (k !== 'gas') o.disc = k;
+      for (const c of ['mat', 's', 'ev', 'cd']) if (u[c]) o[c] = u[c]; if (u.sobe && u.sobe.length) o.sobe = u.sobe.map(v => R2(v).concat(v[2]));
+      if (u.cd) { const a = t.disc[k].pontos.find(p => p.id === u.ev), c = t.disc[k].pontos.find(p => p.id === u.cd); c.final = a.final; const m = assentar(o, a, c); if (m) o.comp = m; }   // a condensadora é do apartamento da evaporadora dela
+      o.p0 = JSON.stringify(o.pts); (porF.get(fin) || porF.set(fin, []).get(fin)).push(o); }
+    for (const f of t.finais) { const tem = tubosDe(f, k), novos = porF.get(f.final) || []; if (!trocar && tem.some(o => o.p0 !== JSON.stringify(o.pts))) { if (novos.length) mantidos.push(f.final); continue; }
+      if (!tem.length && !novos.length) continue; f.gas = (f.gas || []).filter(o => !tem.includes(o)).concat(novos); postos += novos.length; }
+    return { postos, mantidos };
   }
 
   // centro dos pilares que cruzam a altura z (IFC lido com bb; coordenadas absolutas)
@@ -54,14 +167,29 @@
     for (const s of segs) { const dx = s[2] - s[0], dy = s[3] - s[1], L2 = dx * dx + dy * dy; if (L2 < 1e-6) continue; const t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (y - s[1]) * dy) / L2));
       const d = Math.hypot(x - s[0] - dx * t, y - s[1] - dy * t); if (d < bd) { bd = d; const L = Math.sqrt(L2); best = [-dy / L, dx / L]; } }
     if (!best) return null;
+    // numa das faces da parede (até 36 cm de espessura): abre para longe da outra face
+    const fs = faces(segs, x, y, best).filter(o => Math.abs(o) < 0.36), ate = s => Math.min(...fs.map(o => o * s).filter(o => o > 0.02)), f = ate(1), t = ate(-1), vira = v => (v ? [-best[0], -best[1]] : best).map(r3);
+    if (f !== t && fs.some(o => Math.abs(o) <= 0.02)) return vira(f < t);
+    if (isFinite(f) && isFinite(t) && Math.abs(f - t) > 0.02) return vira(t < f);   // embutido na parede: a face mais perto
     const livre = (u, r) => { const c = R.cel(x + u[0] * r, y + u[1] * r); if (c < 0) return false; const l = R.lab[c]; return l >= 0 && !R.regs[l].fora; };
-    for (const r of [0.2, 0.35, 0.5]) { const a = livre(best, r), b = livre([-best[0], -best[1]], r); if (a !== b) return a ? best.map(r3) : [-best[0], -best[1]].map(r3); }
+    for (const r of [0.2, 0.35, 0.5]) { const a = livre(best, r), b = livre([-best[0], -best[1]], r); if (a !== b) return vira(b); }
     return best.map(r3);
   }
 
   /* pontos de um pavimento (resultado de lerDisciplina .por.get(num)) na base: x, y (m), h (cm), dir, final */
   const segsParede = base => base.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.pts.slice(1).map((q, i) => [l.pts[i][0], l.pts[i][1], q[0], q[1]]));
   const aoContorno = (x, y, P) => Math.min(...P.map((a, i) => { const b = P[(i + 1) % P.length], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1e-12))); return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t); }));
+  /* quanto andar (m, no sentido de dir) para o ponto ficar na face da parede para onde ele abre: a face paralela mais para dentro do
+     cômodo, entre atras e frente. null: não há parede ali */
+  const ateFace = (segs, x, y, dir, atras, frente) => faces(segs, x, y, dir).reduce((m, o) => o >= -atras && o <= frente && (m == null || o > m) ? o : m, null);
+  // distância, no sentido de dir, às linhas de parede perpendiculares a dir que passam na frente ou atrás do ponto
+  function faces(segs, x, y, dir) {
+    const out = [], w = [-dir[1], dir[0]];
+    for (const s of segs) { const dx = s[2] - s[0], dy = s[3] - s[1], L = Math.hypot(dx, dy); if (L < 0.05 || Math.abs(dx * dir[0] + dy * dir[1]) / L > 0.05) continue;
+      const a = (s[0] - x) * w[0] + (s[1] - y) * w[1], b = (s[2] - x) * w[0] + (s[3] - y) * w[1]; if (Math.min(a, b) > 0.03 || Math.max(a, b) < -0.03) continue;
+      out.push((s[0] - x) * dir[0] + (s[1] - y) * dir[1]); }
+    return out;
+  }
   function importar(r, M, base, R, finais, dentro) {
     const segs = segsParede(base);
     const elev = r.nivel.elev, sem = k => ['luz', 'exaustor', 'caixa-piso', 'tomada-piso', 'ralo', 'caixa-sifonada', 'condensadora', 'ventilador', 'alcapao'].includes(k);
@@ -70,10 +198,15 @@
     // fora de todos os contornos (condensadora na laje técnica, por exemplo): o final mais perto, até 2,5 m
     const perto = (x, y) => { let best = null, bd = 2.5; for (const f of finais) { const d = aoContorno(x, y, f.poly); if (d < bd) { bd = d; best = f; } } return best; };
     const out = r.pontos.map(p => { let [x, y] = aplicar(M, p.x, p.y); const dir = sentido(R, segs, x, y) || [0, 1];
-      if (p.k === 'evaporadora' && p.P) { x -= dir[0] * p.P / 2; y -= dir[1] * p.P / 2; }   // o aparelho encosta na parede: o ponto vai do centro para a face
+      let ajuste = 0;
+      if (p.k === 'evaporadora' && p.P) { x -= dir[0] * p.P / 2; y -= dir[1] * p.P / 2; ajuste = ateFace(segs, x, y, dir, 0.2, p.P / 2) || 0; }   // o aparelho encosta na parede: o ponto vai do centro para as costas dele, e daí para a face
+      else if (!sem(p.k) && !SIMB_CLIMA[p.k] && p.k !== 'medidor') ajuste = ateFace(segs, x, y, dir, 0.05, 0.05) || 0;   // caixa na parede: o símbolo sai da face
+      x += dir[0] * ajuste; y += dir[1] * ajuste;
       const fin = (a, b) => finais.find(f => f.poly.length && dentro(a, b, f.poly));
       const f = finais.find(f => f.final === p.apto) || fin(x + dir[0] * 0.3, y + dir[1] * 0.3) || fin(x, y) || perto(x, y);
-      return { id: p.id, k: p.k, x: r3(x), y: r3(y), h: sem(p.k) || p.z0 == null ? null : Math.round(((p.k === 'evaporadora' ? p.z0 : (p.z0 + p.z1) / 2) - elev) * 100), L: p.L, nome: p.nome || '', conteudo: p.conteudo || '',
+      // elétrica: caixa 4x2 sem módulo acima de 45 cm é ponto de luz na parede (no projeto da obra a caixa com placa cega fica a 30 cm)
+      const luz = p.k === 'caixa' && /4x2/i.test(p.conteudo || '') && p.z0 - elev > 0.45;
+      return { id: p.id, k: luz ? 'luz-parede' : p.k, x: r3(x), y: r3(y), h: sem(p.k) || p.z0 == null ? null : Math.round(((p.k === 'evaporadora' ? p.z0 : (p.z0 + p.z1) / 2) - elev) * 100), L: p.L, P: p.P, ax: p.ax, ajuste: p.k === 'evaporadora' ? r3(ajuste) : undefined, nome: p.nome || '', conteudo: p.conteudo || '',
         circ: (p.circ || []).filter(c => c && !/não nomeado/.test(c)).join(', '), final: f ? f.final : null, dir }; });
     // caixa polar e dreno ficam dentro da parede, atrás da evaporadora: abrem para o lado dela e são do mesmo apartamento
     const evs = out.filter(q => q.k === 'evaporadora');
@@ -81,11 +214,12 @@
     return out;
   }
 
-  /* edições de um apartamento sobre os pontos do projeto (modo restrito): ed = {mov: {id: [x, y]}, apag: {id: 1}, novos: [ponto]}.
-     O ponto do projeto não muda: o movido leva a posição nova (e a original em x0, y0), o apagado sai, o novo entra. */
+  /* edições de um apartamento sobre os pontos do projeto (modo restrito): ed = {mov: {id: [x, y, pers]}, apag: {id: 1}, novos: [ponto]}.
+     O ponto do projeto não muda: o movido leva a posição nova (e a original em x0, y0), o apagado sai, o novo entra.
+     pers (opcional): 1 = ponto personalizado, escolha do cliente. */
   function aplicarEdicoes(pontos, ed) {
     if (!ed) return pontos; const mov = ed.mov || {}, apag = ed.apag || {};
-    return pontos.filter(p => !apag[p.id]).map(p => mov[p.id] ? Object.assign({}, p, { x: mov[p.id][0], y: mov[p.id][1], x0: p.x, y0: p.y, movido: true }) : p)
+    return pontos.filter(p => !apag[p.id]).map(p => mov[p.id] ? Object.assign({}, p, { x: mov[p.id][0], y: mov[p.id][1], x0: p.x, y0: p.y, movido: mov[p.id][0] !== p.x || mov[p.id][1] !== p.y, pers: !!mov[p.id][2] }) : p)
       .concat((ed.novos || []).map(p => Object.assign({}, p, { novo: true })));
   }
   // sentido ao longo da parede: à direita de quem olha para ela (o ponto abre para dir)
@@ -130,123 +264,118 @@
   function altura(p, uni) { const m = uni && uni.alturas ? uni.alturas[p.id] : undefined, real = m == null || m === '' ? null : +m;
     return { proj: p.h, real, mudou: real != null && p.h != null && Math.abs(real - p.h) >= 0.5 }; }
 
-  /* desenho dos pontos (API do jsPDF, mm): símbolo NBR 5444 e a altura ao lado; em vermelho o que mudou.
-     AP = AsBuiltPrancha (simbNBR). kk: tamanho do símbolo (1 = o da norma em 1:50); cor0: cor da camada na tela
-     (lá, medido e igual = verde); selId: o ponto escolhido (laranja). */
-  /* símbolo de um ponto de parede, como no projeto elétrico: um risquinho saindo da parede e o símbolo depois dele.
-     Tomada: triângulo com a base para a parede e a ponta para dentro do cômodo; vazio = baixa (até 45 cm),
-     metade cheia = média (até 160 cm), cheio = alta. Várias tomadas na mesma caixa: risquinho, seta, risquinho, seta…
-     "a" entra no cômodo e "b" corre ao longo da parede (mm no papel, vezes k). Devolve onde o símbolo termina (em a). */
-  const CENTRO = new Set(['luz', 'exaustor', 'caixa-piso', 'tomada-piso', 'condensadora', 'ventilador', 'alcapao']);
-  const classeAlt = h => h == null || h <= 45 ? 0 : h <= 160 ? 1 : 2;
-  function qtdTomadas(t) { t = String(t || ''); const m = t.match(/^\s*(\d+)\s*tom/i); if (m) return Math.min(4, +m[1]); return Math.max(1, Math.min(4, (t.match(/\btom(ada|\.)/gi) || []).length)); }
-  function simbolo(pdf, p, x, y, d, k, cor, AP) {
-    const ux = d[0], uy = -d[1], vx = -uy, vy = ux, Pt = (a, b) => [x + ux * a * k + vx * b * k, y + uy * a * k + vy * b * k];   // no papel o y desce
-    const poli = (pts, st) => { const q = pts.map(t => Pt(t[0], t[1])); pdf.lines(q.slice(1).map((t, i) => [t[0] - q[i][0], t[1] - q[i][1]]), q[0][0], q[0][1], [1, 1], st, true); };
-    const linha = (a1, b1, a2, b2) => { const A = Pt(a1, b1), B = Pt(a2, b2); pdf.line(A[0], A[1], B[0], B[1]); };
-    pdf.setDrawColor(...cor); pdf.setFillColor(...cor); pdf.setLineWidth(0.22 * k);
-    // caixa com sigla (climatização): de a0 a a1 entrando no cômodo, ±hb ao longo da parede
-    const caixa = (a0, a1, hb, txt, est) => { poli([[a0, -hb], [a1, -hb], [a1, hb], [a0, hb]], est || 'S'); const c = Pt((a0 + a1) / 2, 0); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(Math.min(a1 - a0, 2 * hb) * 0.7 / 0.3528 * k); pdf.setTextColor(...cor); pdf.text(txt, c[0], c[1] + Math.min(a1 - a0, 2 * hb) * 0.2 * k, { align: 'center' }); };
-    if (CENTRO.has(p.k)) {
-      if (!SIMB_CLIMA[p.k]) { AP.simbNBR(pdf, p, x, y, d, k, cor); return 0; }
-      if (p.k === 'ventilador') AP.simbNBR(pdf, Object.assign({}, p, { k: 'exaustor' }), x, y, d, k, cor); else caixa(-2, 2, 2, SIMB_CLIMA[p.k][0]);
-      return 0; }
-    const haste = a => { linha(a, 0, a + 0.9, 0); return a + 0.9; };
-    const seta = (a0, c) => { const a = haste(a0); poli([[a, -1.2], [a + 2.3, 0], [a, 1.2]], c === 2 ? 'FD' : 'S'); if (c === 1) poli([[a, 0], [a + 2.3, 0], [a, 1.2]], 'FD'); return a + 2.3; };
-    const c = classeAlt(p.h); let a = 0;
-    if (p.k === 'tomada' || p.k === 'forca' || p.k === 'misto') {
-      for (let i = 0; i < (p.k === 'forca' ? 1 : qtdTomadas(p.conteudo)); i++) a = seta(a, c);
-      if (p.k === 'forca') { linha(a + 0.5, -1.2, a + 0.5, 1.2); a += 0.5; }   // TUE: traço depois da ponta
-      if (p.k !== 'misto') return a;
-    }
-    if (p.k === 'evaporadora') { const hb = Math.max(2, (p.L || 0.9) * 10.5); caixa(0, 1.8, hb, 'EV'); return 1.8; }   // no comprimento do aparelho, colada na parede
-    if (SIMB_CLIMA[p.k]) { a = haste(0); caixa(a, a + 2.4, 1.2, SIMB_CLIMA[p.k][0]); return a + 2.4; }
-    // interruptor, quadro, dados…: o símbolo da norma depois do risquinho (no misto, depois das tomadas)
-    a = haste(a); const o = Pt(a, 0); AP.simbNBR(pdf, p.k === 'misto' ? Object.assign({}, p, { k: 'interruptor', conteudo: String(p.conteudo).replace(/.*\+/, '') }) : p, o[0], o[1], d, k, cor);
-    return a + 3;
+  const CENTRO = p => (root.AsBuiltPrancha ? root.AsBuiltPrancha.NO_CENTRO : new Set()).has(p.k) || ['condensadora', 'ventilador', 'alcapao'].includes(p.k);
+  const EH_MAQ = p => p.k === 'evaporadora' || p.k === 'condensadora';
+  const COR_PERS = [150, 30, 140];   // ponto personalizado: na tela e na prancha
+  // a máquina no tamanho dela: os quatro cantos (m). A evaporadora encosta as costas no ponto; a condensadora tem o ponto no meio
+  function maquina(p) {
+    const ev = p.k === 'evaporadora', L = (p.L || 0.9) / 2, P = p.P || (ev ? 0.3 : 0.39), u = ev ? p.dir : p.ax ? [-p.ax[1], p.ax[0]] : p.dir, w = [-u[1], u[0]], a0 = ev ? 0 : -P / 2;
+    return { u, w, L, P, a0, q: [[a0, -L], [a0 + P, -L], [a0 + P, L], [a0, L]].map(([a, b]) => [p.x + u[0] * a + w[0] * b, p.y + u[1] * a + w[1] * b]) };
   }
+  // nome de cômodo que ficaria embaixo de uma máquina (LAJE TÉCNICA): corre para o lado até o lugar livre mais perto (2 m); sem lugar, não sai
+  function desviarNomes(textos, pontos, segs, bb) {
+    const cx = q => [Math.min(...q.map(v => v[0])), Math.min(...q.map(v => v[1])), Math.max(...q.map(v => v[0])), Math.max(...q.map(v => v[1]))], ms = pontos.filter(EH_MAQ).map(p => cx(maquina(p).q)); if (!ms.length) return textos;
+    return textos.map(t => { const ls = t.t.split('\n'), w = Math.max(...ls.map(l => l.length)) * t.h * 0.42, h = ls.length * t.h * 0.75, em = (x, y) => [x - w, y - h, x + w, y + h], bate = b => ms.some(m => b[0] < m[2] && b[2] > m[0] && b[1] < m[3] && b[3] > m[1]); if (!bate(em(t.x, t.y))) return t;
+      let m = null; for (let i = -20; i <= 20; i++) for (let j = -2; j <= 2; j++) { const x = t.x + i / 10, y = t.y + j / 10, b = em(x, y), n = Math.hypot(i, j); if (m && m[0] <= n || bate(b) || b[0] < bb[0] || b[1] < bb[1] || b[2] > bb[2] || b[3] > bb[3] || segs.some(s => Math.max(s[0], s[2]) > b[0] && Math.min(s[0], s[2]) < b[2] && Math.max(s[1], s[3]) > b[1] && Math.min(s[1], s[3]) < b[3])) continue; m = [n, x, y]; }
+      return m && Object.assign({}, t, { x: m[1], y: m[2] }); }).filter(Boolean);
+  }
+  function desenharMaquina(pdf, X, Y, p, cor, tela) {
+    const m = maquina(p), q = m.q.map(v => [X(v[0]), Y(v[1])]), ev = p.k === 'evaporadora', mm = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), comp = Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1]);
+    pdf.setDrawColor(...cor); pdf.setLineWidth(tela ? 1.6 : 0.35); const f = ev ? 255 : 236; pdf.setFillColor(f, f, f); pdf.lines(q.slice(1).map((t, i) => [t[0] - q[i][0], t[1] - q[i][1]]), q[0][0], q[0][1], [1, 1], 'FD', true);
+    if (ev) { const a = m.P * 0.86, F = b => [X(p.x + m.u[0] * a + m.w[0] * b), Y(p.y + m.u[1] * a + m.w[1] * b)], A = F(-m.L), B = F(m.L); pdf.setLineWidth(tela ? 1 : 0.18); pdf.line(A[0], A[1], B[0], B[1]); }   // a frente do aparelho, por onde sai o ar
+    const h = tela ? Math.min(15, mm * 0.42) : 2.5, t = SIMB_CLIMA[p.k][0] + (btu(p) ? ' ' + btu(p) : ''); if (tela && h < 6) return;
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(h / 0.247); pdf.setTextColor(...cor); const c = [(q[0][0] + q[2][0]) / 2 - (ev ? m.u[0] * mm * 0.07 : 0), (q[0][1] + q[2][1]) / 2 + (ev ? m.u[1] * mm * 0.07 : 0)], pe = Math.abs(m.w[1]) > 0.5 && comp > mm;
+    // de pé, a letra lê de baixo para cima; sem espaço na máquina (escala pequena), só o contorno
+    if (pdf.getTextWidth && pdf.getTextWidth(t) > comp * 0.96) return; if (pe) pdf.text(t, c[0] + h * 0.5, c[1], { align: 'center', angle: 90 }); else pdf.text(t, c[0], c[1] + h * 0.5, { align: 'center' });
+  }
+  function simbolo(pdf, p, x, y, d, k, cor, AP) {
+    if (!SIMB_CLIMA[p.k] || AP.SIMB[p.k] !== SIMB_CLIMA[p.k]) return AP.simbNBR(pdf, p, x, y, d, k, cor);
+    if (p.k === 'ventilador') return AP.simbNBR(pdf, Object.assign({}, p, { k: 'exaustor' }), x, y, d, k, cor);
+    return AP.simbNBR(pdf, Object.assign({}, p, { k: p.k === 'dreno' ? 'dreno' : p.k }), x, y, d, k, cor);
+  }
+  const NADA = new Proxy({}, { get: () => () => {} }), extensao = (p, AP) => simbolo(NADA, p, 0, 0, [1, 0], 1, [0, 0, 0], AP);
 
-  /* desenho dos pontos (API do jsPDF, mm): símbolo e a altura ao lado; em vermelho o que mudou (só na tela, cor0; na prancha, que vai ao cliente, sai tudo preto e só o valor).
-     AP = AsBuiltPrancha (simbNBR). kk: tamanho do símbolo (1 = o da norma em 1:50); cor0: cor da camada na tela
-     (lá, medido e igual = verde); selId: o ponto escolhido (laranja). */
-  function desenharPontos(pdf, X, Y, pontos, uni, AP, kk, PT, cor0, selId) {
-    // caixa polar e dreno atrás de uma evaporadora (e o dreno junto da condensadora): desenhados na ponta do aparelho, ao longo da parede
-    const evs = pontos.filter(q => q.k === 'evaporadora' || q.k === 'condensadora'), evDe = q => evs.find(e => (e.k === 'evaporadora' || q.k === 'dreno') && (() => { const w = aoLongo(e.dir), dx = q.x - e.x, dy = q.y - e.y; return Math.abs(dx * w[0] + dy * w[1]) < (e.L || 0.9) / 2 + 0.1 && Math.abs(dx * e.dir[0] + dy * e.dir[1]) < 0.4; })());
+  /* desenho dos pontos (API do jsPDF, mm): os símbolos, saindo da face da parede e em fila quando estão no mesmo lugar, e ao lado de cada
+     um a altura (na prancha, também o circuito). Nenhum símbolo ou número fica em cima de outro: o símbolo se afasta da parede, o número
+     procura o lugar livre mais perto e, se foi longe, ganha um fio até o símbolo. Na prancha sai tudo preto e só o valor (não há sinal de
+     diferença entre projeto e obra), menos o ponto personalizado. kk: tamanho do símbolo; cor0: cor da camada, só na tela (medido = verde,
+     mudado = vermelho, selId = laranja); evitar: [[x1, y1, x2, y2]] (m) de paredes e tubos, que o número não deve cruzar;
+     cheio: [[x0, y0, x1, y1]] (já no papel) onde não se desenha, os nomes dos cômodos */
+  function desenharPontos(pdf, X, Y, pontos, uni, AP, kk, PT, cor0, selId, evitar, cheio) {
+    // caixa polar e dreno atrás de uma evaporadora (e o dreno junto da condensadora): na ponta do aparelho, ao longo da parede
+    const evs = pontos.filter(EH_MAQ), evDe = q => evs.find(e => (e.k === 'evaporadora' || q.k === 'dreno') && (() => { const w = aoLongo(e.dir), dx = q.x - e.x, dy = q.y - e.y; return Math.abs(dx * w[0] + dy * w[1]) < (e.L || 0.9) / 2 + 0.1 && Math.abs(dx * e.dir[0] + dy * e.dir[1]) < 0.4; })());
     pontos = pontos.map(q => { if (q.k !== 'caixa-polar' && q.k !== 'dreno') return q; const e = evDe(q); if (!e) return q;
       const w = aoLongo(e.dir), t = (q.x - e.x) * w[0] + (q.y - e.y) * w[1], s = t < 0 ? -1 : 1, b = s * ((e.L || 0.9) / 2 + 0.12);
       return Object.assign({}, q, { x: e.x + w[0] * b, y: e.y + w[1] * b, dir: e.dir }); });
-    // pontos do mesmo conjunto (até 15 cm, na parede) se encadeiam saindo da parede, como no projeto; cada um com a sua altura ao lado
-    const grupos = []; for (const p of pontos) { const g = !CENTRO.has(p.k) && grupos.find(g => !CENTRO.has(g[0].k) && Math.hypot(g[0].x - p.x, g[0].y - p.y) < (SIMB_CLIMA[p.k] && SIMB_CLIMA[g[0].k] && p.k !== 'evaporadora' && g[0].k !== 'evaporadora' ? 0.3 : 0.15)); if (g) g.push(p); else grupos.push([p]); }
-    // lado do número: o da parede com menos conjuntos vizinhos (até 40 cm)
-    const ladoDe = g => { const d = g[0].dir, w = [d[1], -d[0]], n = s => grupos.filter(o => o !== g && Math.hypot(o[0].x - g[0].x, o[0].y - g[0].y) < 0.4 && ((o[0].x - g[0].x) * w[0] + (o[0].y - g[0].y) * w[1]) * s > 0).length; return n(-1) < n(1) ? -1 : 1; };
-    // espaço já ocupado no papel (símbolos e números já postos): cada número vai para a primeira posição livre
-    const ocup = []; for (const g of grupos) { const cx = X(g[0].x), cy = Y(g[0].y), r = 1.3 * kk; ocup.push([cx - r, cy - r, cx + r, cy + r]); }
-    const sobre = b => ocup.reduce((t, o) => t + Math.max(0, Math.min(b[2], o[2]) - Math.max(b[0], o[0])) * Math.max(0, Math.min(b[3], o[3]) - Math.max(b[1], o[1])), 0);
-    for (const g of grupos) { const sg = ladoDe(g), d = g[0].dir, x0 = X(g[0].x), y0 = Y(g[0].y); let a0 = 0;
-      g.forEach((p, i) => { const sg2 = g.length > 1 && Math.abs(d[0]) > 0.5 && i % 2 ? -sg : sg;   // corrente na horizontal: números alternam em cima e embaixo
-        const alt0 = altura(p, uni), a = cor0 ? alt0 : Object.assign({}, alt0, { mudou: false }), cor = !cor0 ? [20, 20, 20] : p.id === selId ? [230, 110, 0] : a.mudou || p.movido || p.novo ? [200, 30, 30] : a.real != null && cor0 ? [40, 160, 90] : cor0 || [20, 20, 20], h = a.real != null ? a.real : a.proj;
-        const x = x0 + d[0] * a0 * kk, y = y0 - d[1] * a0 * kk;
-        let fim;
-        if (p.desenho) {   // máquina com o desenho do CAD (climatização): as linhas do bloco, na posição do ponto
-          pdf.setDrawColor(...cor); pdf.setLineWidth(0.13); for (const q of p.desenho) for (let j = 0; j + 1 < q.length; j++) pdf.line(X(p.x + q[j][0]), Y(p.y + q[j][1]), X(p.x + q[j + 1][0]), Y(p.y + q[j + 1][1]));
-          fim = p.k === 'evaporadora' ? 1.8 : 0;
-        } else fim = simbolo(pdf, Object.assign({}, p, { h }), x, y, d, kk, cor, AP);
-        // número ao lado do símbolo, no meio dele (no papel: u = (d0, -d1) entra no cômodo, v corre ao longo da parede); na evaporadora, na frente dela
-        const ev = p.k === 'evaporadora', am = ev ? a0 + fim + 1.6 : a0 + Math.max(fim, 2.4) / 2 + 0.4, lado = ev ? 0 : 2.3, vx = d[1] * sg2, vy = d[0] * sg2;
-        let e = [x0 + d[0] * am * kk + vx * lado * kk, y0 - d[1] * am * kk + vy * lado * kk];
-        if (ev && p.desenho) { const fundo = Math.max(...p.desenho.flat().map(q => q[0] * d[0] + q[1] * d[1])) + 0.12; e = [X(p.x + d[0] * fundo), Y(p.y + d[1] * fundo)]; }   // depois das setas do desenho
-        a0 += fim;
-        if (h == null) return;
-        pdf.setFont('helvetica', a.mudou ? 'bold' : 'normal'); pdf.setFontSize(PT ? PT(1.6 * kk) : 5); pdf.setTextColor(...cor);
-        const tx = String(Math.round(h)) + (p.k === 'gas' && AP.aparelhoGas ? ' · ' + AP.aparelhoGas(p) : '') + (a.mudou && a.proj != null ? ' (' + a.proj + ')' : '');
-        if (ev) { pdf.text(tx, e[0], e[1] + 0.6 * kk, { align: 'center' }); return; }
-        // posições candidatas: o lado escolhido, o outro lado, e as duas mais afastadas da parede; fica a primeira sem sobreposição
-        const w = pdf.getTextWidth ? pdf.getTextWidth(tx) : tx.length * 0.9 * kk, hT = 1.6 * kk;
-        const pos = (s2, ext) => { const ux = d[1] * s2, uy = d[0] * s2, amx = am + ext, ex = x0 + d[0] * amx * kk + ux * lado * kk, ey = y0 - d[1] * amx * kk + uy * lado * kk,
-          al = ux > 0.5 ? 'left' : ux < -0.5 ? 'right' : 'center', by = ey + (Math.abs(uy) > 0.5 ? (uy > 0 ? 1.6 : 0) : 0.6) * kk, x1 = al === 'left' ? ex : al === 'right' ? ex - w : ex - w / 2;
-          return { ex, by, al, box: [x1, by - hT, x1 + w, by + 0.3 * hT] }; };
-        const cs = [[sg2, 0], [-sg2, 0], [sg2, 2.6], [-sg2, 2.6], [sg2, 5.2], [-sg2, 5.2]].map(([s2, x2]) => pos(s2, x2));
-        const c = cs.find(q => !sobre(q.box)) || cs.reduce((m, q) => sobre(q.box) < sobre(m.box) ? q : m);
-        ocup.push(c.box); pdf.text(tx, c.ex, c.by, { align: c.al });
-      }); }
+    const corDe = p => { const a = altura(p, uni); return p.pers && p.id !== selId ? COR_PERS : !cor0 ? [20, 20, 20] : p.id === selId ? [230, 110, 0] : a.mudou || p.movido || p.novo ? [200, 30, 30] : a.real != null ? [40, 160, 90] : p.cor || cor0; }, valor = p => { const a = altura(p, uni); return a.real != null ? a.real : a.proj; };
+    const ocup = [], bate = b => ocup.reduce((t, o) => t + Math.max(0, Math.min(b[2], o[2]) - Math.max(b[0], o[0])) * Math.max(0, Math.min(b[3], o[3]) - Math.max(b[1], o[1])), 0), caixa = (...ps) => [Math.min(...ps.map(p => p[0])), Math.min(...ps.map(p => p[1])), Math.max(...ps.map(p => p[0])), Math.max(...ps.map(p => p[1]))];
+    const rot = [];   // números a pôr: { p, c (meio do símbolo), u, v (para dentro do cômodo e ao longo da parede), ru, rv (meio tamanho do símbolo) }
+    for (const p of pontos) if (EH_MAQ(p)) { const m = maquina(p); ocup.push(caixa(...m.q.map(v => [X(v[0]), Y(v[1])]))); }
+    for (const b of cheio || []) ocup.push(b);
+    // pontos do mesmo conjunto (até 15 cm, na mesma face) se encadeiam, como no projeto
+    const grupos = []; for (const p of pontos) { if (EH_MAQ(p) || CENTRO(p)) continue; const g = grupos.find(g => g[0].dir[0] * p.dir[0] + g[0].dir[1] * p.dir[1] > 0.9 && Math.hypot(g[0].x - p.x, g[0].y - p.y) < (SIMB_CLIMA[p.k] && SIMB_CLIMA[g[0].k] ? 0.3 : 0.15)); if (g) g.push(p); else grupos.push([p]); }
+    for (const g of grupos) { const d = g[0].dir, u = [d[0], -d[1]], v = [d[1], d[0]], x0 = X(g[0].x), y0 = Y(g[0].y), exts = g.map(p => extensao(Object.assign({}, p, { h: valor(p) }), AP)), tot = exts.reduce((a, b) => a + b, 0), P = (a, b) => [x0 + (u[0] * a + v[0] * b) * kk, y0 + (u[1] * a + v[1] * b) * kk];
+      // em cima de outro símbolo (dois pontos vizinhos, canto): a fila começa mais longe da parede, com o risquinho até lá
+      let ini = 0; while (ini < 14 && bate(caixa(P(ini + 0.3, -1.25), P(ini + tot, 1.25))) > 0.3 * kk * kk) ini += 0.5; if (ini >= 14) ini = 0;
+      ocup.push(caixa(P(ini + 0.3, -1.25), P(ini + tot, 1.25))); g.ini = ini; let a = ini;
+      g.forEach((p, i) => { const b0 = a; a += exts[i]; const larg = p.k === 'qd' ? 3.2 : p.k === 'medidor' ? 2 : 1.4; rot.push({ p, c: P((b0 + 0.9 + a) / 2, 0), u, v, ru: (a - b0 - 0.9) / 2 * kk, rv: larg * kk }); }); }
+    for (const p of pontos) if (EH_MAQ(p)) desenharMaquina(pdf, X, Y, p, corDe(p), !!cor0);
+    // no teto e no piso: se cair em cima de um símbolo da parede ou do nome do cômodo, sai para o lado (até 6 mm no papel)
+    for (const p of pontos) if (!EH_MAQ(p) && CENTRO(p)) { const r = 2.2 * kk, cx = (a, b) => [X(p.x) + a - r, Y(p.y) + b - r, X(p.x) + a + r, Y(p.y) + b + r]; let m = [0, 0, bate(cx(0, 0))];
+      for (let e = 0.5; m[2] > 0.05 && e <= 6; e += 0.5) for (let i = 0; i < 16; i++) { const a = Math.cos(i * Math.PI / 8) * e * kk, b = Math.sin(i * Math.PI / 8) * e * kk, n = bate(cx(a, b)); if (n < m[2] - 0.05) m = [a, b, n]; }
+      ocup.push(cx(m[0], m[1])); simbolo(pdf, p, X(p.x) + m[0], Y(p.y) + m[1], p.dir, kk, corDe(p), AP); }
+    for (const g of grupos) { const d = g[0].dir, x0 = X(g[0].x), y0 = Y(g[0].y); let a = g.ini;
+      if (a) { pdf.setDrawColor(...corDe(g[0])); pdf.setLineWidth(0.22 * kk); pdf.line(x0, y0, x0 + d[0] * a * kk, y0 - d[1] * a * kk); }
+      for (const p of g) a += simbolo(pdf, Object.assign({}, p, { h: valor(p) }), x0 + d[0] * a * kk, y0 - d[1] * a * kk, d, kk, corDe(p), AP); }
+    for (const p of pontos) if (p.k === 'evaporadora') { const m = maquina(p), c = [p.x + m.u[0] * m.P / 2, p.y + m.u[1] * m.P / 2], k = Math.hypot(X(1) - X(0), Y(1) - Y(0)); rot.push({ p, c: [X(c[0]), Y(c[1])], u: [p.dir[0], -p.dir[1]], v: [p.dir[1], p.dir[0]], ru: m.P / 2 * k, rv: m.L * k, frente: true }); }
+    const segs = (evitar || []).map(s => [X(s[0]), Y(s[1]), X(s[2]), Y(s[3])]), H = cor0 ? 2 * kk : 2.5;
+    // quanto do segmento passa por dentro da caixa (mm)
+    const dentroDe = (s, b) => { let t0 = 0, t1 = 1; const dx = s[2] - s[0], dy = s[3] - s[1]; for (const [p, q] of [[-dx, s[0] - b[0]], [dx, b[2] - s[0]], [-dy, s[1] - b[1]], [dy, b[3] - s[1]]]) { if (Math.abs(p) < 1e-9) { if (q < 0) return 0; continue; } const r = q / p; if (p < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r); if (t0 >= t1) return 0; } return (t1 - t0) * Math.hypot(dx, dy); };
+    for (const r of rot) { const p = r.p, a = altura(p, uni), h = valor(p); if (h == null) continue; const mudou = !!cor0 && a.mudou;
+      const circ = !cor0 && p.k !== 'qd' && /^\d/.test(p.circ || '') ? ' C' + String(p.circ).split(', ').slice(0, 2).join('/') : '', tx = String(Math.round(h)) + (p.k === 'gas' && AP.aparelhoGas ? ' ' + AP.aparelhoGas(p) : '') + circ + (mudou && a.proj != null ? ' (' + a.proj + ')' : '');
+      pdf.setFont('helvetica', mudou ? 'bold' : 'normal'); pdf.setFontSize(PT ? PT(cor0 ? 1.6 * kk : 2.5) : 7); const w = pdf.getTextWidth ? pdf.getTextWidth(tx) : tx.length * H * 0.75, gap = 0.7 * (cor0 ? kk : 1);
+      let best = null; const du = (Math.abs(r.u[0]) * w + Math.abs(r.u[1]) * H) / 2, dv = (Math.abs(r.v[0]) * w + Math.abs(r.v[1]) * H) / 2;
+      const tenta = (a, b, custo) => { const c = [r.c[0] + r.u[0] * a + r.v[0] * b, r.c[1] + r.u[1] * a + r.v[1] * b], bx = [c[0] - w / 2 - 0.3, c[1] - H / 2 - 0.3, c[0] + w / 2 + 0.3, c[1] + H / 2 + 0.3];
+        const n = custo + 4 * bate(bx) + (evitar ? segs.reduce((t, s) => t + dentroDe(s, bx), 0) : 0); if (!best || n < best.n - 1e-6) best = { n, c, bx, longe: Math.max(0, Math.abs(a) - r.ru - du, Math.abs(b) - r.rv - dv) }; };
+      const passo = H * 0.8; for (const e of [0, 1, 2, 3, 4, 5, 6]) { if (best && best.n < e * 0.8) break;
+        tenta(r.ru + gap + du + e * passo, 0, e * 0.8 + (r.frente ? 0 : 0.7)); for (const s of [1, -1]) for (const t of [0, 1, -1, 2, -2, 3, -3]) tenta(t * passo, s * (r.rv + gap + dv + e * passo), e * 0.8 + Math.abs(t) * 0.5 + (r.frente ? 3 : 0)); }
+      ocup.push(best.bx); const cor = corDe(p); if (!cor0) { pdf.setFillColor(255, 255, 255); pdf.rect(best.bx[0], best.bx[1], best.bx[2] - best.bx[0], best.bx[3] - best.bx[1], 'F'); }   // no papel, as linhas claras da planta não passam por dentro do número
+      pdf.setTextColor(...cor);
+      if (best.longe > 2.5 * (cor0 ? kk : 1)) { const q = [Math.max(best.bx[0], Math.min(best.bx[2], r.c[0])), Math.max(best.bx[1], Math.min(best.bx[3], r.c[1]))]; pdf.setDrawColor(...cor); pdf.setLineWidth(cor0 ? 0.8 : 0.1); pdf.line(r.c[0], r.c[1], q[0], q[1]); }
+      pdf.text(tx, best.c[0], best.c[1] + H / 2, { align: 'center' }); }
   }
-  /* desenho das máquinas pelo DXF de climatização do projeto: cada bloco de condensadora ou evaporadora (todas as linhas
-     de um mesmo bloco inserido) vira o desenho do ponto do IFC mais perto, do mesmo tipo. O DXF fica nas coordenadas do
-     IFC com um deslocamento (e em outra unidade): o deslocamento sai do par máquina do DXF / ponto do IFC que mais se repete. */
-  function maquinasDXF(dxf, unidade) {
-    const g = new Map();   // um bloco inserido = uma máquina (as linhas dos sub-blocos dele vêm com o mesmo e.peca)
-    for (const e of dxf.entidades) { const b = e.bloco || ''; if (e.peca && /CONDENSADORA|EVAPORADORA/i.test(b) && !/CAIXA POLAR/i.test(b) && !g.has(e.peca)) g.set(e.peca, { k: /CONDENSADORA/i.test(b) ? 'condensadora' : 'evaporadora', linhas: [] }); }
-    for (const e of dxf.entidades) { const m = e.tipo === 'linha' && g.get(e.peca); if (m) m.linhas.push(e.pts.map(p => [p[0] * unidade, p[1] * unidade])); }
-    return [...g.values()].map(m => { const xs = m.linhas.flat().map(p => p[0]), ys = m.linhas.flat().map(p => p[1]); m.c = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; return m; });
-  }
-  // pontos: os da climatização (na base); M: IFC → base. Grava p.desenho (linhas relativas ao ponto, em metros) e devolve quantos
-  function anexarDesenhos(pontos, maq, M) {
-    const Mi = inversa(M), alvo = pontos.filter(p => p.k === 'condensadora' || p.k === 'evaporadora').map(p => ({ p, i: aplicar(Mi, p.x, p.y) }));
-    let best = null, bv = 0;
-    for (const a of alvo) for (const m of maq) { if (m.k !== a.p.k) continue; const t = [a.i[0] - m.c[0], a.i[1] - m.c[1]];
-      let v = 0; for (const b of alvo) if (maq.some(n => n.k === b.p.k && Math.hypot(n.c[0] + t[0] - b.i[0], n.c[1] + t[1] - b.i[1]) < 0.5)) v++; if (v > bv) { bv = v; best = t; } }
-    if (!best || bv < Math.min(3, alvo.length)) return 0;
-    let n = 0; const usadas = new Set();
-    for (const a of alvo) { let m0 = null, bd = 0.8; for (const m of maq) { if (m.k !== a.p.k || usadas.has(m)) continue; const d = Math.hypot(m.c[0] + best[0] - a.i[0], m.c[1] + best[1] - a.i[1]); if (d < bd) { bd = d; m0 = m; } }
-      if (!m0) continue; usadas.add(m0); n++;
-      a.p.desenho = m0.linhas.map(l => l.map(q => { const b = aplicar(M, q[0] + best[0], q[1] + best[1]); return [r3(b[0] - a.p.x), r3(b[1] - a.p.y)]; })); }
-    return n;
+  const SERV = { agua: ['Água fria', [30, 105, 215]], 'agua-quente': ['Água quente', [210, 40, 60]], esgoto: ['Esgoto', [150, 95, 50]], gordura: ['Gordura', [235, 120, 80]], ventilacao: ['Ventilação', [185, 160, 0]], dreno: ['Dreno do ar-condicionado', [0, 155, 110]] };
+  /* tubulação em planta: cor do serviço e, onde desce ou sobe na parede, o círculo com o ponto */
+  const COR_CLIMA = [52, 92, 140], corTubo = t => t.disc === 'clima' ? COR_CLIMA : t.s && SERV[t.s] ? SERV[t.s][1] : [222, 170, 0];
+  // o ponto da linha mais perto de q (o tubo pode ter sido arrastado depois da importação)
+  function naLinha(P, q) { let m = null, bd = Infinity; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1e-9))), c = [a[0] + dx * t, a[1] + dy * t], d = Math.hypot(q[0] - c[0], q[1] - c[1]); if (d < bd) { bd = d; m = c; } } return m; }
+  function desenharSobe(pdf, x, y, cor, u) { pdf.setDrawColor(...cor); pdf.setFillColor(255, 255, 255); pdf.setLineWidth(0.3 * u); pdf.circle(x, y, 1.2 * u, 'FD'); pdf.setFillColor(...cor); pdf.circle(x, y, 0.45 * u, 'F'); }
+  /* legenda dos tubos que aparecem: [{ cor, nome }] ou [{ desenho, nome }], para desenharLegenda. pontos: para dizer a máquina de cada bitola */
+  function legendaTubos(tubos, pontos) {
+    const m = new Map(), o = []; for (const t of tubos) { const k = t.s || t.disc || 'gas', g = m.get(k) || m.set(k, { t, d: new Set() }).get(k), ev = t.ev && pontos.find(p => p.id === t.ev); (t.disc === 'clima' ? [(t.d || []).join(' e ') + (ev && btu(ev) ? ' (' + btu(ev) + ')' : '')] : t.d || []).filter(Boolean).forEach(d => g.d.add(d)); }
+    for (const { t, d } of m.values()) { const ds = t.disc === 'clima' ? [...d].sort().join(', ') : [...d].map(q => parseFloat(q)).sort((a, b) => b - a).join(', ').replace(/, (\d+)$/, ' e $1') + ' mm';
+      o.push({ cor: corTubo(t), nome: (t.disc === 'clima' ? 'Tubulação de cobre' : t.s && SERV[t.s] ? SERV[t.s][0] : 'Tubulação de gás') + (t.mat ? ', ' + t.mat : '') + (d.size ? ': ' + ds : '') }); }
+    if (tubos.some(t => t.sobe && t.sobe.length)) o.push({ nome: 'A tubulação desce pela parede', desenho: (pdf, x, y) => desenharSobe(pdf, x + 4, y, corTubo(tubos.find(t => t.sobe && t.sobe.length)), 1) });
+    return o;
   }
   // legenda: símbolos que aparecem, numa coluna (x, y, largura); devolve a altura usada
-  // linhas: itens de traço antes dos símbolos (ex.: a tubulação de gás), [{ cor: [r,g,b], nome }] ou [{ desenho(pdf, x, y), nome }]
-  function desenharLegenda(pdf, x, y, w, pontos, AP, PT, titulo, hMax, linhas) {
-    // cabe na altura que sobra (hMax): o passo entre os itens encolhe até 4 mm antes de passar do limite
-    const itens = AP.legendaNBR(pontos), nota = 'Números ao lado dos pontos: altura em cm até o contrapiso (centro da caixa' + (pontos.some(q => q.k === 'evaporadora') ? '; na evaporadora, a base do aparelho' : '') + ').';
-    pdf.setFontSize(PT(1.6)); const ln = pdf.splitTextToSize(nota, w), hN = ln.length * 2.6 + 2;
-    const passo = hMax ? Math.max(4, Math.min(6, (hMax - 8 - hN) / Math.max(1, itens.length + (linhas || []).length))) : 6, fs = passo < 5 ? 1.5 : 1.8;
-    // nome comprido quebra em duas linhas (antes saía cortado)
-    const nome = t => { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT(fs)); pdf.setTextColor(0); const q = pdf.splitTextToSize(t, w - 11).slice(0, 2); q.forEach((l, i) => pdf.text(l, x + 10.5, yy + 0.7 + i * fs * 1.5)); yy += passo + (q.length - 1) * fs * 1.5; };
-    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(2.2)); pdf.setTextColor(0); pdf.text(titulo || 'LEGENDA', x, y + 3); let yy = y + 8.5;
-    for (const l of linhas || []) { if (l.desenho) l.desenho(pdf, x, yy); else { pdf.setDrawColor(...l.cor); pdf.setLineWidth(0.6); pdf.line(x, yy, x + 8, yy); } nome(l.nome); }
-    for (const it of itens) { simbolo(pdf, Object.assign({}, it.p, { L: 0.3 }), x + (CENTRO.has(it.p.k) ? 2.5 : 0), yy, [1, 0], passo < 5 ? 0.62 : 0.75, [20, 20, 20], AP); nome(it.t); }
-    pdf.setFontSize(PT(1.6)); pdf.text(ln, x, yy + 1.5);
-    return yy - y;
+  // linhas: itens de traço antes dos símbolos (a tubulação), [{ cor: [r,g,b], nome }] ou [{ desenho(pdf, x, y), nome }]; kk: o tamanho dos símbolos no desenho
+  function desenharLegenda(pdf, x, y, w, pontos, AP, PT, titulo, hMax, linhas, kk) {
+    const k = kk || 1, maq = pontos.filter(EH_MAQ), resto = pontos.filter(p => !EH_MAQ(p)), itens = AP.legendaNBR(resto), eletr = resto.some(q => q.k !== 'qd' && /^\d/.test(q.circ || '')), cap = [...new Set(maq.map(btu).filter(Boolean))].sort((a, b) => parseInt(a) - parseInt(b)), tx0 = 12, H = 2.5;
+    const nota = [resto.some(q => q.h != null) ? 'Número ao lado do ponto: altura em cm, do contrapiso ao centro ' + (eletr ? 'da caixa.' : 'do ponto.') : '', maq.some(q => q.k === 'evaporadora') ? 'Número na evaporadora: altura em cm, do contrapiso à base do aparelho.' : '', eletr ? 'C e um número: o circuito no quadro.' : '', cap.length ? cap.map(c => c + ' = ' + c.replace('k', '.000')).join(', ') + ' Btu/h.' : ''].filter(Boolean).join('\n');
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT(H)); const ln = pdf.splitTextToSize(nota, w), todos = (linhas || []).map(l => ({ l, nome: l.nome }))
+      .concat(['evaporadora', 'condensadora'].filter(q => maq.some(p => p.k === q)).map(q => ({ maq: q, nome: SIMB_CLIMA[q][1] })), itens.map(i => ({ i, nome: i.t })), pontos.some(p => p.pers) ? [{ pers: true, nome: 'Ponto personalizado' }] : []).map(o => Object.assign(o, { q: pdf.splitTextToSize(o.nome, w - tx0).slice(0, 3) }));
+    const extra = todos.reduce((a, o) => a + (o.q.length - 1) * 3.4, 0), passo = Math.max(4.2, Math.min(6.4, hMax ? (hMax - 9 - extra - ln.length * 3.6 - 2) / Math.max(1, todos.length) : 6.4));
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(H)); pdf.setTextColor(0); pdf.text(titulo || 'LEGENDA', x, y + 3); let yy = y + 9;
+    for (const o of todos) {
+      if (o.l) { if (o.l.desenho) o.l.desenho(pdf, x, yy); else { pdf.setDrawColor(...o.l.cor); pdf.setLineWidth(0.7); pdf.line(x, yy, x + 9, yy); } }
+      else if (o.maq) { const f = o.maq === 'evaporadora' ? 255 : 236; pdf.setDrawColor(20); pdf.setFillColor(f, f, f); pdf.setLineWidth(0.35); pdf.rect(x, yy - 2, 9, 4, 'FD'); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(H)); pdf.setTextColor(20); pdf.text(SIMB_CLIMA[o.maq][0], x + 4.5, yy + H / 2, { align: 'center' }); }
+      else if (o.pers) { pdf.setFillColor(...COR_PERS); pdf.rect(x + 1, yy - 1.3, 5, 2.6, 'F'); }
+      else { const p = o.i.p, qd = p.k === 'qd'; simbolo(pdf, p, x + (qd ? 4 : AP.NO_CENTRO.has(p.k) || p.k === 'ventilador' ? 3 : 0.5), yy + (qd ? k : 0), qd ? [0, 1] : [1, 0], Math.min(k, passo / 3.6), p.s && SERV[p.s] ? SERV[p.s][1] : [20, 20, 20], AP); }
+      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT(H)); pdf.setTextColor(0); o.q.forEach((l, i) => pdf.text(l, x + tx0, yy + H / 2 + i * 3.4)); yy += passo + (o.q.length - 1) * 3.4; }
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(PT(H)); pdf.setTextColor(0); ln.forEach((l, i) => pdf.text(l, x, yy + 2 + i * 3.6));
+    return yy + 2 + ln.length * 3.6 - y;
   }
 
-  root.AB2Disc = { NOMES, SIMB_CLIMA, climaDoNivel, maquinasDXF, anexarDesenhos, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, PISOS, acertarAlturas, acertarGas, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
+  root.AB2Disc = { pontosDisc, btu, cadeias, planificar, tubosClima, tubosGas, tubosDe, porTubos, NOMES, SIMB_CLIMA, climaDoNivel, COR_PERS, COR_CLIMA, SERV, corTubo, naLinha, desenharSobe, legendaTubos, desviarNomes, maquina, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, PISOS, acertarAlturas, acertarGas, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
 })(typeof window !== 'undefined' ? window : globalThis);

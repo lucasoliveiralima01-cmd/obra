@@ -1,7 +1,7 @@
 /* Testes das disciplinas do As-built 2 (encaixe pelos pilares, importação dos pontos). Rodar: node --test testes/*.test.js */
 'use strict';
 const test = require('node:test'), assert = require('node:assert');
-require('../dxf-leitor.js'); require('../ab2-base.js'); require('../ab2-disc.js');
+require('../dxf-leitor.js'); require('../ab2-base.js'); require('../asbuilt-prancha.js'); require('../ab2-disc.js');
 const B = globalThis.AB2Base, D = globalThis.AB2Disc, G = require('./gerar-dxf.js');
 const base = () => B.montarBase(DXFLeitor.lerDXF(G.dxf()));
 
@@ -79,23 +79,79 @@ test('climatização: peças do pavimento pelo nome; caixa polar não vira evapo
   assert.strictEqual(D.climaDoNivel(dis, L, '9'), null);
 });
 
-test('desenho das máquinas: blocos do DXF casam com os pontos do IFC pelo deslocamento que mais se repete', () => {
-  // três condensadoras no IFC (base = IFC deslocado de -10, 0); no DXF (cm) as mesmas deslocadas de +50 m e um bloco a mais longe
-  const M = [1, 0, 0, 1, -10, 0], pts = [[12, 3], [14, 3], [16, 5]].map(([x, y], i) => ({ id: 'c' + i, k: 'condensadora', x: x - 10, y, dir: [0, 1] }));
-  const caixa = (cx, cy, peca) => ({ tipo: 'linha', bloco: 'B2P-UNIDADE CONDENSADORA - 18', peca, pts: [[cx - 50, cy - 30], [cx + 50, cy - 30], [cx + 50, cy + 30], [cx - 50, cy + 30], [cx - 50, cy - 30]] });
-  const dxf = { entidades: [caixa(6200, 300, 1), caixa(6400, 300, 2), caixa(6600, 500, 3), caixa(9000, 900, 4), { tipo: 'linha', bloco: 'VENTILADOR', peca: 1, pts: [[6190, 300], [6210, 300]] }] };
-  const maq = D.maquinasDXF(dxf, 0.01); assert.strictEqual(maq.length, 4); assert.strictEqual(maq[0].linhas.length, 2, 'o sub-bloco do ventilador vem junto');
-  assert.strictEqual(D.anexarDesenhos(pts, maq, M), 3);
-  assert.deepStrictEqual(pts[0].desenho[0][0], [-0.5, -0.3], 'o desenho fica relativo ao ponto, em metros');
+// IFC de mentira com tubos, conexões e portas, só com o que AB2Disc.cadeias usa. pecas: [{ id, tipo, nome, portas: [[x, y, z]…], d, serv }]; liga: [[peça, porta, peça, porta]…]
+function ifcTubos(pecas, liga, elementos) {
+  const ent = new Map(), por = {}, M = {}; let n = 10000; const add = (id, type, a) => { ent.set(id, { type, a }); (por[type] = por[type] || []).push(id); return id; }, P = {}, sist = {};
+  for (const p of pecas) { add(p.id, p.tipo, [null, null, p.nome]); P[p.id] = p.portas.map(x => { const lp = n++, q = n++; M[lp] = x; add(q, 'IFCDISTRIBUTIONPORT', [null, null, null, null, null, { r: lp }]); add(n++, 'IFCRELCONNECTSPORTTOELEMENT', [null, null, null, null, { r: q }, { r: p.id }]); return q; }); if (p.serv) (sist[p.serv] = sist[p.serv] || []).push({ r: p.id }); }
+  for (const [a, i, b, j] of liga) add(n++, 'IFCRELCONNECTSPORTS', [null, null, null, null, { r: P[a][i] }, { r: P[b][j] }]);
+  for (const s in sist) { const g = add(n++, 'IFCSYSTEM', [null, null, s, null, '']); add(n++, 'IFCRELASSIGNSTOGROUP', [null, null, null, null, sist[s], null, { r: g }]); }
+  const cx = (p, d) => [0, 1, 2].map(i => Math.min(...p.map(q => q[i])) - d / 2).concat([0, 1, 2].map(i => Math.max(...p.map(q => q[i])) + d / 2));
+  return { scale: 1, origin: [0, 0, 0], step: { of: t => por[t] || [], get: id => ent.get(id && id.r || id), type: id => (ent.get(id) || {}).type }, place: r => { const x = M[r.r]; return [1, 0, 0, 0, 1, 0, 0, 0, 1, ...x]; },
+    elements: pecas.map(p => ({ eid: p.id, gid: 'g' + p.id, type: p.tipo, name: p.nome, bb: cx(p.portas, p.d || 0.01) })).concat(elementos || []) };
+}
+const T = 'IFCFLOWSEGMENT', C = 'IFCFLOWFITTING';
+
+test('climatização: um caminho por par sucção/líquido, da evaporadora à condensadora da mesma capacidade, também onde o projeto deixou folga', () => {
+  // evaporadora em (0 a 0,3; 0 a 1); os dois tubos descem pela parede e vão até a condensadora de 9k; no meio da sucção falta 1 cm
+  const linha = (id, dx, s, d) => [{ id, tipo: T, nome: 'Tubo de cobre', portas: [[0.1 + dx, 1, 2.2], [0.1 + dx, 3, 2.2]], d, serv: s }, { id: id + 1, tipo: C, nome: 'Curva', portas: [[0.1 + dx, 3, 2.2], [0.1 + dx, 3.02, 2.18]], serv: s },
+    { id: id + 2, tipo: T, nome: 'Tubo de cobre', portas: [[0.1 + dx, 3.02, 2.18], [0.1 + dx, 3.02, 0.5]], d, serv: s }, { id: id + 3, tipo: C, nome: 'Curva', portas: [[0.1 + dx, 3.02, 0.5], [0.12 + dx, 3.02, 0.48]], serv: s }, { id: id + 4, tipo: T, nome: 'Tubo de cobre', portas: [[(s === 'L.S.' ? 0.13 : 0.12) + dx, 3.02, 0.48], [2, 3.02, 0.48]], d, serv: s }];
+  const suc = linha(10, 0, 'L.S.', 0.00952), liq = linha(20, 0.03, 'L.L.', 0.00635), pecas = suc.concat(liq), liga = [10, 20].flatMap(b => [[b, 1, b + 1, 0], [b + 1, 1, b + 2, 0], [b + 2, 1, b + 3, 0]]).concat([[23, 1, 24, 0]]);
+  const el = (eid, name, bb) => ({ eid, gid: name.slice(0, 5) + eid, name, bb });
+  const dis = ifcTubos(pecas, liga, [el(1, 'EVAPORADORA:9.000Btu/h:1', [0, 0, 2.1, 0.3, 1, 2.4]), el(2, 'UNIDADE CONDENSADORA:9.000Btu/h:2', [2.02, 2.8, 0, 2.9, 3.2, 0.6]), el(3, 'UNIDADE CONDENSADORA:18.000Btu/h:3', [2.01, 3, 0, 2.9, 3.4, 0.6]), el(4, 'EVAPORADORA:12.000Btu/h:4', [5, 5, 2.1, 5.3, 6, 2.4])]);
+  const x = D.climaDoNivel(dis, [{ num: '4', nome: '4', elev: 0 }], '4'), r = D.tubosClima(dis, x);
+  assert.strictEqual(r.tubos.length, 1, 'os dois tubos viram um caminho só'); const u = r.tubos[0];
+  assert.deepStrictEqual([u.ev, u.cd, u.d], ['EVAPO1', 'UNIDA2', ['1/4"', '3/8"']], 'a condensadora de outra capacidade, mais perto, não serve');
+  assert.deepStrictEqual(u.pts.map(p => p.map(v => Math.round(v * 100) / 100)), [[0.1, 1], [0.1, 3.02], [2, 3.02]]); assert.strictEqual(u.sobe.length, 1); assert.strictEqual(u.sobe[0][2], -1, 'desce na parede');
+  assert.deepStrictEqual(r.sem.map(p => p.id), ['EVAPO4'], 'sem tubo: avisa, não inventa');
 });
 
-test('símbolos de gás e hidráulica: símbolo ou sigla do tipo (não "?"); exaustão separada da grelha; aparelho do ponto de gás', () => {
+test('tubos do projeto nos finais: a condensadora vai para o final da evaporadora; o que foi ajustado à mão só sai se pedir', () => {
+  const p = (id, k, x, y, final) => ({ id, k, x, y, final, dir: [1, 0], L: 0.9, P: 0.3, ajuste: 0 }), t = { finais: [{ final: '01' }, { final: '02', gas: [{ id: 'g1', pts: [[0, 0], [1, 0]] }] }], disc: { clima: { pontos: [p('e1', 'evaporadora', 0, 0, '01'), p('c1', 'condensadora', 3, 5, '02'), p('e2', 'evaporadora', 9, 0, '02'), p('c2', 'condensadora', 9, 5, '02')] } } };
+  const x = { tubos: [{ ev: 'e1', cd: 'c1', d: ['1/4"', '3/8"'], pts: [[0, 0], [3, 0], [3, 5]], sobe: [[3, 1, -1]] }, { ev: 'e2', cd: 'c2', d: ['1/4"'], pts: [[9, 0], [9, 5]], sobe: [] }] }, M = [1, 0, 0, 1, 0, 0];
+  assert.deepStrictEqual(D.porTubos(t, 'clima', x, M), { postos: 2, mantidos: [] }); assert.strictEqual(t.disc.clima.pontos[1].final, '01');
+  assert.deepStrictEqual(t.finais[1].gas.map(o => o.disc || 'gas'), ['gas', 'clima'], 'o tubo de gás desenhado fica');
+  D.tubosDe(t.finais[0], 'clima')[0].pts[1] = [3.2, 0]; const r = D.porTubos(t, 'clima', x, M); assert.deepStrictEqual(r, { postos: 1, mantidos: ['01'] });
+  assert.deepStrictEqual(D.tubosDe(t.finais[0], 'clima')[0].pts[1], [3.2, 0]); assert.strictEqual(D.tubosDe(t.finais[1], 'clima').length, 1, 'importar de novo não repete');
+  assert.deepStrictEqual(D.porTubos(t, 'clima', x, M, true).mantidos, []); assert.deepStrictEqual(D.tubosDe(t.finais[0], 'clima')[0].pts[1], [3, 0]);
+});
+
+test('climatização: por padrão só as máquinas; o resto com a opção; capacidade curta', () => {
+  const t = { vis: {}, disc: { clima: { pontos: ['evaporadora', 'caixa-polar', 'dreno', 'condensadora', 'veneziana'].map(k => ({ k })) } } };
+  assert.deepStrictEqual(D.pontosDisc(t, 'clima').map(p => p.k), ['evaporadora', 'condensadora']); t.vis.climaTudo = true; assert.strictEqual(D.pontosDisc(t, 'clima').length, 5);
+  assert.strictEqual(D.btu({ conteudo: 'EVAPORADORA, 18.000Btu/h' }), '18k'); assert.strictEqual(D.btu({}), '');
+});
+
+test('importar: a caixa vai para a face da parede e abre para fora dela, mesmo com cômodo dos dois lados', () => {
+  const b = base(), fs = B.proporFinais(b), R = B.raster(b, 0.05), r = x => ({ nivel: { elev: 0 }, pontos: [{ id: 'a', k: 'tomada', x, y: 5.2, z0: 0.24, z1: 0.36 }] });
+  // divisa em x 4,92 a 5,07: caixa 1,5 cm para dentro de cada face
+  const d = D.importar(r(5.055), [1, 0, 0, 1, 0, 0], b, R, fs, B.dentro)[0], e = D.importar(r(4.935), [1, 0, 0, 1, 0, 0], b, R, fs, B.dentro)[0];
+  assert.deepStrictEqual([d.x, d.dir[0], d.final], [5.07, 1, fs[1].final]); assert.deepStrictEqual([e.x, e.dir[0], e.final], [4.92, -1, fs[0].final]);
+});
+
+test('elétrica: tomada de 10 A diferente da de 20 A no desenho e na legenda; nenhum símbolo nem número em cima de outro; ponto personalizado na legenda', () => {
+  const AP = globalThis.AsBuiltPrancha, itens = AP.legendaNBR([{ k: 'tomada', conteudo: '1 Tom. 2P+T 10A + 1 Tom. 2P+T 20A', h: 111 }, { k: 'misto', conteudo: '2 Tomadas 2P+T 20A + 1 Interruptor Paralelo', h: 30 }]).map(i => i.t);
+  assert.deepStrictEqual(itens, ['Tomada de 10 A média (46 a 160 cm)', 'Tomada de 20 A baixa (até 45 cm)', 'Tomada de 20 A média (46 a 160 cm)', 'Interruptor paralelo']);
+  const traco = c => { let n = 0; AP.simbNBR(new Proxy({}, { get: (o, k) => k === 'circle' ? () => n++ : () => {} }), { k: 'tomada', conteudo: c, h: 30 }, 0, 0, [1, 0], 1, [0, 0, 0]); return n; }; assert.deepStrictEqual([traco('Tomada 2P+T 10A'), traco('Tomada 2P+T 20A')], [0, 1]);
+  const txt = [], leg = [], pdf = (o, l) => new Proxy({}, { get: (q, k) => k === 'text' ? (t, x, y) => (o || []).push({ t: String(t), x, y }) : k === 'getTextWidth' ? t => t.length * 1.4 : k === 'splitTextToSize' ? t => String(t).split('\n') : () => {} });
+  const ps = [0, 0.02, 0.2, 0.25].map((x, i) => ({ id: 'p' + i, k: 'tomada', conteudo: 'Tomada 2P+T 10A', h: 30 + i, circ: '2', x, y: 0, dir: [0, 1], pers: i === 3 }));
+  D.desenharPontos(pdf(txt), x => x * 20, y => -y * 20, ps, null, AP, 1, mm => mm); assert.deepStrictEqual(txt.map(q => q.t).sort(), ['30 C2', '31 C2', '32 C2', '33 C2']);
+  for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) assert.ok(Math.abs(txt[i].x - txt[j].x) > 6.9 || Math.abs(txt[i].y - txt[j].y) > 2.4, txt[i].t + ' em cima de ' + txt[j].t);
+  D.desenharLegenda(pdf(leg), 0, 0, 56, ps, AP, mm => mm, '', 200, []); assert.ok(leg.some(q => q.t === 'Ponto personalizado'));
+  leg.length = 0; D.desenharLegenda(pdf(leg), 0, 0, 56, ps.slice(0, 3), AP, mm => mm, '', 200, []); assert.ok(!leg.some(q => /personalizado/i.test(q.t)));
+});
+
+test('ponto personalizado: no lugar do projeto não é ponto movido; edição antiga, sem a marca, continua igual', () => {
+  const proj = [{ id: 'a', x: 1, y: 2, dir: [0, -1] }], r = m => { const q = D.aplicarEdicoes(proj, { mov: { a: m } })[0]; return [q.movido, q.pers]; };
+  assert.deepStrictEqual([r([1, 2, 1]), r([1.5, 2, 1]), r([1.5, 2])], [[false, true], [true, true], [true, false]]);
+});
+
+test('símbolos de gás e hidráulica: cada um com o seu símbolo (não "?"); exaustão separada da grelha; aparelho do ponto de gás', () => {
   require('../asbuilt-prancha.js'); const AP = globalThis.AsBuiltPrancha, txt = [];
   const pdf = new Proxy({}, { get: (o, k) => k === 'text' ? t => txt.push(t) : () => {} });
   const ps = [{ k: 'gas', conteudo: 'Ponto de gás 1/2"', h: 48 }, { k: 'ventilacao', conteudo: 'Terminal de exaustão', h: 249 }, { k: 'ventilacao', conteudo: 'Grelha de ventilação', h: 1 }, { k: 'esgoto', conteudo: 'Esgoto', h: 50 }];
   ps.forEach(p => AP.simbNBR(pdf, p, 0, 0, [1, 0], 1, [0, 0, 0]));
-  assert.deepStrictEqual(txt, ['G', 'EX', 'ES'], 'grelha: desenho das aletas, sem letra');
-  assert.deepStrictEqual(AP.legendaNBR(ps).map(i => i.t), ['Ponto de gás (fogão)', 'Terminal de exaustão (chaminé)', 'Grelha de ventilação', 'Esgoto']);
+  assert.deepStrictEqual(txt, [], 'só formas, sem letra miúda dentro do símbolo');
+  assert.deepStrictEqual(AP.legendaNBR(ps).map(i => i.t), ['Esgoto', 'Ponto de gás', 'Grelha de ventilação', 'Terminal de exaustão']);
   assert.strictEqual(AP.aparelhoGas({ k: 'gas', h: 128 }), 'aquecedor');
 });
 

@@ -62,7 +62,7 @@ details>summary{font:700 .95rem var(--f-disp);cursor:pointer;min-height:32px}
 .mdif{font-weight:600;min-height:1.3em}.mdif.ok,.clin.ok b{color:var(--ok)}.mdif.dif,.clin.dif b{color:var(--bad)}.mbts{display:grid;grid-template-columns:52px 1fr auto;gap:6px}.mbts .btn,.mbts .ibtn{min-height:48px;justify-content:center}
 .clista{display:grid;gap:2px;margin-top:10px;max-height:40vh;overflow:auto}.clin{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:baseline;text-align:left;padding:8px;border:1px solid transparent;border-radius:8px;background:none;color:var(--ink);font:inherit;cursor:pointer}
 .clin[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}.clin small{color:var(--muted);font-family:var(--f-mono)}.clin b{font-family:var(--f-mono)}
-.barra{display:block;height:6px;border-radius:3px;background:var(--line);margin-bottom:6px;overflow:hidden}.barra i{display:block;height:100%;background:var(--ok)}.chk{display:flex;gap:8px;align-items:center;font-size:.92rem;min-height:34px}.chk input{width:20px;height:20px;flex:none}
+.barra{display:block;height:6px;border-radius:3px;background:var(--line);margin-bottom:6px;overflow:hidden}.barra i{display:block;height:100%;background:var(--ok)}.chk{display:flex;gap:8px;align-items:center;font-size:.92rem;min-height:34px}.chk input{width:20px;height:20px;flex:none}.chk.pers{min-height:44px;margin:0}.chk.pers i{width:14px;height:14px;border-radius:3px;flex:none}
 .folha{background:#fff;border:1px solid var(--line);border-radius:6px;width:100%;display:block}
 .logo{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.logo img{max-height:48px;max-width:140px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:2px}
 .vazio{border:1px dashed var(--line);border-radius:var(--r);padding:24px;display:grid;gap:10px;justify-items:start}
@@ -367,7 +367,7 @@ function ladoBase(t) {
   const imp = (attr, off, nome) => `<label class="ibtn imp ${off ? 'off' : ''}" title="${off ? 'Importe antes a estrutura (posição pelos pilares)' : 'Importar o IFC' + (nome ? ' de ' + nome : '')}"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m-4 4 4-4 4 4M5 15v4h14v-4"/></svg>IFC<input type="file" ${attr} accept=".ifc" hidden ${off ? 'disabled' : ''}></label>`;
   return `<details open class="disc"><summary>Disciplinas</summary>
       <div class="dlin"><span>Estrutura ${t.ref ? '<small class="ok" title="Encaixada pelos pilares: ' + t.ref.ok + ' de ' + t.ref.total + '">✓ ' + t.ref.ok + '/' + t.ref.total + ' pilares</small>' : '<small class="muted">posição pelos pilares</small>'}</span>${imp('id="fRef"', false, 'Estrutura')}</div>
-      ${Object.keys(DI_.NOMES).map(k => { const d = (t.disc || {})[k]; return `<div class="dlin"><label class="chk" title="${d ? 'Mostrar ou ocultar ' + DI_.NOMES[k] : 'Importe o IFC para ver'}"><input type="checkbox" data-dvis="${k}" ${d && (t.vis.disc || {})[k] ? 'checked' : ''} ${d ? '' : 'disabled'}><span>${DI_.NOMES[k]}${d ? ` <small class="muted">${d.pontos.length}</small>` : ''}</span></label><span class="dbts">${k === 'clima' && d ? `<label class="ibtn imp" title="Desenho das máquinas pelo DXF de climatização do projeto"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m-4 4 4-4 4 4M5 15v4h14v-4"/></svg>DXF${d.pontos.some(p => p.desenho) ? ' ✓' : ''}<input type="file" id="fCliDxf" accept=".dxf" hidden></label>` : ''}${imp(`data-dfile="${k}"`, !t.ref, DI_.NOMES[k])}</span></div>`; }).join('')}
+      ${Object.keys(DI_.NOMES).map(k => { const d = (t.disc || {})[k]; return `<div class="dlin"><label class="chk" title="${d ? 'Mostrar ou ocultar ' + DI_.NOMES[k] : 'Importe o IFC para ver'}"><input type="checkbox" data-dvis="${k}" ${d && (t.vis.disc || {})[k] ? 'checked' : ''} ${d ? '' : 'disabled'}><span>${DI_.NOMES[k]}${d ? ` <small class="muted">${DI_.pontosDisc(t, k).length}</small>` : ''}</span></label><span class="dbts">${imp(`data-dfile="${k}"`, !t.ref, DI_.NOMES[k])}</span></div>${k === 'clima' && d ? `<div class="dlin"><label class="chk"><input type="checkbox" id="fCliTudo" ${t.vis.climaTudo ? 'checked' : ''}><span><small>Também caixa polar, dreno, exaustão e alçapão</small></span></label></div>` : ''}`; }).join('')}
       ${Object.keys(t.disc || {}).length ? `<details class="alt"><summary>Alturas até o contrapiso</summary>
         <div class="dlin"><label for="espC">Contrapiso (cm)</label><input id="espC" data-esp="contra" inputmode="decimal" value="${CT_.fmt(t.esp.contra)}"></div>
         <div class="dlin"><label for="espA">Revestimento do piso (cm)</label><input id="espA" data-esp="acab" inputmode="decimal" value="${CT_.fmt(t.esp.acab)}"></div>
@@ -401,20 +401,22 @@ function ligarLado(C, t) {
     } catch (er) { console.error(er); mD('Não foi possível: ' + (er.message || er), true); } };
   C.querySelectorAll('[data-dfile]').forEach(inp => inp.onchange = async () => { const k = inp.dataset.dfile, arq = inp.files[0]; if (!arq) return; mD('Lendo ' + arq.name + '… (arquivos grandes levam alguns segundos)');
     try { await leitores(); const num = String(pavRef()); let x;
-      if (k === 'clima') {   // climatização: só as peças (o modelo traz tubulação e conexões aos milhares)
-        const dis = await IFCReader.readIFC(await arq.text(), { keep: t => /^IFCFLOWTERMINAL|^IFCBUILDINGELEMENTPROXY$|^IFCFLOWCONTROLLER/.test(t), mesh: () => false });
+      if (k === 'clima') {   // climatização: as peças e os tubos de cobre (o modelo traz suportes, furações e conexões aos milhares)
+        const dis = await IFCReader.readIFC(await arq.text(), { keep: (t, n) => /^IFCFLOWTERMINAL|^IFCBUILDINGELEMENTPROXY$|^IFCFLOWCONTROLLER/.test(t) || t === 'IFCFLOWSEGMENT' && /cobre/i.test(n || ''), mesh: () => false });
         x = DI_.climaDoNivel(dis, X_.niveis(dis), num); if (!x || !x.pontos.length) throw new Error('nenhuma peça de climatização no ' + num + 'º pavimento.');
+        Object.assign(x, DI_.tubosClima(dis, x));
       } else { const dis = await IFCReader.readIFC(await arq.text(), { mesh: () => false }), r = await X_.lerDisciplina(dis, X_.niveis(dis), k, { nome: arq.name });
         x = r.por.get(num) || (r.por.size === 1 ? [...r.por.values()][0] : null);
-        if (!x) throw new Error(r.avisos[0] || 'nenhum ponto no ' + num + 'º pavimento (o arquivo tem pontos em: ' + [...r.por.keys()].join(', ') + ').'); }
+        if (!x) throw new Error(r.avisos[0] || 'nenhum ponto no ' + num + 'º pavimento (o arquivo tem pontos em: ' + [...r.por.keys()].join(', ') + ').'); if (k === 'gas') Object.assign(x, DI_.tubosGas(dis, x)); }
       const piso = ((t.disc || (t.disc = {}))[k] || {}).piso; t.disc[k] = { arquivo: arq.name, nivel: x.nivel, piso, pontos: DI_.importar(x, t.ref.M, base, raster(), t.finais, B.dentro) }; acertar(t);
       t.vis.disc = Object.assign(t.vis.disc || {}, { [k]: true }); await salvarTipo();
-      const fora = t.disc[k].pontos.filter(p => !p.final).length; toast(t.disc[k].pontos.length + ' pontos de ' + DI_.NOMES[k] + (fora ? ' (' + fora + ' fora dos finais)' : '') + '.'); telaBase();
+      const fora = t.disc[k].pontos.filter(p => !p.final).length, avisos = [DI_.pontosDisc(t, k).length + ' pontos de ' + DI_.NOMES[k] + (fora ? ' (' + fora + ' fora dos finais)' : '') + '.'];
+      if (x.tubos) { let r = DI_.porTubos(t, k, x, t.ref.M);   // o que já foi desenhado ou ajustado à mão só sai se o usuário quiser
+        if (r.mantidos.length && confirm('A tubulação de ' + DI_.NOMES[k] + ' já foi desenhada ou ajustada à mão nos finais ' + r.mantidos.join(', ') + '.\n\nTrocar pela do projeto? (Cancelar: fica a sua)')) r = DI_.porTubos(t, k, x, t.ref.M, true);
+        avisos.push(r.postos + ' trechos de tubulação postos.'); if (x.sem.length) avisos.push('Sem caminho certo no projeto, desenhe à mão: ' + x.sem.map(q => { const p = t.disc[k].pontos.find(z => z.id === q.id) || q; return (p.nome || 'ponto') + (p.final ? ' do final ' + p.final : ''); }).join(', ') + '.'); await salvarTipo(); }
+      toast(avisos.join(' '), avisos.length > 1 ? 9000 : undefined); telaBase();
     } catch (er) { console.error(er); mD('Não foi possível ler: ' + (er.message || er), true); } });
-  if ($('fCliDxf')) $('fCliDxf').onchange = async e => { const arq = e.target.files[0]; if (!arq) return; mD('Lendo ' + arq.name + '…');
-    try { await leitores(); const dxf = DXFLeitor.lerDXF(await arq.arrayBuffer()), maq = DI_.maquinasDXF(dxf, B.unidadeDe(dxf)); if (!maq.length) throw new Error('não achei blocos de condensadora ou evaporadora no DXF.');
-      const n = DI_.anexarDesenhos(t.disc.clima.pontos, maq, t.ref.M); if (!n) throw new Error('as máquinas do DXF não casaram com as do IFC.');
-      await salvarTipo(); toast(n + ' máquinas com o desenho do CAD.'); telaBase(); } catch (er) { console.error(er); mD('Não foi possível: ' + (er.message || er), true); } };
+  if ($('fCliTudo')) $('fCliTudo').onchange = async e => { t.vis.climaTudo = e.target.checked; await salvarTipo(); telaBase(); };
   const alturas = async () => { DI_.acertarAlturas(t); await salvarTipo(); redesenha(); };
   C.querySelectorAll('[data-piso]').forEach(e => e.onchange = () => { t.disc[e.dataset.piso].piso = e.value; alturas(); });
   C.querySelectorAll('[data-esp]').forEach(e => e.onchange = () => { const v = +e.value.trim().replace(',', '.'); if (!(v >= 0 && v <= 50)) { e.value = CT_.fmt(t.esp[e.dataset.esp]); return toast('Espessura em cm, de 0 a 50.'); } t.esp[e.dataset.esp] = v; alturas(); });
@@ -458,31 +460,40 @@ function desenhar() {
     if (SNAP) { c.strokeStyle = tok('--accent'); c.beginPath(); c.arc(SX(SNAP[0]), SY(SNAP[1]), 9, 0, 7); c.stroke(); } }
 }
 // pontos das disciplinas na tela, com os símbolos da prancha (telaPdf em px). so: só esta disciplina (Medições)
-const COR_DISC = { eletrica: [214, 150, 0], gas: [196, 70, 190], hidraulica: [30, 160, 205], clima: [20, 160, 130] };
-// tubulação de gás (f.gas: trechos [[x,y]…]) em amarelo, a cor das tubulações de gás natural (NR 26 / NBR 6493)
-const COR_TUBO = '#e8b500', COR_TUBO_PDF = [222, 170, 0], RAIO_TUBO = 0.3;   // raio das curvas do tubo (m), se o trecho não tiver o seu
+const COR_DISC = { eletrica: [214, 150, 0], gas: [196, 70, 190], hidraulica: [30, 160, 205], clima: DI_.COR_CLIMA };
+// tubulação (f.gas: trechos {pts: [[x, y]…], disc}; sem disc é gás, em amarelo, a cor das tubulações de gás natural: NR 26 / NBR 6493)
+const COR_TUBO_PDF = [222, 170, 0], RAIO_TUBO = 0.3;   // raio das curvas do tubo (m), se o trecho não tiver o seu
+const rgb = c => 'rgb(' + c.join(',') + ')', discTb = t => t.disc || 'gas', corDisc = k => k === 'gas' ? COR_TUBO_PDF : COR_DISC[k];
+// os tubos do desenho que estão à vista na aba Base: os de gás sempre, os outros com a camada deles
+const tubosVis = f => ((f && f.gas) || []).filter(t => !t.disc || (S.tipo.vis.disc || {})[t.disc]);
+// tubos que podem se ligar em T a este: os da mesma disciplina e do mesmo serviço; na climatização cada caminho é um só
+const irmaos = (t, f) => t.disc === 'clima' ? [t] : f.gas.filter(o => discTb(o) === discTb(t) && o.s === t.s);
 // raio de cada quina: t.rs é o próprio (arrastando o começo/fim da curva); em cima de um T não há curva
-const rsTubo = (t, f) => { const q = ED_.conexoes(f.gas).quinas[t.id]; if (!q) return t.rs; const rs = (t.rs || []).slice(); for (const i of q) rs[i] = 0; return rs; };
+const rsTubo = (t, f) => { const q = ED_.conexoes(irmaos(t, f)).quinas[t.id]; if (!q) return t.rs; const rs = (t.rs || []).slice(); for (const i of q) rs[i] = 0; return rs; };
 const ptsTubo = (t, f) => ED_.curvar(t.pts, t.r != null ? t.r : RAIO_TUBO, 10, rsTubo(t, f));
 // ponta de tubo num ponto de gás: ali o tubo sobe na parede (joelho)
 const joelhos = f => { const g = S.tipo.disc && S.tipo.disc.gas, ps = g ? g.pontos.filter(q => q.final === f.final && q.k === 'gas') : [], o = [];
-  for (const t of f.gas || []) if (t.pts.length > 1) for (const p of [t.pts[0], t.pts[t.pts.length - 1]]) if (ps.some(q => Math.hypot(q.x - p[0], q.y - p[1]) < 0.05)) o.push(p); return o; };
+  for (const t of DI_.tubosDe(f, 'gas')) if (t.pts.length > 1) for (const p of [t.pts[0], t.pts[t.pts.length - 1]]) if (ps.some(q => Math.hypot(q.x - p[0], q.y - p[1]) < 0.05)) o.push(p); return o; };
 // peças da tubulação (API do jsPDF; u: tamanho): o T com um braço por direção e a luva na ponta de cada um; o joelho que sobe, círculo com ponto
 function desenharT(pdf, x, y, dirs, u) { const ret = (d, a, b, h, st) => { const q = [[a, -h], [b, -h], [b, h], [a, h]].map(([s, l]) => [x + (d[0] * s - d[1] * l) * u, y - (d[1] * s + d[0] * l) * u]); pdf.lines(q.slice(1).map((v, i) => [v[0] - q[i][0], v[1] - q[i][1]]), q[0][0], q[0][1], [1, 1], st, true); };
   pdf.setDrawColor(70, 50, 0); pdf.setFillColor(...COR_TUBO_PDF); pdf.setLineWidth(0.15 * u); for (const d of dirs) ret(d, -0.6, 1.6, 0.6, 'FD'); for (const d of dirs) ret(d, -0.5, 1.6, 0.5, 'F'); for (const d of dirs) ret(d, 1.4, 2.1, 0.9, 'FD'); }
 function desenharJoelho(pdf, x, y, u) { pdf.setDrawColor(70, 50, 0); pdf.setFillColor(...COR_TUBO_PDF); pdf.setLineWidth(0.15 * u); pdf.circle(x, y, 0.95 * u, 'FD'); pdf.setFillColor(70, 50, 0); pdf.circle(x, y, 0.3 * u, 'F'); }
-function desenharPecas(pdf, X, Y, f, u) { for (const k of ED_.conexoes(f.gas).tes) desenharT(pdf, X(k.p[0]), Y(k.p[1]), k.dirs, u); for (const p of joelhos(f)) desenharJoelho(pdf, X(p[0]), Y(p[1]), u); }
-function desenharTubos(c, f) { for (const t of (f && f.gas) || []) { if (t.pts.length < 2) continue; const sel = S.aba === 'base' && ED.sel.has(t.id);
-  c.strokeStyle = sel ? tok('--sel') : COR_TUBO; c.lineWidth = sel ? 4 : 3; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath(); ptsTubo(t, f).forEach((q, i) => i ? c.lineTo(SX(q[0]), SY(q[1])) : c.moveTo(SX(q[0]), SY(q[1]))); c.stroke(); }
-  if (f && f.gas) { c.save(); desenharPecas(PR.telaPdf(c, 1), SX, SY, f, Math.max(3.5, Math.min(9, S.view.s * 0.035))); c.restore(); } }
-function desenharTubosPdf(pdf, X, Y, f) { pdf.setDrawColor(...COR_TUBO_PDF); pdf.setLineWidth(0.5); for (const t of (f && f.gas) || []) { const q = ptsTubo(t, f); for (let i = 1; i < q.length; i++) pdf.line(X(q[i - 1][0]), Y(q[i - 1][1]), X(q[i][0]), Y(q[i][1])); } desenharPecas(pdf, X, Y, f, 0.9); }
+// T e joelho do gás; nas outras disciplinas, o símbolo de onde o tubo desce ou sobe na parede
+function desenharPecas(pdf, X, Y, f, u, tubos) { if (tubos.some(t => !t.disc)) { for (const k of ED_.conexoes(DI_.tubosDe(f, 'gas')).tes) desenharT(pdf, X(k.p[0]), Y(k.p[1]), k.dirs, u); for (const p of joelhos(f)) desenharJoelho(pdf, X(p[0]), Y(p[1]), u); }
+  for (const t of tubos) for (const v of t.sobe || []) { const q = DI_.naLinha(ptsTubo(t, f), v); if (q) DI_.desenharSobe(pdf, X(q[0]), Y(q[1]), DI_.corTubo(t), u); } }
+function desenharTubos(c, f, tubos) { tubos = tubos.filter(t => t.pts.length > 1); if (!tubos.length) return;
+  for (const t of tubos) { const sel = S.aba === 'base' && ED.sel.has(t.id);
+    c.strokeStyle = sel ? tok('--sel') : rgb(DI_.corTubo(t)); c.lineWidth = sel ? 4 : 3; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath(); ptsTubo(t, f).forEach((q, i) => i ? c.lineTo(SX(q[0]), SY(q[1])) : c.moveTo(SX(q[0]), SY(q[1]))); c.stroke(); }
+  c.save(); desenharPecas(PR.telaPdf(c, 1), SX, SY, f, Math.max(3.5, Math.min(9, S.view.s * 0.035)), tubos); c.restore(); }
+function desenharTubosPdf(pdf, X, Y, f, tubos) { pdf.setLineWidth(0.5); for (const t of tubos) { pdf.setDrawColor(...DI_.corTubo(t)); const q = ptsTubo(t, f); for (let i = 1; i < q.length; i++) pdf.line(X(q[i - 1][0]), Y(q[i - 1][1]), X(q[i][0]), Y(q[i][1])); } desenharPecas(pdf, X, Y, f, 0.9, tubos); }
+const segsTubos = tubos => tubos.flatMap(t => t.pts.slice(1).map((q, i) => [...t.pts[i], ...q]));
 function desenharDiscTela(c, f, todo, uni, selId, so) {
   const t = S.tipo; if (!t || !t.disc) return; const tp = PR.telaPdf(c, 1, () => {}), kk = Math.max(0.7, Math.min(6, S.view.s * 0.05)), PTt = mm => mm * 1.3 / 0.3528;
   for (const k of Object.keys(t.disc)) { if (so ? so !== k : !(t.vis.disc || {})[k]) continue;
-    const orig = t.disc[k].pontos.filter(p => todo || !f || p.final === f.final), ed = uni && uni.ed && uni.ed[k];
+    const orig = DI_.pontosDisc(t, k).filter(p => todo || !f || p.final === f.final), ed = uni && uni.ed && uni.ed[k];
     // comparar (só na tela): o projeto transparente por baixo e um tracejado até onde o ponto foi
     if (so && S.comparar && ed) { c.globalAlpha = 0.3; DI_.desenharPontos(tp, SX, SY, orig, null, AP_, kk, PTt, [120, 120, 120]); c.globalAlpha = 1; }
-    const pts = DI_.aplicarEdicoes(orig, ed); if (k === 'gas' && S.aba === 'campo') { desenharTubos(c, f); desenharCotasTela(c, cotasDisc(f, k), uni, ct => ct.id === selId); }
+    const pts = DI_.aplicarEdicoes(orig, ed); if (so && f) { desenharTubos(c, f, DI_.tubosDe(f, k)); desenharCotasTela(c, cotasDisc(f, k), uni, ct => ct.id === selId); }
     if (so && S.comparar) { c.setLineDash([4, 3]); c.strokeStyle = 'rgb(200,30,30)'; c.lineWidth = 1.2; c.beginPath(); for (const p of pts) if (p.movido) { c.moveTo(SX(p.x0), SY(p.y0)); c.lineTo(SX(p.x), SY(p.y)); } c.stroke(); c.setLineDash([]); }
     DI_.desenharPontos(tp, SX, SY, pts, uni, AP_, kk, PTt, COR_DISC[k], selId); }
 }
@@ -546,7 +557,7 @@ const ICO = {   // ícones 24 x 24, traço com a cor do texto
   alinhar: '<path d="M4 18L18 6"/><path d="M8 20L20 10" stroke-dasharray="2.5 2"/><path d="M4 18l3-.4M4 18l.4-3"/>',
   voltar: '<path d="M15 5l-7 7 7 7"/>', enquadrar: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>' };
 const ico = k => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[k]}</svg>`;
-const FERRS = [['sel', 'Selecionar', 'Esc'], ['linha', 'Linha', 'L'], ['aparar', 'Aparar', 'TR'], ['estender', 'Estender', 'EX'], ['mover', 'Mover', 'M'], ['copiar', 'Copiar', 'CO'], ['trazer', 'Trazer do DXF', 'T'], ['contorno', 'Contorno', 'CT'], ['cota', 'Cota', 'DI'], ['titulo', 'Título', 'TI'], ['alinhar', 'Alinhar', 'AL'], ['tubo', 'Tubo de gás', 'TG'], ['cotag', 'Cota do tubo', 'CG']];
+const FERRS = [['sel', 'Selecionar', 'Esc'], ['linha', 'Linha', 'L'], ['aparar', 'Aparar', 'TR'], ['estender', 'Estender', 'EX'], ['mover', 'Mover', 'M'], ['copiar', 'Copiar', 'CO'], ['trazer', 'Trazer do DXF', 'T'], ['contorno', 'Contorno', 'CT'], ['cota', 'Cota', 'DI'], ['titulo', 'Título', 'TI'], ['alinhar', 'Alinhar', 'AL'], ['tubo', 'Tubo', 'TG'], ['cotag', 'Cota do tubo', 'CG']];
 const GRUPOS = [['Desenhar', ['linha', 'trazer']], ['Modificar', ['sel', 'mover', 'copiar', 'aparar', 'estender']], ['Área', ['contorno']], ['Cotas', ['cota']], ['Localização', ['titulo']]];
 const ATALHOS = { CG: 'cotag', TG: 'tubo', L: 'linha', TR: 'aparar', EX: 'estender', M: 'mover', CO: 'copiar', T: 'trazer', S: 'sel', CT: 'contorno', DI: 'cota', TI: 'titulo', AL: 'alinhar' };
 const CATS_LINHA = [['parede', 'Parede'], ['esquadria', 'Porta/janela'], ['pilar', 'Pilar'], ['outro', 'Linha fina'], ['forro', 'Forro'], ['hachura', 'Hachura']];
@@ -563,7 +574,8 @@ const foto = () => JSON.stringify({ d: finalSel().desenho, p: finalSel().poly, c
 const guardar = () => { ED.hist.push(foto()); if (ED.hist.length > 60) ED.hist.shift(); ED.futuro = []; };
 function desfazer(volta) { const f = finalSel(), de = volta ? ED.futuro : ED.hist, para = volta ? ED.hist : ED.futuro; if (!de.length) return toast(volta ? 'Nada para refazer.' : 'Nada para desfazer.');
   para.push(foto()); const o = JSON.parse(de.pop()); f.desenho = o.d; f.poly = o.p; f.cotas = o.c || []; f.gas = o.g || []; ED.tuboId = null; ED.pts = []; if (o.r) f.rotulo = o.r; else delete f.rotulo; previaLocal(); ED.sel.clear(); salvarLogo(); desenharEd(); infoEd(); }
-const PEDE = { selTubo: 'Tubo: arraste o trecho para levá-lo para o lado (continua alinhado); quadrados movem pontas e quinas; círculos mudam aquela curva; Mover leva o tubo inteiro; Delete apaga.', cotag: () => (ED.pts.length === 0 ? 'Cota do tubo: clique no tubo de gás' : ED.pts.length === 1 ? 'Cota do tubo: clique na parede (ou no ponto) de referência' : 'Cota do tubo: clique onde fica a linha da cota (ou Enter)') + '; cada apartamento mede o seu valor nas Medições.', tubo: () => ED.pts.length ? 'Tubo de gás: próximo ponto (encaixa nos pontos de gás e nos outros tubos); Enter termina o trecho, Esc sai.' : 'Tubo de gás: clique onde a tubulação entra (porta) e siga até cada ponto; para uma derivação, comece em cima de um tubo já desenhado.', sel: 'Clique numa linha (Shift soma) ou arraste uma janela. Arraste a ponta de uma linha selecionada para mover; arraste uma cota para afastá-la para o lado.', linha: () => ED.pts.length ? 'Próximo ponto: clique, ou digite o comprimento em cm (250, 250<45, @30;-12) e Enter. Esc termina.' : 'Primeiro ponto da linha.',
+const nomeTubo = () => ({ clima: 'Tubulação da climatização', hidraulica: 'Tubo de ' + (DI_.SERV[ED.serv || 'agua'][0]).toLowerCase() })[ED.discT] || 'Tubo de gás';
+const PEDE = { selTubo: 'Tubo: arraste o trecho para levá-lo para o lado (continua alinhado); quadrados movem pontas e quinas; círculos mudam aquela curva; Mover leva o tubo inteiro; Delete apaga.', cotag: () => (ED.pts.length === 0 ? 'Cota do tubo: clique no tubo' : ED.pts.length === 1 ? 'Cota do tubo: clique na parede (ou no ponto) de referência' : 'Cota do tubo: clique onde fica a linha da cota (ou Enter)') + '; cada apartamento mede o seu valor nas Medições.', tubo: () => ED.pts.length ? nomeTubo() + ': próximo ponto (encaixa nos pontos e nos outros tubos); Enter termina o trecho, Esc sai.' : nomeTubo() + (ED.discT === 'clima' ? ': clique na evaporadora e siga até a condensadora.' : ': clique onde a tubulação entra (porta) e siga até cada ponto; para uma derivação, comece em cima de um tubo já desenhado.'), sel: 'Clique numa linha (Shift soma) ou arraste uma janela. Arraste a ponta de uma linha selecionada para mover; arraste uma cota para afastá-la para o lado.', linha: () => ED.pts.length ? 'Próximo ponto: clique, ou digite o comprimento em cm (250, 250<45, @30;-12) e Enter. Esc termina.' : 'Primeiro ponto da linha.',
   aparar: 'Clique no trecho da linha a tirar (entre dois cruzamentos).', estender: 'Clique perto da ponta da linha a estender até a próxima.', mover: () => !ED.sel.size ? 'Selecione primeiro o que vai mover.' : ED.pts.length ? 'Ponto de destino (ou digite a distância).' : 'Ponto base.',
   copiar: () => !ED.sel.size ? 'Selecione primeiro o que vai copiar.' : ED.pts.length ? 'Ponto de destino (ou digite a distância).' : 'Ponto base.',
   cota: () => ['Cota: clique a primeira face (encaixa nas linhas).', 'Clique a segunda face.', 'Clique onde fica a linha da cota (ou Enter: na própria medida).'][ED.pts.length] || '',
@@ -575,7 +587,7 @@ function fecharTubo() { if (!ED.tuboId) return; const f = finalSel(); if (f && f
 // pastas de ferramentas por disciplina: o usuário abre e fecha; sem escolha, abre quando a camada da disciplina está ligada
 const pastaAberta = k => ED.pastas && k in ED.pastas ? ED.pastas[k] : !!(S.tipo && S.tipo.vis.disc && S.tipo.vis.disc[k] && S.tipo.disc && S.tipo.disc[k]);
 function mostrarPastas() { document.querySelectorAll('[data-pasta]').forEach(b => { const ab = pastaAberta(b.dataset.pasta); b.setAttribute('aria-expanded', ab); const c = document.querySelector(`[data-pastac="${b.dataset.pasta}"]`); if (c) c.hidden = !ab; }); }
-function ferramenta(f) { fecharTubo(); ['edTmenos', 'edTmais'].forEach(id => { const b = $(id); if (b) b.hidden = f !== 'titulo'; }); if (f === 'alinhar' && ED.ferr !== 'alinhar') ED.antes = ED.ferr === 'sel' ? 'linha' : ED.ferr; ED.ferr = f; ED.vSel = null; ED.pts = []; ED.buf = ''; ED.jan = null; document.querySelectorAll('[data-ferr]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ferr === f)); infoEd(); desenharEd(); }
+function ferramenta(f, dt) { fecharTubo(); if (dt || !ED.discT) ED.discT = dt || 'gas'; ['edTmenos', 'edTmais'].forEach(id => { const b = $(id); if (b) b.hidden = f !== 'titulo'; }); if (f === 'alinhar' && ED.ferr !== 'alinhar') ED.antes = ED.ferr === 'sel' ? 'linha' : ED.ferr; ED.ferr = f; ED.vSel = null; ED.pts = []; ED.buf = ''; ED.jan = null; document.querySelectorAll('[data-ferr]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ferr === f && (!b.dataset.dt || b.dataset.dt === ED.discT))); infoEd(); desenharEd(); }
 function infoEd() { const p = ED.ferr === 'sel' && (finalSel().gas || []).some(t => ED.sel.has(t.id)) ? PEDE.selTubo : PEDE[ED.ferr], t = typeof p === 'function' ? p() : p, el = $('edCmd'); if (el) { el.textContent = (ED.buf ? '› ' + ED.buf + '   ' : '') + t; el.title = t; }
   const um = ED.sel.size === 1 && desenhoSel().linhas.find(l => ED.sel.has(l.id)), cp = $('edComp'); if (cp) { cp.hidden = !um; if (um) { $('edCompV').value = Math.round(ED_.dist(um.a, um.b) * 1000) / 10; $('edCompAng').textContent = 'Ângulo ' + angTxt(Math.atan2(um.b[1] - um.a[1], um.b[0] - um.a[0])); } }
   const ga = $('edAng'); if (ga) ga.textContent = ED.refAng ? angTxt(ED.refAng) : '';
@@ -589,6 +601,8 @@ function telaEditor() {
   const bt = (id, k, rot, at, extra) => `<button class="tb" ${id} title="${esc(rot + (at ? ' (' + at + ')' : ''))}" ${extra || ''}>${ico(k)}<span>${rot}</span></button>`;
   const t = S.tipo, lado = S.lado != null ? S.lado : !matchMedia('(max-width: 860px)').matches;   // painel ao lado: aberto no computador, fechado no celular
   const fb = k => { const x = FERRS.find(y => y[0] === k); return bt(`data-ferr="${k}" aria-pressed="${ED.ferr === k}"`, k, x[1], x[2]); };
+  // Tubo e Cota do tubo, uma vez por disciplina
+  const fbT = (k, dt) => { const x = FERRS.find(y => y[0] === k); return bt(`data-ferr="${k}" data-dt="${dt}" aria-pressed="${ED.ferr === k && ED.discT === dt}"`, k, x[1], dt === 'gas' ? x[2] : ''); };
   const grp = (nome, html) => `<div class="grp"><div class="bts">${html}</div><small>${nome}</small></div>`;
   C.innerHTML = `<div class="ed"><div class="selfin"><b class="selt">Apartamento</b>
       <div class="fins fins-ed" role="group" aria-label="Final do apartamento">${t.finais.map(g => `<button class="fin" data-fin="${esc(g.final)}" aria-pressed="${g.final === f.final}">${esc(g.final)}</button>`).join('')}</div>
@@ -600,7 +614,7 @@ function telaEditor() {
       ${grp('Precisão', bt('id="edOrto"', 'orto', 'Orto', 'F8', `aria-pressed="${ED.orto}"`) + fb('alinhar').replace('data-ferr="alinhar"', 'id="edAlin" data-ferr="alinhar"').replace('</span></button>', ' <small id="edAng">' + (ED.refAng ? angTxt(ED.refAng) : '') + '</small></span></button>'))}
       ${grp('Área', fb('contorno'))}
       ${grp('Cotas', fb('cota') + bt('id="edPropor"', 'propor', 'Propor cotas', ''))}
-      ${grp('Disciplinas', `<button class="tb pasta" data-pasta="gas" aria-expanded="${pastaAberta('gas')}" title="Ferramentas de gás">${ico('tubo')}<span>Gás ▾</span></button><span class="pastac" data-pastac="gas" ${pastaAberta('gas') ? '' : 'hidden'}>${fb('tubo') + fb('cotag')}</span>`)}
+      ${grp('Disciplinas', ['gas', 'clima', 'hidraulica'].filter(k => k === 'gas' || (t.disc || {})[k]).map(k => `<button class="tb pasta" data-pasta="${k}" aria-expanded="${pastaAberta(k)}" title="Ferramentas de ${DI_.NOMES[k].toLowerCase()}">${ico('tubo')}<span>${DI_.NOMES[k]} ▾</span></button><span class="pastac" data-pastac="${k}" ${pastaAberta(k) ? '' : 'hidden'}>${fbT('tubo', k) + fbT('cotag', k)}${k === 'hidraulica' ? `<label class="tb tsel" title="Sistema do tubo novo"><select id="edServ" aria-label="Sistema do tubo novo">${Object.entries(DI_.SERV).map(([v, q]) => `<option value="${v}" ${ED.serv === v ? 'selected' : ''}>${q[0]}</option>`).join('')}</select><span>Sistema</span></label>` : ''}</span>`).join(''))}
       ${grp('Título', fb('titulo') + `<button class="tb" id="edTmenos" title="Título menor" ${ED.ferr === 'titulo' ? '' : 'hidden'}><b class="tt">A−</b><span>Menor</span></button><button class="tb" id="edTmais" title="Título maior" ${ED.ferr === 'titulo' ? '' : 'hidden'}><b class="tt">A+</b><span>Maior</span></button>`)}
     </div>
     <div class="edcorpo ${lado ? '' : 'sem'}"><aside class="card base lado">${ladoBase(t)}</aside>
@@ -609,7 +623,7 @@ function telaEditor() {
       <span id="edComp" hidden class="row"><label class="fld in">Comprimento (cm)<input id="edCompV" inputmode="decimal" style="width:90px"></label><button class="opt" id="edCompOk">Aplicar</button><small class="muted" id="edCompAng"></small>
         <label class="fld in">Tipo<select id="edSelCat">${CATS_LINHA.map(c => `<option value="${c[0]}">${c[1]}</option>`).join('')}</select></label></span>
       <span id="edRaio" hidden class="row"><label class="fld in">Raio das curvas (cm)<input id="edRaioV" inputmode="decimal" style="width:70px"></label><button class="opt" id="edRaioOk">Aplicar</button></span><label class="fld in" id="edValL" hidden>Medida <input id="edVal" inputmode="decimal" placeholder="250 · 250<45 · @30;-12" style="width:150px"></label></div></div>`;
-  document.querySelectorAll('[data-ferr]').forEach(b => b.onclick = () => ferramenta(b.dataset.ferr));
+  document.querySelectorAll('[data-ferr]').forEach(b => b.onclick = () => ferramenta(b.dataset.ferr, b.dataset.dt));
   C.querySelectorAll('[data-fin]').forEach(b => b.onclick = () => { S.sel = b.dataset.fin; ED.sel.clear(); S.view = null; telaBase(); });
   $('edLado').onclick = () => { S.lado = !lado; telaEditor(); };
   const tam = k => { const f = finalSel(), r = rotuloDe(f); guardar(); f.rotulo = { x: r.x, y: r.y, s: Math.max(0.4, Math.min(3, Math.round(r.s * k * 100) / 100)) }; salvarLogo(); if (ED.ferr !== 'titulo') ferramenta('titulo'); desenharEd(); previaLocal(); };
@@ -618,7 +632,7 @@ function telaEditor() {
   $('edPropor').onclick = () => { const fs = S.tipo.finais, todos = fs.length > 1 && confirm('Acrescentar as cotas que faltam em todos os ' + fs.length + ' finais? (Cancelar: só no final ' + S.sel + ')\n\nNada é apagado: as cotas que já existem ficam, com as medidas feitas.');
     guardar(); let n = 0; for (const f of todos ? fs : [finalSel()]) { const antes = (f.cotas || []).length; f.cotas = proporCotas(f); n += f.cotas.length - antes; }
     salvarLogo(); desenharEd(); toast(n ? n + ' cota(s) acrescentada(s). Confira e apague as que não quiser medir.' : 'Nada a acrescentar: as cotas propostas já estão no desenho.', 7000); };
-  $('edDel').onclick = apagarSel;
+  $('edDel').onclick = apagarSel; if ($('edServ')) $('edServ').onchange = () => { ED.serv = $('edServ').value; infoEd(); };
   $('edRaioOk').onclick = () => { const t = (finalSel().gas || []).find(x => ED.sel.has(x.id)), v = +String($('edRaioV').value).replace(',', '.'); if (!t) return; if (!(v >= 0 && v <= 300)) return toast('Raio em cm, de 0 (quina, com joelho) a 300.'); guardar(); t.r = v / 100; delete t.rs; salvarLogo(); desenharEd(); infoEd(); };
   C.querySelectorAll('[data-pasta]').forEach(b => b.onclick = () => { const k = b.dataset.pasta; ED.pastas = Object.assign(ED.pastas || {}, { [k]: !pastaAberta(k) }); mostrarPastas(); });
   $('edUndo').onclick = () => desfazer(false); $('edRedo').onclick = () => desfazer(true);
@@ -647,7 +661,7 @@ function acharCota(f, w, tol) { let best = null, bd = tol; for (const c of f.cot
 function desenharCotasTela(c2, cotas, uni, ehSel) {
   const nums = [], caixas = [];
   for (const cota of cotas) { const sel = ehSel(cota), { p1, p2 } = CT_.linha(cota), v = CT_.valor(cota, uni), x1 = SX(p1[0]), y1 = SY(p1[1]), x2 = SX(p2[0]), y2 = SY(p2[1]), L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L;
-    const cor = sel ? tok('--sel') : cota.disc === 'gas' && !uni ? COR_TUBO : v.mudou ? tok('--bad') : v.real != null ? tok('--ok') : tok('--accent');
+    const cor = sel ? tok('--sel') : cota.disc && !uni ? rgb(corDisc(cota.disc)) : v.mudou ? tok('--bad') : v.real != null ? tok('--ok') : tok('--accent');
     c2.strokeStyle = cor; c2.lineWidth = sel ? 2.4 : 1.4; c2.beginPath(); c2.moveTo(x1, y1); c2.lineTo(x2, y2);
     if (cota.off) { c2.moveTo(SX(cota.a[0]), SY(cota.a[1])); c2.lineTo(x1, y1); c2.moveTo(SX(cota.b[0]), SY(cota.b[1])); c2.lineTo(x2, y2); }
     for (const [x, y] of [[x1, y1], [x2, y2]]) { c2.moveTo(x - (ux - uy) * 6, y - (uy + ux) * 6); c2.lineTo(x + (ux - uy) * 6, y + (uy + ux) * 6); } c2.stroke();
@@ -662,9 +676,9 @@ function desenharCotasTela(c2, cotas, uni, ehSel) {
 function apagarSel() { if (!ED.sel.size) return toast('Nada selecionado.'); guardar(); ED_.apagar(desenhoSel(), [...ED.sel]); const f = finalSel(); if (f.cotas) f.cotas = f.cotas.filter(c => !ED.sel.has(c.id)); if (f.gas) f.gas = f.gas.filter(t => !ED.sel.has(t.id)); ED.sel.clear(); salvarLogo(); desenharEd(); infoEd(); }
 // valor digitado (teclado ou campo): comando (L, TR…) ou ponto/distância
 function digitado(v) {
-  v = String(v || '').trim(); if (!v && (ED.ferr === 'cota' || ED.ferr === 'cotag') && ED.pts.length === 2) { const f = finalSel(), nc = CT_.nova(ED.pts[0], ED.pts[1], 0); if (ED.ferr === 'cotag') nc.disc = 'gas'; guardar(); (f.cotas || (f.cotas = [])).push(nc); ED.pts = []; salvarLogo(); desenharEd(); infoEd(); return; }
+  v = String(v || '').trim(); if (!v && (ED.ferr === 'cota' || ED.ferr === 'cotag') && ED.pts.length === 2) { const f = finalSel(), nc = CT_.nova(ED.pts[0], ED.pts[1], 0); if (ED.ferr === 'cotag') nc.disc = ED.discT; guardar(); (f.cotas || (f.cotas = [])).push(nc); ED.pts = []; salvarLogo(); desenharEd(); infoEd(); return; }
   if (!v) { if (ED.ferr === 'linha' || ED.ferr === 'mover' || ED.ferr === 'copiar' || ED.ferr === 'tubo') ferramenta(ED.ferr === 'linha' || ED.ferr === 'tubo' ? ED.ferr : 'sel'); return; }
-  const cmd = ATALHOS[v.toUpperCase()]; if (cmd) return ferramenta(cmd); if (v.toUpperCase() === 'E') return apagarSel(); if (v.toUpperCase() === 'U') return desfazer(false);
+  const cmd = ATALHOS[v.toUpperCase()]; if (cmd) return ferramenta(cmd, cmd === 'tubo' || cmd === 'cotag' ? 'gas' : undefined); if (v.toUpperCase() === 'E') return apagarSel(); if (v.toUpperCase() === 'U') return desfazer(false);
   const de = ED.pts[ED.pts.length - 1]; if (!de) return toast('Clique o primeiro ponto antes de digitar a distância.');
   // a direção do cursor já com o Orto (alinhado a uma linha ou não)
   const p = ED_.pontoDigitado(de, v, ED.cursor && ED.orto ? ortoED(de, ED.cursor) : ED.cursor, false); if (!p) return toast('Valor não entendido: ' + v); clique(p);
@@ -674,10 +688,10 @@ function clique(p) {
   if (ED.ferr === 'titulo') { const f = finalSel(); guardar(); f.rotulo = { x: Math.round(p[0] * 1000) / 1000, y: Math.round(p[1] * 1000) / 1000, s: (f.rotulo || {}).s || 1 }; salvarLogo(); desenharEd(); previaLocal(); return; }
   const d = desenhoSel();
   if (ED.ferr === 'cota' || ED.ferr === 'cotag') { if (ED.pts.length < 2) { const q = ED.pts.length === 1 && ED.orto ? ortoED(ED.pts[0], p) : p; ED.pts.push(q); }
-    else { const f = finalSel(), c = CT_.nova(ED.pts[0], ED.pts[1], 0); c.off = CT_.afastamento(c, p); if (ED.ferr === 'cotag') c.disc = 'gas'; guardar(); (f.cotas || (f.cotas = [])).push(c); salvarLogo(); ED.pts = []; }
+    else { const f = finalSel(), c = CT_.nova(ED.pts[0], ED.pts[1], 0); c.off = CT_.afastamento(c, p); if (ED.ferr === 'cotag') c.disc = ED.discT; guardar(); (f.cotas || (f.cotas = [])).push(c); salvarLogo(); ED.pts = []; }
     desenharEd(); infoEd(); return; }
   if (ED.ferr === 'tubo') { const f = finalSel(), r = v => Math.round(v * 1e4) / 1e4; f.gas = f.gas || []; guardar(); let t = ED.tuboId && f.gas.find(x => x.id === ED.tuboId);
-    if (!t) { t = { id: 'g' + Date.now().toString(36), pts: [] }; f.gas.push(t); ED.tuboId = t.id; }
+    if (!t) { t = { id: 'g' + Date.now().toString(36), pts: [] }; if (ED.discT !== 'gas') t.disc = ED.discT; if (t.disc === 'hidraulica') t.s = ED.serv || 'agua'; f.gas.push(t); ED.tuboId = t.id; }
     t.pts.push([r(p[0]), r(p[1])]); ED.pts.push(p); salvarLogo(); desenharEd(); infoEd(); return; }
   if (ED.ferr === 'linha') { if (ED.pts.length) { guardar(); const nl = ED_.linha(d, ED.pts[ED.pts.length - 1], p, ED.cat); if (nl) nl.livre = 1; salvarLogo(); } ED.pts.push(p); }
   else if (ED.ferr === 'mover' || ED.ferr === 'copiar') { if (!ED.sel.size) return toast('Selecione primeiro.'); if (!ED.pts.length) ED.pts.push(p);
@@ -687,13 +701,13 @@ function clique(p) {
   desenharEd(); infoEd();
 }
 function pontoTela(e) { const r = $('cv').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
-// tubo de gás encaixa nos pontos de gás do final (pontas) e nos tubos já desenhados (derivação)
-function alvosTubo(excl) { const f = finalSel(), o = []; excl = excl || ED.tuboId; const g = S.tipo.disc && S.tipo.disc.gas;
-  if (g) for (const q of DI_.aplicarEdicoes(g.pontos.filter(q => q.final === f.final), null)) o.push({ a: [q.x, q.y], b: [q.x, q.y] });
-  for (const t of f.gas || []) if (t.id !== excl) for (let i = 0; i + 1 < t.pts.length; i++) o.push({ a: t.pts[i], b: t.pts[i + 1] });
+// o tubo encaixa nos pontos da disciplina dele (pontas) e nos tubos dela já desenhados (derivação)
+function alvosTubo(excl) { const f = finalSel(), o = []; excl = excl || ED.tuboId; const e = excl && (f.gas || []).find(t => t.id === excl), k = e ? discTb(e) : ED.discT || 'gas', g = S.tipo.disc && S.tipo.disc[k];
+  if (g) for (const q of DI_.pontosDisc(S.tipo, k)) if (q.final === f.final) o.push({ a: [q.x, q.y], b: [q.x, q.y] });
+  for (const t of DI_.tubosDe(f, k)) if (t.id !== excl) for (let i = 0; i + 1 < t.pts.length; i++) o.push({ a: t.pts[i], b: t.pts[i + 1] });
   return o; }
 // o tubo mais perto do clique (até tol), com a distância
-const acharTubo = (f, w, tol) => { let m = null; for (const t of f.gas || []) for (let i = 1; i < t.pts.length; i++) { const dd = ED_.distSeg(w, t.pts[i - 1], t.pts[i]); if (dd < tol && (!m || dd < m.dd)) m = { id: t.id, dd, t, i }; } return m; };
+const acharTubo = (f, w, tol) => { let m = null; for (const t of tubosVis(f)) for (let i = 1; i < t.pts.length; i++) { const dd = ED_.distSeg(w, t.pts[i - 1], t.pts[i]); if (dd < tol && (!m || dd < m.dd)) m = { id: t.id, dd, t, i }; } return m; };
 function pontoMundo(x, y) { let p = [WX(x), WY(y)]; const tol = 12 / S.view.s, de = ED.pts[ED.pts.length - 1];
   const d = desenhoSel(), alvo = ED.arr ? { linhas: d.linhas.filter(l => l !== ED.arr.l) } : d;   // arrastando uma ponta: não encaixa na própria linha
   ED.snap = ED.ferr === 'sel' && !ED.arr ? null : ED_.encaixe(alvo, p, tol, de, fundo().filter(sg => Math.abs(sg.a[0] - p[0]) < 3 && Math.abs(sg.a[1] - p[1]) < 3).concat(ED.ferr === 'tubo' || ED.ferr === 'cotag' ? alvosTubo() : [])); if (ED.snap) return ED.snap.p.slice();   // encaixa também nas linhas claras do fundo
@@ -720,7 +734,7 @@ function ligarEditor() {
       // cota: arrastar leva a cota inteira para o lado (só no sentido perpendicular a ela; a medida não muda), para o número não cair em cima de nada
       const tH = acharTubo(finalSel(), w, tol), hL = tH && ED_.achar(d, w, tol, fora); if (tH && (!hL || tH.dd <= hL.dd)) {   // tubo por cima das linhas: vence o mais perto do clique
         if (!e.shiftKey) ED.sel.clear(); ED.sel.add(tH.id); if (!e.shiftKey) { guardar(); ED.arrS = { t: tH.t, i: tH.i, w0: w, a0: tH.t.pts[tH.i - 1].slice(), b0: tH.t.pts[tH.i].slice(), moveu: false };
-          ED.arrS.presas = (finalSel().gas || []).filter(o => o !== tH.t).flatMap(o => [0, o.pts.length - 1].map(j => ({ o, j, p0: o.pts[j].slice() }))).filter(q => ED_.distSeg(q.p0, ED.arrS.a0, ED.arrS.b0) < 0.03); } desenharEd(); infoEd(); return; }
+          ED.arrS.presas = irmaos(tH.t, finalSel()).filter(o => o !== tH.t).flatMap(o => [0, o.pts.length - 1].map(j => ({ o, j, p0: o.pts[j].slice() }))).filter(q => ED_.distSeg(q.p0, ED.arrS.a0, ED.arrS.b0) < 0.03); } desenharEd(); infoEd(); return; }
       const cH = !e.shiftKey && acharCota(finalSel(), w, tol); if (cH && !ED_.achar(d, w, tol * 0.6, fora)) { guardar(); ED.sel.clear(); ED.sel.add(cH.id); ED.arrC = { c: cH, w0: w, a0: cH.a.slice(), b0: cH.b.slice(), moveu: false }; desenharEd(); infoEd(); return; }
       const h = ED_.achar(d, w, tol, fora) || (c => c && { id: c.id })(acharCota(finalSel(), w, tol)); if (h) { if (!e.shiftKey) ED.sel.clear(); ED.sel.has(h.id) && e.shiftKey ? ED.sel.delete(h.id) : ED.sel.add(h.id); desenharEd(); infoEd(); return; }
       if (!e.shiftKey) ED.sel.clear(); ED.jan = { a: w, b: w, x, y }; desenharEd(); infoEd(); return; }
@@ -812,8 +826,8 @@ function desenharEd() {
     if (ED.ferr === 'contorno') { c.fillStyle = tok('--panel'); c.lineWidth = 2; P0.forEach(q => { c.beginPath(); c.rect(SX(q[0]) - 6, SY(q[1]) - 6, 12, 12); c.fill(); c.stroke(); });
       if (ED.vSel != null && P0[ED.vSel]) { c.fillStyle = tok('--sel'); c.beginPath(); c.rect(SX(P0[ED.vSel][0]) - 7, SY(P0[ED.vSel][1]) - 7, 14, 14); c.fill(); }
       c.fillStyle = tok('--sel'); P0.forEach((q, i) => { const r2 = P0[(i + 1) % P0.length]; c.beginPath(); c.arc(SX((q[0] + r2[0]) / 2), SY((q[1] + r2[1]) / 2), 4.5, 0, 7); c.fill(); }); } }
-  // tubulação de gás (sempre: é desenho editável) e os pontos das disciplinas ligadas (para conferir com o desenho)
-  desenharTubos(c, finalSel()); desenharDiscTela(c, finalSel(), false);
+  // tubulação (desenho editável) e os pontos das disciplinas ligadas (para conferir com o desenho)
+  desenharTubos(c, finalSel(), tubosVis(finalSel())); desenharDiscTela(c, finalSel(), false);
   // título do final para a planta de localização (com a ferramenta Título)
   if (ED.ferr === 'titulo') { const r = rotuloDe(finalSel()), px = 22 * r.s; c.font = '700 ' + px + 'px ' + tok('--f-mono'); c.textAlign = 'center'; c.textBaseline = 'middle';
     const w = c.measureText(finalSel().final).width; c.fillStyle = tok('--sel'); c.globalAlpha = 0.18; c.fillRect(SX(r.x) - w / 2 - 8, SY(r.y) - px / 2 - 6, w + 16, px + 12); c.globalAlpha = 1; c.fillText(finalSel().final, SX(r.x), SY(r.y)); }
@@ -849,25 +863,25 @@ const uniSel = () => S.apto ? (S.unis[S.apto] || (S.unis[S.apto] = { medidas: {}
 const anotar = (k, v) => CT_.gravar(uniSel(), k, v, quem());   // k: 'm|cota', 'a|ponto' ou 'e|disciplina|ponto' (posição)
 const salvarUnis = async aptos => { await DB.gravar('unidadesA', S.unis); marcar(null, aptos || [S.apto]); };
 // as disciplinas do final: com pontos, tubo ou cota dela (o gás só existe em dois apartamentos por andar)
-const discDe = f => Object.keys(S.tipo.disc || {}).filter(k => S.tipo.disc[k].pontos.some(p => p.final === f.final) || cotasDisc(f, k).length || (k === 'gas' && (f.gas || []).some(t => t.pts.length > 1)));
+const discDe = f => Object.keys(S.tipo.disc || {}).filter(k => S.tipo.disc[k].pontos.some(p => p.final === f.final) || cotasDisc(f, k).length || DI_.tubosDe(f, k).some(t => t.pts.length > 1));
 const camadaOk = () => S.camada !== 'cotas' && finalSel() && discDe(finalSel()).includes(S.camada) ? S.camada : (S.camada = 'cotas');
 function itensCampo(f, u, cam) {
   cam = cam || camadaOk(); u = u || { medidas: {} };
   const cota = (c, nome) => ({ id: c.id, k: 'm|' + c.id, tipo: 'cota', geo: [c.a, c.b], nome, proj: CT_.valor(c).proj, real: (u.medidas || {})[c.id] });
   if (cam === 'cotas') return cotasArq(f).map(c => cota(c, c.amb || 'Cota'));
   const cg = cotasDisc(f, cam).map((c, i) => cota(c, 'Cota da tubulação ' + (i + 1)));
-  return cg.concat(pontosDe(cam, f, u).filter(p => p.h != null || S.editPts).map(p => ({ id: p.id, geo: [[p.x, p.y]], nome: (p.novo ? 'Novo · ' : '') + (AP_.SIMB[p.k] || AP_.SIMB.terminal)[1] + (p.circ ? ' · circ. ' + (p.circ.length > 14 ? p.circ.slice(0, 12).replace(/,\s*[^,]*$/, '') + '…' : p.circ) : ''), sub: p.conteudo, proj: p.h, real: (u.alturas || {})[p.id] != null ? u.alturas[p.id] : p.novo ? p.h : undefined, k: 'a|' + p.id, ponto: p })));
+  return cg.concat(pontosDe(cam, f, u).filter(p => p.h != null || S.editPts).map(p => ({ id: p.id, geo: [[p.x, p.y]], nome: (p.novo ? 'Novo: ' : '') + (AP_.SIMB[p.k] || AP_.SIMB.terminal)[1] + (p.circ ? ', circ. ' + (p.circ.length > 14 ? p.circ.slice(0, 12).replace(/,\s*[^,]*$/, '') + '…' : p.circ) : ''), sub: p.conteudo, proj: p.h, real: (u.alturas || {})[p.id] != null ? u.alturas[p.id] : p.novo ? p.h : undefined, k: 'a|' + p.id, ponto: p })));
 }
 // edições de posição do apartamento (modo restrito): u.ed[disciplina] = {mov, apag, novos}; o projeto não muda
-const pontosDe = (k, f, u) => DI_.aplicarEdicoes(S.tipo.disc[k].pontos.filter(p => p.final === f.final), u && u.ed && u.ed[k]);
+const pontosDe = (k, f, u) => DI_.aplicarEdicoes(DI_.pontosDisc(S.tipo, k).filter(p => p.final === f.final), u && u.ed && u.ed[k]);
 const r3_ = v => Math.round(v * 1000) / 1000;
-function moverPonto(p, x, y) { const k = 'e|' + S.camada + '|' + p.id, q = [r3_(x), r3_(y)];
+function moverPonto(p, x, y) { const k = 'e|' + S.camada + '|' + p.id, q = [r3_(x), r3_(y)]; if (p.pers) q.push(1);
   if (p.novo) { const n = uniSel().ed[S.camada].novos.find(z => z.id === p.id); if (n) anotar(k, { novo: Object.assign({}, n, { x: q[0], y: q[1] }) }); return; }
-  const o = S.tipo.disc[S.camada].pontos.find(z => z.id === p.id); anotar(k, Math.hypot(o.x - x, o.y - y) < 0.005 ? undefined : { mov: q }); }
+  const o = S.tipo.disc[S.camada].pontos.find(z => z.id === p.id); anotar(k, Math.hypot(o.x - x, o.y - y) < 0.005 && !p.pers ? undefined : { mov: q }); }
 let SEGS = null; const segsBase = () => SEGS && SEGS.base === S.tipo.base ? SEGS.s : (SEGS = { base: S.tipo.base, s: DI_.segsParede(S.tipo.base) }).s;
 async function acrescentarPonto(x, y) { const a = S.addPt, q = DI_.naParede(segsBase(), raster(), x, y); if (!q) return toast('Toque mais perto de uma parede (até 60 cm).');
   const id = 'n' + Date.now().toString(36), f = finalSel(), nome = (AP_.SIMB[a.k] || AP_.SIMB.terminal)[1];
-  anotar('e|' + S.camada + '|' + id, { novo: { id, k: a.k, x: q.x, y: q.y, dir: q.dir, h: a.h, nome, conteudo: a.conteudo || nome, circ: '', final: f.final } });
+  anotar('e|' + S.camada + '|' + id, { novo: { id, k: a.k, x: q.x, y: q.y, dir: q.dir, h: a.h, nome, conteudo: a.conteudo || nome, circ: '', final: f.final, ...(a.pers ? { pers: 1 } : {}) } });
   S.addPt = null; S.cotaSel = id; await salvarUnis(); toast(nome + ' acrescentado no apto ' + S.apto + '.'); telaCampo(); }
 const semMedida = (id, f, cam) => { const it = itensCampo(f, S.unis[id], cam).filter(x => x.proj != null); return [it.filter(x => x.real == null).length, it.length]; };
 function telaCampo() {
@@ -889,7 +903,8 @@ function telaCampo() {
       ${cam !== 'cotas' ? `<div class="acoes2"><button class="opt" id="cEdit" aria-pressed="${!!S.editPts}">Editar posições</button>${S.editPts ? `<button class="opt" id="cComp" aria-pressed="${!!S.comparar}">Comparar</button><button class="opt" id="cMais" aria-pressed="${!!(S.addForm || S.addPt)}">+ Ponto</button>` : ''}</div>
         ${S.editPts && (S.addForm || S.addPt) ? `<div class="medir"><div class="topo"><div class="fld"><label for="cTipo">Tipo</label><select id="cTipo">${(AP_.TIPOS[cam] || []).map(k => op(k, esc((AP_.SIMB[k] || AP_.SIMB.terminal)[1]), S.addPt ? S.addPt.k : '')).join('')}</select></div>
           <div class="fld"><label for="cAlt">Altura (cm)</label><input id="cAlt" inputmode="decimal" value="${S.addPt && S.addPt.h != null ? S.addPt.h : ''}" placeholder="do contrapiso"></div></div>
-          <button class="btn" id="cAdd">${S.addPt ? 'Toque na planta, perto da parede · cancelar' : 'Colocar na planta'}</button></div>` : ''}` : ''}
+          ${chkPers(S.addPt && S.addPt.pers, 'cAddPers')}
+          <button class="btn" id="cAdd">${S.addPt ? 'Toque na planta, perto da parede (ou aqui para cancelar)' : 'Colocar na planta'}</button></div>` : ''}` : ''}
       <div id="cCota"></div></aside>
     <div class="plano" id="plano"><canvas id="cv" aria-label="Planta do apartamento ${esc(S.apto)}"></canvas><div class="pov"><button class="ibtn" id="bFit">Enquadrar</button></div></div></div>`;
   $('cPav').onchange = () => { S.apto = $('cPav').value + f.final; if (!F.some(g => aptosDe(g).includes(S.apto))) S.apto = $('cPav').value + F[0].final; S.cotaSel = null; telaCampo(); };   // outro andar, o mesmo final
@@ -900,7 +915,7 @@ function telaCampo() {
   if ($('cMais')) $('cMais').onclick = () => { S.addForm = !(S.addForm || S.addPt); S.addPt = null; telaCampo(); };
   if ($('cAdd')) $('cAdd').onclick = () => { if (S.addPt) { S.addPt = null; return telaCampo(); } const k = $('cTipo').value, t2 = String($('cAlt').value).trim().replace(',', '.'), h = t2 === '' ? null : +t2;
     if (!cent.includes(k) && !(h > 0 && h < 1000)) return toast('Digite a altura do ponto em cm.');
-    S.addPt = { k, h: cent.includes(k) ? null : Math.round(h) }; telaCampo(); };
+    S.addPt = { k, h: cent.includes(k) ? null : Math.round(h), pers: $('cAddPers').checked }; telaCampo(); };
   $('bFit').onclick = () => { S.view = null; desenhar(); };
   ligarPlano(); desenhar(); painelCota();
 }
@@ -914,9 +929,9 @@ function conferir(ct, n) { const dif = v => Math.round((v - ct.proj) * 10) / 10,
 /* um quadro só: o item escolhido (medida e, com Editar posições, a posição), o progresso e a lista */
 function painelCota() {
   const el = $('cCota'), f = finalSel(), u = uniSel(); if (!el || !f || !u) return; const cs = itensCampo(f, u), ct = cs.find(c => c.id === S.cotaSel), med = cs.filter(c => c.proj != null), feitas = med.filter(c => c.real != null).length, cot = camadaOk() === 'cotas';
-  const prog = med.length ? `<span class="barra"><i style="width:${Math.round(100 * feitas / med.length)}%"></i></span><span class="muted">${feitas} de ${med.length} ${cot ? 'medidas' : 'alturas'}</span>` : `<span class="muted">${cot ? 'Este final ainda não tem cotas: crie na aba Base (Cota ou Propor cotas).' : 'Nenhum ponto com altura neste final.'}</span>`;
+  const prog = med.length ? `<span class="barra"><i style="width:${Math.round(100 * feitas / med.length)}%"></i></span><span class="muted">${feitas} de ${med.length} ${cot ? 'medidas' : 'alturas'}</span>` : `<span class="muted">${cot ? 'Este final ainda não tem cotas: crie na aba Base (Cota ou Propor cotas).' : 'Nenhum ponto com altura neste final.'}</span>`, nPers = cs.filter(c => c.ponto && c.ponto.pers).length, leg = nPers ? `<p class="chk pers"><i style="background:${rgb(DI_.COR_PERS)}"></i><span>Ponto personalizado (${nPers})</span></p>` : '';
   const st = c => c.real == null || c.proj == null ? '' : Math.abs(c.real - c.proj) >= 0.5 ? 'dif' : 'ok';
-  const lista = `<details class="clst" ${S.lista ? 'open' : ''}><summary>Lista (${cs.length})</summary><div class="clista">${cs.map((c, i) => `<button class="clin ${st(c)}" data-ct="${c.id}" aria-pressed="${c.id === S.cotaSel}"><span>${i + 1}. ${esc(c.nome)}</span><b>${c.real == null ? '—' : CT_.fmt(c.real)}</b><small>${c.proj == null ? 'teto/piso' : 'proj. ' + c.proj}</small></button>`).join('')}</div></details>${S.editPts && !cot ? listaApagados(f, u) : ''}`;
+  const lista = `<details class="clst" ${S.lista ? 'open' : ''}><summary>Lista (${cs.length})</summary><div class="clista">${cs.map((c, i) => `<button class="clin ${st(c)}" data-ct="${c.id}" aria-pressed="${c.id === S.cotaSel}"><span>${i + 1}. ${esc(c.nome)}</span><b>${c.real == null ? '—' : CT_.fmt(c.real)}</b><small>${c.proj == null ? 'teto/piso' : 'proj. ' + c.proj}</small></button>`).join('')}</div></details>${leg}${S.editPts && !cot ? listaApagados(f, u) : ''}`;
   if (!ct) { el.innerHTML = `<div class="prog">${prog}</div>${cs.length ? '<p class="muted">Toque num item na planta ou na lista.</p>' : ''}${lista}`; ligarPosicao(f, u, {}); ligarLista(); return; }
   const im = med.indexOf(ct), cab = `<div class="mtit"><b>${esc(ct.nome)}</b></div>${ct.sub && ct.sub !== ct.nome ? `<small class="muted">${esc(ct.sub)}</small>` : ''}`;
   const pos = S.editPts && ct.ponto ? painelPosicao(ct.ponto) : '';
@@ -944,20 +959,25 @@ function ligarPosicao(f, u, ct) { const el = $('cCota');
     $('cDeslOk').onclick = async () => { const n = +String($('cDesl').value).replace(',', '.'); if (!isFinite(n) || Math.abs(n) > 1000) return toast('Digite o deslocamento em cm (negativo = para a esquerda).');
       const o = p.novo ? p : S.tipo.disc[S.camada].pontos.find(q => q.id === p.id), w = DI_.aoLongo(p.dir), base = p.novo ? [p.x, p.y] : [o.x, o.y];
       moverPonto(p, base[0] + w[0] * n / 100, base[1] + w[1] * n / 100); await salvarUnis(); painelCota(); desenhar(); };
+    $('cPers').onchange = async () => { const on = $('cPers').checked; if (p.novo) { const n = Object.assign({}, u.ed[S.camada].novos.find(z => z.id === p.id)); if (on) n.pers = 1; else delete n.pers; anotar(kE, { novo: n }); } else moverPonto(Object.assign({}, p, { pers: on }), p.x, p.y);
+      await salvarUnis(); painelCota(); desenhar(); };
     if ($('cVolta')) $('cVolta').onclick = async () => { anotar(kE); await salvarUnis(); painelCota(); desenhar(); };
     $('cApag').onclick = async () => { anotar(kE, p.novo ? undefined : { apag: 1 }); anotar('a|' + p.id); S.cotaSel = null; await salvarUnis(); painelCota(); desenhar(); }; }
   el.querySelectorAll('[data-rest]').forEach(b => b.onclick = async () => { anotar('e|' + S.camada + '|' + b.dataset.rest); S.cotaSel = b.dataset.rest; await salvarUnis(); painelCota(); desenhar(); });
   el.querySelectorAll('.clst').forEach(d => d.ontoggle = () => { S.lista = d.open; });
   if ($('cVal') && !matchMedia('(pointer: coarse)').matches) $('cVal').focus({ preventScroll: true });   // no celular o teclado só abre quando tocar no campo
 }
+// ponto personalizado: o cliente pediu fora do padrão; sai em outra cor na tela e na prancha, com a legenda
+const chkPers = (v, id) => `<label class="chk pers"><input type="checkbox" id="${id}" ${v ? 'checked' : ''}><i style="background:${rgb(DI_.COR_PERS)}"></i><span>Personalizado (pedido do cliente)</span></label>`;
 // posição do ponto escolhido (Editar posições): deslocamento ao longo da parede, voltar, remover — dentro do quadro da medida
 function painelPosicao(p) { const d = Math.round(DI_.deslocamento(p) * 100);
   return `<div class="mpos"><div class="mtit"><b>Posição</b><small class="muted">${p.novo ? 'acrescentado aqui' : p.movido ? Math.abs(d) + ' cm para a ' + (d > 0 ? 'direita' : 'esquerda') : 'como no projeto'}</small></div>
-    <div class="desl"><input id="cDesl" inputmode="decimal" value="${p.novo ? '' : d || ''}" placeholder="cm: + direita · − esquerda" aria-label="Deslocamento ao longo da parede, em cm (de quem olha a parede)"><button class="ibtn" id="cDeslOk">Mover</button></div>
+    <div class="desl"><input id="cDesl" inputmode="decimal" value="${p.novo ? '' : d || ''}" placeholder="cm: + direita, − esquerda" aria-label="Deslocamento ao longo da parede, em cm (de quem olha a parede)"><button class="ibtn" id="cDeslOk">Mover</button></div>
+    ${chkPers(p.pers, 'cPers')}
     <div class="row">${p.movido ? '<button class="lnk" id="cVolta">Voltar ao projeto</button>' : ''}<button class="lnk perigo" id="cApag">Remover ponto</button></div></div>`; }
 function listaApagados(f, u) { const ap = Object.keys(((u.ed || {})[S.camada] || {}).apag || {}); if (!ap.length) return '';
   const pts = S.tipo.disc[S.camada].pontos.filter(p => p.final === f.final && ap.includes(p.id));
-  return `<details class="clst"><summary>Removidos (${pts.length})</summary>${pts.map(p => `<div class="row"><span>${esc((AP_.SIMB[p.k] || AP_.SIMB.terminal)[1])}${p.h != null ? ' · ' + p.h + ' cm' : ''}</span><button class="lnk" data-rest="${p.id}">Restaurar</button></div>`).join('')}</details>`; }
+  return `<details class="clst"><summary>Removidos (${pts.length})</summary>${pts.map(p => `<div class="row"><span>${esc((AP_.SIMB[p.k] || AP_.SIMB.terminal)[1])}${p.h != null ? ', ' + p.h + ' cm' : ''}</span><button class="lnk" data-rest="${p.id}">Restaurar</button></div>`).join('')}</details>`; }
 function ligarLista() { $('cCota').querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { irPara(b.dataset.ct); }); }
 // medir em sequência: a planta vai até o item (aproxima e centraliza, com 1 m de folga em volta) para se saber onde ele fica
 function irPara(id) { S.cotaSel = id; const ct = id && itensCampo(finalSel(), uniSel()).find(c => c.id === id);
@@ -980,12 +1000,15 @@ function paramsPrancha() {
   const f = finalSel(), p = S.pr, ap = aptoPr(f), uni = ap ? S.unis[ap] || { medidas: {} } : null, cs = cotasArq(f), dk = discPr();
   const notas = cfgPr('notas').split('\n').map(s => s.trim()).filter(Boolean);
   let rec = recorte(f), camada = { desenhar: (pdf, X, Y) => cs.forEach(c => CT_.desenharPdf(pdf, X, Y, c, uni, PR.PT)) };
-  if (dk) { const pts = ap ? pontosDe(dk, f, uni) : S.tipo.disc[dk].pontos.filter(q => q.final === f.final);
-    // condensadora na laje técnica, medidor no armário do corredor: a folha vai até eles (a máquina com a medida dela; o símbolo com 25 cm de folga)
-    const xy = pts.flatMap(q => q.desenho ? q.desenho.flat().map(v => [q.x + v[0], q.y + v[1]]) : [[q.x - 0.25, q.y - 0.25], [q.x + 0.25, q.y + 0.25]]), b = rec.bb;
+  if (dk) { const pts = ap ? pontosDe(dk, f, uni) : DI_.pontosDisc(S.tipo, dk).filter(q => q.final === f.final);
+    const tubos = DI_.tubosDe(f, dk).filter(t => t.pts.length > 1);
+    // condensadora na laje técnica, medidor no armário do corredor: a folha vai até eles (a máquina com a medida dela; o símbolo com 25 cm de folga) e até os tubos
+    const xy = pts.flatMap(q => /^(evapora|condensa)dora$/.test(q.k) ? DI_.maquina(q).q : [[q.x - 0.25, q.y - 0.25], [q.x + 0.25, q.y + 0.25]]).concat(tubos.flatMap(t => t.pts)), b = rec.bb;
     rec = Object.assign({}, rec, { bb: [Math.min(b[0], ...xy.map(v => v[0])), Math.min(b[1], ...xy.map(v => v[1])), Math.max(b[2], ...xy.map(v => v[0])), Math.max(b[3], ...xy.map(v => v[1]))] });
-    const tubos = dk === 'gas' && (f.gas || []).some(t => t.pts.length > 1);
-    camada = { opacidadeBase: 0.4, desenhar: (pdf, X, Y, k) => { if (tubos) desenharTubosPdf(pdf, X, Y, f); for (const c of cotasDisc(f, dk)) CT_.desenharPdf(pdf, X, Y, c, uni, PR.PT); DI_.desenharPontos(pdf, X, Y, pts, uni, AP_, Math.max(0.55, Math.min(1.1, k / 22)), PR.PT); }, legenda: (pdf, x, y, w, h) => DI_.desenharLegenda(pdf, x, y, w, pts, AP_, PR.PT, '', h, tubos ? [{ cor: COR_TUBO_PDF, nome: 'Tubulação de gás' }].concat(ED_.conexoes(f.gas).tes.length ? [{ nome: 'Conexão em T', desenho: (d, a, b) => desenharT(d, a + 4, b - 0.6, [[1, 0], [-1, 0], [0, -1]], 0.75) }] : [], joelhos(f).length ? [{ nome: 'Joelho (o tubo sobe na parede)', desenho: (d, a, b) => desenharJoelho(d, a + 4, b, 0.9) }] : []) : []) }; }
+    const parS = rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs || []); rec.textos = DI_.desviarNomes(rec.textos, pts, parS.concat(segsTubos(tubos)), rec.bb);
+    const tamS = k => Math.max(0.55, Math.min(1.1, k / 22)), linhas = DI_.legendaTubos(tubos, pts), evitar = segsTubos(tubos).concat(parS);
+    if (dk === 'gas' && tubos.length) { if (ED_.conexoes(tubos).tes.length) linhas.push({ nome: 'Conexão em T', desenho: (d, a, b) => desenharT(d, a + 4, b - 0.6, [[1, 0], [-1, 0], [0, -1]], 0.75) }); if (joelhos(f).length) linhas.push({ nome: 'Joelho (o tubo sobe na parede)', desenho: (d, a, b) => desenharJoelho(d, a + 4, b, 0.9) }); }
+    camada = { opacidadeBase: 0.4, desenhar: (pdf, X, Y, k, m) => { if (m && m.nomes) m.nomes(); desenharTubosPdf(pdf, X, Y, f, tubos); for (const c of cotasDisc(f, dk)) CT_.desenharPdf(pdf, X, Y, c, uni, PR.PT); DI_.desenharPontos(pdf, X, Y, pts, uni, AP_, tamS(k), PR.PT, null, null, evitar, ((m && m.caixas) || []).map(q => { const a = Math.abs(q.u[0]) * q.hw + Math.abs(q.u[1]) * q.hh, b = Math.abs(q.u[1]) * q.hw + Math.abs(q.u[0]) * q.hh; return [q.c[0] - a, q.c[1] - b, q.c[0] + a, q.c[1] + b]; })); }, legenda: (pdf, x, y, w, h, k) => DI_.desenharLegenda(pdf, x, y, w, pts, AP_, PR.PT, '', h, linhas, k && tamS(k)) }; }
   return Object.assign({ formato: cfgPr('formato'), orient: cfgPr('orient'), escala: +p.escala || 0, recorte: rec, vis: S.tipo.vis, chave: { linhas: segsBase(), finais: S.tipo.finais, sel: f.final },
     notas,
     d: { ...doSelo(),
