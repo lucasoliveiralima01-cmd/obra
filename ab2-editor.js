@@ -30,8 +30,8 @@
   // dentro, pilares com algum canto dentro. cortarSeg vem do AB2Base (mesma regra do recorte automático)
   function recortarDesenho(d, P, cortarSeg, dentro) {
     if (!P || P.length < 3) return paraRecorte(d);
-    // linha feita ou mexida à mão (livre) aparece inteira, mesmo passando do contorno; as do DXF, só a parte de dentro
-    const linhas = d.linhas.flatMap(l => l.livre ? [l] : cortarSeg(l.a, l.b, P).map(s => ({ cat: l.cat, a: [s[0], s[1]], b: [s[2], s[3]] })));
+    // linha feita ou mexida à mão (livre), ou trazida do ajuste do vizinho (viz), aparece inteira, mesmo passando do contorno; as do DXF, só a parte de dentro
+    const linhas = d.linhas.flatMap(l => l.livre || l.viz ? [l] : cortarSeg(l.a, l.b, P).map(s => ({ cat: l.cat, a: [s[0], s[1]], b: [s[2], s[3]] })));
     return paraRecorte({ linhas, cheios: (d.cheios || []).filter(c => c.pts.some(v => dentro(v[0], v[1], P))), pecas: d.pecas.filter(q => dentro(q.c[0], q.c[1], P)), textos: d.textos.filter(t => dentro(t.x, t.y, P)) });
   }
 
@@ -172,6 +172,7 @@
     const t0 = Math.max(0, ...ts.filter(t => t < tc)), t1 = Math.min(1, ...ts.filter(t => t > tc));
     const P = t => [r4(L.a[0] + (L.b[0] - L.a[0]) * t), r4(L.a[1] + (L.b[1] - L.a[1]) * t)];
     const novas = []; if (t0 > 1e-6) novas.push(Object.assign({}, L, { id: novoId('l'), a: L.a.slice(), b: P(t0) })); if (t1 < 1 - 1e-6) novas.push(Object.assign({}, L, { id: novoId('l'), a: P(t1), b: L.b.slice() }));
+    if (novas.length === 1) novas[0].id = L.id;   // só encurtou: continua a mesma linha (a parede de divisa acompanha no vizinho)
     d.linhas.splice(i, 1, ...novas); return true;
   }
   // estender: a ponta mais perto do clique vai até a primeira linha que encontrar (até 20 m)
@@ -214,5 +215,39 @@
       ...d.textos.filter(t => den(t.x, t.y)).map(t => t.id), ...(d.cheios || []).filter(c => c.pts.some(v => den(...v))).map(c => c.id)];
   }
 
-  root.AB2Editor = { curvar, tangentes, conexoes, juntarSobrepostas, congelar, paraRecorte, recortarDesenho, limparContorno, incorporar, encaixe, pontoDigitado, orto, linha, aparar, estender, comprimento, mover, apagar, achar, naJanela, cruza, dist, distSeg };
+  /* ---------------- parede de divisa: um desenho em cada final ----------------
+     o que mudou num final (retrato antes, de retratar) vai para a mesma face no desenho do vizinho. Vale para linha movida ou de ponta
+     ajustada; apagar não passa (a parede do vizinho não pode sumir). Linha que o vizinho já ajustou à mão fica como está e conta em "conflitos". */
+  const retratar = d => ({ ger: d.ger, l: new Map(d.linhas.map(l => [l.id, { a: l.a.slice(), b: l.b.slice() }])), c: new Map((d.cheios || []).map(c => [c.id, c.pts.map(v => v.slice())])) });
+  function refletir(antes, d, viz) {
+    let n = 0, conflitos = 0; const T = 0.005, junto = (p, q) => dist(p, q) < T;
+    for (const l of d.linhas) { const o = antes.l.get(l.id); if (!o || (l.cat !== 'parede' && l.cat !== 'pilar') || (dist(o.a, l.a) < 5e-4 && dist(o.b, l.b) < 5e-4)) continue;
+      const L = dist(o.a, o.b); if (L < 0.01) continue; const u = [(o.b[0] - o.a[0]) / L, (o.b[1] - o.a[1]) / L], va = [l.a[0] - o.a[0], l.a[1] - o.a[1]], vb = [l.b[0] - o.b[0], l.b[1] - o.b[1]];
+      const k = Math.hypot(va[0] - vb[0], va[1] - vb[1]) < T ? va[1] * u[0] - va[0] * u[1] : 0, lado = [-u[1] * k, u[0] * k]; if (Math.abs(k) > 0.5) continue;   // k: quanto a face andou para o lado (mais de 50 cm é outra parede)
+      for (const m of viz.linhas) { if (m.cat !== l.cat) continue; const pa = projetar(m.a, o.a, o.b), pb = projetar(m.b, o.a, o.b); if (dist(pa.p, m.a) > 0.003 || dist(pb.p, m.b) > 0.003) continue;
+        const t0 = Math.min(pa.t, pb.t), t1 = Math.max(pa.t, pb.t); if (Math.min(1, t1) - Math.max(0, t0) < 0.6 * (t1 - t0)) continue;   // é a mesma face (e não a fachada, que só encosta aqui)
+        const vai = p => junto(p, o.a) ? l.a.slice() : junto(p, o.b) ? l.b.slice() : [r4(p[0] + lado[0]), r4(p[1] + lado[1])], a = vai(m.a), b = vai(m.b); if (dist(a, m.a) < 5e-4 && dist(b, m.b) < 5e-4) continue;
+        if (m.livre) { conflitos++; continue; } m.a = a; m.b = b; m.viz = 1; n++; } }
+    for (const c of d.cheios || []) { const o = antes.c.get(c.id); if (!o || o.length !== c.pts.length || o.every((v, i) => dist(v, c.pts[i]) < 5e-4)) continue;
+      const m = (viz.cheios || []).find(m => m.pts.length === o.length && m.pts.every((v, i) => dist(v, o[i]) < T)); if (m) { m.pts = c.pts.map(v => v.slice()); n++; } }
+    return { n, conflitos };
+  }
+
+  /* ---------------- ajuste de um pavimento só ----------------
+     o desenho do final vale para todos os pavimentos; um pavimento guarda só o que difere: { tira: [ids], poe: { linhas, cheios, pecas, textos } } */
+  const PARTES = ['linhas', 'cheios', 'pecas', 'textos'], copia = v => JSON.parse(JSON.stringify(v));
+  function comAjuste(d, dif) { const o = copia(d); if (!dif) return o; const fora = new Set(dif.tira); for (const k of PARTES) o[k] = (o[k] || []).filter(x => !fora.has(x.id)).concat(copia(dif.poe[k] || [])); return o; }
+  function ajusteDe(d, novo) { const tira = [], poe = {}; for (const k of PARTES) { const a = new Map((d[k] || []).map(x => [x.id, JSON.stringify(x)])), b = new Set();
+      for (const x of novo[k] || []) { b.add(x.id); if (a.get(x.id) === JSON.stringify(x)) continue; (poe[k] || (poe[k] = [])).push(copia(x)); if (a.has(x.id)) tira.push(x.id); } for (const id of a.keys()) if (!b.has(id)) tira.push(id); }
+    return tira.length || Object.keys(poe).length ? { tira, poe } : null; }
+  /* pilares do pavimento no desenho: lista = [{ de: [x0,y0,x1,y1] | null, para }] (AB2Disc.pilaresPorPav); pedaco(pts) corta no contorno.
+     Pilar que alguém já tirou ou mudou de lugar no desenho fica como está. */
+  function trocarPilares(d, lista, pedaco) { const o = copia(d); o.cheios = o.cheios || [];
+    (lista || []).forEach(({ de, para }, i) => { if (de) { const dentroDe = v => v[0] > de[0] - 0.03 && v[0] < de[2] + 0.03 && v[1] > de[1] - 0.03 && v[1] < de[3] + 0.03, sai = o.cheios.filter(c => c.pts.every(dentroDe)); if (!sai.length) return;
+        o.cheios = o.cheios.filter(c => !sai.includes(c)); const naBorda = v => sai.some(c => c.pts.some((p, j) => j && distSeg(v, c.pts[j - 1], p) < 0.006)); o.linhas = o.linhas.filter(l => !(l.cat === 'pilar' && !l.livre && naBorda(l.a) && naBorda(l.b))); }
+      const q = para && pedaco([[para[0], para[1]], [para[2], para[1]], [para[2], para[3]], [para[0], para[3]], [para[0], para[1]]]); if (!q) return;
+      o.cheios.push({ id: 'pv' + i, pts: q }); for (let j = 1; j < q.length; j++) if (dist(q[j - 1], q[j]) > 1e-4) o.linhas.push({ id: 'pv' + i + '_' + j, cat: 'pilar', a: q[j - 1].slice(), b: q[j].slice() }); });
+    return o; }
+
+  root.AB2Editor = { retratar, refletir, comAjuste, ajusteDe, trocarPilares, curvar, tangentes, conexoes, juntarSobrepostas, congelar, paraRecorte, recortarDesenho, limparContorno, incorporar, encaixe, pontoDigitado, orto, linha, aparar, estender, comprimento, mover, apagar, achar, naJanela, cruza, dist, distSeg };
 })(typeof window !== 'undefined' ? window : globalThis);

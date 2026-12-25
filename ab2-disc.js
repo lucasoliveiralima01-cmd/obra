@@ -48,6 +48,22 @@
     return { M: inversa(a.M).map(v => Math.round(v * 1e9) / 1e9), ok: a.ok, total: a.total, espelho: a.espelho };
   }
 
+  /* pilares de cada pavimento que diferem dos do pavimento de referência (o da planta), na base: { '2': [{ de, para }] }, caixas
+     [x0,y0,x1,y1]; de null: só existe lá; para null: não existe lá. niveis: AsBuiltExtrator.niveis; pavimento sem nível no arquivo (só os
+     citados no meio e até 4 acima do último): a altura sai dos vizinhos. shortcut: a caixa do pilar; pilar girado que mude de tamanho sairia reto */
+  function pilaresPorPav(ifc, niveis, ref, M, base) {
+    const N = niveis.filter(n => /^\d+$/.test(n.num)).map(n => [+n.num, n.elev]).sort((a, b) => a[0] - b[0]), R = N.find(n => n[0] === +ref); if (!R) return {};
+    const o = ifc.origin, em = z => ifc.elements.filter(e => /^IFCCOLUMN/.test(e.type) && e.bb && e.bb[2] + o[2] <= z + 1 && e.bb[5] + o[2] >= z + 1).map(e => { const a = aplicar(M, e.bb[0] + o[0], e.bb[1] + o[1]), b = aplicar(M, e.bb[3] + o[0], e.bb[4] + o[1]);
+      return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])].map(r3); }).filter(q => q[2] > base.bb[0] && q[0] < base.bb[2] && q[3] > base.bb[1] && q[1] < base.bb[3]);
+    const alt = p => { const i = N.findIndex(n => n[0] >= p); if (i >= 0 && N[i][0] === p) return N[i][1]; const [a, b] = i > 0 ? [N[i - 1], N[i]] : [N[N.length - 2], N[N.length - 1]]; return a && b ? a[1] + (b[1] - a[1]) * (p - a[0]) / (b[0] - a[0]) : null; };
+    const refs = em(R[1]), out = {}, sobre = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 0.02 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0.02;
+    for (let p = N[0][0]; p <= N[N.length - 1][0] + 4; p++) { const z = p === R[0] ? null : alt(p), ps = z == null ? [] : em(z); if (!ps.length) continue; const l = [];
+      for (const q of ps) { const r = refs.find(r => sobre(r, q)); if (!r) l.push({ de: null, para: q }); else if (r.some((v, i) => Math.abs(v - q[i]) > 0.01)) l.push({ de: r, para: q }); }
+      for (const r of refs) if (!ps.some(q => sobre(r, q))) l.push({ de: r, para: null });
+      if (l.length) out[p] = l; }
+    return out;
+  }
+
   // para que lado da parede o ponto abre: a normal da parede mais perto que aponta para um cômodo (grade da base)
   function sentido(R, segs, x, y) {
     let best = null, bd = 0.35;
@@ -248,5 +264,5 @@
     return yy - y;
   }
 
-  root.AB2Disc = { NOMES, SIMB_CLIMA, climaDoNivel, maquinasDXF, anexarDesenhos, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, PISOS, acertarAlturas, acertarGas, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
+  root.AB2Disc = { NOMES, SIMB_CLIMA, climaDoNivel, maquinasDXF, anexarDesenhos, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, PISOS, acertarAlturas, acertarGas, pilaresPorPav, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
 })(typeof window !== 'undefined' ? window : globalThis);

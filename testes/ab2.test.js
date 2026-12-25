@@ -25,6 +25,16 @@ test('finais: pelos títulos; cômodos ligados por porta; closet sem porta entra
   assert.ok(d(4.99, 4.5, a) && d(4.99, 4.5, c), 'a parede de divisa entra inteira nos dois');
 });
 
+test('contorno exato: reto, em cima das faces de fora, com a laje técnica; a divisa inteira nos dois; nenhuma ponta de parede solta', () => {
+  const b = base(), fs = B.proporFinais(b), [a, c] = fs, dist = (x, y, q) => { const ex = q[2] - q[0], ey = q[3] - q[1], t = Math.max(0, Math.min(1, ((x - q[0]) * ex + (y - q[1]) * ey) / (ex * ex + ey * ey || 1e-12))); return Math.hypot(x - q[0] - t * ex, y - q[1] - t * ey); };
+  assert.ok(a.exato && c.exato); assert.ok(a.poly.length <= 10 && c.poly.length <= 6, 'poucos cantos: ' + [a.poly.length, c.poly.length]);
+  assert.ok(B.dentro(2, 6.3, a.poly), 'a laje técnica é do 01'); assert.ok(!B.dentro(2, 6.3, c.poly));
+  assert.ok(a.poly.concat(c.poly).every(p => p[0] >= -0.001 && p[0] <= 10.001 && p[1] >= 3.499 && p[1] <= 6.601), 'nada além das faces: ' + JSON.stringify([a.poly, c.poly]));
+  for (const f of fs) { const r = B.recorteFinal(b, f.poly, f.exato), pega = k => r.linhas.filter(l => k.includes(l.cat)).flatMap(l => l.segs), todos = pega(['parede', 'pilar', 'esquadria']);
+    for (const x of [4.92, 5.07]) assert.ok(pega(['parede']).filter(s => Math.abs(s[0] - x) < 0.01 && Math.abs(s[2] - x) < 0.01).reduce((t, s) => t + Math.abs(s[3] - s[1]), 0) > 2, f.final + ': a face da divisa em x = ' + x);
+    for (const s of pega(['parede'])) for (const [x, y] of [[s[0], s[1]], [s[2], s[3]]]) assert.ok(todos.some(q => q !== s && dist(x, y, q) < 0.01), f.final + ': ponta solta em ' + [x, y]); }
+});
+
 test('recorte de um final: linhas cortadas no contorno, peças e textos de dentro', () => {
   const b = base(), [a] = B.proporFinais(b), r = B.recorteFinal(b, a.poly);
   assert.deepStrictEqual(r.pecas.map(p => p.fam), ['Vaso sanitário']);
@@ -75,7 +85,7 @@ test('texto girado e centralizado: o meio do texto fica no ponto pedido, como na
 
 test('laje técnica: linha solta para fora da fachada entra quando o contorno a cobre; cortada pelo contorno, não', () => {
   const b = base(), [f] = B.proporFinais(b), laje = r => r.linhas.flatMap(l => l.segs).filter(s => s[1] > 6.05 || s[3] > 6.05);
-  assert.strictEqual(laje(B.recorteFinal(b, f.poly)).length, 0, 'o contorno proposto não chega na laje');
+  const curto = f.poly.map(p => [p[0], Math.min(p[1], 6)]); assert.strictEqual(laje(B.recorteFinal(b, curto)).length, 0, 'contorno só até a fachada: a laje não entra');
   const P = f.poly.map(p => [p[0], p[1] > 5.5 ? 6.8 : p[1]]), r = B.recorteFinal(b, P);
   assert.strictEqual(laje(r).length, 3, 'as 3 linhas do U (2 laterais e a frente)');
   assert.ok(r.extFora.length >= 3, 'e marcadas como "para fora" (para o reparo dos desenhos já preparados)');
@@ -100,4 +110,11 @@ test('pilar dividido entre dois finais: o pedaço de dentro do contorno sai chei
   // contorno com reentrância (côncavo): continua certo
   const L = [[0, 0], [5, 0], [5, 0.5], [4.5, 0.5], [4.5, 3], [0, 3]], q2 = B.pedacoPilar(pil, L), a = Math.abs(q2.slice(0, -1).reduce((t, v, i, arr) => { const w = arr[(i + 1) % arr.length]; return t + v[0] * w[1] - w[0] * v[1]; }, 0) / 2);
   assert.ok(Math.abs(a - 0.75) < 1e-6, 'área do pedaço com a reentrância: ' + a);
+});
+
+test('localização por pavimento: só os finais que existem nele, e o corredor dos outros não sobra', () => {
+  const q = (x0, x1, pavs, final) => ({ final, pavs, poly: [[x0, 2], [x1, 2], [x1, 6], [x0, 6]] }), fs = [q(0, 5, [2, 3], '01'), q(5, 20, [3], '02')], ls = [[0, 6, 20, 6], [0, 1, 20, 1], [0, 3, 0, 5]];
+  assert.strictEqual(F.chavePav(ls, fs, 3, B.dentro).linhas, ls, 'com todos: a planta toda');
+  const k = F.chavePav(ls, fs, 2, B.dentro); assert.deepStrictEqual(k.finais.map(f => f.final), ['01']); assert.ok(k.linhas.every(l => Math.max(l[0], l[2]) < 5.11), JSON.stringify(k.linhas)); assert.strictEqual(k.linhas.length, 2, 'a fachada do 01, cortada, e a lateral');
+  assert.deepStrictEqual(F.meio([[0, 0], [1, 0], [2, 0], [2, 2], [0, 2]]).map(v => +v.toFixed(6)), [1, 1], 'canto a mais não puxa o número');
 });
