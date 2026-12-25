@@ -1395,6 +1395,8 @@ function paramsPrancha(f = finalSel(), ap = aptoPr(f), dk = folhaPr()) {
   const notas = cfgPr('notas').split('\n').map(s => s.trim()).filter(Boolean);
   const pav = ap ? ap.slice(0, -f.final.length) : '';
   let rec = recorte(f, pav), camada = { desenhar: (pdf, X, Y, k, m) => CT_.desenharPdf(pdf, X, Y, cs, uni, PR.PT, m) };
+  if (!dk) { const xy = cs.flatMap(c => { const l = CT_.linha(c); return [l.p1, l.p2]; }), b = rec.bb;   // cota puxada para fora do contorno também conta: senão cai em cima do selo
+    rec = Object.assign({}, rec, { bb: [Math.min(b[0], ...xy.map(v => v[0] - 0.05)), Math.min(b[1], ...xy.map(v => v[1] - 0.05)), Math.max(b[2], ...xy.map(v => v[0] + 0.05)), Math.max(b[3], ...xy.map(v => v[1] + 0.05))] }); }
   if (dk) { const k0 = discDa(dk), pts = (ap ? pontosDe(k0, f, uni) : DI_.pontosDisc(S.tipo, k0).filter(q => q.final === f.final)).filter(q => doSis(dk, q));
     const tubos = DI_.tubosDe(f, k0).filter(t => t.pts.length > 1 && doSis(dk, t));
     // condensadora na laje técnica, medidor no armário do corredor: a folha vai até eles (a máquina com a medida dela; o símbolo com 25 cm de folga) e até os tubos
