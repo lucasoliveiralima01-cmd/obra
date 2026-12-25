@@ -280,11 +280,17 @@
     const o = []; J.forEach((k, i) => { const a = J[(i - 1 + J.length) % J.length].l, b = k.l, den = a.u[0] * b.u[1] - a.u[1] * b.u[0], pe = l => { const t = (k.p[0] - l.o[0]) * l.u[0] + (k.p[1] - l.o[1]) * l.u[1]; return [l.o[0] + l.u[0] * t, l.o[1] + l.u[1] * t]; };
       if (Math.abs(den) > 0.05) { const t = ((b.o[0] - a.o[0]) * b.u[1] - (b.o[1] - a.o[1]) * b.u[0]) / den, q = [a.o[0] + a.u[0] * t, a.o[1] + a.u[1] * t]; if (Math.hypot(q[0] - k.p[0], q[1] - k.p[1]) < 0.12) return o.push(q); }
       o.push(pe(a), pe(b)); });
-    return reta(o.map(q => [r3(q[0]), r3(q[1])]));
+    return reta(bicos(o.map(q => [r3(q[0]), r3(q[1])])));
   }
+  // canto chanfrado em menos de 4 cm entre dois lados: um canto só, onde os lados se encontram
+  function bicos(p) { for (let i = 0; i < p.length && p.length > 4; i++) { const n = p.length, a = p[(i - 1 + n) % n], b = p[i], c = p[(i + 1) % n], d = p[(i + 2) % n], u = [b[0] - a[0], b[1] - a[1]], v = [d[0] - c[0], d[1] - c[1]], den = u[0] * v[1] - u[1] * v[0], L = Math.hypot(b[0] - c[0], b[1] - c[1]);
+      if (L < 0.004 || L > 0.04 || Math.abs(den) < 0.05 * Math.hypot(...u) * Math.hypot(...v)) continue; const t = ((c[0] - a[0]) * v[1] - (c[1] - a[1]) * v[0]) / den, q = [r3(a[0] + u[0] * t), r3(a[1] + u[1] * t)];
+      if (Math.hypot(q[0] - b[0], q[1] - b[1]) < 0.06 && Math.hypot(q[0] - c[0], q[1] - c[1]) < 0.06) { p[i] = q; p.splice((i + 1) % n, 1); } } return p; }
   // tira os cantos repetidos e os que estão na reta dos vizinhos
   function reta(p) { for (let i = 0; i < p.length && p.length > 3;) { const a = p[(i - 1 + p.length) % p.length], b = p[i], c = p[(i + 1) % p.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
       if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.004 || (L > 1e-6 && Math.abs((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / L < 0.003)) { p.splice(i, 1); i = Math.max(0, i - 2); } else i++; } return p; }
+  // o pilar que cabe no contorno: inteiro, ou só o pedaço de dentro (null: nada)
+  function pilarNoContorno(pts, P, exato) { const q = (exato ? pts.every(p => dentro(p[0], p[1], P) || distPoli(p[0], p[1], P) < 0.02) : dentro(...centroPil(pts), P)) ? pts : pedacoPilar(pts, P); return q && Math.abs(area(q)) > 0.002 ? q : null; }
   // desenho de um final com o contorno exato: cada linha cortada em cima dele, e a parede (ou a laje) cortada fecha com um traço
   function recorteExato(base, P) {
     const F = gradeFina(base), linhas = [], xs = P.map(p => p[0]), ys = P.map(p => p[1]), bb = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], EPS = 0.006;
@@ -295,7 +301,7 @@
     const lados = q => q.slice(1).map((v, i) => [...q[i], ...v]);
     for (const l of base.linhas) {
       if (l.pts.every(p => p[0] < bb[0] - 0.05) || l.pts.every(p => p[0] > bb[2] + 0.05) || l.pts.every(p => p[1] < bb[1] - 0.05) || l.pts.every(p => p[1] > bb[3] + 0.05)) continue;
-      if (l.cat === 'pilar' && l.fechado) { const q = l.pts.every(p => dentro(p[0], p[1], P) || distPoli(p[0], p[1], P) < 0.02) ? l.pts : pedacoPilar(l.pts, P); if (q && Math.abs(area(q)) > 0.002) linhas.push({ cat: 'pilar', segs: lados(q), fechado: true, pts: q }); continue; }
+      if (l.cat === 'pilar' && l.fechado) { const q = pilarNoContorno(l.pts, P, 1); if (q) linhas.push({ cat: 'pilar', segs: lados(q), fechado: true, pts: q }); continue; }
       const segs = lados(l.pts).flatMap(s => corta([s[0], s[1]], [s[2], s[3]])); if (segs.length) linhas.push({ cat: l.cat, segs, fechado: l.fechado && segs.length === l.pts.length - 1, pts: l.pts });
     }
     const fixas = linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar' || l.cat === 'esquadria').flatMap(l => l.segs.map(s => [...s, l.cat === 'parede' ? 0.03 : 0.012])).concat(portasGiro(base).flatMap(({ h, e, v }) => [[...h, ...e], [h[0] + v[0], h[1] + v[1], e[0] + v[0], e[1] + v[1]]]));   // no vão da porta não se fecha
@@ -457,5 +463,5 @@
     return { mudou, dois };
   }
 
-  root.AB2Base = { somas, juntarPlantas, pedacoPilar, recortarPoli, folhasFalsas, centroPil, raster, recuarPontas, montarBase, proporFinais, recorteFinal, cortarSeg, dentro, categoria, familia, tipoTexto, unidadeDe, titulos, area, FAMS: FAMS.map(f => f[0]), FAMS_FIXAS: ['Vaso sanitário', 'Pia e cuba', 'Tanque', 'Chuveiro'] };
+  root.AB2Base = { somas, juntarPlantas, pilarNoContorno, pedacoPilar, recortarPoli, folhasFalsas, centroPil, raster, recuarPontas, montarBase, proporFinais, recorteFinal, cortarSeg, dentro, categoria, familia, tipoTexto, unidadeDe, titulos, area, FAMS: FAMS.map(f => f[0]), FAMS_FIXAS: ['Vaso sanitário', 'Pia e cuba', 'Tanque', 'Chuveiro'] };
 })(typeof window !== 'undefined' ? window : globalThis);

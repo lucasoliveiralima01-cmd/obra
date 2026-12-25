@@ -110,3 +110,9 @@ test('gás: cada apartamento com ponto de gás recebe o seu medidor e o seu regi
   const so = { finais: t.finais, disc: { gas: { pontos: [p(1, 'medidor', 5.7, 6.9, '03')] } } }; D.acertarGas(so); assert.strictEqual(so.disc.gas.pontos[0].final, '03', 'sem ponto de gás na planta: fica como veio');
   D.acertarGas({ finais: t.finais }); D.acertarGas({});
 });
+
+test('pilares por pavimento: só os que diferem do pavimento da planta; andar sem nível no arquivo sai pela altura', () => {
+  const c = (x0, y0, x1, y1, z0, z1) => ({ type: 'IFCCOLUMN', bb: [x0, y0, z0, x1, y1, z1] }), ifc = { origin: [0, 0, 0], elements: [c(1, 0.7, 1.2, 1.6, 0, 3), c(1, 1, 1.2, 1.6, 3, 12), c(4, 1, 4.2, 1.6, 0, 9), c(30, 1, 31, 2, 0, 3)] };
+  const r = D.pilaresPorPav(ifc, [{ num: '2', elev: 0 }, { num: '3', elev: 3 }, { num: '4', elev: 6 }], '3', [1, 0, 0, 1, 0, 0], { bb: [0, 0, 10, 6] });
+  assert.deepStrictEqual(r, { 2: [{ de: [1, 1, 1.2, 1.6], para: [1, 0.7, 1.2, 1.6] }], 5: [{ de: [4, 1, 4.2, 1.6], para: null }] });
+});

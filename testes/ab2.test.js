@@ -102,3 +102,10 @@ test('pilar dividido entre dois finais: o pedaço de dentro do contorno sai chei
   const L = [[0, 0], [5, 0], [5, 0.5], [4.5, 0.5], [4.5, 3], [0, 3]], q2 = B.pedacoPilar(pil, L), a = Math.abs(q2.slice(0, -1).reduce((t, v, i, arr) => { const w = arr[(i + 1) % arr.length]; return t + v[0] * w[1] - w[0] * v[1]; }, 0) / 2);
   assert.ok(Math.abs(a - 0.75) < 1e-6, 'área do pedaço com a reentrância: ' + a);
 });
+
+test('localização por pavimento: só os finais que existem nele, e o corredor dos outros não sobra', () => {
+  const q = (x0, x1, pavs, final) => ({ final, pavs, poly: [[x0, 2], [x1, 2], [x1, 6], [x0, 6]] }), fs = [q(0, 5, [2, 3], '01'), q(5, 20, [3], '02')], ls = [[0, 6, 20, 6], [0, 1, 20, 1], [0, 3, 0, 5]];
+  assert.strictEqual(F.chavePav(ls, fs, 3, B.dentro).linhas, ls, 'com todos: a planta toda');
+  const k = F.chavePav(ls, fs, 2, B.dentro); assert.deepStrictEqual(k.finais.map(f => f.final), ['01']); assert.ok(k.linhas.every(l => Math.max(l[0], l[2]) < 5.11), JSON.stringify(k.linhas)); assert.strictEqual(k.linhas.length, 2, 'a fachada do 01, cortada, e a lateral');
+  assert.deepStrictEqual(F.meio([[0, 0], [1, 0], [2, 0], [2, 2], [0, 2]]).map(v => +v.toFixed(6)), [1, 1], 'canto a mais não puxa o número');
+});
