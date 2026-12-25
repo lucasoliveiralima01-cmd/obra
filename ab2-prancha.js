@@ -54,7 +54,7 @@
     // campos lado a lado: [rótulo, valor, largura, altura da letra, negrito, linhas]
     const faixas = [[['Apartamento', d.unidade, 27, 3, true], ['Pavimento', d.pavimentos, 23], ['Escala', d.escala, 19], [d.rotuloData || 'Data', d.data, 35], ['Revisão', d.revisao, 18], ['Folha', d.folha, 17], ['Número do desenho', d.numero, 39, 3, true]],
       [['Responsável técnico', d.responsavel, 77], ['Registro profissional', d.registro, 54, 0, false, 9]], [['Proprietário', d.proprietario, 77], ['ART ou RRT', d.art, 54, 0, false, 9]]]
-      .map(cs => cs.map(([rot, t, w, alt, b, max]) => ({ rot, w, b, ...mede(rot, t, w - 3, alt || 2.8, b, max || 2) }))), hs = faixas.map(cs => 9 + (Math.max(...cs.map(c => c.ls.length)) - 1) * 3.6), ho = 15 + Math.max(0, obra.length - 3) * 4;
+      .map(cs => cs.map(([rot, t, w, alt, b, max]) => ({ rot, w, b, ...mede(rot, t, w - 3, alt || 2.8, b, max || 2) }))), hs = faixas.map(cs => 9 + (Math.max(...cs.map(c => c.ls.length)) - 1) * 2.8), ho = 15 + Math.max(0, obra.length - 3) * 4;
     return { e, f, cw, obra, faixas, hs, ho, corta, alt: ho + 10 + hs[0] + hs[1] + hs[2] }; }
   const alturaSelo = (pdf, d) => medirSelo(pdf, d || {}).alt;
 
@@ -65,7 +65,7 @@
     const linhaH = (yy, x2) => pdf.line(x, yy, x2 || xf, yy), col = (xx, y0, y1) => pdf.line(xx, y0, xx, y1);
     // imagem no meio da caixa, do maior tamanho que couber
     const imagem = (img, bx, by, bw, bh) => { if (!img) return; try { const p = pdf.getImageProperties(img), f = Math.min(bw / p.width, bh / p.height); pdf.addImage(img, bx + (bw - p.width * f) / 2, by + (bh - p.height * f) / 2, p.width * f, p.height * f, undefined, 'FAST'); } catch (e) {} };
-    const linha = (cs, yy, hh) => { let cx = x; cs.forEach((c, i) => { if (i) col(cx, yy, yy + hh); escreve(pdf, c.rot, cx + 1.5, yy + 3.5, c.w - 3, MIN, { cor: 90 }); c.ls.forEach((s, n) => escreve(pdf, s, cx + 1.5, yy + 7.8 - (c.ls.length > 1 ? 0.5 : 0) + n * 3.6, c.w - 3, c.alt, { b: c.b })); cx += c.w; }); };
+    const linha = (cs, yy, hh) => { let cx = x; cs.forEach((c, i) => { if (i) col(cx, yy, yy + hh); escreve(pdf, c.rot, cx + 1.5, yy + 3.5, c.w - 3, MIN, { cor: 90 }); c.ls.forEach((s, n) => escreve(pdf, s, cx + 1.5, yy + 7.8 - (c.ls.length > 1 ? 0.9 : 0) + n * 3.2, c.w - 3, c.alt, { b: c.b })); cx += c.w; }); };
     const y1 = y + M.ho, y2 = y1 + 10, y3 = y2 + M.hs[0], y4 = y3 + M.hs[1], lw = 36, { e, f, cw, obra } = M, cx = x + e + (w - e - f) / 2;
     pdf.setLineWidth(0.2); imagem(d.logoEmpresa, x + 2, y + 2, lw - 4, 11); imagem(d.logoEmpreendimento, xf - lw + 2, y + 2, lw - 4, 11); if (e) col(x + e, y, y1); if (f) col(xf - f, y, y1);
     let yy = y + M.ho / 2 + 3.5 - ((obra.length - 1) * 4.3 + 3.5) / 2;
@@ -123,15 +123,15 @@
   function limparAtras(pdf, q, paredes) { const m = 0.35, w = q.hw + m, h = q.hh + m, [a, b] = q.u; if (paredes.some(s => root.AB2Cotas.bate({ c: q.c, u: q.u, hw: w, hh: h }, s))) return;
     pdf.setFillColor(255); pdf.lines([[2 * w * a, 2 * w * b], [-2 * h * b, 2 * h * a], [-2 * w * a, -2 * w * b]], q.c[0] - w * a + h * b, q.c[1] - w * b - h * a, [1, 1], 'F', true); }
   /* nome de cômodo na folha (mm): fica onde está se couber livre; senão, em duas linhas ou no lugar livre mais perto (até 35 mm) do mesmo cômodo,
-     sem cruzar parede. ob: { segs: tubos, caixas: símbolos e máquinas }; finas: as outras linhas da planta (a beira da laje técnica) */
-  function acomodarNomes(pdf, ts, paredes, finas, ob, A) { const bate = (q, s) => root.AB2Cotas.bate(q, s), postos = [], cruza = (a, b, s) => { const d = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]), c = [s[0], s[1]], e = [s[2], s[3]]; return d(a, b, c) * d(a, b, e) < 0 && d(c, e, a) * d(c, e, b) < 0; };
+     sem cruzar parede. mesmo(a, b): os dois pontos são do mesmo cômodo (a porta aberta não tem parede). ob: { segs: tubos, caixas: símbolos e máquinas }; finas: as outras linhas da planta (a beira da laje técnica) */
+  function acomodarNomes(pdf, ts, paredes, finas, ob, A, mesmo) { const bate = (q, s) => root.AB2Cotas.bate(q, s), postos = [], cruza = (a, b, s) => { const d = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]), c = [s[0], s[1]], e = [s[2], s[3]]; return d(a, b, c) * d(a, b, e) < 0 && d(c, e, a) * d(c, e, b) < 0; };
     for (const t of ts) { if (!t.nome || t.ls.some(l => Math.abs(l.u[1]) > 0.01)) continue;
       const meio = [t.ls.reduce((s, l) => s + l.c[0], 0) / t.ls.length, t.ls.reduce((s, l) => s + l.c[1], 0) / t.ls.length], monta = ss => { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(PT(t.alt)); const ws = ss.map(s => pdf.getTextWidth(s) / 2); return { ss, ws, hw: Math.max(...ws) + 0.6, hh: ((ss.length - 1) * 1.5 + 1) * t.alt / 2 + 0.6 }; };
       const uma = t.ls.map(l => l.s), p = uma.length === 1 && /^\S+ \S+$/.test(uma[0]) ? uma[0].split(' ') : null, formas = [monta(uma)].concat(p ? [monta(p)] : []);
       const custo = (f, x, y) => { const cx = [x - f.hw, y - f.hh, x + f.hw, y + f.hh]; if (cx[0] < A[0] || cx[1] < A[1] || cx[2] > A[0] + A[2] || cx[3] > A[1] + A[3]) return 1e6; const q = { c: [x, y], u: [1, 0], hw: f.hw, hh: f.hh };
         return 60 * paredes.filter(s => bate(q, s)).length + 25 * ob.segs.filter(s => bate(q, s)).length + 25 * ob.caixas.concat(postos).filter(b => b[0] < cx[2] && b[2] > cx[0] && b[1] < cx[3] && b[3] > cx[1]).length + 2 * finas.filter(s => bate(q, s)).length; };
       let m = null; formas.forEach((f, i) => { const n = custo(f, ...meio) + i; if (!m || n < m.n) m = { n, f, x: meio[0], y: meio[1] }; });
-      if (m.n >= 25 || (p && m.n >= 3 && /LAJE/.test(uma[0]))) for (let r = 1.5; r <= 35 && r * 0.4 < m.n; r += 1.5) for (let k = 0; k < 24; k++) { const x = meio[0] + r * Math.cos(k * Math.PI / 12), y = meio[1] + r * Math.sin(k * Math.PI / 12); if (paredes.some(s => cruza(meio, [x, y], s))) continue; formas.forEach((f, i) => { const n = custo(f, x, y) + r * 0.4 + i; if (n < m.n) m = { n, f, x, y }; }); }
+      if (m.n >= 25 || (p && m.n >= 3 && /LAJE/.test(uma[0]))) for (let r = 1.5; r <= 35 && r * 0.4 < m.n; r += 1.5) for (let k = 0; k < 24; k++) { const x = meio[0] + r * Math.cos(k * Math.PI / 12), y = meio[1] + r * Math.sin(k * Math.PI / 12); if (paredes.some(s => cruza(meio, [x, y], s)) || (mesmo && !mesmo(meio, [x, y]))) continue; formas.forEach((f, i) => { const n = custo(f, x, y) + r * 0.4 + i; if (n < m.n) m = { n, f, x, y }; }); }
       const { f, x, y } = m; postos.push([x - f.hw, y - f.hh, x + f.hw, y + f.hh]); if (f === formas[0] && x === meio[0] && y === meio[1]) continue;
       t.ls = f.ss.map((s, i) => { const cy = y + (i - (f.ss.length - 1) / 2) * t.alt * 1.5; return { s, a: 0, x, y: cy + t.alt / 2, c: [x, cy], u: [1, 0], hw: f.ws[i], hh: t.alt / 2 }; }); } }
   function desenharTextos(pdf, ts, paredes, cor) {
@@ -182,7 +182,7 @@
     desenharBase(pdf, rec, p.vis, X, Y, k, { opacidade: p.opacidadeBase });
     // paredes e nomes na folha (mm): as cotas desviam deles. "nomes" escreve os nomes, depois das linhas e antes dos números e símbolos
     const paredes = rec.linhas.filter(l => l.cat === 'parede' || l.cat === 'pilar').flatMap(l => l.segs.map(s => [X(s[0]), Y(s[1]), X(s[2]), Y(s[3])])), textos = textosDaBase(pdf, rec, p.vis, X, Y, k, A), ob = p.obstaculos ? p.obstaculos(X, Y, k) : { segs: [], caixas: [] }, cheias = paredes.concat(ob.segs), nomes = () => desenharTextos(pdf, textos, cheias, p.opacidadeBase != null ? 110 : null);
-    acomodarNomes(pdf, textos, paredes, rec.linhas.filter(l => ['esquadria', 'outro'].includes(l.cat) && visCat(p.vis, l.cat)).flatMap(l => l.segs.map(s => [X(s[0]), Y(s[1]), X(s[2]), Y(s[3])])), ob, A);
+    acomodarNomes(pdf, textos, paredes, rec.linhas.filter(l => ['esquadria', 'outro'].includes(l.cat) && visCat(p.vis, l.cat)).flatMap(l => l.segs.map(s => [X(s[0]), Y(s[1]), X(s[2]), Y(s[3])])), ob, A, p.mesmoComodo && ((a, b) => p.mesmoComodo(...[a, b].map(q => [(q[0] - ox) / k, (oy - q[1]) / k]))));
     if (p.desenhar) p.desenhar(pdf, X, Y, k, { nomes, paredes, caixas: textos.flatMap(t => t.ls), limpar: q => limparAtras(pdf, q, paredes) }); else nomes();   // cotas ou pontos da disciplina
     if (p.legenda) { const lx = A[0] + A[2] + 4; pdf.setDrawColor(0); pdf.setLineWidth(0.18); pdf.line(lx - 2, A[1], lx - 2, A[1] + A[3]); p.legenda(pdf, lx + 1, A[1], 56, A[3], k); }
     if (p.chave) { const [x, y, w, h] = F.kp, n = p.norte != null && p.norte !== '' && isFinite(p.norte) ? 14 : 0; pdf.setDrawColor(0); pdf.setLineWidth(0.25); pdf.rect(x, y, w, h);
