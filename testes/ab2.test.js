@@ -181,3 +181,11 @@ test('nome e número da cota: o nome deixa lugar para o número, e o número nã
     F.prancha(q, { formato: 'a3', orient: 'paisagem', d: {}, recorte: { bb: [0, 0, 9, 6], pecas: [], textos: [{ k: 'nome', t: 'BANHO', x: 4.5, y: 3, h: 0.1, rot: 0 }], linhas: [{ cat: 'parede', segs: [[0, 0, 9, 0], [9, 0, 9, 6], [9, 6, 0, 6], [0, 6, 0, 0]], pts: [] }] }, obstaculos: (X, Y) => { ref = [X(4.5), Y(3)]; return { segs: [], tubos: false, numeros: numeros ? [[[ref[0] - 2, ref[1] - 1, ref[0] + 2, ref[1] + 1]]] : [] }; } }); return Math.hypot(p[0] - ref[0], p[1] - ref[1]); };
   assert.ok(onde(false) < 2 && onde(true) > 2, 'o nome sai do único lugar do número');
 });
+
+test('tela de Medições: o nome sai de cima do símbolo e do número dele, sem trocar de cômodo; quem está livre não muda', () => {
+  const F = globalThis.AB2Prancha, q = (a, b) => ({ cat: 'parede', segs: [[...a, ...b]] }), t = (t, x, y) => ({ k: 'nome', t, x, y, rot: 0, h: 0.2 });
+  const rec = { bb: [0, 0, 10, 5], linhas: [q([0, 0], [10, 0]), q([10, 0], [10, 5]), q([10, 5], [0, 5]), q([0, 5], [0, 0]), q([5, 0], [5, 5])], pecas: [], textos: [t('SALA', 2.5, 2.5), t('QUARTO', 7.5, 2.5)] }, s = 60, med = (x, px) => x.length * px * 0.65;
+  const caixa = [2.2, 2.2, 2.9, 2.7], r = F.nomesNaTela(rec, null, s, med, (X, Y) => ({ segs: [], caixas: [[X(caixa[0]), Y(caixa[3]), X(caixa[2]), Y(caixa[1])]] }));
+  assert.deepStrictEqual([...r.keys()].map(k => k.t), ['SALA']); const m = r.get(rec.textos[0]), w = med('SALA', m.px) / 2 / s, h = m.px / 2 / s;
+  assert.ok(m.x + w < caixa[0] || m.x - w > caixa[2] || m.y + h < caixa[1] || m.y - h > caixa[3], 'ainda em cima: ' + JSON.stringify(m)); assert.ok(m.x > w && m.x < 5 - w && m.y > 0 && m.y < 5); assert.deepStrictEqual(m.ls, ['SALA']); assert.ok(m.px >= 10 && m.px <= 15);
+});

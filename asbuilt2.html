@@ -593,6 +593,14 @@ let CV = null;
 const SX = x => CV.clientWidth / 2 + (x - S.view.cx) * S.view.s, SY = y => CV.clientHeight / 2 - (y - S.view.cy) * S.view.s;
 const WX = px => S.view.cx + (px - CV.clientWidth / 2) / S.view.s, WY = py => S.view.cy - (py - CV.clientHeight / 2) / S.view.s;
 function enquadrar(bb) { const r = CV.getBoundingClientRect(); S.view = { s: Math.min((r.width - 40) / (bb[2] - bb[0] || 1), (r.height - 40) / (bb[3] - bb[1] || 1)), cx: (bb[0] + bb[2]) / 2, cy: (bb[1] + bb[3]) / 2 }; }
+// nomes dos cômodos fora de cima dos pontos, em Medições: conta feita uma vez por apartamento, disciplina e lugar dos pontos, na escala da vista inteira
+let NOMES_T = { k: '' };
+function nomesLivres(f, rec, r) { const d = S.camada, pts = pontosDe(d, f, uniSel()), tubos = DI_.tubosDe(f, d), k = JSON.stringify([S.apto, d, r.width, r.height, rec.bb, rec.linhas.length, S.tipo.vis, rec.textos.map(t => [t.t, t.x, t.y, t.rot, t.h]), pts.map(p => [p.x, p.y, p.dir]), tubos.map(t => t.pts)]); if (NOMES_T.k === k) return new Map(rec.textos.flatMap((t, i) => NOMES_T.l[i] ? [[t, NOMES_T.l[i]]] : []));
+  const b = rec.bb, s = Math.min((r.width - 40) / (b[2] - b[0] || 1), (r.height - 40) / (b[3] - b[1] || 1)), c = CV.getContext('2d'), R = raster(), l = q => { const n = R.cel(...q); return n < 0 ? -1 : R.lab[n]; };
+  const kk = Math.max(0.7, Math.min(6, s * 0.05)), uni = uniSel(), nums = [], mudo = Object.assign(Object.fromEntries(Object.keys(PR.telaPdf(c, 1)).map(q => [q, () => {}])), { getTextWidth: t => t.length * kk * 1.25, text: (t, x, y) => { const w = String(t).length * kk * 1.25 / 2; nums.push([x - w, y - 2 * kk, x + w, y + 0.4 * kk]); } });
+  DI_.desenharPontos(mudo, x => x * s, y => -y * s, pts, uni, AP_, kk, mm => mm, [0, 0, 0]);   // sem desenhar: só o lugar dos números, que na tela não desviam dos nomes
+  const m = PR.nomesNaTela(rec, S.tipo.vis, s, (t, px) => { c.font = '700 ' + px + 'px ' + tok('--f-body'); return c.measureText(t).width; }, (X, Y, g) => ({ segs: segsTubos(tubos).map(q => [X(q[0]), Y(q[1]), X(q[2]), Y(q[3])]), caixas: DI_.filas(X, Y, pts, AP_, kk * g).concat(nums.map(b => [X(b[0] / s), Y(b[1] / -s), X(b[2] / s), Y(b[3] / -s)])) }), (p, q) => l(p) === l(q));
+  NOMES_T = { k, l: rec.textos.map(t => m.get(t)) }; return m; }
 function desenhar() {
   CV = $('cv'); if (!CV || !S.tipo) return; const c = CV.getContext('2d'), dpr = window.devicePixelRatio || 1, r = CV.getBoundingClientRect();
   CV.width = Math.round(r.width * dpr); CV.height = Math.round(r.height * dpr); c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -609,7 +617,9 @@ function desenhar() {
   c.strokeStyle = tok('--peca'); c.lineWidth = 1; c.beginPath();
   for (const p of rec.pecas) { if (vis.fam[p.fam] === false) continue; for (const q of p.linhas) q.forEach((v, i) => i ? c.lineTo(SX(v[0]), SY(v[1])) : c.moveTo(SX(v[0]), SY(v[1]))); } c.stroke();
   c.textAlign = 'center'; c.textBaseline = 'middle';
-  for (const x of rec.textos) { if (!(vis.txt[x.k] !== undefined ? vis.txt[x.k] : PR.VIS_PADRAO.txt[x.k])) continue; const px = Math.max(10, Math.min(15, x.h * S.view.s)); if (x.h * S.view.s < 4) continue;
+  const livres = S.aba === 'campo' && f && !todo && camadaOk() !== 'cotas' ? nomesLivres(f, rec, r) : null;
+  for (const x0 of rec.textos) { const m = livres && livres.get(x0), x = m ? { k: 'nome', t: m.ls.join('\n'), x: m.x, y: m.y, rot: -m.a, h: x0.h } : x0; if (!(vis.txt[x.k] !== undefined ? vis.txt[x.k] : PR.VIS_PADRAO.txt[x.k])) continue; const px = Math.max(10, Math.min(15, x.h * S.view.s)); if (x.h * S.view.s < 4) continue;
+    if (m && m.fio) { c.strokeStyle = tok('--muted'); c.lineWidth = 1; c.beginPath(); c.moveTo(SX(m.fio[0]), SY(m.fio[1])); c.lineTo(SX(m.fio[2]), SY(m.fio[3])); c.stroke(); }
     c.save(); c.translate(SX(x.x), SY(x.y)); c.rotate(-x.rot); c.fillStyle = x.k === 'nome' ? tok('--ink') : tok('--muted'); c.font = (x.k === 'nome' ? '700 ' : '400 ') + px + 'px ' + tok('--f-body');
     const ls = x.t.split('\n'); ls.forEach((s, i) => c.fillText(s, 0, (i - (ls.length - 1) / 2) * px * 1.2)); c.restore(); }
   // contornos dos finais

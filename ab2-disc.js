@@ -193,6 +193,10 @@
     // bacia, no piso: o esgoto é a boca do tubo de 100 e a água a do ramal dela (a caixa da peça no IFC sai de lado)
     const bocas = s => cs.filter(c => c.serv === s).flatMap(c => [c.ini, c.fim].filter(q => !q.t && Math.abs(q.x[2] - e) < 0.15).map(q => q.x)), noPiso = { esgoto: bocas('esgoto'), agua: bocas('agua') };
     for (const p of x.pontos) if (noPiso[p.k] && (p.z0 + p.z1) / 2 - e < (p.k === 'agua' ? 0.15 : 0.1)) { const b = noPiso[p.k].map(v => [Math.hypot(p.x - v[0], p.y - v[1]), v]).sort((a, b) => a[0] - b[0])[0]; if (b && b[0] < (p.k === 'agua' ? 0.4 : 0.25)) { p.x = b[1][0]; p.y = b[1][1]; } }
+    // espera do dreno da condensadora: a conexão com rosca rente ao piso da laje técnica, sem altura a medir. Fica onde o projeto a põe (sai: para onde o cano sai)
+    const servidos = new Map(); for (const c of cs) if (c.serv === 'dreno') for (const q of [c.ini, c.fim]) if (!q.t && rosca(q)) { const g = finais.find(g => root.AB2Base.dentro(...R2(q.x), g.poly)) || donoDe(c); if (!g) continue;
+      const tr = q === c.fim ? c.tr.slice().reverse() : c.tr.map(t => ({ a: t.b, b: t.a })), t = tr.find(t => Math.hypot(t.a[0] - t.b[0], t.a[1] - t.b[1]) > 0.01 && !vert(t)), L = t && Math.hypot(t.b[0] - t.a[0], t.b[1] - t.a[1]);
+      x.pontos.push(Object.assign(saida(q.x, g.final), { z0: e, z1: e, conteudo: 'Dreno da condensadora, no piso' }, t && { sai: [(t.b[0] - t.a[0]) / L, (t.b[1] - t.a[1]) / L] })); (servidos.get(c.rede) || servidos.set(c.rede, new Set()).get(c.rede)).add(g); }
     for (const c of cs) { const ag = /agua/.test(c.serv); const f = donoDe(c); if (!f || ag && mediana(c.tr.map(t => t.d)) > 0.03) continue;   // água acima de 25 mm é rede do prédio
       // ponta sem sentido no papel: a espera tampada
       if (c.tr.reduce((s, t) => s + Math.hypot(t.a[0] - t.b[0], t.a[1] - t.b[1]), 0) < 0.3 && [c.ini, c.fim].some(q => /[_ ]cap\b/i.test(!q.t && el.get(q.eid) && el.get(q.eid).name || ''))) continue;
@@ -200,17 +204,19 @@
       for (const q of [c.ini, c.fim]) { const z = q.x[2] - e, n = q.eid && el.get(q.eid) ? el.get(q.eid).type : '', k = c.serv === 'gordura' ? 'esgoto' : c.serv, lim = { agua: [0.2, 2.3], 'agua-quente': [0.2, 2.3], esgoto: [0.2, 1.5] }[k];
         if (!lim || z < lim[0] || z > lim[1] || q.t && ag || n === 'IFCFLOWCONTROLLER' || noArm({ x: q.x[0], y: q.x[1] })) continue;
         if (!x.pontos.some(p => (p.k === k || p.k === 'registro') && Math.hypot(p.x - q.x[0], p.y - q.x[1]) < (p.k === k ? 0.25 : 0.08) && Math.abs((p.z0 + p.z1) / 2 - q.x[2]) < 0.35)) x.pontos.push({ id: 'pt' + c.serv + [q.x[0], q.x[1], z].map(v => Math.round(v * 100)).join('_'), k, s: c.serv, x: q.x[0], y: q.x[1], z0: q.x[2], z1: q.x[2], nome: '', conteudo: SERV[c.serv][0], circ: [] }); }
-      // espera do dreno da condensadora: a conexão com rosca rente ao piso da laje técnica, sem altura a medir
-      if (c.serv === 'dreno') for (const q of [c.ini, c.fim]) if (!q.t && rosca(q)) x.pontos.push(Object.assign(saida(q.x, (finais.find(g => root.AB2Base.dentro(...R2(q.x), g.poly)) || f).final), { z0: e, z1: e, conteudo: 'Dreno da condensadora, no piso' }));
       // coluna: o tubo grosso em pé, ou a junção no shaft onde o ramal acaba (a prumada fica no arquivo de outra folha)
       const tr = []; for (const t of c.tr) if (!ag && vert(t) && t.d > 0.036 && Math.abs(t.a[2] - t.b[2]) > 1) coluna(c.serv, t.a, f); else tr.push(t);
       const ponta = q0 => { const q = q0.eid && el.get(q0.eid), n = q && q.name || ''; if (!ag && !q0.t && /te[_ ]|jun[cç]/i.test(n) && (q0.x[2] < e || c.serv === 'ventilacao')) coluna(c.serv, q0.x, f); return q && /ralo|caixa sifonada/i.test(n) && meio(q) || q0.x; };   // o ramal chega ao meio da caixa e do ralo
       const pts = planificar(Object.assign({}, c, { ini: { x: ponta(c.ini) }, fim: { x: ponta(c.fim) } })).pts.map(R2); pts.splice(0, pts.length, ...aprumar(reduzir(pts, 0.05))); if (pts.length < 2 || !tr.length) continue;
       const curto = tr.every(t => Math.hypot(t.a[0] - t.b[0], t.a[1] - t.b[1], t.a[2] - t.b[2]) <= t.d * 1.05), nom = [20, 25, 32, 40, 50, 75, 100, 150].map(v => [v, 0]); for (const t of tr) { const L = Math.hypot(t.a[0] - t.b[0], t.a[1] - t.b[1], t.a[2] - t.b[2]); if (L > t.d * 1.05 || curto) nom.reduce((a, b) => Math.abs(b[0] - t.d * 1000) < Math.abs(a[0] - t.d * 1000) ? b : a)[1] += L; } const d = nom.sort((a, b) => b[1] - a[1])[0], mt = MATS.find(m => m[0].test(c.nome));
+      const por = (final, p) => tubos.push({ base: true, final, s: c.serv, d: d[1] ? [d[0] + ' mm'] : [], mat: mt && mt[1], pts: enxugar(p) });
       // só a parte de dentro do contorno do dono
       let P = null; const out = []; for (let i = 1; i < pts.length; i++) for (const q of cortarSeg(pts[i - 1], pts[i], f.poly)) { if (P && Math.hypot(P[P.length - 1][0] - q[0], P[P.length - 1][1] - q[1]) < 0.01) P.push([q[2], q[3]]); else out.push(P = [[q[0], q[1]], [q[2], q[3]]]); }
       const beira = p => ag && p.every(v => aoContorno(v[0], v[1], f.poly) < 0.35) && ![pts[0], pts[pts.length - 1]].some(v => p.some(w => Math.hypot(v[0] - w[0], v[1] - w[1]) < 0.01));   // passa no corredor, rente ao contorno: não é trecho de dentro
-      for (const p of out) if (!beira(p) && p.slice(1).reduce((t, q, j) => t + D2([...p[j], ...q]), 0) > 0.06 && !(ag && p.every(v => predio.some(h => Math.hypot(h.bx - v[0], h.by - v[1]) < 0.6)))) tubos.push({ base: true, final: f.final, s: c.serv, d: d[1] ? [d[0] + ' mm'] : [], mat: mt && mt[1], pts: enxugar(p) }); }
+      for (const p of out) if (!beira(p) && p.slice(1).reduce((t, q, j) => t + D2([...p[j], ...q]), 0) > 0.06 && !(ag && p.every(v => predio.some(h => Math.hypot(h.bx - v[0], h.by - v[1]) < 0.6)))) por(f.final, p);
+      // a rede do vizinho que serve a espera de outro apartamento aparece nos dois: neste, só os trechos que entram no contorno dele
+      if (c.serv === 'dreno') for (const g of servidos.get(c.rede) || []) if (g !== f) { let P = null; const o = []; for (let i = 1; i < pts.length; i++) for (const q of cortarSeg(pts[i - 1], pts[i], g.poly)) { if (![0, 0.5, 1].some(t => root.AB2Base.dentro(q[0] + (q[2] - q[0]) * t, q[1] + (q[3] - q[1]) * t, g.poly))) continue;
+          if (P && Math.hypot(P[P.length - 1][0] - q[0], P[P.length - 1][1] - q[1]) < 0.01) P.push([q[2], q[3]]); else o.push(P = [[q[0], q[1]], [q[2], q[3]]]); } for (const p of o) por(g.final, p); } }
     // o ponto é do mesmo apartamento da ponta de tubo mais perto dele (na parede de divisa os dois contornos se cruzam)
     for (const p of x.pontos) for (const s of [sistema(p), null]) { let bd = 0.3; if (!p.apto) for (const c of cs) if (!s || c.serv === s) for (const q of [c.ini, c.fim]) { const v = Math.hypot(p.x - q.x[0], p.y - q.x[1]); if (v < bd) { const f = donoDe(c); if (f) { bd = v; p.apto = f.final; } } } }
     // dreno sem a climatização: guarda as redes para achar o dono quando as evaporadoras chegarem (drenosDe)
@@ -380,12 +386,12 @@
     // ponto no meio da parede fina (shaft): abre para o mesmo lado dos vizinhos dele, do mesmo apartamento (água fria, quente e esgoto da pia)
     const pre = r.soDentro ? r.pontos.map(p => { const [x, y] = aplicar(M, p.x, p.y); return { p, x, y, d: sentido(R, segs, x, y) }; }) : [], doVizinho = p => { const e = pre.find(q => q.p === p); if (!e || !e.d || !p.apto) return null; let n = 0;
       for (const q of pre) if (q !== e && q.d && q.p.apto === p.apto && Math.hypot(q.x - e.x, q.y - e.y) < 0.3 && Math.abs((q.x - e.x) * e.d[0] + (q.y - e.y) * e.d[1]) < 0.1) { const c = q.d[0] * e.d[0] + q.d[1] * e.d[1]; n += c < -0.9 ? 1 : c > 0.9 ? -1 : 0; } return n > 1 ? e.d.map(v => -v || 0) : e.d; };
-    const out = r.pontos.map(p => { let [x, y] = aplicar(M, p.x, p.y); const fr = p.fr && [M[0] * p.fr[0] + M[2] * p.fr[1], M[1] * p.fr[0] + M[3] * p.fr[1]].map(r3), dir = fr || doVizinho(p) || sentido(R, segs, x, y) || [0, 1];
+    const out = r.pontos.map(p => { let [x, y] = aplicar(M, p.x, p.y); const fr = p.fr && [M[0] * p.fr[0] + M[2] * p.fr[1], M[1] * p.fr[0] + M[3] * p.fr[1]].map(r3), dir = fr || p.sai && [M[0] * p.sai[0] + M[2] * p.sai[1], M[1] * p.sai[0] + M[3] * p.sai[1]].map(r3) || doVizinho(p) || sentido(R, segs, x, y) || [0, 1];
       const piso = p.k === 'esgoto' && r.soDentro && (p.z0 + p.z1) / 2 - elev < 0.1;   // esgoto da bacia: no piso, sem altura a medir
       const aguaPiso = r.soDentro && p.k === 'agua' && (p.z0 + p.z1) / 2 - elev < 0.15;   // água da bacia: o projeto a deixa no piso, sem altura; fica para medir
       let ajuste = 0;
       if (p.k === 'evaporadora' && p.P) { x -= dir[0] * p.P / 2; y -= dir[1] * p.P / 2; ajuste = ateFace(segs, x, y, dir, 0.2, p.P / 2) || 0; }   // o aparelho encosta na parede: o ponto vai do centro para as costas dele, e daí para a face
-      else if (!sem(p.k) && !piso && p.k !== 'medidor' && (r.soDentro || !SIMB_CLIMA[p.k])) ajuste = ateFace(segs, x, y, dir, r.soDentro ? 0.12 : 0.05, r.soDentro ? 0.12 : 0.05) || 0;   // caixa na parede: o símbolo sai da face
+      else if (!sem(p.k) && !piso && !p.sai && p.k !== 'medidor' && (r.soDentro || !SIMB_CLIMA[p.k])) ajuste = ateFace(segs, x, y, dir, r.soDentro ? 0.12 : 0.05, r.soDentro ? 0.12 : 0.05) || 0;   // caixa na parede: o símbolo sai da face
       x += dir[0] * ajuste; y += dir[1] * ajuste;
       const fin = (a, b) => { const fs = finais.filter(f => f.poly.length && dentro(a, b, f.poly)); return r.soDentro && fs[1] ? fs.reduce((m, f) => aoContorno(a, b, f.poly) > aoContorno(a, b, m.poly) ? f : m) : fs[0]; };   // hidráulica, nos dois contornos: o mais para dentro
       // o contorno vence a rede: só fica com quem não o contém o dreno, que é da evaporadora dele

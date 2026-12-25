@@ -147,6 +147,15 @@
       const { f, x, y } = m; postos.push([x - f.hw, y - f.hh, x + f.hw, y + f.hh]); if (f === formas[0] && x === meio[0] && y === meio[1]) continue;
       const r = f.a * Math.PI / 180, u = [Math.round(Math.cos(r)), -Math.round(Math.sin(r))], v = [-u[1], u[0]];
       t.ls = f.ss.map((s, i) => { const d = (i - (f.ss.length - 1) / 2) * f.alt * 1.5, c = [x + v[0] * d, y + v[1] * d]; return { s, a: f.a, x: c[0] + v[0] * f.alt / 2, y: c[1] + v[1] * f.alt / 2, c, u, hw: f.ws[i], hh: f.alt / 2 }; }); t.alt = f.alt; } }
+  /* os nomes na tela de Medições desviam dos símbolos com a conta da folha. s: px por metro da vista inteira; med(texto, px): largura em px;
+     caixas(X, Y, g): símbolos e tubos (g: mm por px). Devolve Map texto -> { x, y (m), px, a (rad), ls, hw, hh (px), fio (m) }, só dos nomes que mudaram de lugar */
+  function nomesNaTela(rec, vis, s, med, caixas, mesmo) {
+    const g = 0.25, k = s * g, X = x => (x - rec.bb[0]) * k, Y = y => (rec.bb[3] - y) * k, m = [X, Y], volta = q => [rec.bb[0] + q[0] / k, rec.bb[3] - q[1] / k]; let alt = 0;   // letra de 10 px = o mínimo da folha
+    const pdf = { setFont() {}, setFontSize(pt) { alt = pt / PT(1); }, getTextWidth: t => med(t, alt / g) * g }, segs = c => rec.linhas.filter(l => c.includes(l.cat) && visCat(vis, l.cat)).flatMap(l => l.segs.map(q => [X(q[0]), Y(q[1]), X(q[2]), Y(q[3])]));
+    const ts = rec.textos.filter(t => t.k === 'nome').map(t => { const alt = Math.max(10, Math.min(15, t.h * s)) * g, c = [X(t.x), Y(t.y)], a = Math.round(t.rot * 180 / Math.PI), ss = t.t.split('\n'); return { t, nome: true, alt, ls: ss.map((s, i) => ({ s, a, c: Math.abs(a) === 90 ? [c[0] + (i - (ss.length - 1) / 2) * alt * 1.5, c[1]] : [c[0], c[1] + (i - (ss.length - 1) / 2) * alt * 1.5] })) }; }), antes = ts.map(t => t.ls);
+    acomodarNomes(pdf, ts, segs(['parede', 'pilar']), segs(['esquadria', 'outro']), Object.assign({ pecas: pecasNaFolha(rec, vis, X, Y) }, caixas(X, Y, g)), [-4, -4, X(rec.bb[2]) + 8, Y(rec.bb[1]) + 8], mesmo && ((a, b) => mesmo(volta(a), volta(b))));
+    return new Map(ts.filter((t, i) => t.ls !== antes[i]).map(t => { const n = t.ls.length, c = volta([t.ls.reduce((v, l) => v + l.c[0], 0) / n, t.ls.reduce((v, l) => v + l.c[1], 0) / n]); return [t.t, { x: c[0], y: c[1], px: t.alt / g, a: -t.ls[0].a * Math.PI / 180, ls: t.ls.map(l => l.s), fio: t.fio && [...volta(t.fio.slice(0, 2)), ...volta(t.fio.slice(2))] }]; }));
+  }
   function desenharTextos(pdf, ts, paredes, cor) {
     for (const t of ts) if (t.fio) { pdf.setDrawColor(cor != null ? cor : 30); pdf.setLineWidth(0.13); pdf.line(...t.fio); }
     for (const t of ts) for (const l of t.ls) { limparAtras(pdf, l, paredes); pdf.setFont('helvetica', t.nome ? 'bold' : 'normal'); pdf.setFontSize(PT(t.alt)); pdf.setTextColor(cor != null ? cor : t.nome ? 30 : 90); pdf.text(l.s, l.x, l.y, { align: 'center', angle: l.a }); } }
@@ -237,5 +246,5 @@
     };
   }
 
-  root.AB2Prancha = { chavePav, meio, localizacao, folha, orientar, alturaSelo, escalaQueCabe, margens, selo, desenharBase, prancha, MIN, PT_MIN, centrarGirado, telaPdf, VIS_PADRAO, FOLHAS, PT };
+  root.AB2Prancha = { chavePav, meio, localizacao, folha, orientar, alturaSelo, escalaQueCabe, margens, selo, desenharBase, prancha, MIN, PT_MIN, nomesNaTela, centrarGirado, telaPdf, VIS_PADRAO, FOLHAS, PT };
 })(typeof window !== 'undefined' ? window : globalThis);
