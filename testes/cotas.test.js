@@ -1,7 +1,7 @@
 /* Testes das cotas dos cômodos (As-built 2). Rodar: node --test testes/*.test.js */
 'use strict';
 const test = require('node:test'), assert = require('node:assert');
-require('../dxf-leitor.js'); require('../ab2-base.js'); require('../ab2-cotas.js');
+require('../dxf-leitor.js'); require('../ab2-base.js'); require('../ab2-cotas.js'); require('../ab2-editor.js');
 const B = globalThis.AB2Base, C = globalThis.AB2Cotas, G = require('./gerar-dxf.js');
 
 test('propor: medidas face a face dos cômodos do final 01, longe do nome do cômodo', () => {
@@ -24,8 +24,8 @@ test('propor: cada pedaço da área integrada, shaft e parede com porta; as cota
   const base = { bb: [-0.15, -0.15, 6.15, 5.15], linhas: [L('parede', [3.5, 1.8], [3.5, 3], [6, 3], [6, 5], [0, 5], [0, 0], [3.5, 0], [3.5, 1], [3.65, 1], [3.65, -0.15], [-0.15, -0.15], [-0.15, 5.15], [6.15, 5.15], [6.15, 2.85], [3.65, 2.85], [3.65, 1.8], [3.5, 1.8]),
     L('parede', [0, 4.8], [0.3, 4.8], [0.3, 5]), Object.assign(L('esquadria', ...arco), { peca: 1 }), Object.assign(L('esquadria', [3.65, 1], [4.45, 1]), { peca: 1 })], textos: [{ k: 'nome', t: 'ESTAR', x: 1.7, y: 1.5, h: 0.1 }, { k: 'nome', t: 'COZINHA', x: 5, y: 4.2, h: 0.1 }] };
   const P = [[-0.15, -0.15], [6.15, -0.15], [6.15, 5.15], [-0.15, 5.15]], segs = c => base.linhas.filter(l => l.cat === c).flatMap(l => l.pts.slice(1).map((q, i) => [...l.pts[i], ...q]));
-  const R = B.raster(base, 0.05), roda = ja => C.propor(R, P, segs('parede'), base.textos, B.dentro, segs('esquadria'), [arco], [], ja), cs = roda(), cm = c => C.valor(c).proj, de = n => cs.filter(c => c.amb === n).map(cm).sort((a, b) => a - b);
-  assert.deepStrictEqual(de('COZINHA'), [200, 250, 570, 600], 'a cozinha tem a profundidade, a parede dela e as larguras que vão até ela'); assert.deepStrictEqual(de('ESTAR'), [20, 30, 300, 350, 480, 500]);
+  const R = B.raster(base, 0.05), sh = { shafts: B.shafts(base) }, roda = ja => C.propor(R, P, segs('parede'), base.textos, B.dentro, segs('esquadria'), [arco], [], ja, false, sh), cs = roda(), cm = c => C.valor(c).proj, de = n => cs.filter(c => c.amb === n).map(cm).sort((a, b) => a - b);
+  assert.deepStrictEqual(de('COZINHA'), [200, 600], 'a cozinha tem a profundidade e a largura que vai até ela'); assert.deepStrictEqual(de('ESTAR'), [20, 30, 350, 500]); assert.deepStrictEqual(cs.filter(c => c.g === 's').map(cm).sort(), [20, 30], 'só o shaft leva a marca de shaft'); assert.ok(cs.every(c => c.g));
   assert.ok(!cs.some(c => [100, 120].includes(cm(c))), 'nenhuma cota termina na porta: a parede de 300 vai de canto a canto');
   // o número sai acima da linha (à esquerda, na vertical): em 1:50 ele não encosta na parede nem em outro número
   const centro = c => { const { p1, p2 } = C.linha(c), t = c.t || 0.5, deitada = Math.abs(p2[0] - p1[0]) > Math.abs(p2[1] - p1[1]); return [p1[0] + (p2[0] - p1[0]) * t - (deitada ? 0 : 0.115), p1[1] + (p2[1] - p1[1]) * t + (deitada ? 0.115 : 0)]; }, zs = cs.map(centro);
@@ -35,7 +35,7 @@ test('propor: cada pedaço da área integrada, shaft e parede com porta; as cota
   const velha = C.nova([3.5, 0.4], [0, 0.4], 0), manual = C.nova([1, 0], [1, 2.2], 0, 'minha'), gas = Object.assign(C.nova([0, 1], [3.5, 1], 0), { disc: 'gas' }), j = roda([velha, manual, gas]);
   assert.strictEqual(j.length, cs.length + 2); for (const c of [velha, manual, gas]) assert.ok(j.some(k => k.id === c.id), 'a cota que já existe fica'); assert.strictEqual(j.find(c => c.id === velha.id).amb, 'ESTAR');
   // arrumar: a proposta antiga muda de lugar com o mesmo id e a mesma medida; a feita à mão e a do gás ficam onde estão
-  const torta = Object.assign(C.nova([3.5, 0.03], [0, 0.03], 0), { t: 0.05 }), m0 = JSON.stringify([manual, gas]), arr = C.propor(R, P, segs('parede'), base.textos, B.dentro, segs('esquadria'), [arco], [], [torta, manual, gas], true), nv = arr.find(c => c.id === torta.id);
+  const torta = Object.assign(C.nova([3.5, 0.03], [0, 0.03], 0), { t: 0.05 }), m0 = JSON.stringify([manual, gas]), arr = C.propor(R, P, segs('parede'), base.textos, B.dentro, segs('esquadria'), [arco], [], [torta, manual, gas], true, sh), nv = arr.find(c => c.id === torta.id);
   assert.ok(nv && cm(nv) === 350 && nv.a[1] > 0.2, 'a cota colada na parede sai dela: ' + JSON.stringify(nv)); assert.strictEqual(JSON.stringify([manual, gas].map(c => arr.find(k => k.id === c.id))), m0);
   assert.deepStrictEqual(roda(j).map(c => c.id).sort(), j.map(c => c.id).sort(), 'propor de novo não muda nada');
 });
@@ -82,4 +82,40 @@ test('nome do cômodo trocado: a cota passa a dizer o nome novo, com o mesmo id;
   const L = (...pts) => ({ cat: 'parede', pts }), nome = (t, x) => ({ k: 'nome', t, x, y: 1.5, h: 0.1 }), base = { bb: [0, 0, 6, 3], linhas: [L([0, 0], [6, 0], [6, 3], [0, 3], [0, 0]), L([3, 0], [3, 3])], textos: [] }, cs = [C.nova([0, 1], [3, 1], 0, 'BANHO 1'), C.nova([3, 1], [6, 1], 0, 'BANHO 2'), Object.assign(C.nova([3, 2], [6, 2], 0, 'BANHO 2'), { disc: 'gas' })], ids = cs.map(c => c.id);
   C.renomear(cs, B.raster(base, 0.05), [[0, 0], [6, 0], [6, 3], [0, 3]], [nome('BANHO\nSUÍTE', 1.5), nome('BANHO\nSOCIAL', 4.5)], [], B.dentro);
   assert.deepStrictEqual(cs.map(c => c.amb), ['BANHO SUÍTE', 'BANHO SOCIAL', 'BANHO 2']); assert.deepStrictEqual(cs.map(c => c.id), ids);
+});
+
+test('Principais e Completa: shaft só na completa; com medida, à mão ou sem marca sai nas duas', () => {
+  const c = (g, mais) => Object.assign(C.nova([0, 0], [1, 0], 0), g ? { g } : {}, mais), p = c('p'), s = c('s'), m = c('s'), mao = c('s', { mao: 1 }), sem = c(), velha = c(), med = { [m.id]: 98 }, cl = new Map([[velha.id, 'x']]), l = [p, s, m, mao, sem, velha];
+  assert.deepStrictEqual(l.map(k => C.sai(k, false, med, cl)), [true, true, true, true, true, false]); assert.deepStrictEqual(l.map(k => C.sai(k, true, med, cl)), [true, false, true, true, true, false]);
+  assert.ok(C.sai(velha, true, { [velha.id]: 0 }, cl), 'medida 0 também é medida');
+});
+
+test('propor: nada dentro da parede dupla, pilar não é cotado; o Arrumar tira as antigas e guarda as com medida', () => {
+  // quarto de 4 x 3 com a parede de cima dupla (vão de 45 cm sem porta) e um pilar saliente de 60 x 20
+  const L = (cat, ...pts) => ({ cat, pts }), sala = [[0, 0], [4, 0], [4, 3], [2.6, 3], [2.6, 2.8], [2, 2.8], [2, 3], [0, 3], [0, 0]], base = { bb: [-0.15, -0.15, 4.15, 3.75], linhas: [L('parede', ...sala), L('parede', [0, 3.15], [4, 3.15], [4, 3.6], [0, 3.6], [0, 3.15]), L('parede', [-0.15, -0.15], [4.15, -0.15], [4.15, 3.75], [-0.15, 3.75], [-0.15, -0.15]), Object.assign(L('pilar', [2.02, 2.82], [2.58, 2.82], [2.58, 3.13], [2.02, 3.13], [2.02, 2.82]), { fechado: true })], textos: [{ k: 'nome', t: 'SALA', x: 1.2, y: 1.2, h: 0.1 }] };
+  const segs = base.linhas.flatMap(l => l.pts.slice(1).map((q, i) => [...l.pts[i], ...q])), R = B.raster(base, 0.05), P = [[-0.15, -0.15], [4.15, -0.15], [4.15, 3.75], [-0.15, 3.75]], roda = (ja, arr, medidas) => C.propor(R, P, segs, base.textos, B.dentro, [], [], [], ja, arr, { shafts: B.shafts(base), medidas }), cm = c => C.valor(c).proj;
+  assert.deepStrictEqual(roda().map(cm).sort(), [300, 400]);
+  const vao = C.nova([1, 3.15], [1, 3.6], 0), pilar = C.nova([2, 2.8], [2.6, 2.8], -0.2), vao2 = C.nova([3, 3.15], [3, 3.6], 0), arr = roda([vao, pilar], true, new Set([pilar.id]));
+  assert.ok(!arr.includes(vao) && arr.includes(pilar), 'sai a do vão; a do pilar tem medida e fica'); assert.strictEqual(arr.length, 3); assert.ok(roda([vao2]).includes(vao2), 'Propor não tira nada');
+});
+
+test('meio centímetro arredonda igual, mesmo com o ruído das coordenadas', () => {
+  for (const L of [5.365, 5.36495, 5.36505]) assert.strictEqual(C.valor(C.nova([0, 0], [L, 0], 0)).proj, 537); assert.strictEqual(C.valor(C.nova([0, 0], [5.364, 0], 0)).proj, 536);
+});
+
+test('parede movida: a ponta da cota vai com a face, com o mesmo id; Arrumar em planta antiga troca a velha, sem dobrar', () => {
+  // dois quartos de 3 x 3 e uma parede de 10 cm entre eles, em x = 3
+  const E = globalThis.AB2Editor, seg = (id, ...v) => ({ id, cat: 'parede', a: [v[0], v[1]], b: [v[2], v[3]] }), d = { ger: 1, linhas: [seg('e', 0, 0, 0, 3), seg('f1', 3, 0, 3, 3), seg('f2', 3.1, 0, 3.1, 3), seg('dd', 6.1, 0, 6.1, 3), seg('b1', 0, 0, 3, 0), seg('b2', 3.1, 0, 6.1, 0), seg('c1', 0, 3, 3, 3), seg('c2', 3.1, 3, 6.1, 3)], pecas: [], textos: [], cheios: [] };
+  const esq = C.nova([0, 1], [3, 1], 0), dir = C.nova([6.1, 1], [3.1, 1], 0), alta = C.nova([1, 0], [1, 3], 0), cm = c => C.valor(c).proj, cs = [esq, dir, alta], velhas = JSON.parse(JSON.stringify(cs)), antes = E.retratar(d);
+  E.mover(d, ['f1', 'f2'], 0.1, 0); const r = C.acompanhar(antes, d, cs);
+  assert.deepStrictEqual(cs.map(cm), [310, 290, 300]); assert.deepStrictEqual(cs.map(c => c.id), velhas.map(c => c.id)); assert.strictEqual(r.n, 2); assert.strictEqual(r.duvida.length, 0);
+  assert.strictEqual(C.valor(esq, { medidas: { [esq.id]: 309 } }).real, 309, 'a medida feita continua'); assert.strictEqual(C.soltas(d, cs).length, 0);
+  // chapa do shaft (as duas pontas na mesma face) anda para o lado; linha partida em que só um pedaço andou: dúvida, não chuta
+  const s = { ger: 1, pecas: [], textos: [], linhas: [seg('x', 0, 0, 1, 0), seg('y', 1, 0, 1, 2), seg('y2', 1, 2, 1, 4)] }, sh = C.nova([0, 0], [1, 0], 0.25), z = C.nova([0, 2], [1, 2], 0), as = E.retratar(s); E.mover(s, ['x'], 0, 0.05); E.mover(s, ['y'], 0.2, 0);
+  const q = C.acompanhar(as, s, [sh, z]); assert.deepStrictEqual([sh.a, sh.b], [[0, 0.05], [1.2, 0.05]]); assert.deepStrictEqual(q.duvida, [z]);
+  // planta gravada antes disso: as cotas ficaram nas faces velhas
+  const base = { bb: [-0.1, -0.1, 6.2, 3.1], linhas: d.linhas.map(l => ({ cat: 'parede', pts: [l.a, l.b] })).concat({ cat: 'parede', pts: [[-0.1, -0.1], [6.2, -0.1], [6.2, 3.1], [-0.1, 3.1], [-0.1, -0.1]] }), textos: [{ k: 'nome', t: 'SUÍTE', x: 1.5, y: 1.5, h: 0.1 }, { k: 'nome', t: 'ESTAR', x: 4.6, y: 1.5, h: 0.1 }] }, segs = base.linhas.flatMap(l => l.pts.slice(1).map((v, i) => [...l.pts[i], ...v]));
+  const roda = (ja, arr) => C.propor(B.raster(base, 0.05), [[-0.1, -0.1], [6.2, -0.1], [6.2, 3.1], [-0.1, 3.1]], segs, base.textos, B.dentro, [], [], [], ja, arr, { medidas: new Set([velhas[0].id]) }), nv = roda(JSON.parse(JSON.stringify(velhas)), true);
+  assert.deepStrictEqual(nv.map(cm).sort(), [290, 300, 300, 310]); assert.deepStrictEqual(velhas.map(v => cm(nv.find(c => c.id === v.id))), [310, 290, 300], 'a mesma cota (e a medida dela) na face nova');
+  assert.strictEqual(roda(JSON.parse(JSON.stringify(velhas))).length, 4, 'Propor também não dobra');
 });
