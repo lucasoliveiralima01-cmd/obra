@@ -483,7 +483,7 @@ function desenharPecas(pdf, X, Y, f, u, tubos) { if (tubos.some(t => !t.disc)) {
   for (const t of tubos) for (const v of t.sobe || []) { const q = DI_.naLinha(ptsTubo(t, f), v); if (q) DI_.desenharSobe(pdf, X(q[0]), Y(q[1]), DI_.corTubo(t), u); } }
 function desenharTubos(c, f, tubos) { tubos = tubos.filter(t => t.pts.length > 1); if (!tubos.length) return;
   for (const t of tubos) { const sel = S.aba === 'base' && ED.sel.has(t.id);
-    c.strokeStyle = sel ? tok('--sel') : rgb(DI_.corTubo(t)); c.lineWidth = sel ? 4 : 3; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath(); ptsTubo(t, f).forEach((q, i) => i ? c.lineTo(SX(q[0]), SY(q[1])) : c.moveTo(SX(q[0]), SY(q[1]))); c.stroke(); }
+    c.strokeStyle = sel ? tok('--sel') : rgb(DI_.corTubo(t)); c.lineWidth = sel ? 4 : t.disc === 'hidraulica' ? 1.8 : 3; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath(); ptsTubo(t, f).forEach((q, i) => i ? c.lineTo(SX(q[0]), SY(q[1])) : c.moveTo(SX(q[0]), SY(q[1]))); c.stroke(); }
   c.save(); desenharPecas(PR.telaPdf(c, 1), SX, SY, f, Math.max(3.5, Math.min(9, S.view.s * 0.035)), tubos); c.restore(); }
 function desenharTubosPdf(pdf, X, Y, f, tubos) { pdf.setLineWidth(0.5); for (const t of tubos) { pdf.setDrawColor(...DI_.corTubo(t)); const q = ptsTubo(t, f); for (let i = 1; i < q.length; i++) pdf.line(X(q[i - 1][0]), Y(q[i - 1][1]), X(q[i][0]), Y(q[i][1])); } desenharPecas(pdf, X, Y, f, 0.9, tubos); }
 const segsTubos = tubos => tubos.flatMap(t => t.pts.slice(1).map((q, i) => [...t.pts[i], ...q]));
@@ -870,7 +870,7 @@ function itensCampo(f, u, cam) {
   const cota = (c, nome) => ({ id: c.id, k: 'm|' + c.id, tipo: 'cota', geo: [c.a, c.b], nome, proj: CT_.valor(c).proj, real: (u.medidas || {})[c.id] });
   if (cam === 'cotas') return cotasArq(f).map(c => cota(c, c.amb || 'Cota'));
   const cg = cotasDisc(f, cam).map((c, i) => cota(c, 'Cota da tubulação ' + (i + 1)));
-  return cg.concat(pontosDe(cam, f, u).filter(p => p.h != null || S.editPts).map(p => ({ id: p.id, geo: [[p.x, p.y]], nome: (p.novo ? 'Novo: ' : '') + (AP_.SIMB[p.k] || AP_.SIMB.terminal)[1] + (p.circ ? ', circ. ' + (p.circ.length > 14 ? p.circ.slice(0, 12).replace(/,\s*[^,]*$/, '') + '…' : p.circ) : ''), sub: p.conteudo, proj: p.h, real: (u.alturas || {})[p.id] != null ? u.alturas[p.id] : p.novo ? p.h : undefined, k: 'a|' + p.id, ponto: p })));
+  return cg.concat(pontosDe(cam, f, u).filter(p => p.h != null || S.editPts).map(p => ({ id: p.id, geo: [[p.x, p.y]], nome: (p.novo ? 'Novo: ' : '') + (AP_.SIMB[p.k] || AP_.SIMB.terminal)[1] + (p.circ && /^\d/.test(p.circ) ? ', circ. ' + (p.circ.length > 14 ? p.circ.slice(0, 12).replace(/,\s*[^,]*$/, '') + '…' : p.circ) : ''), sub: p.conteudo, proj: p.h, real: (u.alturas || {})[p.id] != null ? u.alturas[p.id] : p.novo ? p.h : undefined, k: 'a|' + p.id, ponto: p })));
 }
 // edições de posição do apartamento (modo restrito): u.ed[disciplina] = {mov, apag, novos}; o projeto não muda
 const pontosDe = (k, f, u) => DI_.aplicarEdicoes(DI_.pontosDisc(S.tipo, k).filter(p => p.final === f.final), u && u.ed && u.ed[k]);
