@@ -488,7 +488,8 @@
       const vao = (b, o) => { const x = Math.abs(o.u[0]) * o.ru + Math.abs(o.v[0]) * o.rv, y = Math.abs(o.u[1]) * o.ru + Math.abs(o.v[1]) * o.rv; return Math.hypot(Math.max(b[0] - o.c[0] - x, 0, o.c[0] - x - b[2]), Math.max(b[1] - o.c[1] - y, 0, o.c[1] - y - b[3])); }, trocado = b => { const d = vao(b, r); return rot.some(o => o !== r && vao(b, o) < d + 0.5); };
       let best = null; const du = (Math.abs(r.u[0]) * w + Math.abs(r.u[1]) * H) / 2, dv = (Math.abs(r.v[0]) * w + Math.abs(r.v[1]) * H) / 2;
       const tenta = (a, b, custo) => { const c = [r.c[0] + r.u[0] * a + r.v[0] * b, r.c[1] + r.u[1] * a + r.v[1] * b], bx = [c[0] - w / 2 - 0.3, c[1] - H / 2 - 0.3, c[0] + w / 2 + 0.3, c[1] + H / 2 + 0.3];
-        const n = custo + (trocado(bx) ? 3 : 0) + 4 * bate(bx) + (evitar ? segs.reduce((t, s) => t + dentroDe(s, bx), 0) : 0); if (!best || n < best.n - 1e-6) best = { n, c, bx, longe: Math.max(0, Math.abs(a) - r.ru - du, Math.abs(b) - r.rv - dv) }; };
+        const lg = Math.max(0, Math.abs(a) - r.ru - du, Math.abs(b) - r.rv - dv), fio = lg > 2.5 * (cor0 ? kk : 1) ? [r.c[0], r.c[1], Math.max(bx[0], Math.min(bx[2], r.c[0])), Math.max(bx[1], Math.min(bx[3], r.c[1]))] : null;   // o fio até o número também não passa por cima do nome do cômodo
+        const n = custo + (trocado(bx) ? 3 : 0) + (fio ? (cheio || []).reduce((t, q) => t + 3 * dentroDe(fio, q), 0) : 0) + 4 * bate(bx) + (evitar ? segs.reduce((t, s) => t + dentroDe(s, bx), 0) : 0); if (!best || n < best.n - 1e-6) best = { n, c, bx, longe: lg }; };
       const passo = H * 0.8; for (const e of [0, 1, 2, 3, 4, 5, 6]) { if (best && best.n < e * 0.8) break;
         tenta(r.ru + gap + du + e * passo, 0, e * 0.8 + (r.frente ? 0 : 0.7)); for (const s of [1, -1]) for (const t of [0, 1, -1, 2, -2, 3, -3]) tenta(t * passo, s * (r.rv + gap + dv + e * passo), e * 0.8 + Math.abs(t) * 0.5 + (r.frente ? 3 : 0)); }
       ocup.push(best.bx); soma += best.n; out.push({ r, p, tx, best, mudou, tr: trocado(best.bx) }); } ocup.length = oc0; return { soma, out }; };
@@ -535,5 +536,5 @@
     return yy + 2 + ln.length * 3.6 - y;
   }
 
-  root.AB2Disc = { disciplinaDe, pontasFora, desenharQuebra, naOrdem, pontosDisc, btu, cadeias, planificar, tubosClima, tubosGas, tubosHid, drenosDe, sistema, tubosDe, porTubos, NOMES, SIMB_CLIMA, climaDoNivel, COR_PERS, COR_CLIMA, SERV, corTubo, naLinha, desenharSobe, legendaTubos, desviarNomes, maquina, silhueta, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, PISOS, acertarAlturas, acertarGas, pilaresPorPav, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
+  root.AB2Disc = { disciplinaDe, pontasFora, desenharQuebra, naOrdem, pontosDisc, btu, cadeias, planificar, tubosClima, tubosGas, tubosHid, drenosDe, sistema, tubosDe, porTubos, NOMES, SIMB_CLIMA, climaDoNivel, COR_PERS, COR_CLIMA, SERV, corTubo, naLinha, desenharSobe, legendaTubos, desviarNomes, noCentro: CENTRO, maquina, silhueta, simbolo, segsParede, aplicarEdicoes, aoLongo, deslocamento, naParede, PISOS, acertarAlturas, acertarGas, pilaresPorPav, pilaresIfc, pilaresBase, inversa, aplicar, encaixar, sentido, importar, altura, desenharPontos, desenharLegenda };
 })(typeof window !== 'undefined' ? window : globalThis);
