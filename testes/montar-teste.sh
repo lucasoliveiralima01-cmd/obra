@@ -19,7 +19,7 @@ node testes/gerar-ifc.js >/dev/null && mkdir -p "$DEST/exemplos" && cp testes/ar
 echo "Site de teste em $DEST"
 # versão para publicar como artefato no Claude: o painel novo (As-built 2), sem banco (modo local)
 ART="$(dirname "$DEST")/artefato"; rm -rf "$ART"; mkdir -p "$ART/icones"
-cp "$DEST"/{app.js,estilo.css,teste-ambiente.js,dxf-leitor.js,ab2-base.js,ab2-prancha.js,ab2-editor.js,ab2-cotas.js,ifc-leitor.js,asbuilt-extrator.js,asbuilt-prancha.js,ab2-disc.js} "$ART"/; cp icones/asbuilt.svg "$ART/icones/"
-sed -e '/supabase-js@\|src="config.js"\|NUVEM_FERRAMENTA\|src="nuvem.js"/d' -e 's#<title>As-built · tipo</title>#<title>As-built · ambiente de teste</title>\n<meta name="claude:search" content="Ambiente de teste do novo painel de as-built de obra: carrega a planta de arquitetura em DXF do pavimento tipo, separa os apartamentos por final, liga e desliga peças e textos e gera a prancha em PDF no formato NBR. Os dados ficam só no navegador.">#' "$DEST/asbuilt2.html" > "$ART/index.html"
+cp "$DEST"/{app.js,estilo.css,teste-ambiente.js,dxf-leitor.js,ab2-base.js,ab2-prancha.js,ab2-editor.js,ab2-cotas.js,ifc-leitor.js,asbuilt-extrator.js,asbuilt-prancha.js,ab2-disc.js,ab2-campo.js,ab2-painel.js} "$ART"/; cp icones/asbuilt.svg "$ART/icones/"
+sed -e '/supabase-js@\|src="config.js"\|NUVEM_FERRAMENTA\|src="nuvem.js"/d' -e 's#<title>As-built</title>#<title>As-built, ambiente de teste</title>\n<meta name="claude:search" content="Ambiente de teste do novo painel de as-built de obra: carrega a planta de arquitetura em DXF do pavimento tipo, separa os apartamentos por final, liga e desliga peças e textos e gera a prancha em PDF no formato NBR. Os dados ficam só no navegador.">#' "$DEST/asbuilt2.html" > "$ART/index.html"
 node testes/gerar-dxf.js "$DEST/exemplos/exemplo-arq.dxf" >/dev/null
 echo "Artefato em $ART"

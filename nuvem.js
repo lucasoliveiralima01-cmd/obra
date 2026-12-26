@@ -45,10 +45,10 @@
   // personalizacao: Campo vê as que afetam os seus ofícios (para dar "Estou ciente")
   // ceramica e almox: Almoxarifado recebe material e registra entregas (só essas ferramentas)
   // conferencia (FVQ): só o Administrador
-  // asbuilt: Campo registra os desvios medidos; preparar o gabarito é da Engenharia (na página)
+  // asbuilt: quem prepara e quem mede é a Engenharia; Campo (pedreiro, servente) não usa
   const VE = { admin: ['risco', 'concretagem', 'fachada', 'pendencias', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'conferencia', 'asbuilt'], engenharia: ['risco', 'concretagem', 'fachada', 'pendencias', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'],
-    seguranca: ['risco', 'pendencias', 'planejamento'], campo: ['pendencias', 'personalizacao', 'planejamento', 'asbuilt'], consulta: ['risco', 'concretagem', 'fachada', 'pendencias', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'], almoxarifado: ['ceramica', 'almox', 'planejamento'] };
-  const EDITA = { admin: ['risco', 'concretagem', 'fachada', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'conferencia', 'asbuilt'], engenharia: ['risco', 'concretagem', 'fachada', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'], seguranca: ['risco'], campo: ['asbuilt'], consulta: [], almoxarifado: ['ceramica', 'almox'] };
+    seguranca: ['risco', 'pendencias', 'planejamento'], campo: ['pendencias', 'personalizacao', 'planejamento'], consulta: ['risco', 'concretagem', 'fachada', 'pendencias', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'], almoxarifado: ['ceramica', 'almox', 'planejamento'] };
+  const EDITA = { admin: ['risco', 'concretagem', 'fachada', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'conferencia', 'asbuilt'], engenharia: ['risco', 'concretagem', 'fachada', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'], seguranca: ['risco'], campo: [], consulta: [], almoxarifado: ['ceramica', 'almox'] };
   const podeVer = f => (VE[perfil] || []).includes(f);
   const podeEditar = f => (EDITA[perfil] || []).includes(f);
   const temObra = id => obrasLib === null || obrasLib.includes(id);
@@ -627,7 +627,7 @@
       catch (e) { tNome(primeira, 'Não foi possível salvar: ' + e.message); }
     };
   }
-  const rotQuem = () => pessoas.nome(usuario.email) + (perfil ? ' · ' + (PERFIS[perfil] || perfil) : '');
+  const rotQuem = () => pessoas.nome(usuario.email) + (perfil ? ', ' + (PERFIS[perfil] || perfil) : '');
   function atualizarQuem() {
     const q = document.getElementById('bQuem'); if (!q) return;
     q.textContent = rotQuem();
@@ -737,7 +737,14 @@
     else if (ev === 'SIGNED_OUT' && iniciou) location.reload();
   });
 
-  sb.auth.getSession().then(({ data }) => entrou(data.session)).catch(() => tLogin());
+  // sem sinal, o Supabase tenta renovar a sessão por uns 25 s e devolve "sem sessão": a página pedia a senha no meio da obra.
+  // Quem já entrou neste aparelho (acesso guardado) abre com a sessão guardada, na hora sem rede e em 3 s com sinal ruim; ela se
+  // renova sozinha quando a internet volta. Sessão encerrada ou negada pelo servidor já saiu do aparelho: aí pede a senha.
+  const guardada = () => { try { const s = JSON.parse(localStorage.getItem(sb.auth.storageKey));
+    return s && s.user && !precisaSenha && localStorage.getItem('mr_acesso_' + String(s.user.email).toLowerCase()) ? s : null; } catch (e) { return null; } };
+  let abriu = false; const abrir = s => { if (!abriu) { abriu = true; entrou(s); } };
+  if (guardada()) setTimeout(() => abrir(guardada()), navigator.onLine ? 3000 : 0);
+  sb.auth.getSession().then(({ data }) => abrir(data.session || guardada()), () => abrir(guardada()));
 
   function mostrarFalha(t) {
     const d = document.createElement('div');

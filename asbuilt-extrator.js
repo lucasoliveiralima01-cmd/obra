@@ -102,7 +102,7 @@
       let ct = limpaConteudo(refDe(e) || pn.tipo);
       if (t === 'interruptor' && !/interr|tecla/i.test(ct)) ct = 'Interruptor ' + ct.toLowerCase();
       else if (t === 'exaustor' && !/exaust/i.test(ct)) ct = 'Exaustor (' + ct.toLowerCase() + ')';
-      else if (t === 'dados' && !/rj45|dados|l[óo]gica/i.test(ct)) ct = 'Dados · ' + ct.replace(/^[A-Z0-9]+-P[ÇC]-/i, '').replace(/_/g, ' ');
+      else if (t === 'dados' && !/rj45|dados|l[óo]gica/i.test(ct)) ct = 'Dados: ' + ct.replace(/^[A-Z0-9]+-P[ÇC]-/i, '').replace(/_/g, ' ');
       pontos.push(Object.assign(base, { k: t, familia: pn.familia, nome: pn.tipo, conteudo: ct, circ: [...(circ.get(e.eid) || [])] }));
     });
     const perto = (a, b, d) => Math.hypot(a.x - b.x, a.y - b.y) < d && Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0) > -0.02;
@@ -111,7 +111,7 @@
       if (p) { p.caixa = cx.id; p.z0 = Math.min(p.z0, cx.z0); p.z1 = Math.max(p.z1, cx.z1); if (!p.apto && cx.apto) { p.apto = cx.apto; p.via = 'rede'; } continue; }
       const dim = ((cx.familia + ' ' + cx.nome).match(/(\d)\s*x\s*(\d)/) || []).slice(1, 3).join('x');
       const rot = { luz: 'Ponto de luz', passagem: 'Caixa de passagem', 'caixa-piso': 'Caixa de piso' }[cx.k] || 'Caixa';
-      pontos.push(Object.assign(cx, { conteudo: rot + (/octogonal/i.test(cx.familia) ? ' · caixa octogonal' : '') + (dim ? ' ' + dim : '') + (/drywall/i.test(cx.familia) ? ' (drywall)' : ''), circ: [...(circ.get(cx.eid) || [])] }));
+      pontos.push(Object.assign(cx, { conteudo: rot + (/octogonal/i.test(cx.familia) ? ', caixa octogonal' : '') + (dim ? ' ' + dim : '') + (/drywall/i.test(cx.familia) ? ' (drywall)' : ''), circ: [...(circ.get(cx.eid) || [])] }));
     }
     let soltos = 0;
     for (const m of comps) { let best = null, bd = 0.15; for (const p of pontos) { const d = Math.hypot(p.x - m.x, p.y - m.y) + Math.max(0, Math.max(p.z0, m.z0) - Math.min(p.z1, m.z1)); if (d < bd) { bd = d; best = p; } }
@@ -123,7 +123,7 @@
   /* ---------------- classificação: hidráulica e gás ---------------- */
   const bitola = n => { const m = String(n).match(/(\d+(?:[.,]\d+)?\s*\/\s*\d+|\d+(?:\.\d+\/\d+)?)\s*["”]/); return m ? m[1].replace(/\s/g, '') + '"' : ''; };
   function aparelhoDe(n) { const t = partesNome(n).tipo.replace(/^unmep\s*(-\s*)?/i, ''); const m = t.match(/^[A-Z]{2,5}\s*-\s*(.+)$/); let s = (m ? m[1] : t).replace(/\s*\d+$/, '').trim();
-    if (/peça gen/i.test(s) || !s || /^[\d\s/.,-]*$/.test(s)) s = partesNome(n).familia.replace(/^UnMEP_|^PH_(AF|AQ|ESG)_/gi, '').replace(/Peça Genérica.*$/i, '').replace(/_/g, ' ').trim();
+    if (/peça gen/i.test(s) || !s || /^[\d\s/.,-]*$/.test(s)) s = partesNome(n).familia.replace(/^(UnMEP_)?(PH_(AF|AQ|ESG)_)?/i, '').replace(/Peça Genérica.*$/i, '').replace(/_/g, ' ').trim();
     return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase().replace(/higienica/, 'higiênica'); }
   // classe de um elemento de hidráulica (null = não é ponto)
   function tipoHid(e, sis, livres, zRel) {
@@ -131,24 +131,23 @@
     if (/NAOUTILIZAR/i.test(n) || e.type === 'IFCFLOWSEGMENT') return null;
     const q = /AAQ|quente/i.test(s) || /_AQ_/.test(fam), esg = /esgoto|gordura/i.test(s) || /_ESG_/.test(fam), pluv = /pluv|DAC/i.test(s);
     if (/hidr[oô]metro/i.test(n)) return ['hidrometro', 'Hidrômetro ' + (q ? 'água quente' : 'água fria')];
-    if (/registro de gaveta/i.test(n)) return ['registro', 'Registro de gaveta ' + bitola(n) + (q ? ' · água quente' : ' · água fria')];
+    if (/registro de gaveta/i.test(n)) return ['registro', 'Registro de gaveta ' + bitola(n) + (q ? ', água quente' : ', água fria')];
     if (/monocomando|registro de press/i.test(n)) return ['registro', (/monocomando/i.test(n) ? 'Registro monocomando ' : 'Registro de pressão ') + bitola(n)];
-    if (/v[aá]lvula de esfera/i.test(n)) return ['registro', 'Válvula de esfera ' + bitola(n) + (q ? ' · água quente' : ' · água fria')];
+    if (/v[aá]lvula de esfera/i.test(n)) return ['registro', 'Válvula de esfera ' + bitola(n) + (q ? ', água quente' : ', água fria')];
     if (/caixa sifonada/i.test(n)) return ['caixa-sifonada', 'Caixa sifonada ' + (partesNome(n).familia.match(/\d+\s*x\s*\d+(\s*x\s*\d+)?/) || [''])[0].replace(/\s/g, '')];
     if (/caixa de gordura/i.test(n)) return ['caixa-sifonada', 'Caixa de gordura'];
     if (/ralo/i.test(n)) return ['ralo', /linear/i.test(n) ? 'Ralo linear' : 'Ralo'];
     if (e.type === 'IFCFLOWTERMINAL') { if (/ventila/i.test(s)) return null; return [esg ? 'esgoto' : q ? 'agua-quente' : 'agua', 'APARELHO']; }
     if (e.type !== 'IFCFLOWFITTING') return null;
-    if (pluv) return livres && zRel > 0.3 ? ['dreno', 'Dreno (ar-condicionado)'] : null;
+    if (pluv) return livres && zRel > 0.3 && /rosca/i.test(fam) ? ['dreno', 'Dreno (ar-condicionado)'] : null;
     if (esg && !/ventila/i.test(s)) return livres && zRel > 0.03 && zRel < 1.6 ? ['esgoto', 'Ponto de esgoto'] : null;
     if (/bucha de lat|rosca f[eê]mea|com rosca/i.test(fam)) return [q ? 'agua-quente' : 'agua', (q ? 'Água quente ' : 'Água fria ') + (bitola(n) || '')];
-    if (/_(cap|plug)\b|:cap|cap:/i.test(fam) && zRel > 0.03) return [q ? 'agua-quente' : 'agua', (q ? 'Água quente' : 'Água fria') + ' · espera com cap'];
     return null;
   }
   function tipoGas(e, sis) {
     const n = e.name, s = [...(sis || [])].join(' ');
     if (e.type === 'IFCFLOWSEGMENT') return null;
-    if (/ventila/i.test(s) || /grelha|terminal tipo/i.test(n)) return /grelha|terminal/i.test(n) ? ['ventilacao', /grelha/i.test(n) ? 'Grelha de ventilação' : 'Terminal de exaustão'] : null;
+    if (/ventila/i.test(s) || /grelha|terminal tipo/i.test(n)) return /grelha|terminal/i.test(n) ? ['ventilacao', /grelha/i.test(n) ? 'Grelha de ventilação' + (/forro/i.test(n) ? ' no forro' : '') : 'Terminal de exaustão'] : null;
     if (/medidor/i.test(n) && !/abrigo/i.test(n)) return ['medidor', 'Medidor de gás ' + (partesNome(n).familia.match(/G\s*\d+(?:[.,]\d+)?/i) || [''])[0]];
     if (/regulador/i.test(n)) return ['regulador', 'Regulador de pressão'];
     if (/v[aá]lvula|registro/i.test(n)) return ['registro-gas', 'Registro de gás ' + bitola(n)];
@@ -164,11 +163,11 @@
       const p = { id: e.gid, k: t[0], x: r3(c[0] + oD[0]), y: r3(c[1] + oD[1]), z0: r3(e.bb[2] + oD[2]), z1: r3(e.bb[5] + oD[2]), familia: pn.familia, nome: pn.tipo, conteudo: t[1].trim(), circ: [...(sis || [])].map(nomeSistema), apto: null, via: null };
       if (t[1] === 'APARELHO') { p.aparelho = aparelhoDe(e.name); terminais.push(p); } else pontos.push(p);
     }
-    // aparelhos (peças genéricas): dão nome à saída mais perto; sem saída perto, viram ponto
+    // aparelhos (peças genéricas): dão nome à saída mais perto; sem saída perto, viram ponto. A do piso (bacia) não toma a saída da parede (ducha higiênica)
     for (const t of terminais) { let best = null, bd = t.k === 'esgoto' ? 0.6 : 0.4;
-      for (const p of pontos) { if (p.aparelho || (t.k === 'esgoto' ? p.k !== 'esgoto' : p.k !== t.k)) continue; const d = Math.hypot(p.x - t.x, p.y - t.y); if (d < bd) { bd = d; best = p; } }
-      if (best) { best.aparelho = t.aparelho; best.conteudo = best.conteudo.replace(/\s*$/, '') + ' · ' + t.aparelho; }
-      else pontos.push(Object.assign(t, { conteudo: (t.k === 'esgoto' ? 'Esgoto' : t.k === 'agua-quente' ? 'Água quente' : 'Água fria') + ' · ' + t.aparelho })); }
+      for (const p of pontos) { if (p.aparelho || (t.k === 'esgoto' ? p.k !== 'esgoto' : p.k !== t.k || t.z0 - nivel.elev < 0.15 && p.z0 - t.z1 > 0.2)) continue; const d = Math.hypot(p.x - t.x, p.y - t.y); if (d < bd) { bd = d; best = p; } }
+      if (best) { best.aparelho = t.aparelho; best.conteudo = best.conteudo.replace(/\s*$/, '') + ', ' + t.aparelho; }
+      else pontos.push(Object.assign(t, { conteudo: (t.k === 'esgoto' ? 'Esgoto' : t.k === 'agua-quente' ? 'Água quente' : 'Água fria') + ', ' + t.aparelho })); }
     // saídas repetidas no mesmo lugar (joelho + tê da mesma saída): fica uma
     const out = []; for (const p of pontos) { if (out.some(o => o.k === p.k && Math.hypot(o.x - p.x, o.y - p.y) < 0.03 && Math.abs(o.z0 - p.z0) < 0.05)) continue; out.push(p); }
     return { pontos: out };
