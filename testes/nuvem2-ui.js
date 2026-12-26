@@ -46,7 +46,7 @@ srv.listen(0, async () => {
     await ana.setInputFiles('#fDxf', path.join(SITE, 'exemplos', 'exemplo-arq.dxf')); await ana.waitForSelector('[data-fin]');
     if (await espera(() => REG.has('ab2/tipoA'), 'a planta não subiu para o banco')) console.log('planta no banco:', REG.get('ab2/tipoA').asset, (ARQ.get(REG.get('ab2/tipoA').asset).length / 1024).toFixed(0) + ' kB (gzip)');
     const dbAna = await ana.evaluate(() => indexedDB.databases().then(l => l.map(d => d.name)));
-    if (!dbAna.includes('asbuilt2:teste')) falha('a cópia deste aparelho não ficou separada por obra: ' + dbAna.join());
+    if (!dbAna.includes('asbuilt3:teste')) falha('a cópia deste aparelho não ficou separada por obra: ' + dbAna.join());
     // Consulta: recebe a planta, não vê Base nem Modelo e não grava nada
     const con = await aparelho('consulta', 'leitor'); await con.goto(url); await con.waitForSelector('#cVal', { timeout: 15000 });
     if (await con.isVisible('[data-aba=base]') || await con.isVisible('[data-aba=modelo]')) falha('a Consulta vê a Base ou o Modelo'); await con.context().close();

@@ -17,6 +17,10 @@ atualizar; primeira=$(retrato | md5sum)
 versao=$(sql -c "select versao from public.banco_versao"); espera=$(grep -oE "BANCO_ESPERADO = [0-9]+" admin.html | grep -oE "[0-9]+")
 [ "$versao" = "$espera" ] || { echo "FALHOU: o banco.sql chega na versão $versao, mas o admin.html espera a $espera"; exit 1; }
 atualizar >/dev/null; [ "$(retrato | md5sum)" = "$primeira" ] || { echo "FALHOU: rodar o banco.sql de novo mudou o banco"; exit 1; }
+# passo 39: zera só o as-built, com cópia na lixeira; os outros mapas ficam
+sql -c "update public.banco_versao set versao = 38; insert into public.registros (painel, colecao, id, dados) values ('asbuilt:z', 'ab2', 'tipoA', '{\"asset\": \"asbuilt/z/a\"}'), ('asbuilt:z', 'ab2u', '401', '{}'), ('risco:z', 'config', 'a', '{}')"
+atualizar >/dev/null; zerou=$(sql -c "select (select string_agg(painel, ',') from public.registros where painel like '%:z') || ' ' || (select painel || ' ' || jsonb_array_length(registros) from public.lixeira_paineis)")
+[ "$zerou" = "risco:z asbuilt:z 2" ] || { echo "FALHOU: zerar o as-built: $zerou"; exit 1; }
 # avisos: domingo de recesso, segunda da volta, Carnaval e sábado comum
 dias=$(sql -c "select string_agg(public.dia_de_aviso(d)::text, ' ' order by o) from unnest('{2027-01-03,2027-01-04,2027-02-09,2027-01-09}'::date[]) with ordinality t(d, o)")
 [ "$dias" = "false true false false" ] || { echo "FALHOU: dias de aviso: $dias"; exit 1; }

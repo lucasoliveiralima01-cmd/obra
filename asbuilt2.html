@@ -212,7 +212,7 @@ const B = window.AB2Base, PR = window.AB2Prancha, ED_ = window.AB2Editor, CT_ = 
 let X_ = null; const leitores = () => Promise.all([AppObra.lib('dxf-leitor.js'), AppObra.lib('ifc-leitor.js').then(() => AppObra.lib('asbuilt-extrator.js'))]).then(() => { X_ = window.AsBuiltExtrator; });
 
 /* armazenamento neste navegador (IndexedDB); sem ele, só na memória desta aba */
-let DBNOME = 'asbuilt2';   // com o banco online: uma cópia por obra ('asbuilt2:<obra>')
+let DBNOME = 'asbuilt2';   // com o banco online: uma cópia por obra ('asbuilt3:<obra>')
 const DB = (() => { let p = null; const mem = new Map();
   const abrir = () => p || (p = new Promise((ok, er) => { try { const r = indexedDB.open(DBNOME, 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => er(r.error); } catch (e) { er(e); } }));
   // o iPhone derruba a conexão com a página em segundo plano (a câmera aberta, por exemplo): abre outra e tenta de novo
@@ -309,11 +309,6 @@ async function puxar() { const n = NV.n;
   let mud = await puxarTipo(rt.exists && rt.data()) !== false;
   if (rm.exists && receberModelo(rm.data())) mud = true;
   if (juntarUnis(ru.docs).length) mud = true;
-  // primeira vez desta obra no banco: oferece a planta que já estava neste aparelho (modo sem banco)
-  if (!rt.exists && !S.tipo && podeEditar()) { const d = DBNOME; DBNOME = 'asbuilt2'; DB.fechar(); const velho = await DB.ler('tipoA'), vm = await DB.ler('modelo'), vu = await DB.ler('unidadesA'); DBNOME = d; DB.fechar();
-    if (velho && confirm('Esta obra ainda não tem planta no banco. Usar a planta e as medições que estão guardadas neste aparelho?')) {
-      S.modelo = vm || {}; S.unis = vu || {}; usarTipo(velho);
-      await salvarTipo(); await salvarModelo(); await DB.gravar('unidadesA', S.unis); marcar(null, Object.keys(S.unis)); mud = true; } }
   return mud; }
 // recarrega a tela com o que chegou do banco; no meio de uma digitação ou de um traço, espera terminar. Na Base, o zoom fica
 const ocupado = () => { const a = document.activeElement; return (a && /INPUT|TEXTAREA/.test(a.tagName) && a.value !== a.defaultValue && $('corpo').contains(a)) || (S.aba === 'campo' && S.dedo) || (S.aba === 'base' && (ED.arr || ED.pts.length)); };
@@ -1622,7 +1617,10 @@ function telaModelo() {
 
 (async () => {
   NV.n = window.NUVEM_PRONTA ? await window.NUVEM_PRONTA : null;   // null: sem banco (config.js vazio), tudo neste navegador
-  if (NV.n) { DBNOME = 'asbuilt2:' + NV.n.obraId; NV.pend = Object.assign(NV.pend, await DB.ler('pend')); NV.ref = await DB.ler('ref') || null;
+  if (NV.n) { DBNOME = 'asbuilt3:' + NV.n.obraId;
+    // o as-built recomeçou do zero em 26/12/2026 (Passo 39 do banco): a cópia antiga deste aparelho sai, senão voltaria ao banco
+    for (const d of ['asbuilt2', 'asbuilt2:' + NV.n.obraId]) { try { indexedDB.deleteDatabase(d); localStorage.removeItem('ab2-medir:' + d); } catch (e) {} }
+    NV.pend = Object.assign(NV.pend, await DB.ler('pend')); NV.ref = await DB.ler('ref') || null;
     if (!podeEditar()) { document.querySelectorAll('[data-aba=base],[data-aba=modelo]').forEach(b => b.hidden = true); S.aba = 'campo'; } }
   // engrenagem: só para quem edita; arquivo (exportar/importar) só sem banco, versões anteriores só com ele
   if (window.AppObra && AppObra.itemMenu && podeEditar()) for (const [r, f] of Object.entries(MENU)) if (NV.n ? !/\(arquivo\)/.test(r) : !/^Versões/.test(r)) AppObra.itemMenu(r, f);

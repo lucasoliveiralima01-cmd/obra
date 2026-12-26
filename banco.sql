@@ -1422,6 +1422,40 @@ $p38$;
 end $passo$;
 
 -- =====================================================================
+-- Passo 39: o as-built recomeça do zero (planta, modelo, medições e fotos), a pedido da Engenharia, com a versão nova.
+-- O que havia vai para a lixeira (Administração): dá para restaurar por 30 dias; depois a limpeza apaga os registros e os arquivos.
+-- =====================================================================
+do $passo$ begin
+  if (select versao from public.banco_versao) >= 39 then return; end if;
+  execute $p39$
+create or replace function public.admin_lixeira()
+returns table (tipo text, id text, obra text, titulo text, excluida_em timestamptz, excluida_por text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.eh_admin() then raise exception 'Só administradores.' using errcode = '42501'; end if;
+  return query
+    select 'obra'::text, o.id, o.id, o.nome, o.excluida_em, o.excluida_por from public.obras o where o.excluida_em is not null
+    union all
+    select 'pendencia'::text, p.id::text, p.obra, '#' || coalesce(p.numero::text, '?') || ' · ' || p.pavimento || ' · ' || p.tipo, p.excluida_em, p.excluida_por
+    from public.pendencias p where p.excluida_em is not null
+    union all
+    select 'painel'::text, l.id::text, split_part(l.painel, ':', 2),
+           case split_part(l.painel, ':', 1) when 'risco' then 'Mapa de Risco' when 'concretagem' then 'Mapa de Concretagem' when 'asbuilt' then 'As-built' else 'Mapa de Fachadas' end
+             || ' resetado (' || jsonb_array_length(l.registros) || ' itens)', l.excluida_em, l.excluida_por
+    from public.lixeira_paineis l
+    order by 5 desc;
+end $$;
+$p39$;
+  insert into public.lixeira_paineis (painel, registros, excluida_por)
+    select r.painel, jsonb_agg(to_jsonb(r)), 'sistema' from public.registros r where r.painel like 'asbuilt:%' group by r.painel;
+  insert into public.admin_log (por, alvo, acao, detalhe)
+    select 'sistema', split_part(r.painel, ':', 2), 'lixeira', 'asbuilt: mapa resetado (' || count(*) || ' item(ns) na lixeira)' from public.registros r where r.painel like 'asbuilt:%' group by r.painel;
+  delete from public.registros where painel like 'asbuilt:%';
+  update public.banco_versao set versao = 39, atualizado_em = now();
+  raise notice 'Passo 39 aplicado: as-built zerado (o anterior está na lixeira)';
+end $passo$;
+
+-- =====================================================================
 -- Conferência final
 -- =====================================================================
 do $fim$ begin
