@@ -362,11 +362,9 @@ function ligarMeuDia() {
   const box = $('meuDia'); if (!box) return;
   box.querySelectorAll('[data-md]').forEach(b => b.onclick = () => { mdAba = mdAba === b.dataset.md ? '' : b.dataset.md; box.innerHTML = meuDiaHtml(); ligarMeuDia(); });
 }
-// leitura em páginas de 1000 (o Supabase corta a resposta aí); q() monta a consulta de novo a cada página, com uma ordem fixa
-async function todas(q) { const out = []; for (let de = 0; ; de += 1000) { const { data, error } = await q().range(de, de + 999); if (error) return { error }; out.push(...(data || [])); if (!data || data.length < 1000) return { data: out }; } }
 // fachadas: por obra, quantas aplicações terminam a cura hoje e nos próximos 3 dias
 async function liberacoesFachada(hoje) {
-  const { data, error } = await todas(() => NV.cliente.from('registros').select('painel,colecao,id,camada:dados->>camada,data:dados->>data,nome:dados->>nome,cura:dados->>cura,ordem:dados->>ordem')
+  const { data, error } = await NV.todas(() => NV.cliente.from('registros').select('painel,colecao,id,camada:dados->>camada,data:dados->>data,nome:dados->>nome,cura:dados->>cura,ordem:dados->>ordem')
     .like('painel', 'fachada:%').in('colecao', ['camadas', 'aplicacoes']).order('painel').order('colecao').order('id'));
   if (error) return [];
   const soma = (d, n) => { const t = new Date(d + 'T12:00:00'); t.setDate(t.getDate() + n); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
@@ -396,7 +394,7 @@ async function carregarResumo() {
   if (NV.podeVer('concretagem')) tarefas.push((async () => { const { data, error } = await sb.rpc('rompimentos_resumo'); if (!error) ROMP = data || []; })());
   if (NV.podeVer('fachada')) tarefas.push((async () => { FACH = await liberacoesFachada(hoje); })());
   tarefas.push((async () => {
-    const { data, error } = await todas(() => sb.from('pendencias').select('id,obra,numero,status,pavimento,local_tipo,unidade,comodo,tipo,prioridade,seguranca,prazo,criado_por,responsavel').order('id'));
+    const { data, error } = await NV.todas(() => sb.from('pendencias').select('id,obra,numero,status,pavimento,local_tipo,unidade,comodo,tipo,prioridade,seguranca,prazo,criado_por,responsavel').order('id'));
     if (!error) PENDS = data || [];
     // funcionário de campo: o que foi escolhido para ele, ou sem ninguém escolhido (não as dos colegas)
     if (!error && NV.perfil === 'campo') { try { const eu = String(NV.usuario.email || '').toLowerCase();
@@ -409,8 +407,8 @@ async function carregarResumo() {
   })());
   // modificações: faltas de ciência (de todos, para a Engenharia; as dos meus ofícios, para Campo) e frentes previstas
   if (NV.podeVer('personalizacao')) tarefas.push((async () => {
-    const [lp, lf] = await Promise.all([todas(() => sb.from('personalizacoes').select('id,obra,numero,pavimento,unidade,titulo,status,itens,pers_ciencias(servico)').in('status', ['solicitada', 'aprovada', 'executada']).order('id')),
-      todas(() => sb.from('frentes').select('obra,servico,pavimento,previsto,liberada_em').is('liberada_em', null).not('previsto', 'is', null).order('obra'))]);
+    const [lp, lf] = await Promise.all([NV.todas(() => sb.from('personalizacoes').select('id,obra,numero,pavimento,unidade,titulo,status,itens,pers_ciencias(servico)').in('status', ['solicitada', 'aprovada', 'executada']).order('id')),
+      NV.todas(() => sb.from('frentes').select('obra,servico,pavimento,previsto,liberada_em').is('liberada_em', null).not('previsto', 'is', null).order('obra'))]);
     if (!lp.error) PERSZ = lp.data || []; if (!lf.error) FRENTESZ = lf.data || [];
     const meus = NV.oficios || [];
     for (const p of PERSZ) { const r = g(p.obra); r.pers = r.pers || { ativas: 0, faltas: 0, sol: 0 }; r.pers.ativas++; if (p.status === 'solicitada') r.pers.sol++;
@@ -418,7 +416,7 @@ async function carregarResumo() {
   })());
   // cerâmicas: pallets e caixas em estoque
   if (NV.podeVer('ceramica')) tarefas.push((async () => {
-    const [lp, lm] = await Promise.all([todas(() => sb.from('cer_pallets').select('id,obra,caixas,cer_produtos(pecas_cx)').order('id')), todas(() => sb.from('cer_movs').select('pallet,tipo,pecas').order('pallet'))]);
+    const [lp, lm] = await Promise.all([NV.todas(() => sb.from('cer_pallets').select('id,obra,caixas,cer_produtos(pecas_cx)').order('id')), NV.todas(() => sb.from('cer_movs').select('pallet,tipo,pecas').order('pallet'))]);
     if (!lp.error) { const sai = {}; for (const m of lm.data || []) sai[m.pallet] = (sai[m.pallet] || 0) + (m.tipo === 'entrega' || m.tipo === 'quebra' ? m.pecas : -m.pecas);
       for (const p of lp.data || []) { const pc = (p.cer_produtos && p.cer_produtos.pecas_cx) || 6, s = p.caixas * pc - (sai[p.id] || 0); const r = g(p.obra); r.cer = r.cer || { pallets: 0, cx: 0 };
         if (s > 0) { r.cer.pallets++; r.cer.cx += s / pc; } } }
@@ -434,7 +432,7 @@ async function carregarResumo() {
     if (!error) for (const x of data || []) g(x.obra).plan = x;
   })());
   if (!['campo', 'almoxarifado'].includes(NV.perfil)) tarefas.push((async () => {
-    const { data, error } = await todas(() => sb.from('registros').select('painel,colecao,id,data:dados->>data,rev:dados->>rev').in('colecao', ['concretagens', 'revisoes', 'areas', 'aplicacoes']).order('painel').order('colecao').order('id'));
+    const { data, error } = await NV.todas(() => sb.from('registros').select('painel,colecao,id,data:dados->>data,rev:dados->>rev').in('colecao', ['concretagens', 'revisoes', 'areas', 'aplicacoes']).order('painel').order('colecao').order('id'));
     if (!error) for (const x of data || []) { const [fe, ob] = String(x.painel).split(':'); if (!ob) continue; const r = g(ob);
       if (fe === 'concretagem' && x.colecao === 'concretagens') { r.conc = r.conc || { n: 0, ultima: '' }; r.conc.n++; if (x.data && x.data > r.conc.ultima) r.conc.ultima = x.data; }
       if (fe === 'fachada' && x.colecao === 'aplicacoes') { r.fach = r.fach || { n: 0, ultima: '' }; r.fach.n++; if (x.data && x.data > r.fach.ultima) r.fach.ultima = x.data; }

@@ -727,7 +727,7 @@
       // nomes antigos (as telas ainda usam): papel = edita a ferramenta desta página
       papel: ferramenta && ferramenta !== 'pendencias' ? (podeEditar(ferramenta) ? 'editor' : 'leitor') : papel,
       admin, cargo, disciplinas,
-      administracao, usuario, sair, cliente: sb };
+      administracao, usuario, sair, todas, cliente: sb };
     mostrarQuem(); ligarAoVivo();
     pronto(window.Nuvem);
   }
@@ -745,6 +745,9 @@
   let abriu = false; const abrir = s => { if (!abriu) { abriu = true; entrou(s); } };
   if (guardada()) setTimeout(() => abrir(guardada()), navigator.onLine ? 3000 : 0);
   sb.auth.getSession().then(({ data }) => abrir(data.session || guardada()), () => abrir(guardada()));
+
+  // leitura em páginas de 1000 (o Supabase corta a resposta aí); q() monta a consulta de novo a cada página, com uma ordem fixa
+  async function todas(q) { const out = []; for (let de = 0; ; de += 1000) { const { data, error } = await q().range(de, de + 999); if (error) return { error }; out.push(...(data || [])); if (!data || data.length < 1000) return { data: out }; } }
 
   function mostrarFalha(t) {
     const d = document.createElement('div');
