@@ -8,10 +8,13 @@ const nova = u => u.replace(/\/asbuilt2\.html(\?|$)/, (t, q) => '/novo/asbuilt2.
 const NUVEM = `(() => { const nada = new Proxy(function () {}, { get: (o, k) => k === 'then' ? ok => ok({ data: [], error: null }) : nada, apply: () => nada });
   const casca = { usuario: { email: 'ana@teste' }, perfil: 'engenharia', perfilNome: 'Engenharia', podeVer: () => true, podeEditar: () => true, cliente: nada, naoEnviadas: async () => 0, todas: async () => ({ data: [] }), pessoas: { nome: e => String(e).split('@')[0] } };
   const obras = { listar: async () => [{ id: 'teste', nome: 'Obra de teste' }], obter: async () => null };
+  if (!location.pathname.includes('/novo/')) return void (window.NUVEM_PRONTA = window.NUVEM_PRONTA || Promise.resolve(null));
   if (window.NUVEM_PRONTA) return void window.NUVEM_PRONTA.then(N => { for (const k in casca) if (!(k in N)) N[k] = casca[k]; if (N.papel !== 'editor') N.perfil = 'consulta'; N.obras = Object.assign({}, obras, N.obras); });
   const N = Object.assign({ obras }, casca); Object.defineProperty(window, 'NUVEM_PRONTA', { get: () => Promise.resolve(/asbuilt2-motor/.test(new Error().stack) ? null : N) }); })();`;
 chromium.launch = async o => { const nav = await abrir(o), ctxNovo = nav.newContext.bind(nav);
   nav.newContext = async op => { const c = await ctxNovo(op); await c.addInitScript(() => { try { localStorage['obra-tutorial'] = 'nao'; } catch (e) {} });
     if (!REAL) await c.route('**/nuvem.js', r => r.fulfill({ contentType: 'text/javascript', body: NUVEM }));
-    c.on('page', p => { const ir = p.goto.bind(p); p.goto = (u, x) => ir(nova(u), x); }); return c; };
+    c.on('page', p => { const ir = p.goto.bind(p); p.goto = (u, x) => ir(nova(u), x);
+      const ve = p.isVisible.bind(p); p.isVisible = (s, x) => ve(s === '.brand' ? '.miolo>.topo:visible,.cel-topo:visible' : s, x); });   // o alto da página, na casca
+    return c; };
   return nav; };
