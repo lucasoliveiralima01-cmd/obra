@@ -12,6 +12,7 @@
     'index',
     'almoxarifado',
     'ceramicas',
+    'pendencias',
   ];
   // páginas que só existem na nova: qual abre no lugar, na clássica
   const SO_NOVA = { apartamento: 'personalizacoes', andar: 'personalizacoes', painel: 'pendencias' };
