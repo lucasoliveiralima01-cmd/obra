@@ -158,9 +158,9 @@ let SUJO = false;
 /* ---------------- carregar ---------------- */
 async function carregar() {
   const [lp, uso] = await Promise.all([sb.from('pend_listas').select('tipo,valor,ordem,extra').order('ordem'),
-    sb.from('pendencias').select('obra,tipo,comodo,local_tipo,disciplina,pavimento,bloqueios')]);
-  if (lp.error) throw lp.error;
-  PADRAO = LO.deTabela(lp.data); USO = uso.error ? [] : (uso.data || []);
+    NV.todas(() => sb.from('pendencias').select('obra,tipo,comodo,local_tipo,disciplina,pavimento,bloqueios').order('id'))]);
+  if (lp.error) throw lp.error; if (uso.error) throw uso.error;   // sem o uso, um item usado pareceria livre para apagar
+  PADRAO = LO.deTabela(lp.data); USO = uso.data;
   if (OBRA) {
     let c = await sb.from('pend_config').select('pavimentos,regras,listas').eq('obra', OBRA).maybeSingle();
     if (c.error) { c = await sb.from('pend_config').select('pavimentos').eq('obra', OBRA).maybeSingle(); if (c.data) c.data.semColunas = true; }
@@ -474,12 +474,13 @@ function formCopiar() {
 let FUNC = null;       // null = tabela ainda não existe no banco
 let USO_FUNC = {};     // id do funcionário -> nº de pendências
 async function carregarFunc() {
-  const r = await sb.from('pend_funcionarios').select('*').order('nome');
+  const r = await NV.todas(() => sb.from('pend_funcionarios').select('*').order('nome').order('id'));
   if (r.error) { FUNC = null; return; }
   FUNC = r.data || [];
   USO_FUNC = {};
-  const p = await sb.from('pendencias').select('responsavel').not('responsavel', 'is', null);
-  if (!p.error) for (const x of p.data || []) USO_FUNC[x.responsavel] = (USO_FUNC[x.responsavel] || 0) + 1;
+  const p = await NV.todas(() => sb.from('pendencias').select('responsavel').not('responsavel', 'is', null).order('id'));
+  if (p.error) throw p.error;
+  for (const x of p.data || []) USO_FUNC[x.responsavel] = (USO_FUNC[x.responsavel] || 0) + 1;
 }
 const EQ = { proprio: 'Próprio', terceiro: 'Terceiro' };
 async function gravarFunc(f, msg) {
@@ -551,8 +552,9 @@ const limpar = arr => arr.map((x, i) => { const e = Object.assign({}, x.extra ||
 async function gravarTabela(tipos, fonte) {
   for (const t of tipos) {
     const linhas = limpar(fonte(t)).map(x => ({ tipo: t, valor: x.valor, ordem: x.ordem, extra: x.ativo ? x.extra : Object.assign({}, x.extra, { ativo: false }) }));
-    const { error: e1 } = await sb.from('pend_listas').delete().eq('tipo', t); if (e1) throw e1;
-    if (linhas.length) { const { error: e2 } = await sb.from('pend_listas').insert(linhas); if (e2) throw e2; }
+    // grava primeiro e só depois apaga o que saiu: se a conexão cair no meio, a lista não some
+    if (linhas.length) { const { error } = await sb.from('pend_listas').upsert(linhas); if (error) throw error; }
+    for (const x of PADRAO[t].filter(x => !linhas.some(l => l.valor === x.valor))) { const { error } = await sb.from('pend_listas').delete().eq('tipo', t).eq('valor', x.valor); if (error) throw error; }
   }
 }
 async function salvar() {
