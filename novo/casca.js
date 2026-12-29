@@ -230,7 +230,7 @@ function tutorial(pedido) {
     fala.querySelectorAll('[data-t]').forEach(b => b.onclick = () => b.dataset.t === 'p' ? fim() : ir(n + (b.dataset.t === 'v' ? -1 : 1)));
     lugar(); requestAnimationFrame(lugar); fala.querySelector('h2').focus({ preventScroll: true }); };
   d.addEventListener('cancel', ev => { ev.preventDefault(); fim(); });
-  d.addEventListener('keydown', ev => { if (ev.key === 'ArrowRight') ir(n + 1); else if (ev.key === 'ArrowLeft') ir(n - 1); });
+  d.addEventListener('keydown', ev => { if (ev.key === 'ArrowRight' || (ev.key === 'Enter' && !ev.target.closest('button'))) { ev.preventDefault(); ir(n + 1); } else if (ev.key === 'ArrowLeft') ir(n - 1); });
   window.addEventListener('resize', lugar); corpo.append(d); d.showModal(); ir(0);
 }
 // na primeira visita: espera a página desenhar o primeiro alvo e nada estar aberto por cima
