@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions: { contents: read }
+    strategy: { fail-fast: false, matrix: { parte: [1, 2, 3] } }   # as páginas das duas versões, divididas em três máquinas
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,7 +33,10 @@ jobs:
       - name: Navegador
         run: npm install --no-save --no-package-lock playwright && npx playwright install --with-deps chromium
       - name: Todas as páginas com cada cargo
-        run: node testes/telas-ui.js
+        run: PARTE=${{ matrix.parte }}/3 node testes/telas-ui.js
+      - name: Clássica e nova, com e sem sinal
+        if: always() && matrix.parte == 1
+        run: node testes/duas-versoes-ui.js
       - name: Casos de perda de dados
-        if: always()
+        if: always() && matrix.parte == 2
         run: node testes/perda-ui.js
