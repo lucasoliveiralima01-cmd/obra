@@ -114,8 +114,7 @@ dl.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px}.kv dt{
 .fsem .cb{flex:none;grid-template-columns:36mm repeat(var(--n),1fr);border-bottom:.6mm solid #000;padding-bottom:.3mm}.fsem .cb b{font:700 10.5pt/1.1 var(--f-titulo);padding-left:2mm}
 .fsem .e{font:700 1em/1.05 var(--f-titulo);padding-right:1.5mm;overflow-wrap:anywhere}
 .fsem .fx{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));row-gap:.35mm;padding:.25mm 0;height:100%;box-sizing:border-box;background:linear-gradient(90deg,#c9d3da .25mm,transparent 0) 0 0/calc(100%/var(--n)) 100%}
-.fsem .s{margin:0 .8mm 0 1mm;background:#e6e6e6;padding:0 1.3mm;display:flex;gap:1.4mm;align-items:center;border-radius:.6mm;min-width:0}.fsem .s b{font:700 calc(1em + 1pt)/1 var(--f-titulo);white-space:nowrap}.fsem .s span{flex:1;min-width:0;overflow-wrap:anywhere}
-.fsem .s.esq{justify-content:flex-end}.fsem .esq span{flex:none}
+.fsem .s{margin:0 .8mm 0 1mm;background:#e6e6e6;padding:0 1.3mm;display:flex;gap:1.4mm;align-items:center;border-radius:.6mm;min-width:0}.fsem .s b{font:700 calc(1em + 1pt)/1 var(--f-titulo);white-space:nowrap;margin-right:.6mm}.fsem .s span{flex:1;min-width:0;overflow-wrap:anywhere}
 .fsem i,.fsem em{font-style:normal;font-weight:700;padding:0 .8mm;border-radius:.5mm;line-height:1;white-space:nowrap}.fsem i{background:#fff;border:.3mm solid #000}.fsem em{background:#000;color:#fff;text-decoration:line-through}.fsem .s span i,.fsem .s span em{display:inline-block;margin:.3mm .8mm 0 0}
 .fsem footer{display:flex;justify-content:space-between;padding-top:.9mm;font-size:9pt;line-height:1.1}
 .femp{width:210mm;min-height:296.5mm;overflow:visible;padding:12mm 13mm 9mm;font-size:13pt;line-height:1.25}
