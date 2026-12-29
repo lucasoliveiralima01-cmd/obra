@@ -8,6 +8,7 @@
    ===================================================================== */
 (function () {
   'use strict';
+  const RAIZ = new URL('.', document.currentScript.src).pathname;   // pasta do site (novo/ usa este mesmo arquivo)
   const ehIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const instalado = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -247,12 +248,14 @@
   document.addEventListener('input', () => { mexeu = true; }, true);
   document.addEventListener('click', ev => { if (ev.target.type === 'file') mexeu = true; }, true);   // botão que abre a câmera por um campo escondido
   document.addEventListener('pointerdown', ev => { tocou = true; if (campo(ev.target)) mexeu = true; }, true);
+  // janela aberta (formulário, reinspeção, ficha…) ou conferência em andamento
+  function emUso() {
+    const ovl = document.getElementById('ovl'); if (ovl && !ovl.hidden) return true;
+    if (document.querySelector('.anot, dialog[open]')) return true;
+    try { return typeof window.paginaOcupada === 'function' && !!window.paginaOcupada(); } catch (e) { return true; }
+  }
   function podeRecarregar() {
-    if (mexeu || document.visibilityState !== 'visible') return false;
-    // janela aberta (formulário, reinspeção, ficha…): não recarrega por cima do que a pessoa está fazendo
-    const ovl = document.getElementById('ovl'); if (ovl && !ovl.hidden) return false;
-    if (document.querySelector('.anot, dialog[open]')) return false;
-    try { if (typeof window.paginaOcupada === 'function' && window.paginaOcupada()) return false; } catch (e) { return false; }
+    if (mexeu || document.visibilityState !== 'visible' || emUso()) return false;   // não recarrega por cima do que a pessoa está fazendo
     try { const k = 'app_recarga', u = +sessionStorage.getItem(k) || 0; if (Date.now() - u < 60000) return false; sessionStorage.setItem(k, String(Date.now())); } catch (e) {}
     return true;
   }
@@ -282,8 +285,8 @@
     const l = [...naVolta]; naVolta.clear(); l.forEach(f => { try { f(); } catch (e) { console.warn(e); } });
   });
 
-  window.AppObra = { ehIOS, instalado, registro: null, paraMenu, itemMenu, aplicarTema, pinca, lib, quandoVisivel };
-  if ('serviceWorker' in navigator) window.AppObra.registro = navigator.serviceWorker.register('sw.js').catch(e => { console.warn('sw', e); return null; });
+  window.AppObra = { ehIOS, instalado, registro: null, paraMenu, itemMenu, aplicarTema, pinca, lib, quandoVisivel, emUso };
+  if ('serviceWorker' in navigator) window.AppObra.registro = navigator.serviceWorker.register(RAIZ + 'sw.js', { scope: RAIZ }).catch(e => { console.warn('sw', e); return null; });
 
   function iniciar() {
     montarMenu(); botaoInstalar();
