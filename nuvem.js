@@ -42,19 +42,22 @@
   const hashInicial = location.hash || '';
 
   /* ---------------- perfis: o que cada um vê e edita ---------------- */
-  const PERFIS = { admin: 'Administrador', engenharia: 'Engenharia', seguranca: 'Segurança', campo: 'Campo', consulta: 'Consulta', almoxarifado: 'Almoxarifado' };
+  const PERFIS = { admin: 'Administrador', engenharia: 'Engenharia', producao: 'Produção', seguranca: 'Segurança', campo: 'Campo', consulta: 'Consulta', almoxarifado: 'Almoxarifado' };
   const FERR_NOMES = [['risco', 'Mapa de Risco'], ['concretagem', 'Mapa de Concretagem'], ['fachada', 'Mapa de Fachadas'], ['pendencias', 'Pendências'], ['personalizacao', 'Modificações'], ['ceramica', 'Cerâmicas'], ['almox', 'Almoxarifado'], ['planejamento', 'Planejamento'], ['conferencia', 'Conferências (FVQ)'], ['asbuilt', 'As-built']];
   // personalizacao: Campo vê as que afetam os seus ofícios (para dar "Estou ciente")
   // ceramica e almox: Almoxarifado recebe material e registra entregas (só essas ferramentas)
   // conferencia (FVQ): só o Administrador
   // asbuilt: quem prepara e quem mede é a Engenharia; Campo (pedreiro, servente) não usa
   const VE = { admin: ['risco', 'concretagem', 'fachada', 'pendencias', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'conferencia', 'asbuilt'], engenharia: ['risco', 'concretagem', 'fachada', 'pendencias', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'],
+    // producao: mestre e encarregado. Veem tudo da obra; nas Pendências registram, avaliam e corrigem, mas quem fecha é a Engenharia
+    producao: ['risco', 'concretagem', 'fachada', 'pendencias', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'],
     seguranca: ['risco', 'pendencias', 'planejamento'], campo: ['pendencias', 'personalizacao', 'planejamento'], consulta: ['risco', 'concretagem', 'fachada', 'pendencias', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'], almoxarifado: ['ceramica', 'almox', 'planejamento'] };
-  const EDITA = { admin: ['risco', 'concretagem', 'fachada', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'conferencia', 'asbuilt'], engenharia: ['risco', 'concretagem', 'fachada', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'], seguranca: ['risco'], campo: [], consulta: [], almoxarifado: ['ceramica', 'almox'] };
+  const EDITA = { admin: ['risco', 'concretagem', 'fachada', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'conferencia', 'asbuilt'], engenharia: ['risco', 'concretagem', 'fachada', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'], producao: [], seguranca: ['risco'], campo: [], consulta: [], almoxarifado: ['ceramica', 'almox'] };
   const podeVer = f => (VE[perfil] || []).includes(f);
   const podeEditar = f => (EDITA[perfil] || []).includes(f);
   const temObra = id => obrasLib === null || obrasLib.includes(id);
-  function aplicarPerfil(p, ofs, obs) {
+  function aplicarPerfil(p, ofs, obs, tit) {
+    titulo = tit || '';   // "Mestre", "Estagiário": só aparece na tela, não muda o que a pessoa pode
     perfil = PERFIS[p] ? p : 'consulta';
     admin = perfil === 'admin';
     papel = ['admin', 'engenharia', 'seguranca'].includes(perfil) ? 'editor' : 'leitor';
@@ -372,9 +375,9 @@
     },
     // perfil: 'admin' | 'engenharia' | 'seguranca' | 'campo' | 'consulta' | 'nenhum' (bloqueia);
     // ofícios e obras: null = mantém como está
-    async definirPerfil(email, perfil, oficios, obras) {
+    async definirPerfil(email, perfil, oficios, obras, titulo) {
       const { error } = await sb.rpc('admin_definir_perfil', { alvo: email, novo_perfil: perfil,
-        novos_oficios: oficios == null ? null : oficios, novas_obras: obras == null ? null : obras });
+        novos_oficios: oficios == null ? null : oficios, novas_obras: obras == null ? null : obras, ...(titulo === undefined ? {} : { novo_titulo: titulo }) });
       if (error) throw erro(error);
     },
     // versão do banco (null = banco sem o banco.sql)
@@ -647,7 +650,7 @@
       catch (e) { tNome(primeira, 'Não foi possível salvar: ' + e.message); }
     };
   }
-  const rotQuem = () => pessoas.nome(usuario.email) + (perfil ? ', ' + (PERFIS[perfil] || perfil) : '');
+  const rotQuem = () => pessoas.nome(usuario.email) + (perfil ? ', ' + (titulo || PERFIS[perfil] || perfil) : '');
   function atualizarQuem() {
     const q = document.getElementById('bQuem'); if (!q) return;
     q.textContent = rotQuem();
@@ -677,7 +680,7 @@
     // e confere no servidor por trás (se mudou, a página recarrega sozinha)
     let guardado = null; try { guardado = JSON.parse(localStorage.getItem(chave) || 'null'); } catch (e) {}
     if (guardado && guardado.perfil) {
-      aplicarPerfil(guardado.perfil, guardado.oficios, guardado.obras);
+      aplicarPerfil(guardado.perfil, guardado.oficios, guardado.obras, guardado.titulo);
       pessoas.usarGuardados();
       liberar();
       conferirPorTras(chave, guardado);
@@ -695,7 +698,7 @@
       // sem sinal: usa o último acesso confirmado neste aparelho (para registrar pendências na obra)
       let ult = null; try { ult = JSON.parse(localStorage.getItem(chave) || 'null'); } catch (e) {}
       if (semRede(error) && ult && ult.perfil) {
-        aplicarPerfil(ult.perfil, ult.oficios, ult.obras); offline = true;
+        aplicarPerfil(ult.perfil, ult.oficios, ult.obras, ult.titulo); offline = true;
         liberar(); return;
       }
       tLogin('Não foi possível verificar o acesso: ' + error.message); return;
@@ -709,9 +712,9 @@
       aplicarPerfil(adm ? 'admin' : cg === 'encarregado' ? 'campo' : cg || (p === 'editor' ? 'engenharia' : 'consulta'), ds, null);
     } else {
       if (!data || !data.perfil) { try { localStorage.removeItem(chave); } catch (e) {} tSemAcesso(); return; }
-      aplicarPerfil(data.perfil, data.oficios, data.obras);
+      aplicarPerfil(data.perfil, data.oficios, data.obras, data.titulo);
     }
-    try { localStorage.setItem(chave, JSON.stringify({ perfil, oficios: disciplinas, obras: obrasLib })); } catch (e) {}
+    try { localStorage.setItem(chave, JSON.stringify({ perfil, oficios: disciplinas, obras: obrasLib, titulo })); } catch (e) {}
     try { await pessoas.carregar(); } catch (e) {}
     let pulou = false; try { pulou = !!sessionStorage.getItem('mr_pulou_nome'); } catch (e) {}
     if (pessoas.disponivel() && !pessoas.temNome(usuario.email) && !pulou) { tNome(true); return; }
@@ -727,7 +730,7 @@
     }
     if (error) { if (semRede(error)) { offline = true; if (window.Nuvem) window.Nuvem.offline = true; } return; }
     if (!data || !data.perfil) { try { localStorage.removeItem(chave); } catch (e) {} location.reload(); return; }
-    const novo = { perfil: data.perfil, oficios: Array.isArray(data.oficios) ? data.oficios : [], obras: data.perfil === 'admin' || !Array.isArray(data.obras) ? null : data.obras };
+    const novo = { perfil: data.perfil, oficios: Array.isArray(data.oficios) ? data.oficios : [], obras: data.perfil === 'admin' || !Array.isArray(data.obras) ? null : data.obras, titulo: data.titulo || '' };
     const igual = JSON.stringify([novo.perfil, [...novo.oficios].sort(), novo.obras && [...novo.obras].sort()])
       === JSON.stringify([guardado.perfil, [...(guardado.oficios || [])].sort(), guardado.obras && [...guardado.obras].sort()]);
     try { localStorage.setItem(chave, JSON.stringify(novo)); } catch (e) {}
@@ -742,7 +745,7 @@
     iniciou = true; tela.hidden = true; tela.innerHTML = '';
     window.Nuvem = { db, assets, obras, pessoas, blobUrl, ferramenta, obraId, painel, offline,
       // perfil e o que ele permite
-      perfil, perfilNome: PERFIS[perfil] || perfil, PERFIS, oficios: disciplinas, obrasLiberadas: obrasLib,
+      perfil, perfilNome: titulo || PERFIS[perfil] || perfil, titulo, PERFIS, oficios: disciplinas, obrasLiberadas: obrasLib,
       podeVer, podeEditar, temObra,
       // nomes antigos (as telas ainda usam): papel = edita a ferramenta desta página
       papel: ferramenta && ferramenta !== 'pendencias' ? (podeEditar(ferramenta) ? 'editor' : 'leitor') : papel,

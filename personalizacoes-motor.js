@@ -39,6 +39,8 @@ const F = { q: '', pav: '', sit: 'ativas', falta: false };
 
 /* ---------------- quem pode o quê (o banco confere de novo) ---------------- */
 const edita = () => NV && ['admin', 'engenharia'].includes(NV.perfil);
+// Produção não edita, mas registra que a equipe foi avisada
+const registraCiencia = () => edita() || (NV && NV.perfil === 'producao');
 const meusOficios = () => (NV && (NV.oficios || NV.disciplinas)) || [];
 const ativos = t => LO.ativos(L[t] || []).map(x => x.valor);
 const nomeDe = e => NV && NV.pessoas ? NV.pessoas.nome(e) : String(e || 'alguém').split('@')[0];
@@ -47,9 +49,9 @@ const faltas = p => p.status === 'aprovada' ? (p.itens || []).filter(i => !cienc
 const cientes = (p, sv) => (p.pers_ciencias || []).filter(c => c.servico === sv);
 // cada pessoa da equipe confirma a sua: a ciência de um colega não vale por mim
 const estouCiente = (p, sv) => NOVO ? cientes(p, sv).some(c => c.por === String(NV.usuario.email || '').toLowerCase()) : !!ciencia(p, sv);
-const podeCiente = (p, i) => p.status === 'aprovada' && (edita() ? !ciencia(p, i.servico) : meusOficios().includes(i.oficio) && !estouCiente(p, i.servico));
-const minhaFalta = p => !edita() && (p.itens || []).some(i => podeCiente(p, i));
-const veTudo = () => edita() || NV.perfil === 'consulta';   // os outros só leem as modificações do próprio serviço
+const podeCiente = (p, i) => p.status === 'aprovada' && (registraCiencia() ? !ciencia(p, i.servico) : meusOficios().includes(i.oficio) && !estouCiente(p, i.servico));
+const minhaFalta = p => !registraCiencia() && (p.itens || []).some(i => podeCiente(p, i));
+const veTudo = () => registraCiencia() || NV.perfil === 'consulta';   // os outros só leem as modificações do próprio serviço
 const txtCientes = (p, sv) => cientes(p, sv).map(c => `${esc(nomeDe(c.por))} · ${fmtDH(c.em)}${c.obs ? ' · ' + esc(c.obs) : ''}`).join('; ');
 const ehPdf = a => /pdf/i.test(a.tipo || '') || /\.pdf$/i.test(a.nome || a.caminho || '');
 const tamTxt = n => !n ? '' : n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
@@ -142,7 +144,7 @@ function render() {
 
 function filtrar() {
   const sts = (SIT.find(s => s[0] === F.sit) || SIT[0])[2], q = F.q.trim().toLowerCase();
-  return PERS.filter(p => sts.includes(p.status) && (!F.pav || p.pavimento === F.pav) && (!F.falta || (edita() ? faltas(p).length : minhaFalta(p)))
+  return PERS.filter(p => sts.includes(p.status) && (!F.pav || p.pavimento === F.pav) && (!F.falta || (registraCiencia() ? faltas(p).length : minhaFalta(p)))
     && (!q || [p.numero ? '#' + p.numero : '', p.unidade, p.comodo, p.titulo, p.descricao, p.solicitante, ...(p.itens || []).map(i => i.servico + ' ' + i.oficio + ' ' + i.instrucao)].join(' ').toLowerCase().includes(q)));
 }
 function cardHtml(p) {
@@ -157,7 +159,7 @@ function cardHtml(p) {
 }
 function renderLista() {
   const vis = filtrar(), cnt = s => PERS.filter(p => s[2].includes(p.status)).length;
-  const nFalta = PERS.filter(p => edita() ? faltas(p).length : minhaFalta(p)).length;
+  const nFalta = PERS.filter(p => registraCiencia() ? faltas(p).length : minhaFalta(p)).length;
   const pavs = [...new Set(PERS.map(p => p.pavimento))].sort((a, b) => ordPav(a) - ordPav(b));
   const grupos = new Map(); vis.slice().sort((a, b) => ordPav(a.pavimento) - ordPav(b.pavimento) || String(a.unidade).localeCompare(String(b.unidade), 'pt', { numeric: true }) || (a.numero || 0) - (b.numero || 0))
     .forEach(p => { if (!grupos.has(p.pavimento)) grupos.set(p.pavimento, []); grupos.get(p.pavimento).push(p); });
@@ -165,7 +167,7 @@ function renderLista() {
       <label class="busca"><svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13 13l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><input id="fQ" type="search" placeholder="Buscar apto, serviço ou o que muda" value="${esc(F.q)}" aria-label="Buscar"></label>
       <select class="fsel${F.sit !== 'ativas' ? ' on' : ''}" id="fSit" aria-label="Situação">${SIT.map(s => `<option value="${s[0]}" ${F.sit === s[0] ? 'selected' : ''}>${s[1]} (${cnt(s)})</option>`).join('')}</select>
       <select class="fsel${F.pav ? ' on' : ''}" id="fPav" aria-label="Pavimento"><option value="">Todos os pavimentos</option>${pavs.map(n => `<option ${n === F.pav ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
-      <button type="button" class="chip" id="fFalta" aria-pressed="${F.falta}">${edita() ? 'Falta ciência' : 'Aguardando meu “ciente”'} <b>${nFalta}</b></button>
+      <button type="button" class="chip" id="fFalta" aria-pressed="${F.falta}">${registraCiencia() ? 'Falta ciência' : 'Aguardando meu “ciente”'} <b>${nFalta}</b></button>
     </div>
     ${vis.length ? [...grupos.entries()].map(([pav, L2]) => `<section class="grupo"><h2>${esc(pav)}</h2><div class="lista">${L2.map(cardHtml).join('')}</div></section>`).join('')
       : `<div class="vazio"><h3>${PERS.length ? 'Nenhuma modificação com estes filtros' : 'Nenhuma modificação registrada'}</h3><p class="muted" style="margin:0">${PERS.length ? 'Mude os filtros acima.' : edita() ? 'Registre aqui as modificações pedidas pelos compradores (ex.: fechar uma porta, mudar um ponto elétrico). As equipes de cada serviço afetado precisam confirmar que estão cientes antes de montar.' : 'Quando houver modificações que afetam o seu ofício, elas aparecem aqui.'}</p>${!PERS.length && edita() ? '<button class="btn" type="button" id="bNova2">+ Nova modificação</button>' : ''}</div>`}`;
@@ -284,7 +286,7 @@ function ficha(id, manter) {
   const prox = { solicitada: ['aprovada', 'Aprovar e avisar as equipes'], aprovada: ['executada', 'Marcar como executada'], executada: ['conferida', 'Conferir (feito conforme)'] }[p.status];
   openSheet('Modificação #' + (p.numero || '—'), `<div class="fi" style="display:grid;gap:14px">
     <div style="display:grid;gap:6px"><h2 class="fi-tit">${esc(p.titulo)}</h2><p class="fi-loc">${esc(rotLocal(p))}</p>
-      <div class="fi-meta"><span class="st st-${p.status}">${ST[p.status]}</span>${p.solicitante ? `<span>Pedido de: <b>${esc(p.solicitante)}</b></span>` : ''}<span>Registrada em ${fmtDH(p.criado_em)} por ${esc(nomeDe(p.criado_por))}</span></div>
+      <div class="fi-meta"><span class="st st-${p.status}">${ST[p.status]}</span>${p.solicitante && NV.perfil !== 'producao' ? `<span>Pedido de: <b>${esc(p.solicitante)}</b></span>` : ''}<span>Registrada em ${fmtDH(p.criado_em)} por ${esc(nomeDe(p.criado_por))}</span></div>
       ${p.descricao && !(p.itens || []).every(i => String(i.instrucao || '').trim() === p.descricao.trim()) ? `<div class="fi-desc">${textoBlocos(p.descricao, p)}</div>` : ''}</div>
     ${p.status === 'solicitada' ? '<div class="alerta info"><span class="ic">i</span><span><b>Aguardando aprovação da Engenharia.</b><small>As equipes só são avisadas depois de aprovada.</small></span></div>' : ''}
     <h4>Serviços afetados</h4>
@@ -292,7 +294,7 @@ function ficha(id, manter) {
       return `<div class="svc ${k}"><div class="h"><b>${esc(i.servico)}</b><span class="muted">equipe: ${esc(i.oficio || '—')}</span></div>
         ${i.instrucao ? `<div class="ins">${textoBlocos(i.instrucao, p)}</div>` : ''}
         <div class="ci ${k}">${c ? `✓ Ciente: ${txtCientes(p, i.servico)}${podeCiente(p, i) ? ` <button type="button" class="btn sm ok" data-ci="${esc(i.servico)}">Estou ciente</button>` : ''}${edita() ? ` <button type="button" class="lnk" data-desf="${esc(i.servico)}">desfazer</button>` : ''}`
-          : p.status === 'aprovada' ? `Falta a ciência da equipe${podeCiente(p, i) ? ` <button type="button" class="btn sm ${edita() ? 'ghost' : 'ok'}" data-ci="${esc(i.servico)}">${edita() ? 'Registrar que a equipe foi avisada' : 'Estou ciente'}</button>` : ''}` : '<span>A ciência é pedida depois da aprovação.</span>'}</div></div>`; }).join('')}
+          : p.status === 'aprovada' ? `Falta a ciência da equipe${podeCiente(p, i) ? ` <button type="button" class="btn sm ${registraCiencia() ? 'ghost' : 'ok'}" data-ci="${esc(i.servico)}">${registraCiencia() ? 'Registrar que a equipe foi avisada' : 'Estou ciente'}</button>` : ''}` : '<span>A ciência é pedida depois da aprovação.</span>'}</div></div>`; }).join('')}
     ${imgs.some(a => !/^image\//.test(a.tipo || '')) ? `<h4>Projetos</h4><div class="projs">${imgs.filter(a => !/^image\//.test(a.tipo || '')).map(a => `<button type="button" class="proj" data-abrir="${esc(a.caminho)}" data-nome="${esc(a.nome || '')}"><i>${ehPdf(a) ? 'PDF' : 'ARQ'}</i><span>${esc(a.nome || 'arquivo')}<small>${[tamTxt(a.tam), 'toque para abrir'].filter(Boolean).join(' · ')}</small></span><b>Abrir ›</b></button>`).join('')}</div>` : ''}
     ${imgs.some(a => /^image\//.test(a.tipo || '')) ? `<h4>Fotos e croquis</h4><div class="arqs">${imgs.filter(a => /^image\//.test(a.tipo || '')).map(a => `<span class="arq"><img data-zoom data-arq="${esc(a.caminho)}" alt="${esc(a.nome || 'imagem')}"></span>`).join('')}</div>` : ''}
     <p class="muted" style="margin:0">Alterada em ${fmtDH(p.atualizado_em)} por ${esc(nomeDe(p.atualizado_por))}</p></div>`,
@@ -302,9 +304,9 @@ function ficha(id, manter) {
   $('ovlB').querySelectorAll('[data-abrir]').forEach(b => b.onclick = () => abrirArq(b.dataset.abrir, b.dataset.nome));
   const msg = t => { $('dMsg').className = 'msg err'; $('dMsg').textContent = t; };
   $('ovlB').querySelectorAll('[data-ci]').forEach(b => b.onclick = async () => {
-    let obs = null; if (edita()) { obs = prompt('Quem da equipe foi avisado, e como? (ex.: “Mestre João, na reunião de segunda”)'); if (obs === null) return; if (!obs.trim()) { toast('Escreva quem foi avisado.'); return; } }
+    let obs = null; if (registraCiencia()) { obs = prompt('Quem da equipe foi avisado, e como? (ex.: “Mestre João, na reunião de segunda”)'); if (obs === null) return; if (!obs.trim()) { toast('Escreva quem foi avisado.'); return; } }
     b.disabled = true; const { error } = await sb.rpc('pers_ciente', { p_id: p.id, p_servico: b.dataset.ci, p_obs: obs });
-    if (error) { b.disabled = false; msg('Não foi possível: ' + erroMsg(error)); return; } toast(edita() ? 'Ciência registrada.' : 'Obrigado! Ciência registrada.'); await recarregar(); });
+    if (error) { b.disabled = false; msg('Não foi possível: ' + erroMsg(error)); return; } toast(registraCiencia() ? 'Ciência registrada.' : 'Obrigado! Ciência registrada.'); await recarregar(); });
   $('ovlB').querySelectorAll('[data-desf]').forEach(b => b.onclick = async () => { if (!confirm('Desfazer a ciência de ' + b.dataset.desf + '? A equipe vai precisar confirmar de novo.')) return;
     const { error } = await sb.rpc('pers_ciente_desfazer', { p_id: p.id, p_servico: b.dataset.desf }); if (error) { msg('Não foi possível: ' + erroMsg(error)); return; } await recarregar(); });
   const mudar = async (st, txt) => { const { data, error } = await sb.from('personalizacoes').update({ status: st }).eq('id', p.id).eq('atualizado_em', p.atualizado_em).select('id'); if (error) { msg('Não foi possível: ' + erroMsg(error)); return; }
