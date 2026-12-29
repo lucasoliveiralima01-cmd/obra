@@ -3056,8 +3056,8 @@ language sql stable security definer set search_path = public as $$
   from t join u on u.id = t.id group by t.id, t.final, t.ambiente, t.tot, t.b, t.proj having count(*) >= 3
 $$;
 revoke all on function public.cer_medido(text) from public, anon, authenticated;
--- a perda que dá exatamente aquelas peças
-create or replace function public.cer_perda_para(p_base numeric, p_pecas int) returns numeric language sql immutable as $$ select floor((p_pecas / p_base - 1) * 10000) / 100 $$;
+-- a perda, em número inteiro, que mais se aproxima daquelas peças
+create or replace function public.cer_perda_para(p_base numeric, p_pecas int) returns numeric language sql immutable as $$ select round((p_pecas / p_base - 1) * 100) $$;
 revoke all on function public.cer_perda_para(numeric, int) from public, anon, authenticated;
 create or replace function public.cer_pronto_aprende() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -3067,6 +3067,7 @@ begin
   for m in select * from public.cer_medido(new.obra) x where x.ambiente = new.ambiente and x.final = substring(trim(new.unidade) from '(\d{2})$') loop
     alvo := least(m.usado, floor(m.projeto * 1.15 + 1e-9)::int);
     pd := public.cer_perda_para(m.base, alvo);
+    if ceil(m.base * (1 + pd / 100) - 1e-9) > floor(m.projeto * 1.15 + 1e-9) then pd := pd - 1; end if;   -- arredondar não passa dos 15%
     if alvo > m.previsto and pd < 100 then
       update public.cer_estimativas set perda = pd,
         aprendido = jsonb_build_object('em', now(), 'de', coalesce((aprendido ->> 'de')::numeric, perda), 'para', pd, 'usado', m.usado, 'previsto', m.projeto, 'aptos', m.aptos) where id = m.estimativa;
@@ -3133,9 +3134,11 @@ begin
     end if;
     if (new.estado, new.motivo, new.obs) is distinct from (old.estado, old.motivo, old.obs) then
       new.historico := old.historico || jsonb_build_object('estado', old.estado, 'motivo', old.motivo, 'obs', old.obs, 'por', old.por, 'em', old.em);
-      new.por := eu; new.em := now();
+      new.por := eu; if new.em = old.em then new.em := now(); end if;
     else new.por := old.por; new.em := old.em; end if;
-  else new.por := eu; new.em := now(); new.historico := '[]'; end if;
+  else new.por := eu; new.historico := '[]'; end if;
+  -- marca feita sem sinal: vale a hora em que foi tocada, nunca no futuro nem antes do próprio dia
+  new.em := least(now(), greatest(coalesce(new.em, now()), new.dia::timestamp at time zone 'America/Sao_Paulo'));
   -- "Terminou" da própria Engenharia já vale; o do mestre espera a confirmação
   new.confirmado := new.estado = 'terminou' and case when mudou then eng when eng then new.confirmado else old.confirmado end;
   if not new.confirmado then new.confirmado_por := null; new.confirmado_em := null;
@@ -3324,7 +3327,7 @@ begin
          and pf <> 'almoxarifado' and (pf in ('admin', 'engenharia', 'producao', 'consulta') or public.pend_ve(p.obra, p.seguranca, p.disciplina, p.status, p.criado_por)) group by unidade)
   select jsonb_agg(jsonb_build_object('pavimento', pv.nome,
       'servicos', coalesce((select jsonb_agg(jsonb_build_object('servico', s.atividade, 'equipe', s.equipe)) from (select a.atividade, a.equipe from public.plan_atividades a
-        where a.obra = p_obra and a.ativa and not a.concluida and a.inicio <= hj and pv.nome = any(a.pavimentos) order by a.inicio desc, a.atividade limit 3) s), '[]'),
+        where a.obra = p_obra and a.ativa and not a.concluida and a.inicio <= date_trunc('week', hj)::date + 6 and pv.nome = any(a.pavimentos) order by a.inicio > hj, abs(a.inicio - hj), a.atividade limit 3) s), '[]'),
       'unidades', coalesce((select jsonb_agg(jsonb_build_object('unidade', u.un, 'modificado', md.unidade is not null, 'vencida', coalesce(pe.venc, false), 'pendencias', coalesce(pe.n, 0)) order by u.o)
         from jsonb_array_elements_text(pv.uns) with ordinality u(un, o) left join md on md.unidade = u.un left join pe on pe.unidade = u.un), '[]')) order by pv.ord desc) into z from pv;
   return r || jsonb_build_object('contagens', ct, 'predio', coalesce(z, '[]'));
