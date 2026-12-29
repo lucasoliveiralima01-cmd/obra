@@ -15,7 +15,8 @@ sql < testes/supabase-minimo.sql 2>/dev/null
 sed -E 's/^create extension if not exists (pg_net|pg_cron);//' banco-instalacao.sql | sql >/dev/null 2>&1 || { echo "FALHOU: banco-instalacao.sql"; exit 1; }
 atualizar; primeira=$(retrato | md5sum)
 versao=$(sql -c "select versao from public.banco_versao"); espera=$(grep -oE "BANCO_ESPERADO = [0-9]+" admin.html | grep -oE "[0-9]+")
-[ "$versao" = "$espera" ] || { echo "FALHOU: o banco.sql chega na versão $versao, mas o admin.html espera a $espera"; exit 1; }
+# o banco pode estar à frente (ele é publicado antes do site); o site à frente do banco, nunca
+[ "$versao" -ge "$espera" ] || { echo "FALHOU: o banco.sql chega na versão $versao, mas o admin.html espera a $espera"; exit 1; }
 atualizar >/dev/null; [ "$(retrato | md5sum)" = "$primeira" ] || { echo "FALHOU: rodar o banco.sql de novo mudou o banco"; exit 1; }
 # passo 39: zera só o as-built, com cópia na lixeira; os outros mapas ficam
 sql -c "update public.banco_versao set versao = 38; insert into public.registros (painel, colecao, id, dados) values ('asbuilt:z', 'ab2', 'tipoA', '{\"asset\": \"asbuilt/z/a\"}'), ('asbuilt:z', 'ab2u', '401', '{}'), ('risco:z', 'config', 'a', '{}')"

@@ -283,6 +283,9 @@ async function outros(c: any, site: string): Promise<{ enviados: number } | null
     const lembrar = c.tipo === 'servicos_lembrar', hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
     const pediram = lembrar ? await todas(() => sb.from('push_inscricoes').select('endpoint,email,lembrar_obras').eq('lembrar_dia', hoje).order('endpoint')) : [];
     if (lembrar && !pediram.length) return { enviados: 0 };
+    // o banco e as funções são publicados antes do site: enquanto não existe a tela em que se marca o serviço, não cobra ninguém
+    const tela = await fetch(site + 'novo/planejamento.html', { method: 'HEAD' }).catch(() => null);
+    if (tela && tela.status === 404) return { enviados: 0, motivo: 'o site ainda não tem os serviços do dia' };
     const { data, error } = await sb.rpc('plan_dia_faltam'); if (error) throw error;
     let enviados = 0;
     for (const f of data || []) {
