@@ -75,7 +75,7 @@ function montar() {
   ladoEl = el('aside', 'lado'); celEl = el('header', 'cel-topo'); miolo = el('div', 'miolo'); topoEl = el('header', 'topo'); acCel = el('div', 'acoes-cel'); acCel.hidden = true;
   semEl = el('div', 'sem-sinal'); semEl.setAttribute('role', 'status'); semEl.hidden = true; baixoEl = el('nav', 'baixo');
   pagina.replaceWith(quadro); miolo.append(semEl, topoEl, acCel, pagina); quadro.append(ladoEl, celEl, miolo, baixoEl);
-  if (!OBRA) { quadro.style.display = 'block'; quadro.style.background = 'none'; ladoEl.hidden = baixoEl.hidden = celEl.hidden = topoEl.hidden = true; return; }
+  if (!OBRA) { quadro.classList.add('sem-obra'); ladoEl.hidden = baixoEl.hidden = celEl.hidden = topoEl.hidden = true; return; }
   desenharMenu();
 }
 function desenharMenu() {
@@ -210,7 +210,7 @@ async function qr(texto, lado) {
 }
 
 /* ---------------- tutorial ---------------- */
-const TUT = 'obra-tutorial', vistos = () => ler(TUT, {}), chaveTut = () => V.pagina + (MAIS() ? '-mais' : INICIO && !OBRA ? '-obras' : '');
+const TUT = 'obra-tutorial', vistos = () => localStorage.getItem(TUT) === 'nao' ? 'nao' : ler(TUT, {}), chaveTut = () => V.pagina + (MAIS() ? '-mais' : INICIO && !OBRA ? '-obras' : '');
 const alvoDe = s => [...D.querySelectorAll(s)].find(e => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4 && getComputedStyle(e).visibility !== 'hidden'; });
 function tutorial(pedido) {
   const passos = (window.TUTORIAL || []).filter(p => !p.alvo || alvoDe(p.alvo)); if (!passos.length) { if (pedido) aviso('Esta tela não tem tutorial.'); return; }
@@ -230,7 +230,7 @@ function tutorial(pedido) {
     fala.querySelectorAll('[data-t]').forEach(b => b.onclick = () => b.dataset.t === 'p' ? fim() : ir(n + (b.dataset.t === 'v' ? -1 : 1)));
     lugar(); requestAnimationFrame(lugar); fala.querySelector('h2').focus({ preventScroll: true }); };
   d.addEventListener('cancel', ev => { ev.preventDefault(); fim(); });
-  d.addEventListener('keydown', ev => { if (ev.key === 'ArrowRight') ir(n + 1); else if (ev.key === 'ArrowLeft') ir(n - 1); });
+  d.addEventListener('keydown', ev => { if (ev.key === 'ArrowRight' || (ev.key === 'Enter' && !ev.target.closest('button'))) { ev.preventDefault(); ir(n + 1); } else if (ev.key === 'ArrowLeft') ir(n - 1); });
   window.addEventListener('resize', lugar); corpo.append(d); d.showModal(); ir(0);
 }
 // na primeira visita: espera a página desenhar o primeiro alvo e nada estar aberto por cima

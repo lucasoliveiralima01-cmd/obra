@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Apartamento</title>
+<link rel="stylesheet" href="sistema.css">
+<link rel="stylesheet" href="ficha.css">
+</head>
+<body>
+<main id="pagina"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="../versao.js"></script>
+<script src="../config.js"></script>
+<script src="../nuvem.js"></script>
+<script src="../app.js"></script>
+<script src="../listas-comum.js"></script>
+<script src="../material-contas.js"></script>
+<script src="inicio.js"></script>
+<script src="ficha.js"></script>
+<script src="casca.js"></script>
+<script>
+/* Tudo do apartamento num lugar só. Só leitura: cada assunto se muda na ferramenta dele. É a página que o código da placa abre (?ap=805&v=3). */
+(async function () {
+'use strict';
+const Q = new URLSearchParams(location.search), AP = (Q.get('ap') || '').trim(), VPLACA = +Q.get('v') || 0, { esc, icone } = Casca;
+window.TUTORIAL = [
+  { alvo: '#muda', titulo: 'O que muda', texto: 'O que este apartamento tem de diferente, serviço por serviço, e se a equipe já sabe.' },
+  { alvo: '#pend', titulo: 'Pendências daqui', texto: 'Só as que ainda não foram fechadas.' },
+  { alvo: '#vizinhos', titulo: 'O andar', texto: 'Toque num número para ver outro apartamento.' }];
+const C = await Casca.pronta, sb = C.sb, link = Casca.link, HOJE = Ficha.local(new Date()), $ = s => pagina.querySelector(s);
+const a = (p, q, h) => esc(link(p + '.html?obra=' + encodeURIComponent(C.obra.id) + (q || '') + (h || ''))), ap = '&ap=' + encodeURIComponent(AP);
+if (!AP) { location.replace(link('index.html?obra=' + encodeURIComponent(C.obra.id))); return; }
+const K = 'casca_ap_' + C.obra.id + '_' + AP + '_' + C.email, guardado = (() => { try { return JSON.parse(localStorage.getItem(K)); } catch (e) { return null; } })();
+const sit = (c, i, t) => `<span class="sit ${c}">${i ? icone(i) : ''}${esc(t)}</span>`;
+Casca.topo({ titulo: 'Apartamento', selo: AP });
+const mods = Casca.modificados(C.obra.id);
+if (guardado) desenhar(guardado, true);
+
+async function ler() {
+  const obra = C.obra.id, ok = r => { if (r.error) throw r.error; return r.data; }, quer = (f, q) => C.ver(f) ? q().then(ok) : Promise.resolve(null);
+  const cfg = ok(await sb.from('pend_config').select('pavimentos').eq('obra', obra).maybeSingle()), pavs = (cfg && cfg.pavimentos) || [], pav = pavs.find(p => (p.unidades || []).map(String).includes(AP)), nome = pav && pav.nome, fin = ListasObra.finalDe(AP);
+  const [pend, fechadas, ativ, frentes, imp, movs, ests, confs, med, casa] = await Promise.all([
+    quer('pendencias', () => sb.from('pendencias').select('id,numero,tipo,descricao,comodo,status,prazo,disciplina,responsavel_nome,seguranca,bloqueios,pendencia_fotos(tipo,caminho,criado_em)').eq('obra', obra).eq('unidade', AP).neq('status', 'fechada').is('excluida_em', null).order('prazo', { nullsFirst: false }).limit(200)),
+    C.ver('pendencias') ? sb.from('pendencias').select('id', { count: 'exact', head: true }).eq('obra', obra).eq('unidade', AP).eq('status', 'fechada').is('excluida_em', null).then(r => r.count || 0) : 0,
+    nome ? quer('planejamento', () => sb.from('plan_atividades').select('atividade,equipe,servico,inicio,termino').eq('obra', obra).eq('ativa', true).eq('concluida', false).contains('pavimentos', [nome]).order('inicio').limit(40)) : null,
+    nome ? quer('planejamento', () => sb.from('frentes').select('servico,previsto,liberada_em,fora').eq('obra', obra).eq('pavimento', nome)) : null,
+    nome && C.ver('planejamento') ? sb.rpc('frente_impedimentos', { p_obra: obra, p_servico: null, p_pavimento: nome }).then(ok) : [],
+    quer('ceramica', () => sb.from('cer_movs').select('tipo,pecas,ambiente,em,cer_pallets(tonalidade,lote,cer_produtos(nome,pecas_cx))').eq('obra', obra).eq('unidade', AP).order('em').limit(300)),
+    quer('ceramica', () => sb.from('cer_estimativas').select('local,final,ambiente,partes,perda,ordem,cer_produtos(nome,larg_cm,comp_cm,pecas_cx)').eq('obra', obra).in('local', ['apto', 'unidade']).in('final', [fin, AP].filter(Boolean))),
+    quer('conferencia', () => sb.from('fvq_conferencias').select('modelo_nome,comodo,status,resumo,inicio,por').eq('obra', obra).eq('unidade', AP).order('inicio', { ascending: false }).limit(30)),
+    quer('asbuilt', () => sb.from('registros').select('atualizado_em,atualizado_por').eq('painel', 'asbuilt:' + obra).eq('colecao', 'ab2u').eq('id', AP).maybeSingle()),
+    nome ? sb.from('pendencias').select('unidade').eq('obra', obra).eq('pavimento', nome).in('status', ['aberta', 'em_correcao']).lt('prazo', HOJE).limit(500).then(r => [...new Set((r.data || []).map(x => x.unidade))]) : []]);
+  return { em: new Date().toISOString(), pav: nome, unidades: pav ? pav.unidades.map(String) : [], conhece: !pavs.length || !!pav, pend, fechadas, ativ, frentes, imp, movs, ests, confs, med: med || (C.ver('asbuilt') ? {} : null), casa };
+}
+async function atualizar() {
+  try { const d = await ler(); try { localStorage.setItem(K, JSON.stringify(d)); } catch (e) {} desenhar(d); }
+  catch (e) { console.warn('ficha', e); if (!guardado) { pagina.innerHTML = '<section class="secao" id="muda"></section><div class="vazio"><h2>Não deu para ler o resto</h2><p>Confira o sinal. O que muda no apartamento é a última cópia deste aparelho.</p><button type="button" class="bt" onclick="location.reload()">Tentar de novo</button></div>'; muda(await mods); } }
+}
+function muda(M) {
+  const m = M.get(AP), box = $('#muda'), S = m ? m.servicos : [];
+  box.innerHTML = `<header><h2>O que muda em cada serviço</h2>${m && C.ver('personalizacao') ? `<a href="${a('personalizacoes', S[0] ? '&p=' + S[0].id : ap)}" aria-label="Abrir em Modificações">Abrir</a>` : ''}</header>` + (S.length ? S.map(s => { const [c, i, t] = Ficha.situacao(s); return `<div class="sv"><div><h3>${esc(s.servico || 'Geral')}</h3>${s.oficio ? `<span class="fraco">${esc(s.oficio)}</span>` : ''}</div><p>${esc(s.texto)}${s.comodo ? `<br><span class="fraco">${esc(s.comodo)}</span>` : ''}</p>${sit(c, i, t)}</div>`; }).join('') + '<p class="nada">Os outros serviços seguem o projeto original.</p>' : `<p class="nada">Nada. Este apartamento segue o projeto original${m && m.situacao === 'original' ? ', e a placa antiga precisa sair da porta' : ''}.</p>`);
+  const v = $('.avisos-ficha'); if (!v) return; const av = [], sem = S.filter(s => s.situacao === 'valendo' && !s.ciente && !s.conferido_em);
+  if (VPLACA && m && m.versao > VPLACA) av.push(['pare-f', 'alerta', `<b>Esta placa está vencida.</b> Ela é a versão ${VPLACA}. Vale a versão ${m.versao}, que está aqui embaixo.`]);
+  if (VPLACA && (!m || m.situacao === 'original')) av.push(['pare-f', 'alerta', '<b>Esta placa não vale mais.</b> O apartamento voltou ao projeto original.']);
+  if (!VPLACA && m && m.placa && m.placa.versao < m.versao) av.push(['pare-f', 'alerta', `<b>Trocar a placa da porta.</b> A pendurada é a versão ${m.placa.versao}, vale a ${m.versao}.`]);
+  if (sem.length) av.push(['pare-f', 'avisar', `<b>${esc(Ficha.junta([...new Set(sem.map(s => s.servico))]))}: falta avisar a equipe.</b> Não comece antes de ler o que muda.`]);
+  v.innerHTML = av.map(([c, i, t]) => `<div class="aviso ${c}">${icone(i)}<div class="corpo">${t}</div></div>`).join('');
+}
+async function desenhar(d, velho) {
+  const M = await mods, m = M.get(AP), registra = C.ver('pendencias') && C.perfil !== 'consulta', pv = d.pav ? '&pav=' + encodeURIComponent(d.pav) : '', secao = (id, t, l, h) => `<section class="secao" id="${id}"><header><h2>${t}</h2>${l ? `<a href="${l}">Abrir</a>` : ''}</header>${h}</section>`;
+  Casca.topo({ titulo: 'Apartamento', selo: AP, sub: (d.pav || '') + (m && m.situacao !== 'original' ? (d.pav ? ', ' : '') + 'modificado, versão ' + m.versao : ''), voltar: d.pav ? { texto: d.pav, href: link('andar.html?obra=' + encodeURIComponent(C.obra.id) + pv) } : undefined,
+    acoes: registra ? [{ id: 'registrar', texto: 'Registrar aqui', icone: 'camera', principal: true, href: link('pendencias.html?obra=' + encodeURIComponent(C.obra.id) + pv + ap + '#rapido') }] : [] });
+  if (!d.conhece && !m) { pagina.innerHTML = `<div class="vazio"><h2>Não há apartamento ${esc(AP)} nesta obra</h2><p>Confira o número e tente de novo.</p><a class="bt principal" href="${a('index')}">Ir para o Início</a></div>`; return; }
+  const P = d.pend, naoVe = [];
+  const hP = P ? (P.length ? `<ul class="lista pend">${P.map(p => { const [c, t] = Ficha.pendencia(p, HOJE), f = (p.pendencia_fotos || []).filter(x => x.tipo === 'antes').sort((x, y) => String(x.criado_em).localeCompare(y.criado_em))[0], tr = (p.bloqueios || []).map(b => b.servico).filter(Boolean);
+      return `<li><a href="${a('pendencias', '&p=' + p.id)}">${f ? `<img class="foto" alt="" data-foto="${esc(f.caminho)}">` : ''}<div class="corpo"><b class="t">${esc(p.descricao || p.tipo)}</b><span class="fraco">${esc([p.comodo, p.responsavel_nome || p.disciplina].filter(Boolean).join('. '))}</span>${tr.length ? `<br><b class="pare">Trava ${esc(Ficha.junta(tr))}</b>` : ''}</div>${sit(c, '', t)}</a></li>`; }).join('')}</ul>` : '<p class="nada">Nenhuma aberta.</p>') + (d.fechadas ? `<p class="nada">${d.fechadas === 1 ? '1 já fechada' : d.fechadas + ' já fechadas'}.</p>` : '') : (naoVe.push('Pendências'), '');
+  const sv = d.ativ ? Ficha.servicos(d.ativ, d.frentes || [], d.imp || [], HOJE, AP) : null, hS = sv ? (sv.length ? sv.map(s => `<div class="par"><div><b>${esc(s.nome)}</b><span class="fraco">${esc(s.equipe || '')}</span>${s.porque ? `<br>${esc(s.porque)}` : ''}</div>${sit(s.classe, '', s.situacao)}</div>`).join('') : '<p class="nada">Nada planejado para este andar.</p>') : (naoVe.push('Planejamento'), '');
+  const ce = d.movs ? Ficha.ceramica(d.movs, d.ests || [], AP, MaterialContas, ListasObra.finalDe) : null, cx = n => n.toLocaleString('pt-BR') + (n === 1 ? ' caixa' : ' caixas');
+  const hC = ce ? (ce.length ? ce.map(x => { const s = x.cliente ? ['atencao', 'Cliente fornece'] : x.previsto == null ? ['fraco', 'Sem previsão'] : x.entregue > x.previsto ? ['pare', 'Acima do previsto'] : x.entregue >= x.previsto ? ['certo', 'Completa'] : x.entregue ? ['', 'Falta ' + cx(Math.ceil(x.previsto - x.entregue))] : ['fraco', 'Nada entregue'];
+      return `<div class="par"><div><b>${esc(x.ambiente)}</b><span class="fraco">${x.previsto == null || x.cliente ? (x.entregue ? cx(x.entregue) + ' entregues' : '') : x.entregue.toLocaleString('pt-BR') + ' de ' + cx(x.previsto)}${x.lotes.length ? '<br>' + esc(x.lotes.join('; ')) : ''}</span></div>${sit(s[0], '', s[1])}</div>`; }).join('') : '<p class="nada">Sem medida e sem entrega neste apartamento.</p>') : (naoVe.push('Cerâmica'), '');
+  const hF = d.confs ? (d.confs.length ? d.confs.map(f => { const r = f.resumo || {}; return `<div class="par"><div><b>${esc(f.modelo_nome)}</b><span class="fraco">${Ficha.dia(Ficha.local(f.inicio))}, ${esc(C.nv.pessoas.nome(f.por))}${f.comodo ? '. ' + esc(f.comodo) : ''}</span></div>${f.status !== 'concluida' ? sit('atencao', '', 'Em andamento') : r.nc ? sit('pare', '', r.nc === 1 ? '1 não conforme' : r.nc + ' não conformes') : sit('certo', 'ok', 'Conforme')}</div>`; }).join('') : '<p class="nada">Nenhuma conferência ainda.</p>') : '';
+  const hA = d.med ? `<div class="par"><div><b>${d.med.atualizado_em ? 'Medido em ' + Ficha.dia(Ficha.local(d.med.atualizado_em)) : 'Ainda sem medição'}</b>${d.med.atualizado_por ? `<span class="fraco">Por ${esc(C.nv.pessoas.nome(d.med.atualizado_por))}</span>` : ''}</div></div>` : '';
+  pagina.innerHTML = `${velho && !navigator.onLine ? `<p class="nada">Como estava em ${new Date(d.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}.</p>` : ''}<div class="avisos-ficha"></div>
+    <div class="duas"><div><section class="secao" id="muda"></section>${hP ? secao('pend', 'Pendências', a('pendencias', ap), hP) : ''}</div>
+    <div>${hS ? secao('serv', 'Serviços do andar', a('planejamento'), hS) : ''}${hC ? secao('cer', 'Cerâmica', a(Versao.tem('almoxarifado') ? 'almoxarifado' : 'ceramicas', '&aba=ceramicas' + ap), hC) : ''}${hF ? secao('conf', 'Conferências', a('conferencia'), hF) : ''}${hA ? secao('asb', 'As-built', a('asbuilt2', ap), hA) : ''}
+    ${d.unidades.length ? `<section class="secao" id="vizinhos"><header><h2>${esc(d.pav)}</h2><a href="${a('andar', pv)}">Abrir o andar</a></header><nav class="vizinhos" aria-label="Outros apartamentos do andar">${d.unidades.map(u => { const x = M.get(u), mo = x && x.situacao !== 'original', ve = (d.casa || []).includes(u); return `<a href="${a('apartamento', '&ap=' + encodeURIComponent(u))}" class="${mo ? 'm' : ''}${ve ? ' venc' : ''}${u === AP ? ' aqui' : ''}"${u === AP ? ' aria-current="page"' : ''} aria-label="${esc(u)}${mo ? ', modificado' : ''}${ve ? ', pendência vencida' : ''}">${esc(u)}</a>`; }).join('')}</nav></section>` : ''}</div></div>
+    ${naoVe.length ? `<p class="nada">${esc(Ficha.junta(naoVe))} não ${naoVe.length > 1 ? 'aparecem' : 'aparece'} para o seu cargo. Pergunte à Engenharia.</p>` : ''}`;
+  muda(M); pagina.querySelectorAll('[data-foto]').forEach(i => C.nv.blobUrl(i.dataset.foto).then(u => { i.src = u; }).catch(() => {}));
+}
+await atualizar(); addEventListener('online', atualizar);
+})();
+</script>
+</body>
+</html>

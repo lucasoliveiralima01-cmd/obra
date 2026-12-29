@@ -2301,6 +2301,32 @@ $$;
 revoke all on function public.eng_ou_prod(text) from public, anon;
 grant execute on function public.eng_ou_prod(text) to authenticated;
 
+create or replace function public.pend_ao_alterar() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare pf text := public.perfil_atual(); eu text := lower(auth.jwt() ->> 'email');
+begin
+  if new.status is distinct from old.status and coalesce(current_setting('app.mudanca_status', true), '') <> '1' then
+    raise exception 'Use os botões de status do painel para mudar o status.';
+  end if;
+  if new.excluida_em is distinct from old.excluida_em and pf is not null and not public.pend_decide(old.obra, old.seguranca)
+     and not (coalesce(current_setting('app.recusando', true), '') = '1' and public.pend_avalia(old.obra, old.seguranca)) then
+    raise exception 'Você não pode excluir esta pendência.' using errcode = '42501';
+  end if;
+  if new.seguranca is distinct from old.seguranca and pf not in ('admin', 'seguranca') then
+    if old.seguranca then raise exception 'Só a Segurança do Trabalho tira a marca de segurança.' using errcode = '42501'; end if;
+    if old.status = 'fechada' then raise exception 'Reabra a pendência antes de marcar como de segurança.'; end if;
+    -- virou de segurança: quem avalia passa a ser a Segurança (o evento gera o aviso)
+    if old.status <> 'avaliacao' then
+      new.status := 'avaliacao';
+      insert into public.pendencia_eventos (pendencia, por, acao, de, para, comentario)
+      values (old.id, eu, 'status', old.status, 'avaliacao', 'Marcada como de segurança');
+    end if;
+  end if;
+  new.numero := old.numero; new.obra := old.obra;
+  new.criado_por := old.criado_por; new.criado_em := old.criado_em;
+  new.atualizado_em := now(); new.atualizado_por := eu;
+  return new;
+end $$;
 create or replace function public.pendencia_mudar(p_id uuid, p_para text, p_comentario text default null)
 returns void
 language plpgsql security definer set search_path = public as $$
@@ -2327,7 +2353,9 @@ begin
       end if;
     elsif p_para = 'recusada' then
       if coalesce(trim(p_comentario), '') = '' then raise exception 'Escreva o motivo.'; end if;
+      perform set_config('app.recusando', '1', true);
       update public.pendencias set excluida_em = now(), excluida_por = eu where id = p_id;
+      perform set_config('app.recusando', '', true);
       insert into public.pendencia_eventos (pendencia, por, acao, de, para, comentario)
       values (p_id, eu, 'status', p.status, 'recusada', trim(p_comentario));
       return;
@@ -3136,6 +3164,11 @@ begin new.por := lower(auth.jwt() ->> 'email'); new.em := now(); return new; end
 drop trigger if exists plan_lista_quem on public.plan_lista;
 create trigger plan_lista_quem before insert or update on public.plan_lista for each row execute function public.plan_lista_quem();
 
+-- a mesma chave de plan-semana.js: equipe + texto, sem acento, sem espaço sobrando e sem o "(+3 DIAS)"
+create or replace function public.plan_chave(p_equipe text, p_texto text) returns text language sql immutable as $$
+  select trim(regexp_replace(upper(translate(coalesce(p_equipe, ''), 'áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ', 'aaaaaeeeeiiiiooooouuuucnAAAAAEEEEIIIIOOOOOUUUUCN')), '\s+', ' ', 'g')) || '|' ||
+    trim(regexp_replace(upper(translate(coalesce(regexp_replace(p_texto, '\s*\(?\+\s*\d{1,2}\s*DIAS?\)?', '', 'gi'), ''), 'áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ', 'aaaaaeeeeiiiiooooouuuucnAAAAAEEEEIIIIOOOOOUUUUCN')), '\s+', ' ', 'g'))
+$$;
 -- serviços de hoje no PCP mais novo da semana ainda sem marca (o que terminou antes, na mesma semana, não volta a ser cobrado)
 create or replace function public.plan_dia_itens(p_obra text) returns table (obra text, item uuid, pavimentos text[], falta boolean)
 language sql stable security definer set search_path = public as $$
@@ -3143,7 +3176,7 @@ language sql stable security definer set search_path = public as $$
   v as (select distinct on (x.obra) x.obra, x.id from public.plan_versoes x, h where x.tipo = 'pcp' and (p_obra is null or x.obra = p_obra) and date_trunc('week', x.referencia) = date_trunc('week', h.d) order by x.obra, x.criado_em desc)
   select v.obra, i.id, coalesce(nullif(a.pavimentos, '{}'), array(select distinct m[1] || 'º pavimento' from regexp_matches(i.texto, '(\d{1,2})\s*[º°]', 'g') m)),
     not exists (select 1 from public.plan_dia q where q.obra = v.obra and q.semana = date_trunc('week', h.d)::date and (q.dia = h.d or (q.dia < h.d and q.estado = 'terminou' and q.confirmado))
-      and lower(trim(q.texto)) = lower(trim(i.texto)) and lower(trim(coalesce(q.equipe, ''))) = lower(trim(coalesce(i.frente, ''))))
+      and q.chave = public.plan_chave(i.frente, i.texto))
   from v cross join h join public.plan_pcp i on i.versao = v.id left join public.plan_atividades a on a.id = i.atividade
   where (extract(isodow from h.d)::int - 1) = any(i.dias)
 $$;
@@ -3195,7 +3228,7 @@ revoke all on function public.quem_sou() from public, anon;
 grant execute on function public.quem_sou() to authenticated;
 do $v$ begin
   if exists (select 1 from pg_roles where rolname = 'authenticator') then
-    alter role authenticator set pgrst.db_pre_request = 'public.antes_do_pedido';
+    execute format('alter role authenticator in database %I set pgrst.db_pre_request = ''public.antes_do_pedido''', current_database());   -- só neste banco
     notify pgrst, 'reload config';
   end if;
 exception when insufficient_privilege then raise notice 'O "Ver como" ficou desligado: este banco não deixa configurar o antes_do_pedido.';

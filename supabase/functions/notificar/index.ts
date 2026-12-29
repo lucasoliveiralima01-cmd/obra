@@ -70,11 +70,14 @@ const decideDe = (ms: Membro[], p: Record<string, unknown>) => {
   if (!p.seguranca) return engenhariaDe(ms, String(p.obra));
   const s = segurancaDe(ms, String(p.obra)); return s.length ? s : adminsDe(ms);
 };
+// mestre e encarregado: avaliam a sugestão comum, mas não fecham
+const producaoDe = (ms: Membro[], obra: string) => emails(ms.filter(m => perfilDe(m) === 'producao' && naObra(m, obra)));
+const avaliaDe = (ms: Membro[], p: Record<string, unknown>) => p.seguranca ? decideDe(ms, p) : decideDe(ms, p).concat(producaoDe(ms, String(p.obra)));
 // a pessoa pode ver a pendência? (a mesma regra do banco: pend_ve) Quem perdeu o acesso não está em ms
 const ve = (ms: Membro[], email: string, p: Record<string, unknown>) => ms.some(m => {
   if (low(m.email) !== email || !naObra(m, String(p.obra))) return false;
   const pf = perfilDe(m);
-  if (['admin', 'engenharia', 'consulta'].includes(pf)) return true;
+  if (['admin', 'engenharia', 'producao', 'consulta'].includes(pf)) return true;
   return ['campo', 'seguranca'].includes(pf) && ((pf === 'seguranca' && !!p.seguranca) || low(p.criado_por as string) === email
     || (p.status !== 'avaliacao' && (m.disciplinas || []).includes(String(p.disciplina || ''))));
 });
@@ -127,7 +130,7 @@ async function evento(ev: Record<string, string>, site: string) {
   let para: string[] = []; let title = ''; let body = rotulo(p) + ' — ' + p.tipo;
   if ((ev.acao === 'criada' && (ev.para === 'avaliacao' || p.status === 'avaliacao')) || (ev.acao === 'status' && ev.para === 'avaliacao')) {
     // sugestão de quem é de campo (Engenharia avalia) ou pendência de segurança encaminhada, ou que virou de segurança (Segurança avalia)
-    para = decideDe(ms, p);
+    para = avaliaDe(ms, p);
     title = (p.seguranca ? 'Pendência de segurança para avaliar ' : 'Sugestão de pendência ') + num + obra;
   } else if (ev.acao === 'criada' || (ev.acao === 'status' && ev.de === 'avaliacao' && ev.para === 'aberta')) {
     const c = await corrigeQuem(ms, p); para = c.para; body += c.nota;
@@ -161,7 +164,7 @@ async function evento(ev: Record<string, string>, site: string) {
   } else if (ev.acao === 'comentario') {
     // comentário de quem é de campo vai para quem decide; de quem decide (ou outro), para quem corrige também
     const quem = ms.find(m => low(m.email) === low(ev.por));
-    const decide = decideDe(ms, p);
+    const decide = p.status === 'avaliacao' ? avaliaDe(ms, p) : decideDe(ms, p);
     para = quem && perfilDe(quem) === 'campo' ? decide.concat(low(p.criado_por)) : (p.status === 'avaliacao' ? [low(p.criado_por)] : (await corrigeQuem(ms, p)).para).concat(decide);
     title = 'Comentário na pendência ' + num + obra;
     body = rotulo(p) + '\n' + (ev.comentario || '');
@@ -245,6 +248,49 @@ async function frentesEmRisco(hoje: string, site: string, nomeObra: (id: string)
     n += await enviar([...para], aviso);
   }
   return n;
+}
+
+/* ---------------- frente liberada, cerâmica e serviços do dia ---------------- */
+// deno-lint-ignore no-explicit-any
+async function outros(c: any, site: string): Promise<{ enviados: number } | null> {
+  const ms = await membros(), obra = String(c.obra || ''), un = (n: number, um: string, mais: string) => n + ' ' + (n === 1 ? um : mais);
+  const { data: o } = obra ? await sb.from('obras').select('nome').eq('id', obra).maybeSingle() : { data: null };
+  const linha = o && o.nome ? o.nome + '\n' : '', link = (pg: string) => site + pg + (pg.includes('?') ? '&' : '?') + 'obra=' + encodeURIComponent(obra);
+  const manda = async (para: string[], title: string, body: string, url: string, tag: string) => ({ enviados: await enviar(para, { title, body, url, tag }) });
+  // alguém saiu da empresa: quem assume recebe um aviso só, com todas
+  if (c.tipo === 'assumiu') {
+    const ns = (c.numeros || []) as number[];
+    return await manda(emails(ms.filter(m => low(m.email) === low(c.para) && naObra(m, obra))), un(ns.length, 'pendência passou', 'pendências passaram') + ' para você', linha + ns.slice(0, 20).map(n => '#' + n).join(', ') + (ns.length > 20 ? ' e mais ' + (ns.length - 20) : ''), link('pendencias.html'), 'assumiu-' + obra);
+  }
+  // frente liberada: a equipe recebe onde pode entrar, onde não pode e o que mudou
+  if (c.tipo === 'frente') {
+    const a = c.aviso || {}, us = (l: { unidade: string }[]) => l.map(x => x.unidade).join(', '), bl = a.bloqueados || [], mo = a.modificados || [];
+    return await manda(a.oficio ? campoDe(ms, a.oficio, obra) : [], 'Liberado: ' + a.servico + ', ' + a.pavimento, linha + [bl.length ? 'NÃO entrar ainda: ' + us(bl) : 'Todos os apartamentos liberados', mo.length ? 'Com modificação: ' + us(mo) : ''].filter(Boolean).join('\n'),
+      link('personalizacoes.html'), 'frente-' + obra + '-' + a.servico + '-' + a.pavimento);
+  }
+  // cerâmica acima do previsto: o pedido vai para a Engenharia, a resposta volta para quem pediu
+  if (c.tipo === 'cer_pedido') {
+    const p = c.p || {}, onde = ['Apto ' + p.unidade, p.ambiente].filter(Boolean).join(', '), url = link('almoxarifado.html?aba=ceramicas&ver=pedidos'), tag = 'cer-pedido-' + p.id, cx = un(+c.caixas || 0, 'caixa', 'caixas');
+    if (p.situacao === 'aberto') return await manda(engenhariaDe(ms, obra).filter(e => e !== low(p.por)), 'Pedido de cerâmica: ' + cx + ' a mais', linha + onde + '\n' + (p.motivo || ''), url, tag);
+    return await manda(emails(ms.filter(m => low(m.email) === low(p.por) && naObra(m, obra))), p.situacao === 'autorizado' ? 'Cerâmica autorizada: ' + cx : 'Pedido de cerâmica negado', linha + onde + (p.resposta ? '\n' + p.resposta : ''), url, tag);
+  }
+  if (c.tipo === 'cer_excesso') {
+    const ls = (c.locais || []) as { local: string; ambiente: string; motivo?: string }[];
+    return await manda(engenhariaDe(ms, obra).filter(e => e !== low(c.por)), 'Cerâmica acima do previsto', linha + ls.slice(0, 5).map(l => [l.local, l.ambiente].filter(Boolean).join(', ') + (l.motivo ? ': ' + l.motivo : '')).join('\n') + (ls.length > 5 ? '\ne mais ' + (ls.length - 5) : ''), link('almoxarifado.html?aba=ceramicas'), 'cer-excesso-' + obra);
+  }
+  // 13h15: serviços de hoje sem marcação (a Produção marca, a Engenharia acompanha)
+  if (c.tipo === 'servicos_dia') {
+    const { data, error } = await sb.rpc('plan_dia_faltam'); if (error) throw error;
+    let enviados = 0;
+    for (const f of data || []) {
+      if (!f.faltam) continue;
+      const ps = ((f.pavimentos || []) as string[]).map(p => p.replace(/ pavimento$/, '')), so = ps.every(p => /^\d+º$/.test(p));
+      const onde = ps.length > 1 ? ps.slice(0, -1).join(', ') + ' e ' + ps[ps.length - 1] : ps[0] || '';
+      enviados += await enviar(engenhariaDe(ms, f.obra).concat(producaoDe(ms, f.obra)), { title: 'Atualizar serviços do dia', body: 'Faltam ' + f.faltam + (onde ? ': ' + onde + (so ? ' pavimento' : '') : '') + '.', url: site + 'planejamento.html?obra=' + encodeURIComponent(f.obra) + '&aba=hoje', tag: 'servicos-' + f.obra });
+    }
+    return { enviados };
+  }
+  return null;
 }
 
 // todo dia: vencidas para quem corrige e para quem fecha; resumo para a Engenharia (cada um só das suas obras)
@@ -348,7 +394,8 @@ Deno.serve(async (req) => {
       return resp({ enviados: await enviar(para, { title: String(corpo.titulo || 'Quebra de cura na fachada'), body: String(corpo.corpo || ''),
         url: site + 'fachadas.html?obra=' + encodeURIComponent(String(corpo.obra || '')), tag: 'fachada-' + corpo.obra }) });
     }
-    return resp({ erro: 'tipo desconhecido' }, 400);
+    const r = await outros(corpo, site);
+    return r ? resp(r) : resp({ erro: 'tipo desconhecido' }, 400);
   } catch (e) {
     console.error(e);
     return resp({ erro: (e as Error).message }, 500);

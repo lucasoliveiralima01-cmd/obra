@@ -30,6 +30,7 @@
 .obras p{color:var(--barra-fraca);padding-right:56px;margin-top:3px}
 .obras p b{color:#ffb3aa}
 .obras .op{position:absolute;right:-8px;bottom:4px;width:48px;height:48px;border:0;background:none;color:#fff;display:grid;place-items:center;border-radius:6px;z-index:1}
+.retrato .por{position:absolute;left:12px;top:10px;z-index:1;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:0;border-radius:6px;background:#17364d;color:#fff;font-weight:600}.retrato .por .i{position:static;width:20px;height:20px;stroke-width:1.75}
 .escolher .vazio{color:var(--barra-fraca)} .escolher .vazio h2{color:#fff}
 .pe-obras{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:44px;border-top:1px solid var(--barra-linha);padding-top:12px}
 .pe-obras button{border:0;background:none;color:var(--barra-fraca);min-height:44px;padding:0 4px;display:inline-flex;gap:8px;align-items:center;font-weight:600}
@@ -49,7 +50,7 @@ input[type=file]::file-selector-button{border:0;background:none;color:var(--acao
 .atual{color:var(--tinta2);padding-top:10px}
 /* o prédio, andar por andar */
 .corte{border-bottom:2px solid var(--tinta)}
-.corte li{position:relative;display:grid;grid-template-columns:var(--rot,56px) minmax(0,1fr) minmax(0,calc(var(--n)*50px + 10px));align-items:center;border-bottom:1px solid var(--linha)}
+.corte li{position:relative;display:grid;grid-template-columns:var(--rot,56px) minmax(0,1fr) minmax(0,calc(var(--n)*47px + 8px));align-items:center;border-bottom:1px solid var(--linha)}
 .corte li:last-child{border:0}
 .corte li:hover{background:var(--recuo)}
 .corte .p{font:700 21px/1.1 var(--f-titulo);color:inherit}.corte .p.longo{font-size:17px}
@@ -106,7 +107,6 @@ else if (!MAIS) window.TUTORIAL = [
 const C = await Casca.pronta, NV = C.nv, sb = C.sb, link = Casca.link, aobra = h => { const [p, q = ''] = h.split('?'), [b, ha] = q.split('#'); const a = p.split('#'); return link(a[0] + '?obra=' + encodeURIComponent(OBRA) + (b ? '&' + b : '') + (ha || a[1] ? '#' + (ha || a[1]) : '')); };
 const podeObra = ['admin', 'engenharia'].includes(C.perfil);
 const msgErro = e => e && e.code === 'permission_denied' ? 'o seu cargo não permite.' : !navigator.onLine ? 'sem sinal.' : (e && e.message) || 'erro.';
-if (!OBRA) telaObras(); else if (MAIS) telaMais(); else telaInicio();
 
 /* ======================= escolher a obra ======================= */
 async function telaObras() {
@@ -126,11 +126,12 @@ async function telaObras() {
     const box = $('#lista');
     if (falhou) { box.innerHTML = '<div class="vazio"><h2>Não deu para carregar as obras</h2><p>Confira o sinal e tente de novo.</p><button type="button" class="bt principal" onclick="location.reload()">Tentar de novo</button></div>'; return; }
     if (!lista.length) { box.innerHTML = `<div class="vazio"><h2>Nenhuma obra ainda</h2><p>${podeObra ? 'Toque em Nova obra e ponha o nome. A foto e o modelo IFC podem vir depois.' : 'Peça à Engenharia para liberar a sua obra.'}</p></div>`; return; }
-    const ult = JSON.parse(localStorage.getItem('obra-ultima') || 'null') || localStorage.getItem('obra-ultima'), t = busca.trim().toLowerCase();
+    const ult = localStorage.getItem('obra-ultima'), t = busca.trim().toLowerCase();
     const vis = [...lista].sort((a, b) => (b.id === ult) - (a.id === ult) || a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true })).filter(o => !t || o.nome.toLowerCase().includes(t));
     if (lista.length > 6 && !$('#busca')) { box.insertAdjacentHTML('beforebegin', `<input class="entra busca" id="busca" type="search" placeholder="Procurar obra" aria-label="Procurar obra">`); $('#busca').oninput = ev => { busca = ev.target.value; desenhar(); }; }
-    box.innerHTML = vis.length ? `<ul class="obras">${vis.map(o => `<li><span class="retrato">${icone('obra')}${o.foto && o.foto.asset ? `<img alt="" hidden data-foto="${esc(o.foto.asset)}" style="${estilo(o.foto)}">` : `<span>${esc(iniciais(o.nome))}</span>`}</span><a class="nome" href="${destino(o)}">${esc(o.nome)}</a><p>${numeros(o.id) || '&nbsp;'}</p><button type="button" class="op" data-op="${esc(o.id)}" aria-label="Opções da obra ${esc(o.nome)}">${icone('opcoes')}</button></li>`).join('')}</ul>` : '<div class="vazio"><p>Nenhuma obra com esse nome.</p></div>';
+    box.innerHTML = vis.length ? `<ul class="obras">${vis.map(o => `<li><span class="retrato">${icone('obra')}${o.foto && o.foto.asset ? `<img alt="" hidden data-foto="${esc(o.foto.asset)}" style="${estilo(o.foto)}">` : `<span>${esc(iniciais(o.nome))}</span>`}${podeObra && !(o.foto && o.foto.asset) ? `<button type="button" class="por" data-por="${esc(o.id)}">${icone('camera', 'p')}Pôr a foto</button>` : ''}</span><a class="nome" href="${destino(o)}">${esc(o.nome)}</a><p>${numeros(o.id) || '&nbsp;'}</p><button type="button" class="op" data-op="${esc(o.id)}" aria-label="Opções da obra ${esc(o.nome)}">${icone('opcoes')}</button></li>`).join('')}</ul>` : '<div class="vazio"><p>Nenhuma obra com esse nome.</p></div>';
     box.querySelectorAll('[data-foto]').forEach(i => NV.blobUrl(i.dataset.foto).then(u => { i.src = u; i.hidden = false; }).catch(() => {}));
+    box.querySelectorAll('[data-por]').forEach(b => b.onclick = () => formFoto(lista.find(o => o.id === b.dataset.por)));
     box.querySelectorAll('[data-op]').forEach(b => b.onclick = () => opcoes(lista.find(o => o.id === b.dataset.op)));
   }
   async function recarregar() { try { lista = C.obras = await NV.obras.listar(); falhou = false; } catch (e) { console.warn(e); if (!lista.length) falhou = true; } desenhar(); }
@@ -295,6 +296,7 @@ async function telaInicio() {
   }
   await ler(); let ult = Date.now(); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - ult > 60000) { ult = Date.now(); ler(); } }); addEventListener('online', ler);
 }
+if (!OBRA) telaObras(); else if (MAIS) telaMais(); else telaInicio();
 })();
 </script>
 </body>
