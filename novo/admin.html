@@ -132,6 +132,7 @@ async function rotear() {
   if (u) return ficha(u); if (h === 'convidar') return ficha(null);
   Casca.topo({ titulo: 'Administração', acoes: [{ texto: 'Convidar pessoa', icone: 'pessoa', principal: true, id: 'convidar', onclick: () => ir('convidar') }] });
   await ({ cargos: telaCargos, avisos: telaAvisos, dados: telaDados, registro: telaRegistro }[h] || telaPessoas)();
+  const aba = P.querySelector('.abas [aria-current]'); if (aba) aba.parentNode.scrollLeft = aba.offsetLeft - 16;   // no celular as abas não cabem: mostra a que está aberta
 }
 const depois = async (texto, h) => { SUJO = false; try { await carregar(); } catch (e) { falha(e, 'Salvou, mas a lista não atualizou'); } AQUI = null; if (texto) Casca.aviso(texto); if (h && location.hash !== '#' + h) ir(h); else rotear(); };
 
