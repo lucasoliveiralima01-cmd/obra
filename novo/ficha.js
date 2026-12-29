@@ -23,8 +23,8 @@
     const linha = (nome, equipe, inicio, termino, serv) => { const f = frentes.find(x => x.servico === serv), im = doApto.filter(i => i.servico === serv), fora = f && f.liberada_em ? (f.fora || []).filter(x => !unidade || String(x.unidade) === String(unidade)) : [];
       let classe = 'fraco', situacao = !inicio ? 'Sem data' : inicio > hoje ? 'Começa em ' + dia(inicio) : termino && termino < hoje ? 'Devia ter acabado em ' + dia(termino) : 'Em andamento'; if (situacao[0] === 'D') classe = 'atencao'; if (situacao === 'Em andamento') classe = '';
       const pend = im.filter(i => i.tipo === 'pendencia'), porque = [];
-      if (fora.length) { classe = 'pare'; if (unidade) situacao = 'Ficou de fora da liberação'; porque.push(unidade ? (fora[0].motivo === 'aprovacao' ? 'A modificação ainda não foi aprovada.' : 'A equipe ainda não foi avisada da modificação.') : 'Liberado sem ' + junta(fora.map(x => x.unidade)) + '.'); }
-      else if (im.length && !(f && f.liberada_em)) { classe = 'pare'; if (unidade) situacao = 'Não liberar'; }
+      if (fora.length) { if (unidade) classe = 'pare', situacao = 'Ficou de fora da liberação'; porque.push(unidade ? (fora[0].motivo === 'aprovacao' ? 'A modificação ainda não foi aprovada.' : 'A equipe ainda não foi avisada da modificação.') : 'Liberado sem ' + junta(fora.map(x => x.unidade)) + '.'); }
+      else if (im.length && !(f && f.liberada_em)) { if (unidade) classe = 'pare', situacao = 'Não liberar'; }
       if (pend.length) porque.push((pend.length === 1 ? 'Uma pendência trava: ' : pend.length + ' pendências travam: ') + junta([...new Set(pend.map(i => i.titulo + (unidade || !i.unidade ? '' : ' no ' + i.unidade)))].slice(0, 4)) + '.');
       out.push({ nome, equipe, inicio, termino, classe, situacao, liberada: !!(f && f.liberada_em), porque: porque.join(' ') }); if (serv) usadas.add(serv); };
     for (const a of ativ) linha(a.atividade, a.equipe, a.inicio, a.termino, a.servico);
