@@ -21,6 +21,7 @@
     'planejamento',
     'admin',
     'risco',
+    'concretagem',
     'conferencia',
     'asbuilt2',
   ];

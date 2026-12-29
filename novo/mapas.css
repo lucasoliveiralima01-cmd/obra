@@ -204,3 +204,15 @@ table.prev{border-collapse:collapse;width:100%}table.prev th,table.prev td{borde
 .epis .gchip{padding:0 12px 0 8px;font-size:16px}.epis input{width:20px;height:20px;accent-color:var(--acao);margin:0}
 .ligadas .linhas a{min-height:56px;font-size:17px}
 @media (max-width:760px){.placa-dlg{grid-template-columns:minmax(0,1fr)}.previa{max-height:none}}
+/* encerrar a concretagem */
+#encerrar{flex:1;min-height:0;overflow:auto;padding:20px 24px 60px 0}
+.enc-nums{display:flex;flex-wrap:wrap;gap:14px 48px;margin:18px 0 0}.enc-nums div{display:flex;flex-direction:column-reverse}.enc-nums dt{color:var(--tinta2)}.enc-nums dd{margin:0;font:700 30px/1.1 var(--f-titulo);white-space:nowrap}
+.enc-dois{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:0 48px}.enc-dois .fld{margin-top:12px}
+#encerrar summary{min-height:48px;display:flex;align-items:center;font-weight:700;font-size:18px;cursor:pointer;margin-top:6px}#encerrar summary::before{content:"";width:9px;height:9px;border:solid;border-width:0 2px 2px 0;transform:rotate(-45deg);margin:0 14px 0 4px;flex:none}#encerrar details[open]>summary::before{transform:rotate(45deg)}
+.enc-l{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--linha)}.enc-l small,.enc-p small{display:block;font-size:16px;color:var(--tinta2)}.enc-p small.pare{color:var(--pare)}.enc-p small.certo{color:var(--certo)}.enc-l .bt{flex:none}
+.enc-ok{padding:12px 0}.enc-rola{overflow-x:auto}.enc-lista{margin:12px 0;padding-left:20px;display:grid;gap:6px;list-style:disc}.enc-bts{display:grid;gap:10px;margin-top:12px}
+.enc-p{padding:10px 0;border-bottom:1px solid var(--linha)}.enc-p header{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}.enc-p header .bt{margin-left:auto}.enc-p p{display:flex;justify-content:space-between;gap:10px;margin-top:4px}
+.decisao{border-left:4px solid var(--acao);padding:6px 0 6px 12px;margin:12px 0}.decisao b,.decisao small{display:block}
+@media (max-width:1100px){.enc-dois{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){#encerrar{padding:16px 16px calc(100px + env(safe-area-inset-bottom))}.enc-nums{display:grid;grid-template-columns:1fr 1fr;gap:14px}.enc-nums dd{font-size:25px}.enc-l{flex-wrap:wrap}.enc-l .bt{width:100%}}
+#encerrar tbody th{border-bottom:1px solid var(--linha);color:var(--tinta)}
