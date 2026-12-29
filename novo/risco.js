@@ -62,7 +62,8 @@ function ficha(d, s) {
   let ac = d.querySelector('.acts'); if (!ac) { ac = D.createElement('div'); ac.className = 'acts'; d.append(ac); }
   const bt = (t, ic, f, c) => { const b = D.createElement('button'); b.type = 'button'; b.className = 'btn sm ' + (c || ''); b.innerHTML = icone(ic, 'p') + esc(t); b.onclick = f; return b; };
   // o mais usado primeiro; copiar, centralizar e excluir ficam juntos embaixo
-  const mais = ['dLbl', 'dCopy', 'dDel'].map($).filter(Boolean); ac.prepend(bt('Imprimir a placa', 'imprimir', () => dialogoPlaca(a.id), 'primeiro'));
+  const mais = ['dLbl', 'dCopy', 'dDel'].map($).filter(Boolean); ac.prepend(bt(edita() && !S.rev ? 'Placa: editar e imprimir' : 'Imprimir a placa', 'imprimir', () => EditorPlaca.abrir(ctxPlaca(), a.id), 'primeiro'));
+  const mu = Placa.atual(a, PROT).mudou; if (mu.length) { const x = D.createElement('div'); x.className = 'pe-aviso'; x.innerHTML = `<b>O mapa mudou depois desta placa</b><ul>${mu.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`; ac.before(x); }
   if (mais.length) { const x = D.createElement('details'); x.innerHTML = '<summary>Mais opções da área</summary><div class="acts"></div>'; x.lastElementChild.append(...mais); ac.append(x); }
   const l = LIG.filter(p => p.risco_ponto === a.id), abre = podeAbrir() && !S.rev;
   if (l.length || abre) { const x = D.createElement('section'); x.className = 'ligadas'; x.innerHTML = `<h2 style="margin-top:22px">Pendências deste ponto</h2>${l.length ? `<div class="linhas">${l.map(p => `<a href="${esc(Casca.link('pendencias.html?obra=' + encodeURIComponent(C.obra.id) + '&p=' + encodeURIComponent(p.id)))}"><span>${p.numero ? '#' + p.numero + ' ' : ''}${esc(p.descricao || p.tipo)}<small>${esc(SIT[p.status] || p.status)}${p.prazo ? ', prazo ' + dBR(p.prazo) : ''}</small></span>${icone('avancar', 'p')}</a>`).join('')}</div>` : '<p class="fraco">Nenhuma pendência aberta aqui.</p>'}<div class="acts"></div>`;
@@ -144,34 +145,7 @@ const doPapel = () => { const l = lembrar(); return `<div class="fg"><div class=
 function ligarPapel(el) { el.querySelectorAll('[data-op] button').forEach(b => b.onclick = () => { b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); guardar(lerPapel(el)); }); }
 const lerPapel = el => Object.fromEntries([...el.querySelectorAll('[data-op]')].map(d => [d.dataset.op, d.querySelector('[aria-pressed=true]').dataset.v]));
 const quando = a => { const r = M.lastRev(a.pav), d = r && !M.changedSince(a.pav) ? r.data : a.atualizado || (r && r.data); return d ? (r && !M.changedSince(a.pav) ? 'Revisado em ' : 'Atualizado em ') + (d.length > 10 ? new Date(d).toLocaleDateString('pt-BR') : d.split('-').reverse().join('/')) : ''; };
-async function montarPlaca(a, prot, papel) {
-  await M.fontsReady(); const h = Placa.placa({ obra: C.obra.nome, pav: a.pav, area: a, prot, GBY: M.GBY, cor: !!papel.cor, folha: papel.folha, contato: PROT && PROT.contato, data: quando(a), qr: await Casca.qr(Casca.endereco(`risco.html?obra=${encodeURIComponent(C.obra.id)}&pav=${encodeURIComponent(a.pav)}&area=${encodeURIComponent(a.id)}`)) });
-  // texto comprido: diminui até caber na folha
-  const m = D.createElement('div'); m.className = 'medir'; m.innerHTML = h; D.body.append(m); const c = m.querySelector('.meio'), h1 = m.querySelector('h1'); let z = 1;
-  if (h1.textContent.length > 26) h1.style.fontSize = Math.max(24, 40 * 26 / h1.textContent.length) + 'pt';
-  while (c.scrollHeight > c.clientHeight + 1 && z > .6) { z = +(z - .04).toFixed(2); c.style.setProperty('--z', z); }
-  const cabe = c.scrollHeight <= c.clientHeight + 1, out = m.innerHTML; m.remove(); return { html: out, cabe };
-}
-function dialogoPlaca(id) {
-  const a = M.areaById(id); if (!a) return; const p = Placa.protecoes(a, PROT), ed = edita() && !S.rev, vazia = !p.epi.length && !p.texto.length;
-  const f = Casca.folha({ titulo: 'Placa: ' + (a.titulo || 'área sem título'), larga: true, html: `<div class="placa-dlg"><div class="dentro2">${doPapel()}
-    ${ed ? `${campoEpi('area', p.epi)}<div class="fld"><label for="plTx">O que fazer, uma instrução por linha</label><textarea id="plTx" rows="6">${esc(p.texto.join('\n'))}</textarea></div>
-    <p class="fraco" id="plDe">${p.de === 'area' ? 'Textos escritos só para esta área.' : p.de === 'lista' ? 'Textos da lista por tipo de risco. Se mudar aqui, vale só para esta área.' : 'A Segurança ainda não escreveu as proteções destes riscos.'}</p>
-    ${vazia && (a.riscos || []).length ? '<button type="button" class="bt" data-sug>Começar por uma sugestão</button>' : ''}${p.de === 'area' ? '<button type="button" class="bt limpo" data-lista style="justify-self:start">Voltar a usar a lista por tipo de risco</button>' : ''}
-    <p class="atencao" data-aviso hidden><b>Sugestão. Confira e corrija: ao imprimir, o texto fica salvo com o seu nome.</b></p>` : vazia ? '<p class="fraco">A Segurança ainda não escreveu as proteções destes riscos. A placa sai com os riscos e os telefones.</p>' : ''}
-    <p class="msg err" id="plMsg" role="alert"></p></div><div class="previa" id="plVer" aria-label="Como a placa vai sair"></div></div>
-    <div class="pes"><button type="button" class="bt" data-n>Cancelar</button><button type="button" class="bt principal" data-ok>${icone('imprimir', 'p')}Imprimir a placa</button></div>` });
-  const q = s => f.el.querySelector(s), ler = () => ed ? { epi: lerEpi(f.el, 'area'), texto: Placa.linhas(q('#plTx').value) } : p, igual = x => JSON.stringify([x.epi, x.texto]) === JSON.stringify([p.epi, p.texto]); let vez = 0, soLista = false;
-  const ver = async () => { const n = ++vez, r = await montarPlaca(a, ler(), lerPapel(f.el)); if (n !== vez) return; q('#plVer').innerHTML = r.html; q('#plMsg').textContent = r.cabe ? '' : 'O texto não cabe na folha. Tire alguma instrução.'; q('[data-ok]').disabled = !r.cabe; };
-  ligarPapel(f.el); f.el.addEventListener('click', ev => { if (ev.target.closest('[data-op]')) ver(); }); f.el.addEventListener('input', () => { soLista = false; clearTimeout(ver.t); ver.t = setTimeout(ver, 250); }); ver();
-  q('[data-n]').onclick = () => f.fechar();
-  if (q('[data-sug]')) q('[data-sug]').onclick = () => { const s = Placa.protecoes({ riscos: a.riscos }, { porRisco: Placa.SUGESTAO }); f.el.querySelectorAll('[data-epi] input').forEach(i => { i.checked = s.epi.includes(i.value); }); q('#plTx').value = s.texto.join('\n'); q('[data-aviso]').hidden = false; q('[data-sug]').hidden = true; ver(); };
-  if (q('[data-lista]')) q('[data-lista]').onclick = () => { const s = Placa.protecoes({ riscos: a.riscos }, PROT); f.el.querySelectorAll('[data-epi] input').forEach(i => { i.checked = s.epi.includes(i.value); }); q('#plTx').value = s.texto.join('\n'); soLista = true; ver(); };
-  q('[data-ok]').onclick = async () => { const novo = ler(), papel = lerPapel(f.el); q('[data-ok]').disabled = true;
-    if (ed && (soLista || !igual(novo))) { const na = M.clone(M.areaById(id) || a); if (soLista) delete na.placa; else na.placa = Object.assign(novo, { por: C.email, em: new Date().toISOString() });
-      const ok = await M.Store.saveArea(na); if (ok === null) { f.fechar(true); return; } if (!ok) { q('#plMsg').textContent = 'O texto não foi salvo e a placa não foi impressa. Confira a internet e tente de novo.'; q('[data-ok]').disabled = false; return; } M.afterDataChange(); }
-    const r = await montarPlaca(M.areaById(id) || a, novo, papel); f.fechar(true); await Casca.imprimir(r.html, { folha: papel.folha, margem: '0', nome: 'Placa de risco, ' + (a.titulo || 'área') }); };
-}
+const ctxPlaca = () => ({ M, C, PROT, edita: edita() && !S.rev, quando, doPapel: doPapel(), ligarPapel, lerPapel, endereco: a => Casca.endereco(`risco.html?obra=${encodeURIComponent(C.obra.id)}&pav=${encodeURIComponent(a.pav)}&area=${encodeURIComponent(a.id)}`) });
 
 /* ---------------- cartaz do andar ---------------- */
 function plantaCartaz(st, cor) {   // a mesma estrutura do mapa, com cada área numerada como na lista
@@ -196,5 +170,5 @@ function cartaz() {
   ligarPapel(f.el); f.el.addEventListener('click', ev => { if (ev.target.closest('[data-op]')) ver(); }); ver(); q('[data-n]').onclick = () => f.fechar(); if (q('[data-prot]')) q('[data-prot]').onclick = () => { f.fechar(true); editarLista(); };
   q('[data-ok]').onclick = async () => { const p = lerPapel(f.el); f.fechar(true); await Casca.imprimir(html, { folha: p.folha, margem: '0', nome: 'Riscos, ' + S.pav }); };
 }
-window.RiscoNovo = { comecar, montarPlaca, montarCartaz };
+window.RiscoNovo = { comecar, montarPlaca: (a, papel) => EditorPlaca.montarPlaca(ctxPlaca(), a, Placa.atual(a, PROT).blocos, papel), montarCartaz };
 })();
