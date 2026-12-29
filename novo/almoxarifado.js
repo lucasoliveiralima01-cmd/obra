@@ -34,9 +34,17 @@ Promise.all([espera, Casca.pronta]).then(async ([[a, k], c]) => {
   if (!abas.length) { $('main').innerHTML = '<div class="vazio"><h2>Seu cargo não vê esta parte</h2><p>Peça à Engenharia se você precisa dela.</p></div>'; return; }
   if (A && VER === 'baixo') { ABA = 'estoque'; VER = 'materiais'; A.F.so = 'baixo'; }   // link do Início
   await extras(); pronto = true; desenhar();
+  if (K && q0.get('ap')) abrirApto(q0.get('ap'));
   if (K) for (const t of ['cer_pedidos', 'cer_estimativas']) try { sb.channel('novo-' + t + '-' + OBRA).on('postgres_changes', { event: '*', schema: 'public', table: t, filter: 'obra=eq.' + OBRA }, () => AppObra.quandoVisivel(async () => { await (t === 'cer_pedidos' ? pedidos() : K.recarregar()); render(); })).subscribe(); } catch (e) {}
 }).catch(e => { console.error(e); $('main').innerHTML = `<div class="vazio"><h2>Não foi possível abrir o almoxarifado</h2><p>${esc(e.message || e)}</p><button class="bt principal" type="button" onclick="location.reload()">Tentar de novo</button></div>`; });
 
+// link da ficha do apartamento (&ap=805): uma área abre direto; com mais de uma, a pessoa escolhe
+function abrirApto(ap) {
+  const u = unidades().find(x => x.un === ap), l = u ? K.ambientesDe(ap) : []; if (!u) return aviso('O apartamento ' + ap + ' não está no cadastro desta obra.');
+  if (!l.length) return aviso('O apartamento ' + ap + ' não tem cerâmica prevista.'); if (l.length === 1) return K.fichaDestino(u.pav, ap, l[0].ambiente);
+  const f = Casca.folha({ titulo: 'Apartamento ' + ap, html: `<div class="linhas">${l.map((e, i) => `<button type="button" data-i="${i}">${ic('ceramicas')}${esc(e.ambiente)}</button>`).join('')}</div>` });
+  f.el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { f.fechar(true); K.fichaDestino(u.pav, ap, l[+b.dataset.i].ambiente); });
+}
 // o que só existe no banco novo: sem ele, a tela funciona e só esconde essa parte
 async function pedidos() { if (!K) return; const r = await EU.nv.todas(() => sb.from('cer_pedidos').select('*').eq('obra', OBRA).order('em', { ascending: false }).order('id')); TEM.ped = !r.error; PED = r.data || [];
   Casca.contar('almox', K.edita() ? PED.filter(p => p.situacao === 'aberto').length : K.estoque() ? PED.filter(p => p.situacao === 'autorizado').length : 0); }
@@ -59,8 +67,8 @@ function desenhar() {
   const s = subs(); if (s.length && VER !== 'medidas' && !s.some(x => x[0] === VER)) VER = s[0][0]; if (!s.length) VER = '';
   irPara({ aba: ABA, ver: VER });
   const quant = VER === 'quantitativos' || VER === 'medidas';
-  Casca.topo({ titulo: 'Almoxarifado', acoes: acoes() });
-  $('main').innerHTML = abasHtml(lista(), ABA, 'Partes do almoxarifado')
+  Casca.topo({ titulo: 'Almoxarifado', voltar: EU.perfil === 'almoxarifado' ? false : undefined, acoes: acoes() });
+  $('main').innerHTML = abasHtml(lista().map(([k, t]) => [k, t, k === 'ceramicas' ? PED.filter(p => p.situacao === (K.edita() ? 'aberto' : 'autorizado')).length : 0]), ABA, 'Partes do almoxarifado')
     + (s.length ? `<div class="conta sub" role="group" aria-label="Ver">${s.map(([k, t, n]) => `<button type="button" data-ver="${k}" aria-pressed="${VER === k || (quant && k === 'quantitativos')}">${t}${n ? `<b class="num">${n}</b>` : ''}</button>`).join('')}</div>` : '') + '<div id="tabBody"></div>';
   $('main').querySelectorAll('[data-aba]').forEach(b => b.onclick = ev => { if (ev.ctrlKey || ev.metaKey) return; ev.preventDefault(); ir(b.dataset.aba); });
   $('main').querySelectorAll('[data-ver]').forEach(b => b.onclick = () => ir(ABA, b.dataset.ver));
@@ -332,7 +340,7 @@ function quantitativos() {
   ligarLinhas(T);
 }
 const depois = () => { quantitativos(); botaoSalvar(); };
-function botaoSalvar() { Casca.topo({ titulo: 'Almoxarifado', acoes: acoes() }); }
+function botaoSalvar() { Casca.topo({ titulo: 'Almoxarifado', voltar: EU.perfil === 'almoxarifado' ? false : undefined, acoes: acoes() }); }
 const op = (l, v) => l.map(([k, t]) => `<option value="${esc(k)}"${String(k) === String(v) ? ' selected' : ''}>${esc(t)}</option>`).join('');
 const prods = () => K.PROD.map(p => [p.id, p.nome]);
 function linhasApto({ pav, un }, ed) {

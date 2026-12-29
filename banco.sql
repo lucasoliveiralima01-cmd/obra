@@ -3193,11 +3193,26 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.plan_dia_faltam(text) from public, anon;
 grant execute on function public.plan_dia_faltam(text) to authenticated, service_role;
-create or replace function public.push_servicos() returns void
+-- p_lembrete: às 14h, só para quem tocou em "Lembrar às 14h" no aviso das 13h15
+create or replace function public.push_servicos(p_lembrete boolean default false) returns void
 language plpgsql security definer set search_path = public as $$
-begin perform public.push_chamar(jsonb_build_object('tipo', 'servicos_dia')); end $$;   -- push_chamar já pula fim de semana, feriado e recesso
-revoke all on function public.push_servicos() from public, anon, authenticated;
+begin perform public.push_chamar(jsonb_build_object('tipo', case when p_lembrete then 'servicos_lembrar' else 'servicos_dia' end)); end $$;   -- push_chamar já pula fim de semana, feriado e recesso
+revoke all on function public.push_servicos(boolean) from public, anon, authenticated;
 select cron.schedule('servicos-do-dia', '15 16 * * 1-5', 'select public.push_servicos()');   -- 13h15 de Brasília
+select cron.schedule('servicos-lembrar', '0 17 * * 1-5', 'select public.push_servicos(true)');   -- 14h
+alter table public.push_inscricoes add column if not exists lembrar_dia date, add column if not exists lembrar_obras text[];
+-- O botão fica no aviso, com o site fechado e sem login: quem prova que é o aparelho é o endereço de entrega, que só ele e o servidor
+-- sabem. Só guarda o pedido; quem recebe às 14h passa de novo pela regra de acesso da obra.
+create or replace function public.push_lembrar(p_endpoint text, p_obra text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare agora timestamp := now() at time zone 'America/Sao_Paulo';
+begin
+  if agora::time >= '14:00' or not exists (select 1 from public.obras where id = p_obra) then return false; end if;
+  update public.push_inscricoes set lembrar_obras = case when lembrar_dia = agora::date then array(select distinct unnest(lembrar_obras || p_obra)) else array[p_obra] end, lembrar_dia = agora::date where endpoint = p_endpoint;
+  return found;
+end $$;
+revoke all on function public.push_lembrar(text, text) from public;
+grant execute on function public.push_lembrar(text, text) to anon, authenticated;
 
 -- ---------------------------------------------------------------- pendência aberta a partir de um ponto do mapa de risco
 alter table public.pendencias add column if not exists risco_ponto text;
@@ -3216,17 +3231,21 @@ end $r$;
 -- pessoa e a transação fica somente leitura: quem recusa a gravação é o próprio Postgres.
 create or replace function public.antes_do_pedido() returns void
 language plpgsql security definer set search_path = public as $$
-declare q text := coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-client-info', ''); alvo text; c jsonb;
+declare h text := current_setting('request.headers', true); q text; alvo text; c jsonb;
 begin
-  if q not like 'obra-ver-como/%' then return; end if;
+  -- o pedido comum sai aqui: só procura um texto, sem abrir o cabeçalho nem ler tabela, para não ter o que falhar
+  if h is null or h not ilike '%obra-ver-como%' then return; end if;
+  q := trim(h::json ->> 'x-client-info');
+  if q is null or q not ilike 'obra-ver-como%' then return; end if;
+  -- daqui para baixo a pessoa pediu para ver como outra: qualquer falha recusa o pedido, nunca vira gravação
   if not public.eh_admin() then raise exception 'Só o administrador pode ver como outra pessoa.' using errcode = '42501'; end if;
-  alvo := lower(trim(substring(q from 15)));
-  if not exists (select 1 from public.membros where lower(email) = alvo) then raise exception 'Esta pessoa não tem acesso.' using errcode = '42501'; end if;
+  alvo := lower(trim(substring(q from '^[^/]*/(.*)$')));
+  if alvo is null or not exists (select 1 from public.membros where lower(email) = alvo) then raise exception 'Esta pessoa não tem acesso.' using errcode = '42501'; end if;
   c := coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb;
   perform set_config('request.jwt.claims', jsonb_set(jsonb_set(c, '{email}', to_jsonb(alvo)), '{sub}', coalesce((select to_jsonb(id::text) from auth.users where lower(email) = alvo), 'null'))::text, true);
   perform set_config('transaction_read_only', 'on', true);
 end $$;
-grant execute on function public.antes_do_pedido() to public;
+grant execute on function public.antes_do_pedido() to public, anon, authenticated, service_role;
 create or replace function public.quem_sou() returns text language sql stable set search_path = public as $$ select lower(auth.jwt() ->> 'email') $$;
 revoke all on function public.quem_sou() from public, anon;
 grant execute on function public.quem_sou() to authenticated;

@@ -12,7 +12,6 @@
     'index',
     'apartamento',
     'andar',
-    'pendencias',
     'almoxarifado',
     'ceramicas',
     'painel',

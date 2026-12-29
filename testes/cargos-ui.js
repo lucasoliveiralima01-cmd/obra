@@ -37,7 +37,13 @@ const CASOS = {
       vistas: (await sb.from('pendencias').select('disciplina')).data.map(x => x.disciplina).filter((x, i, a) => a.indexOf(x) === i).join(), comentar: ruim(await sb.rpc('pendencia_comentar', { p_id: id, p_texto: 'x' })), mudar: ruim(await sb.from('pendencias').update({ descricao: 'x' }).eq('id', id).select()), criar: ruim(await sb.from('perfis').upsert({ email: 'pedreiro@t.com', nome: 'x' })), apagar: ruim(await sb.from('pendencias').delete().eq('id', id).select()),
       aviso: ruim(await sb.rpc('push_registrar', { p_endpoint: 'https://x/y', p_p256dh: 'a', p_auth: 'b', p_ua: 'c' })), arquivo: ruim(await sb.storage.from('arquivos').upload('modelo/x.txt', new Blob(['x']))), funcao: ruim(await sb.functions.invoke('usuarios', { body: { acao: 'backup' } })), senha: ruim(await sb.auth.updateUser({ password: 'outra123' })) }; });
     const { vistas, ...tent } = r; exige(vistas && !/Eletricista/.test(vistas), 'vê ' + vistas); for (const [k, v] of Object.entries(tent)) exige(v !== 'PASSOU', k + ' passou'); exige(foto() === antes, 'algo foi gravado: ' + JSON.stringify(tent));
-    await p.click('#verComo button'); await p.waitForURL(/admin\.html/); await p.waitForFunction(() => window.Nuvem && Nuvem.admin); exige(!await p.locator('#verComo').count(), 'a faixa ficou'); }
+    await p.click('#verComo button'); await p.waitForURL(/admin\.html/); await p.waitForFunction(() => window.Nuvem && Nuvem.admin); exige(!await p.locator('#verComo').count(), 'a faixa ficou'); },
+  'Aviso dos serviços: "Lembrar às 14h" guarda o pedido sem abrir o site; se não der, diz': async () => {
+    const c = await L.contexto('mestre', false, true); await abrir(c, '/index.html'); const sw = c.serviceWorkers()[0] || await c.waitForEvent('serviceworker'); await espera(() => sw.evaluate(() => self.registration.active && self.registration.active.state === 'activated'));
+    um(`insert into public.push_inscricoes (endpoint, email, p256dh, auth) values ('https://aviso/1', 'mestre@t.com', 'x', 'x')`);
+    const toca = obra => sw.evaluate(async obra => { self.registration.pushManager.getSubscription = async () => ({ endpoint: 'https://aviso/1' }); let volta = ''; self.registration.showNotification = async (t, o) => { volta = o.body; }; await lembrar({ title: 'Atualizar serviços do dia', body: 'Faltam 3.', tag: 't', data: { url: './', lembrar: obra } }); return volta; }, obra);
+    const cedo = um(`select (now() at time zone 'America/Sao_Paulo')::time < '14:00'`) === 't', r = await toca('modelo'); exige((r === '') === cedo, 'aviso de volta: ' + r); exige(um(`select coalesce(array_to_string(lembrar_obras, ','), '') from public.push_inscricoes`) === (cedo ? 'modelo' : ''), 'não guardou');
+    exige(/não foi guardado/.test(await toca('nao-existe')), 'falhou calado'); }
 };
 (async () => {
   L = await require('./lab/usar.js').ligar(process.env.LAB_N || 7); let ruins = 0;

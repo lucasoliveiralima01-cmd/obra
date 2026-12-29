@@ -29,6 +29,12 @@ no dropdb --if-exists ensaio_volta 2>/dev/null; no createdb ensaio_volta; trap '
 P2="no psql -X -q -At -v ON_ERROR_STOP=1 -d ensaio_volta"; corte() { sed "/$1/,\$d" "$2"; }
 { cat testes/supabase-minimo.sql; sed -E 's/^create extension if not exists (pg_net|pg_cron);//' banco-instalacao.sql; corte '^-- Passo 40:' banco.sql; for s in semente semente-grande; do corte '^-- ==== passo 41' testes/lab/$s.sql; done; } | $P2 >/dev/null 2>&1 || { echo "FALHOU: montar o banco na versão 39"; exit 1; }
 [ "$($P2 -c "select versao from public.banco_versao")" = 39 ] || { echo "FALHOU: o ensaio não ficou na versão 39"; exit 1; }
+# "Ver como": a configuração que chama antes_do_pedido em todo pedido nunca pode ficar ligada sem a função. Passo que quebra no meio
+# (com e sem transação), repetido, e a instalação rodada de novo por cima
+no psql -X -q -c "do \$\$ begin create role authenticator login noinherit password 'lab'; exception when duplicate_object or unique_violation then null; end \$\$" 2>/dev/null
+ligada() { $P2 -c "select (select count(*) from pg_db_role_setting s join pg_database d on d.oid = s.setdatabase where d.datname = current_database() and s.setconfig::text like '%antes_do_pedido%') || ' ' || (to_regprocedure('public.antes_do_pedido()') is not null)"; }
+quebrado() { sed 's/^  update public.banco_versao set versao = 41,/  raise exception '"'quebrou'"'; &/' banco.sql; }
+for t in "-1" ""; do if quebrado | $P2 $t -f - >/dev/null 2>&1; then echo "FALHOU: o ensaio de quebra não quebrou"; exit 1; fi; [ "$(ligada)" = "0 false" ] || { echo "FALHOU: o passo quebrado deixou o antes_do_pedido: $(ligada)"; exit 1; }; done
 # guarda cada tabela como estava e, depois, compara só as colunas que já existiam
 $P2 -c "create schema antes; do \$\$ declare t text; begin for t in select tablename from pg_tables where schemaname = 'public' loop execute format('create table antes.%1\$I as table public.%1\$I', t); end loop; end \$\$"
 $P2 -1 -f - < banco.sql >/dev/null 2>&1 || { echo "FALHOU: passar da versão 39 para a atual"; exit 1; }
@@ -37,6 +43,8 @@ mudou=$($P2 -c "do \$\$ declare t text; c text; a bigint; b bigint; begin for t 
   execute format('select count(*) from (select %1\$s from antes.%2\$I except all select %1\$s from public.%2\$I) x', c, t) into a; execute format('select count(*) from (select %1\$s from public.%2\$I except all select %1\$s from antes.%2\$I) x', c, t) into b;
   if a + b > 0 then raise warning 'tabela %: % linha(s) sumiram ou mudaram, % nova(s)', t, a, b; end if; end loop; end \$\$" 2>&1)
 [ -z "$mudou" ] || { echo "FALHOU: a passagem mexeu em dado antigo: $mudou"; exit 1; }
+for f in banco.sql banco-instalacao.sql banco.sql; do sed -E 's/^create extension if not exists (pg_net|pg_cron);//' $f | $P2 -f - >/dev/null 2>&1 || true; [ "$(ligada)" = "1 true" ] || { echo "FALHOU: depois de rodar o $f de novo: $(ligada)"; exit 1; }; done
+$P2 -c "set role anon; select public.antes_do_pedido()" >/dev/null || { echo "FALHOU: sem login, o antes_do_pedido não roda"; exit 1; }
 # as-built: a Engenharia lê e grava, a Consulta só lê, o Campo não usa (registros e arquivos)
 sql -c "insert into public.obras (id, nome) values ('ensaio', 'Ensaio'); insert into public.membros (email, perfil, obras) values ('eng@t', 'engenharia', '{ensaio}'), ('campo@t', 'campo', '{ensaio}'), ('ve@t', 'consulta', '{ensaio}')"
 for quem in eng@t=1111 campo@t=0000 ve@t=1010; do

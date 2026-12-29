@@ -19,7 +19,7 @@ test('sexta: OK e motivo já preenchidos, e o PDF oficial vale mais', () => {
 test('lista da reunião: sobrou, continua e começa, sem repetir e na ordem das equipes', () => {
   const atv = [{ id: 'a9', atividade: 'Drywall estrutura', local: '9º', equipe: 'GESSO', i: '2026-11-16', f: '2026-11-27' }, { id: 'n1', atividade: 'Cerâmica', local: '5º', equipe: 'REVEST', i: '2026-11-24', f: '2026-12-01' }, { id: 'n2', atividade: 'Pintura', local: '4º', equipe: 'PINTA', i: '2026-12-07', f: '2026-12-08' }];
   const L = S.montar({ si: '2026-11-23', itens: [A, B, C], marcas: [marca(B, '2026-11-17', 'terminou')], atv, ligar: i => i === A ? 'a9' : null, util });
-  assert.deepEqual(L.map(x => [x.origem, x.equipe, x.texto, x.dias.join('')]), [['sobrou', 'GESSO', 'ESTRUTURA DRYWALL 9º PAVIMENTO', '01234'], ['continua', 'GESSO', 'PLAQUEAMENTO 6º PAVIMENTO', '012'], ['comeca', 'REVEST', 'CERAMICA 5º PAVIMENTO (+2 DIAS)', '1234']]);
+  assert.deepEqual(L.map(x => [x.origem, x.equipe, x.texto, x.dias.join('')]), [['sobrou', 'GESSO', 'ESTRUTURA DRYWALL 9º PAVIMENTO', '01234'], ['continua', 'GESSO', 'PLAQUEAMENTO 6º PAVIMENTO', '012'], ['comeca', 'REVEST', 'CERÂMICA 5º PAVIMENTO (+2 DIAS)', '1234']]);
 });
 test('PDF oficial: o combinado que ficou fora, dias diferentes e o que entrou a mais', () => {
   const l = [{ equipe: 'GESSO', texto: 'ESTRUTURA DRYWALL 9º PAVIMENTO', dias: [0, 1] }, { equipe: 'GESSO', texto: 'FITAMENTO 5º PAVIMENTO', dias: [0] }, { equipe: 'ELETRO', texto: 'ELETRICA DRYWALL 8º PAV', dias: [0] }];
