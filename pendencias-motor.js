@@ -65,7 +65,8 @@ const cargo = () => NV && NV.cargo;
 const perfil = () => !NV ? '' : NV.perfil || ({ engenharia: 'engenharia', seguranca: 'seguranca', encarregado: 'campo' }[NV.cargo]) || (NV.admin ? 'admin' : 'consulta');
 const engenharia = () => ['admin', 'engenharia'].includes(perfil());
 // quem é de campo registra como sugestão (a Engenharia avalia); Consulta só vê
-const podeCriar = () => ['admin', 'engenharia', 'seguranca', 'campo'].includes(perfil());
+const producao = () => perfil() === 'producao';   // mestre e encarregado: cria, avalia e marca corrigida; não fecha
+const podeCriar = () => ['admin', 'engenharia', 'seguranca', 'producao', 'campo'].includes(perfil());
 const sugere = () => perfil() === 'campo';
 const quemAvalia = p => p.seguranca ? 'a Segurança do Trabalho' : 'a Engenharia';
 const ehSegTipo = t => { const e = (L.problema.find(x => x.valor === t) || {}).extra || {}; return e.seguranca === true || e.disciplina === 'Segurança'; };
@@ -74,9 +75,10 @@ const LO = window.ListasObra;
 const ativos = t => LO.ativos(L[t]).map(x => x.valor);
 const prazoDe = k => ((CFG.regras || {}).prazos || LO.PRAZOS)[k];
 const obrig = k => !!((CFG.regras || {}).obrigatorios || {})[k];
-const editor = p => engenharia() || (perfil() === 'seguranca' && p.seguranca);
+const editor = p => engenharia() || (perfil() === 'seguranca' && p.seguranca) || (producao() && !p.seguranca);
 // avalia, fecha e reprova: Segurança nas de segurança, Engenharia nas outras (administrador: todas)
 const fecha = p => perfil() === 'admin' || (p.seguranca ? perfil() === 'seguranca' : perfil() === 'engenharia');
+const avalia = p => fecha(p) || (producao() && !p.seguranca);
 const nomeDe = e => NV && NV.pessoas ? NV.pessoas.nome(e) : String(e || 'alguém').split('@')[0];
 
 /* ======================= IndexedDB: fila, fotos e cópia para usar sem sinal ======================= */
@@ -366,7 +368,7 @@ function itens() {
   for (const p of PEND.concat(FECH.filter(x => !abertas.has(x.id)))) m.set(p.id, Object.assign({}, p, { fotos: (p.pendencia_fotos || []).map(f => ({ id: f.id, tipo: f.tipo, caminho: f.caminho, em: f.criado_em, tirada_em: f.tirada_em || null, endereco: f.endereco || null, lat: f.lat ?? null, lng: f.lng ?? null })), eventos: (p.pendencia_eventos || []).slice() }));
   for (const op of FILA) {
     let p = m.get(op.id);
-    if (op.op === 'criar' && !p) { const st = op.row.status === 'avaliacao' ? 'avaliacao' : 'aberta'; p = Object.assign(clone(op.row), { numero: null, status: st, criado_por: NV.usuario.email, criado_em: op.em, fotos: [], eventos: [{ em: op.em, por: NV.usuario.email, acao: 'criada', para: st }] }); m.set(op.id, p); }
+    if (op.op === 'criar' && !p) { const st = op.row.status === 'avaliacao' ? 'avaliacao' : 'aberta'; p = Object.assign(clone(op.row), { id: op.id, numero: null, status: st, criado_por: NV.usuario.email, criado_em: op.em, fotos: [], eventos: [{ em: op.em, por: NV.usuario.email, acao: 'criada', para: st }] }); m.set(op.id, p); }
     if (!p) continue;
     p._fila = true; if (op.erro) p._erro = op.erro;
     if (op.op === 'editar') Object.assign(p, op.campos);
@@ -917,7 +919,7 @@ async function voltarRasc() {
 
 /* ---------------- registro rápido / edição ---------------- */
 // encaminhar: quem avalia abre a pendência "em avaliação" para escolher quem corrige e encaminhar
-const modoPend = (f, ed, encaminhar) => encaminhar ? 'enc' : !ed && sugere() ? 'sugestao' : !ed && engenharia() && f.seg ? 'seg' : ed && ed.status === 'avaliacao' ? 'aval' : '';
+const modoPend = (f, ed, encaminhar) => encaminhar ? 'enc' : !ed && sugere() ? 'sugestao' : !ed && (engenharia() || producao()) && f.seg ? 'seg' : ed && ed.status === 'avaliacao' ? 'aval' : '';
 const nomeDoFunc = (id, ed) => (FUNC.find(x => x.id === id) || {}).nome || (ed && ed.responsavel === id ? ed.responsavel_nome : '') || 'funcionário';
 // o que falta para registrar (a mesma regra na janela completa e no registro rápido)
 function faltaPend(f, ed, m, nFotos) {
@@ -1051,7 +1053,7 @@ function formPend(id, encaminhar, rasc) {
       if (k === 'responsavel') { if (equipeDoFunc()) f.equipe = equipeDoFunc(); else if (f.responsavel === '*' || !f.responsavel) f.equipe = ed && ed.equipe && !ed.responsavel ? ed.equipe : ''; }
       const open = B.querySelector('details.mais').open; desenhar(); B.querySelector('details.mais').open = open; });
     $('fTipo2').onchange = e => { lerTextos(); f.tipo = e.target.value; const s = ((L.problema.find(x => x.valor === f.tipo) || {}).extra || {}).disciplina; if (s) { f.disciplina = s; confereResp(); }
-      if (!ed && engenharia()) f.seg = ehSegTipo(f.tipo);
+      if (!ed && (engenharia() || producao())) f.seg = ehSegTipo(f.tipo);
       const open = B.querySelector('details.mais').open; desenhar(); B.querySelector('details.mais').open = open; };
     if ($('fSeg')) $('fSeg').onchange = e => { lerTextos(); f.seg = e.target.checked; const open = B.querySelector('details.mais').open; desenhar(); B.querySelector('details.mais').open = open; };
     if ($('pOk')) $('pOk').textContent = BOTAO[modo()] || (ed ? 'Salvar' : 'Registrar');
@@ -1186,7 +1188,7 @@ function detalhe(id, mantemRolagem) {
   const tem = podeCriar();   // todos menos Consulta
   const aval = p.status === 'avaliacao';
   const pode = { iniciar: tem && p.status === 'aberta', corrigir: tem && (p.status === 'aberta' || p.status === 'em_correcao'), fechar: p.status === 'corrigida' && fecha(p), reprovar: p.status === 'corrigida' && fecha(p), reabrir: p.status === 'fechada' && fecha(p),
-    encaminhar: aval && fecha(p), recusar: aval && fecha(p), editar: editor(p) && p.status !== 'fechada' && !(aval && fecha(p)), excluir: editor(p) && !aval && !(p.seguranca && perfil() === 'engenharia'),
+    encaminhar: aval && avalia(p), recusar: aval && avalia(p), editar: editor(p) && p.status !== 'fechada' && !(aval && avalia(p)), excluir: editor(p) && !producao() && !aval && !(p.seguranca && perfil() === 'engenharia'),
     tirarSeg: p.seguranca && !p._fila && ['admin', 'seguranca'].includes(perfil()) };
   // ações: as do status ficam no rodapé; Editar vai junto quando cabe; o resto vai para o "⋯"
   pode.reinsp = ['aberta', 'em_correcao', 'corrigida'].includes(p.status) && fecha(p);
@@ -1229,7 +1231,7 @@ function detalhe(id, mantemRolagem) {
       ${kv.length ? `<dl class="fi-kv">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
     </div>
     ${avisoPers(p.pavimento, p.unidade)}
-    ${aval ? `<div class="aviso info">${fecha(p) ? (p.seguranca ? 'Pendência de segurança para você avaliar.' : 'Sugestão para você avaliar.') + ' Escolha quem corrige e encaminhe, ou não aprove.' : 'Aguardando ' + quemAvalia(p) + ' avaliar.'}</div>` : ''}
+    ${aval ? `<div class="aviso info">${avalia(p) ? (p.seguranca ? 'Pendência de segurança para você avaliar.' : 'Sugestão para você avaliar.') + ' Escolha quem corrige e encaminhe, ou não aprove.' : 'Aguardando ' + quemAvalia(p) + ' avaliar.'}</div>` : ''}
     ${op ? `<div class="aviso">Não foi enviado: ${esc(op.erro)}<div class="acts" style="margin-top:6px"><button class="btn sm" id="dRetry" type="button">${op.conflito ? 'Salvar a minha mesmo assim' : 'Tentar de novo'}</button><button class="btn sm danger" id="dDescartar" type="button">${op.conflito ? 'Ficar com a da outra pessoa' : 'Descartar esta alteração'}</button></div></div>` : ''}
     <div class="fi-meio${temPlanta ? '' : ' so'}">
       <section><h3>Fotos</h3><div class="fi-fotos">${caixaFotos('antes', reinsp.length ? 'Inspeção' + SEP + dIns : 'Antes')}${caixasReinsp}${caixaDepois}</div></section>
@@ -1768,7 +1770,7 @@ if (NOVA) TELA = window.PEND_NOVA({
   // estado que muda: sempre lido na hora
   get NV() { return NV; }, get sb() { return sb; }, get OBRA() { return OBRA; }, get OBRA_NOME() { return OBRA_NOME; }, get L() { return L; }, get CFG() { return CFG; }, get PLANTAS() { return PLANTAS; }, get FUNC() { return FUNC; }, get PERSZ() { return PERSZ; },
   get FILA() { return FILA; }, get ENVIAR() { return ENVIAR; }, get DUVIDA() { return DUVIDA; }, get DE_OUTROS() { return DE_OUTROS; }, get FECH_OK() { return FECH_OK; }, get FECH_FALHOU() { return FECH_FALHOU; }, get buscandoFech() { return buscandoFech; }, set FECH_FALHOU(v) { FECH_FALHOU = v; },
-  F, F_PADRAO, SIT, ANDAMENTO, ST, ST_ORD, PRI, PRI_ORD, A_DEFINIR, EQUIPE, COR_ST, FSTATUS, ORDENS, $, esc, toast, hoje, iso, somaDias, fmtD, fmtDH, uuid, semAc, euEmail, perfil, engenharia, podeCriar, sugere, editor, fecha, minha, doMeu, paraMim, nomeDe, funcsDe, obrig, prazoDe, ehSegTipo, ativos,
+  F, F_PADRAO, SIT, ANDAMENTO, ST, ST_ORD, PRI, PRI_ORD, A_DEFINIR, EQUIPE, COR_ST, FSTATUS, ORDENS, $, esc, toast, hoje, iso, somaDias, fmtD, fmtDH, uuid, semAc, euEmail, perfil, engenharia, podeCriar, sugere, editor, fecha, avalia, producao, minha, doMeu, paraMim, nomeDe, funcsDe, obrig, prazoDe, ehSegTipo, ativos,
   itens, completar, pedirFech, buscarPor, nFechadas, avisoFech, enfileirar, sincronizar, idbPut, idbGet, idbDel, URLS, urlFoto, pintarFotos, fotoNova, geoDe, preparar, esperarFotos, fimPreparo, editarFoto,
   vencida, incompleta, stK, stTxt, rotLocal, rotQuemCorrige, rotResp, lugarDe, ordReinsp, ultReinsp, reinspHoje, podeReinsp, diaLocal, riLer, riGravar, iPav, aptoNum, locaisDe, comodosDe, opcoesDo, plantaDe, persDoApto, plantaBox, pintarPlantas,
   filtrar, filtrosAtivos, sitAtual, abrirFiltros, ligarFiltros, rapidosHtml, selectsHtml, ordemHtml, renderPlanta, renderResumo, openSheet, closeSheet, detalhe, formPend, formRelatorio, formDuvida, formAvisos, modoPend, faltaPend, linhaPend, nomeDoFunc, rascGravar, rascK, rascFotos, voltarRasc, LO, gerarRelPadrao, lsLer, reabrirDetalhe

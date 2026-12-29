@@ -36,8 +36,8 @@ function porResponsavel(ps) {
 if (typeof module !== 'undefined') { module.exports = { palpite, porResponsavel }; return; }
 
 window.TUTORIAL = [
-  { alvo: '[data-rap]', titulo: 'Registro rápido', texto: 'Viu um problema? Tire a foto, diga onde e o quê. Registra uma pendência só e você segue o que estava fazendo.' },
-  { alvo: '[data-conf]', titulo: 'Conferir pavimento', texto: 'Para conferir o andar inteiro, uma pendência depois da outra. O andar e o apartamento ficam marcados.' },
+  { alvo: '[data-acao=rap]', titulo: 'Registro rápido', texto: 'Viu um problema? Tire a foto, diga onde e o quê. Registra uma pendência só e você segue o que estava fazendo.' },
+  { alvo: '[data-acao=conf]', titulo: 'Conferir pavimento', texto: 'Para conferir o andar inteiro, uma pendência depois da outra. O andar e o apartamento ficam marcados.' },
   { alvo: '.abas', titulo: 'Lista, prédio e painel', texto: 'Veja em lista, pelo prédio, ou no painel da obra, que também roda na TV.' },
   { alvo: '.conta', titulo: 'O que olhar primeiro', texto: 'Toque em vencidas ou em para reinspecionar para ver só elas.' },
   { alvo: '[data-ri]', titulo: 'Reinspecionar o andar', texto: 'Abre o andar em quadradinhos. Em cada pendência, o antes e o hoje ficam lado a lado.' }
@@ -60,7 +60,7 @@ window.PEND_NOVA = function (M) {
   const quemDe = p => p.responsavel_nome || (p.disciplina && p.disciplina !== M.A_DEFINIR ? p.disciplina : 'Sem responsável');
   function situacao(p) {
     if (p._erro) return ['Não foi enviada', 'pare']; if (p._fila) return ['Aguardando envio', 'atencao'];
-    if (p.status === 'avaliacao') return ['Espera ' + (p.seguranca ? 'a Segurança' : 'a Engenharia'), 'atencao'];
+    if (p.status === 'avaliacao') return [M.avalia(p) ? 'Para avaliar' : 'Espera ' + (p.seguranca ? 'a Segurança' : 'a Engenharia'), 'atencao'];
     if (p.status === 'fechada') return [p.sem_correcao ? 'Fechada sem correção' : 'Fechada', p.sem_correcao ? '' : 'certo'];
     if (p.status === 'corrigida') return ['Diz que corrigiu', ''];
     const b = (p.bloqueios || [])[0]; if (b) return ['Trava ' + b.servico.toLowerCase() + (p.bloqueios.length > 1 ? ' e mais ' + (p.bloqueios.length - 1) : ''), 'pare'];
@@ -75,24 +75,24 @@ window.PEND_NOVA = function (M) {
     return `<li>${capa(p)}<span class="num">${aptoHtml(p)}</span><div class="corpo"><b class="t"><button type="button" class="abre" data-p="${esc(p.id)}">${esc(tituloDe(p))}</button></b><span class="lo">${pri}${esc(lo)}<span class="so-med" style="display:none">, ${esc(quemDe(p))}</span></span><span class="so-cel">${pri}${esc(lo)}. ${esc(quemDe(p))}${p.prazo && p.status !== 'fechada' ? ', ' + prazoHtml(p).replace('Venceu', 'venceu') : ''}</span></div><span class="q">${esc(quemDe(p))}</span><span class="z">${prazoHtml(p)}</span><span class="s">${k ? `<b class="${k}">${esc(s)}</b>` : esc(s)}</span></li>`;
   }
   const ligarLinhas = r => { r.querySelectorAll('[data-p]').forEach(b => b.onclick = () => M.detalhe(b.dataset.p)); M.pintarFotos(r); };
-  const avisos = () => `${!navigator.onLine ? '<p class="aviso">Sem sinal. O que você registrar fica guardado neste aparelho e é enviado quando a conexão voltar.</p>' : ''}${M.FILA.some(o => o.erro) ? '<p class="aviso">Algumas alterações não foram aceitas. Abra a pendência marcada com "Não foi enviada" para ver o motivo.</p>' : ''}
+  const avisos = () => `${M.FILA.some(o => o.erro) ? '<p class="aviso">Algumas alterações não foram aceitas. Abra a pendência marcada com "Não foi enviada" para ver o motivo.</p>' : ''}
     ${M.DUVIDA.length ? `<div class="aviso">Este aparelho guarda ${new Set(M.DUVIDA.map(o => o.id)).size} registro(s) não enviado(s), sem dizer de quem é ou de qual obra. <button type="button" class="lnk" data-duv>Conferir</button></div>` : ''}
     ${M.DE_OUTROS.length ? `<p class="aviso info">Há registros de ${esc([...new Set(M.DE_OUTROS.map(o => M.nomeDe(o.por)))].join(', '))} neste aparelho. Eles são enviados quando essa pessoa entrar aqui.</p>` : ''}`;
-  const ABAS = () => `<nav class="abas" aria-label="Vistas">${[['#', 'Lista', 'lista'], ['#pavimentos', 'Por pavimento', 'pavs'], ['painel.html' + obraQ, 'Painel da obra', ''], ['#fechadas', 'Fechadas', 'fechadas']].map(([h, r, v]) => `<a href="${h}" ${v && v === VISTA ? 'aria-current="true"' : ''}>${r}</a>`).join('')}</nav>`;
-  const doisBt = () => M.podeCriar() ? `<div class="dois"><button type="button" class="bt principal" data-rap>${IC('camera')}${M.sugere() ? 'Sugerir pendência' : 'Registro rápido'}</button><button type="button" class="bt" data-conf>${IC('andar')}Conferir pavimento</button></div>` : '';
-  const ligarTopo = () => { const m = $('main'); m.querySelectorAll('[data-rap]').forEach(b => b.onclick = () => ir('#rapido')); m.querySelectorAll('[data-conf]').forEach(b => b.onclick = () => ir('#pavimento')); m.querySelectorAll('[data-duv]').forEach(b => b.onclick = M.formDuvida); };
+  const ABAS = () => `<nav class="abas" aria-label="Vistas">${[['#', 'Lista', 'lista'], ['#pavimentos', 'Por pavimento', 'pavs'], [Casca.link('painel.html' + obraQ), 'Painel da obra', ''], ['#fechadas', 'Fechadas', 'fechadas']].map(([h, r, v]) => `<a href="${h}" ${v && v === VISTA ? 'aria-current="true"' : ''}>${r}</a>`).join('')}</nav>`;
+  const ligarTopo = () => { const m = $('main'); m.querySelectorAll('[data-duv]').forEach(b => b.onclick = M.formDuvida); };
   function topoLista() {
-    topo('Pendências', M.OBRA_NOME, { texto: 'Início', href: 'index.html' + obraQ }, [
-      { texto: 'Exportar PDF', icone: 'exportar', onclick: M.formRelatorio },
-      M.podeCriar() && { texto: 'Conferir pavimento', icone: 'andar', onclick: () => ir('#pavimento') },
-      M.podeCriar() && { texto: M.sugere() ? 'Sugerir pendência' : 'Registro rápido', icone: 'camera', principal: true, onclick: () => ir('#rapido') }].filter(Boolean));
+    topo('Pendências', M.OBRA_NOME, null, [
+      M.podeCriar() && { id: 'rap', texto: M.sugere() ? 'Sugerir pendência' : 'Registro rápido', icone: 'camera', principal: true, onclick: () => ir('#rapido') },
+      M.podeCriar() && { id: 'conf', texto: 'Conferir pavimento', icone: 'andar', onclick: () => ir('#pavimento') },
+      { id: 'pdf', texto: 'Exportar PDF', icone: 'exportar', onclick: M.formRelatorio },
+      M.NV.admin && { texto: 'Listas e regras', icone: 'editar', href: Casca.link('listas.html' + obraQ) }].filter(Boolean));
   }
 
   /* ---------------- lista ---------------- */
   const pavsCom = its => { const tem = new Set(its.map(p => p.pavimento)), cfg = M.CFG.pavimentos.map(x => x.nome); return cfg.filter(n => tem.has(n)).concat([...tem].filter(n => !cfg.includes(n))); };
   const ultInsp = ps => ps.reduce((m, p) => (p.eventos || []).reduce((n, e) => e.acao === 'reinspecao' && String(e.em) > n ? String(e.em) : n, m), '');
   function render() {
-    if (!EU || VISTA === 'registro' || VISTA === 'reinsp') { if (VISTA === 'registro') depoisDaJanela(); return; }
+    if (EU) Casca.sinal(); if (!EU || VISTA === 'registro' || VISTA === 'reinsp') { if (VISTA === 'registro') depoisDaJanela(); if (FIM) FIM(); return; }
     const foco = document.activeElement && document.activeElement.id === 'fQ' ? $('fQ').selectionStart : null, rol = scrollY;
     if (VISTA === 'pavs') telaPavs(); else telaLista();
     if (foco != null && $('fQ')) { $('fQ').focus(); $('fQ').setSelectionRange(foco, foco); }
@@ -104,29 +104,29 @@ window.PEND_NOVA = function (M) {
     const st0 = F.st; if (fech) F.st = new Set(['fechada']);
     const vis = M.filtrar(its), dePadrao = o => { const g = { venc: F.venc, segur: F.segur }; Object.assign(F, { venc: false, segur: false }, o); const st = F.st; if (o.st) F.st = o.st; else F.st = new Set(M.ANDAMENTO); const n = M.filtrar(its).length; F.st = st; Object.assign(F, g); return n; };
     const so = [...F.st].join(), corr = so === 'corrigida', aberto = !F.venc && !F.segur && F.st.size === M.ANDAMENTO.length && !F.st.has('fechada');
-    const contas = fech ? '' : `<div class="conta" role="group" aria-label="Mostrar">${[['', 'abertas', dePadrao({}), aberto, ''], ['venc', 'vencidas', dePadrao({ venc: true }), F.venc, 'pare'], ['corr', 'para reinspecionar', dePadrao({ st: new Set(['corrigida']) }), corr && !F.venc && !F.segur, ''], ['segur', 'de segurança', dePadrao({ segur: true }), F.segur, '']].map(([k, t, n, on, cor]) => `<button type="button" data-conta="${k}" aria-pressed="${!!on}"><b class="${n && cor}">${n}</b>${t}</button>`).join('')}</div>`;
+    const contas = fech ? '' : `<div class="conta" role="group" aria-label="Mostrar">${[['', 'abertas', dePadrao({}), aberto, ''], ['venc', 'vencidas', dePadrao({ venc: true }), F.venc, 'pare'], ['corr', 'para reinspecionar', dePadrao({ st: new Set(['corrigida']) }), corr && !F.venc && !F.segur, ''], ['segur', 'de segurança', dePadrao({ segur: true }), F.segur, ''], ...(its.some(p => p.status === 'avaliacao' && M.avalia(p)) || so === 'avaliacao' ? [['aval', 'para avaliar', dePadrao({ st: new Set(['avaliacao']) }), so === 'avaliacao', '']] : [])].map(([k, t, n, on, cor]) => `<button type="button" data-conta="${k}" aria-pressed="${!!on}"><b class="${n && cor}">${n}</b>${t}</button>`).join('')}</div>`;
     F.st = st0;
-    const resp = [...new Set(its.map(p => p.responsavel_nome).filter(Boolean))].sort(), outros = M.filtrosAtivos().filter(([k]) => !['resp', 'venc', 'segur'].includes(k) && !(k === 'st' && (corr || fech))).length;
+    const resp = [...new Set(its.map(p => p.responsavel_nome).filter(Boolean))].sort(), outros = M.filtrosAtivos().filter(([k]) => !['resp', 'venc', 'segur'].includes(k) && !(k === 'st' && (corr || fech || so === 'avaliacao'))).length;
     const lin = F.ord === 'pri' && !fech, ses = M.riLer(), sesP = ses && ses.pav && Object.keys(ses.feitos || {}).length < ses.ids.length;
     // muitas: mostra aos poucos, para o aparelho simples não travar
     const grupos = lin ? pavsCom(vis).map(n => [n, vis.filter(p => p.pavimento === n)]) : [['', vis]], porVez = F.pav || F.q || grupos.length < 3 ? N : 5;
-    $('main').innerHTML = `${avisos()}${doisBt()}${ABAS()}
+    $('main').innerHTML = `${avisos()}${ABAS()}
       <div class="filtros">${contas}<label class="entra busca">${IC('buscar')}<input id="fQ" type="search" placeholder="Apartamento ou problema" aria-label="Buscar por apartamento, número ou problema" value="${esc(F.q)}" style="border:0;background:none;flex:1;min-width:0;outline:0;min-height:40px"></label>
         <select class="entra so-pc" id="fResp" aria-label="Responsável"><option value="">Todos os responsáveis</option>${resp.map(v => `<option ${v === F.resp ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
-        <button type="button" class="bt" id="bFil">${IC('filtro')}Mais filtros${outros ? ' (' + outros + ')' : ''}</button><button type="button" class="bt so-cel" id="bPdf">${IC('exportar')}PDF</button></div>
+        <button type="button" class="bt" id="bFil">${IC('filtro')}Mais filtros${outros ? ' (' + outros + ')' : ''}</button></div>
       ${outros || F.resp ? `<p style="padding-top:10px"><button type="button" class="lnk" data-limpar>Limpar os filtros</button></p>` : ''}
       ${sesP ? `<div class="aviso" style="margin-top:16px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap"><span class="corpo">A reinspeção do <b>${esc(ses.pav)}</b> está aberta: ${Object.keys(ses.feitos || {}).length} de ${ses.ids.length} feitas.</span><button type="button" class="bt" id="bCont">Continuar</button></div>` : ''}
       ${pediuFech ? M.avisoFech() : ''}
       ${grupos.map(([n, ps]) => { const todas = n ? its.filter(p => p.pavimento === n && p.status !== 'fechada') : [], cor = todas.filter(p => p.status === 'corrigida').length, u = n ? ultInsp(its.filter(p => p.pavimento === n)) : '', aberta = ABERTOS.has(n), mostra = ps.slice(0, aberta ? Math.max(N, porVez) : porVez), rei = todas.some(M.podeReinsp);
         if (!ps.length) return '';
-        return `<section class="secao" data-pav="${esc(n)}"><header><h2>${n ? esc(n) : pl(vis.length + (fech && !M.FECH_OK ? 0 : 0), 'pendência', 'pendências')}</h2>${n ? `<span class="fraco">${u ? 'Reinspecionado em ' + dm(M.diaLocal(u)) + '. ' : ''}${cor ? 'Os responsáveis dizem que corrigiram ' + cor + ' de ' + todas.length + '.' : pl(ps.length, 'pendência', 'pendências') + '.'}</span>` : ''}
+        return `<section class="secao" data-pav="${esc(n)}"><header><h2>${n ? esc(n) : pl(vis.length, 'pendência', 'pendências')}</h2>${n ? `<span class="fraco">${u ? 'Reinspecionado em ' + dm(M.diaLocal(u)) + '. ' : ''}${cor ? 'Os responsáveis dizem que corrigiram ' + cor + ' de ' + todas.length + '.' : pl(ps.length, 'pendência', 'pendências') + '.'}</span>` : ''}
           ${n && todas.length ? `<div class="bts"><button type="button" class="bt so-pc" data-cada="${esc(n)}">PDF de cada responsável</button>${rei ? `<button type="button" class="bt" data-ri="${esc(n)}">${IC('mapa')}Reinspecionar o andar</button>` : ''}</div>` : ''}</header>
           <ul class="lista pd">${mostra.map(p => linha(p, !n)).join('')}</ul>${ps.length > mostra.length ? `<button type="button" class="bt limpo" data-mais="${esc(n)}">Mostrar ${porVez === 5 && !aberta ? 'as outras ' + (ps.length - mostra.length) + ' do andar' : 'mais (' + mostra.length + ' de ' + ps.length + ')'}</button>` : ''}</section>`; }).join('')}
       ${vis.length || (pediuFech && !M.FECH_OK) ? '' : `<div class="vazio"><h3>${its.length || M.nFechadas(its) ? 'Nada com estes filtros' : 'Nenhuma pendência registrada'}</h3><p class="fraco">${its.length || M.nFechadas(its) ? 'Mude ou limpe os filtros.' : M.podeCriar() ? 'Toque em Registro rápido para registrar a primeira.' : 'Quando houver pendências para você, elas aparecem aqui.'}</p>${F.q.trim() && !fech ? '<button type="button" class="bt" id="bNasFech">Procurar também nas fechadas</button>' : ''}</div>`}`;
     const m = $('main'); ligarTopo(); ligarLinhas(m);
-    m.querySelectorAll('[data-conta]').forEach(b => b.onclick = () => { const k = b.dataset.conta; F.venc = k === 'venc'; F.segur = k === 'segur'; F.st = new Set(k === 'corr' ? ['corrigida'] : M.ANDAMENTO); zera(); });
+    m.querySelectorAll('[data-conta]').forEach(b => b.onclick = () => { const k = b.dataset.conta; F.venc = k === 'venc'; F.segur = k === 'segur'; F.st = new Set(k === 'corr' ? ['corrigida'] : k === 'aval' ? ['avaliacao'] : M.ANDAMENTO); zera(); });
     $('fQ').oninput = e => { F.q = e.target.value; clearTimeout(telaLista.t); telaLista.t = setTimeout(zera, 250); };
-    $('fResp').onchange = e => { F.resp = e.target.value; zera(); }; $('bFil').onclick = M.abrirFiltros; $('bPdf').onclick = M.formRelatorio;
+    $('fResp').onchange = e => { F.resp = e.target.value; zera(); }; $('bFil').onclick = M.abrirFiltros; 
     m.querySelectorAll('[data-limpar]').forEach(b => b.onclick = () => { Object.assign(F, M.F_PADRAO(), { q: '' }); zera(); });
     m.querySelectorAll('[data-mais]').forEach(b => b.onclick = () => { if (ABERTOS.has(b.dataset.mais) || porVez !== 5) N += 60; ABERTOS.add(b.dataset.mais); render(); });
     m.querySelectorAll('[data-ri]').forEach(b => b.onclick = () => reinspecionar(b.dataset.ri)); m.querySelectorAll('[data-cada]').forEach(b => b.onclick = () => cadaDoAndar(b.dataset.cada));
@@ -147,13 +147,13 @@ window.PEND_NOVA = function (M) {
     if (!pavs.includes(PAV)) PAV = pavs.find(n => ab.some(p => p.pavimento === n)) || pavs[0];
     if (!M.FECH_OK && !M.FECH_FALHOU && !M.buscandoFech) M.pedirFech().then(render);
     const nMax = Math.max(1, ...pavs.map(n => aptosDe(n).length)), ps = ab.filter(p => p.pavimento === PAV), lug = lugaresDe(PAV, ps), KEY = M.plantaDe(PAV), noPl = ps.filter(p => p.ponto && KEY && p.ponto.pav === KEY), semPl = ps.filter(p => !noPl.includes(p));
-    const blq = []; for (const p of ab) for (const b of p.bloqueios || []) blq.push({ p, b }); blq.sort((a, b) => String(a.b.servico).localeCompare(String(b.b.servico)));
+    const blq = []; for (const p of ab) for (const b of p.bloqueios || []) blq.push({ p, b }); blq.sort((a, b) => M.vencida(b.p) - M.vencida(a.p) || String(a.b.servico).localeCompare(String(b.b.servico)));
     const volt = ab.map(p => [p, (p.eventos || []).filter(e => e.acao === 'reinspecao' && e.para === 'continua' || e.acao === 'status' && e.para === 'aberta' && ['corrigida', 'fechada'].includes(e.de)).length]).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]);
     const conta = (arr, k) => { const m = new Map(); for (const p of arr) { if (!m.has(p[k])) m.set(p[k], []); m.get(p[k]).push(p); } return m; };
     const porO = conta(its, 'disciplina'), porP = conta(its, 'pavimento'), n = (a, f) => a.filter(f).length || '', cab = ['Em avaliação', 'Abertas', 'Em correção', 'Dizem que corrigiram', 'Fechadas', 'Vencidas'];
     const tab = (m, ord, t) => `<div class="rolar"><table class="tab"><thead><tr><th>${t}</th>${cab.map(c => `<th class="n">${c}</th>`).join('')}</tr></thead><tbody>${ord.filter(k => m.has(k)).map(k => { const a = m.get(k), v = n(a, M.vencida); return `<tr><td>${esc(k)}</td>${M.ST_ORD.map(s => `<td class="n">${n(a, p => p.status === s)}</td>`).join('')}<td class="n">${v ? `<b class="pare">${v}</b>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`;
     const NUM = [...M.ST_ORD.map(s => ['st:' + s, s === 'fechada' ? M.nFechadas(its) : its.filter(p => p.status === s).length, { avaliacao: 'em avaliação', aberta: 'abertas', em_correcao: 'em correção', corrigida: 'dizem que corrigiram', fechada: 'fechadas' }[s]]), ['venc', ab.filter(M.vencida).length, 'vencidas', 'pare'], ['inc', ab.filter(M.incompleta).length, 'sem descrição'], ['blq', blq.length, 'frentes travadas', 'pare']];
-    $('main').innerHTML = `${avisos()}${doisBt()}${ABAS()}${M.FECH_OK ? '' : M.avisoFech()}
+    $('main').innerHTML = `${avisos()}${ABAS()}${M.FECH_OK ? '' : M.avisoFech()}
       <div class="nums" style="margin-top:18px">${NUM.map(([k, v, t, c]) => `<button type="button" data-num="${k}"><b class="${v && c || ''}">${v}</b><span>${t}</span></button>`).join('')}</div>
       <div class="pav2"><section><header style="margin-bottom:10px"><h2>O prédio</h2><p class="fraco">Quantas pendências abertas em cada apartamento. Em vermelho, alguma venceu.</p></header>
         <div class="predio p12" style="--n:${nMax}">${pavs.slice().reverse().map(nm => { const aps = aptosDe(nm), do_ = ab.filter(p => p.pavimento === nm); return `<button type="button" data-pav="${esc(nm)}" aria-pressed="${nm === PAV}" aria-label="${esc(nm)}: ${pl(do_.length, 'aberta', 'abertas')}, ${pl(do_.filter(M.vencida).length, 'vencida', 'vencidas')}"><b>${esc((/\d+/.exec(nm) || [])[0] ? (/\d+/.exec(nm))[0].replace(/^0+/, '') + (/º/.test(nm) ? 'º' : '') : nm.slice(0, 4))}</b>${aps.map(a => { const q = do_.filter(p => p.local_tipo === 'Apartamento' && String(p.unidade).trim() === a); return `<i class="${!q.length ? 'zero' : q.some(M.vencida) ? 'venc' : ''}" title="${esc(a)}">${q.length || '0'}</i>`; }).join('')}${aps.length ? '' : `<span style="grid-column:2/-1;text-align:left" class="fraco">${do_.length ? pl(do_.length, 'aberta', 'abertas') : 'sem pendência'}</span>`}</button>`; }).join('')}
@@ -162,7 +162,7 @@ window.PEND_NOVA = function (M) {
           <div class="acts" style="margin:12px 0">${ps.some(M.podeReinsp) ? `<button type="button" class="bt principal" id="pRi">${IC('mapa')}Reinspecionar o andar</button>` : ''}${ps.length ? '<button type="button" class="bt" id="pCada">PDF de cada responsável</button>' : ''}${M.podeCriar() ? `<button type="button" class="bt" id="pConf">Conferir este andar</button>` : ''}</div>
           ${KEY ? `<div style="margin-bottom:14px">${M.plantaBox(KEY, noPl.map(p => ({ u: p.ponto.u, v: p.ponto.v, cor: M.COR_ST[M.stK(p)], id: p.id, rot: p.numero ? String(p.numero) : '?', tit: tituloDe(p) + ', ' + M.rotLocal(p) })), false)}<p class="legenda">${M.ST_ORD.filter(s => s !== 'fechada').map(s => `<span><i style="background:${M.COR_ST[s]}"></i>${M.ST[s]}</span>`).join('')}</p>${semPl.length ? `<p class="fraco">${pl(semPl.length, 'pendência sem', 'pendências sem')} lugar marcado na planta: veja na lista abaixo.</p>` : ''}</div>` : ''}
           <ul class="lista">${lug.filter(([, l]) => l.ps.length).map(([, l]) => `<li style="align-items:start"><span style="min-width:74px">${aptoHtml(l.ps[0])}</span><div class="corpo">${l.ps.map(p => `<button type="button" class="lnk" style="display:block;text-align:left;padding:4px 0" data-p="${esc(p.id)}">${esc(tituloDe(p))}<span class="fraco" style="font-weight:400">, ${esc(quemDe(p))}${M.vencida(p) ? ', <b class="pare">venceu ' + dm(p.prazo) + '</b>' : ''}</span></button>`).join('')}</div></li>`).join('')}</ul></section></div>
-      ${blq.length ? `<section class="secao"><header><h2>Travam serviço</h2><span class="fraco">${pl(blq.length, 'frente parada', 'frentes paradas')} por pendência aberta</span></header><ul class="lista">${blq.map(({ p, b }) => `<li><div class="corpo"><b class="t">${esc(b.servico)}</b><span>${esc(b.local || M.rotLocal(p))}. </span><button type="button" class="lnk" data-p="${esc(p.id)}">${esc(tituloDe(p))}</button></div><span>${esc(quemDe(p))}</span><span>${prazoHtml(p)}</span></li>`).join('')}</ul></section>` : ''}
+      ${blq.length ? `<section class="secao"><header><h2>Travam serviço</h2><span class="fraco">${pl(blq.length, 'frente parada', 'frentes paradas')} por pendência aberta</span></header><ul class="lista">${(ABERTOS.has('blq') ? blq : blq.slice(0, 10)).map(({ p, b }) => `<li><div class="corpo"><b class="t">${esc(b.servico)}</b><span>${esc(b.local || M.rotLocal(p))}. </span><button type="button" class="lnk" data-p="${esc(p.id)}">${esc(tituloDe(p))}</button></div><span>${esc(quemDe(p))}</span><span>${prazoHtml(p)}</span></li>`).join('')}</ul>${blq.length > 10 && !ABERTOS.has('blq') ? `<button type="button" class="bt limpo" id="bBlq">Mostrar as outras ${blq.length - 10}</button>` : ''}</section>` : ''}
       ${volt.length ? `<section class="secao"><header><h2>Voltaram mais de uma vez</h2></header><ul class="lista">${volt.slice(0, 20).map(([p, k]) => `<li><span style="min-width:74px">${aptoHtml(p)}</span><div class="corpo"><button type="button" class="lnk" data-p="${esc(p.id)}">${esc(tituloDe(p))}</button></div><span>${esc(quemDe(p))}</span><b class="pare">${k} vezes</b></li>`).join('')}</ul></section>` : ''}
       <section class="secao"><header><h2>Por pavimento</h2></header>${tab(porP, pavsCom(its), 'Pavimento')}</section>
       <section class="secao"><header><h2>Por ofício</h2></header>${tab(porO, [...porO.keys()].sort(), 'Ofício')}</section>`;
@@ -170,12 +170,13 @@ window.PEND_NOVA = function (M) {
     m.querySelectorAll('.predio [data-pav]').forEach(b => b.onclick = () => { PAV = b.dataset.pav; render(); if (innerWidth < 1100) m.querySelector('section[data-pav]').scrollIntoView({ behavior: 'smooth' }); });
     m.querySelectorAll('[data-pin]').forEach(x => { x.onclick = () => M.detalhe(x.dataset.pin); x.onkeydown = e => { if (e.key === 'Enter') M.detalhe(x.dataset.pin); }; });
     m.querySelectorAll('[data-num]').forEach(b => b.onclick = () => { const k = b.dataset.num, meu = F.meu; Object.assign(F, M.F_PADRAO(), { q: '', meu }); if (k === 'st:fechada') return ir('#fechadas'); if (k.startsWith('st:')) F.st = new Set([k.slice(3)]); else F[k] = true; ir('#'); });
+    if ($('bBlq')) $('bBlq').onclick = () => { ABERTOS.add('blq'); render(); };
     if ($('pRi')) $('pRi').onclick = () => reinspecionar(PAV); if ($('pCada')) $('pCada').onclick = () => cadaDoAndar(PAV); if ($('pConf')) $('pConf').onclick = () => { gravaConf({ pav: PAV, feitas: [] }); ir('#pavimento'); };
   }
 
   /* ---------------- registro rápido e conferência do pavimento ----------------
      A mesma tela. Rápido: uma pendência e pronto. Conferência: o andar fica marcado e vem uma atrás da outra. */
-  let R = null;
+  let R = null, FIM = null;   // FIM: tela de encerramento aberta (redesenha quando o que foi registrado volta do banco)
   const CK = () => 'conf:' + M.OBRA + ':' + M.euEmail(), PK = () => 'pend_pav:' + M.OBRA;
   const lerConf = () => { try { const x = JSON.parse(localStorage.getItem(CK()) || 'null'); return x && Date.now() - x.em < 864e5 ? x : null; } catch (e) { return null; } };
   const gravaConf = x => { try { if (x) localStorage.setItem(CK(), JSON.stringify(Object.assign(x, { em: Date.now() }))); else localStorage.removeItem(CK()); } catch (e) {} };
@@ -205,10 +206,9 @@ window.PEND_NOVA = function (M) {
   const seg = (nome, vals, at, k, rot) => `<div class="esc" role="group" aria-label="${esc(nome)}">${vals.map(v => `<button type="button" data-k="${k}" data-v="${esc(v)}" aria-pressed="${String(at) === String(v)}">${esc(rot ? rot(v) : v)}</button>`).join('')}</div>`;
   function escolherAndar(titulo, aoEscolher) {
     const ab = M.itens().filter(p => p.status !== 'fechada'), j = Casca.folha({ titulo, html: `<div class="aps">${M.CFG.pavimentos.map(x => `<button type="button" class="larga" data-a="${esc(x.nome)}"><b>${esc(x.nome)}</b><span>${(n => n ? pl(n, 'aberta', 'abertas') : 'sem pendência')(ab.filter(p => p.pavimento === x.nome).length)}</span></button>`).join('')}</div>` });
-    const raiz = j && j.querySelectorAll ? j : document; raiz.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { fecharFolha(j, b); aoEscolher(b.dataset.a); });
+    j.el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { j.fechar(true); aoEscolher(b.dataset.a); });
   }
-  const fecharFolha = (j, el) => { if (j && j.fechar) j.fechar(); else { const w = el.closest('.janela'); if (w) w.remove(); } };
-  function telaRegistro() {
+  function telaRegistro() { FIM = null;
     const conf = location.hash === '#pavimento';
     if (conf && !lerConf()) { topo('Conferir pavimento', 'Escolha o andar', paraLista); const ab = M.itens();
       $('main').innerHTML = `<p style="max-width:62ch;margin-bottom:16px">Escolha o andar que você vai conferir. O andar e o apartamento ficam marcados, e você registra uma pendência depois da outra.</p><div class="aps" style="max-width:900px">${M.CFG.pavimentos.map(x => { const ps = ab.filter(p => p.pavimento === x.nome), u = ps.reduce((m, p) => String(p.criado_em) > m ? String(p.criado_em) : m, ''); return `<button type="button" class="larga" data-a="${esc(x.nome)}"><b>${esc(x.nome)}</b><span>${u ? 'último registro ' + dm(M.diaLocal(u)) : 'nada registrado'}</span></button>`; }).join('')}</div>`;
@@ -219,7 +219,7 @@ window.PEND_NOVA = function (M) {
   }
   function desenharR() {
     const f = R.f, conf = R.conf, sug = M.sugere(), m = M.modoPend(f, null, false), locais = M.locaisDe(f.pavimento), aps = aptosDe(f.pavimento), ehAp = f.local_tipo === 'Apartamento', fc = R.novas[R.foto] || R.novas[0];
-    topo(conf ? 'Conferir o ' + f.pavimento : sug ? 'Sugerir pendência' : 'Registro rápido', conf ? pl(conf.feitas.length, 'registrada', 'registradas') + ' agora' : 'Uma pendência só', paraLista);
+    topo(conf ? 'Conferir o ' + f.pavimento : sug ? 'Sugerir pendência' : 'Registro rápido', conf ? conf.feitas.length ? pl(conf.feitas.length, 'registrada', 'registradas') + ' agora' : 'Nenhuma registrada ainda' : 'Uma pendência só', paraLista);
     const md = ehAp && MODS.get(String(f.unidade).trim()), ps = ehAp ? M.persDoApto(f.pavimento, f.unidade) : [], jaN = a => conf ? M.itens().filter(p => conf.feitas.includes(p.id) && p.unidade === a).length : 0;
     const oque = m === 'seg' ? '<b>Vai para a Segurança do Trabalho avaliar</b>' : m === 'sugestao' ? '<b>Vai para a Engenharia avaliar</b>' : f.disciplina ? `<b>Vai para ${esc(f.responsavel && f.responsavel !== '*' ? M.nomeDoFunc(f.responsavel) : f.disciplina)}</b>` : '';
     const vai = !f.tipo ? (f.descricao.trim() ? '<b class="atencao">Diga o tipo de problema</b>' : '<span class="fraco">Escreva o que é e o site sugere para quem vai.</span>') : `${oque || '<b class="atencao">Escolha quem corrige</b>'}${f.prazo ? ', prazo ' + diaTxt(f.prazo) : ''}<br><span class="fraco">${esc(f.tipo)}, prioridade ${esc((M.PRI[f.prioridade] || ['a definir'])[0].toLowerCase())}</span>`;
@@ -233,7 +233,7 @@ window.PEND_NOVA = function (M) {
           ${!ehAp && f.local_tipo ? M.opcoesDo(f.local_tipo).length ? seg(f.local_tipo, M.opcoesDo(f.local_tipo), f.unidade, 'unidade') : `<label class="campo"><span>${f.local_tipo === 'Outro' ? 'Qual lugar?' : 'Detalhe (se precisar)'}</span><input class="entra" id="rUn" value="${esc(f.unidade)}" placeholder="Ex.: perto do elevador"></label>` : ''}
           ${ehAp && (f.unidade || !aps.length) ? `<div class="esc rol" role="group" aria-label="Cômodo">${M.comodosDe(f.unidade).map(c => `<button type="button" data-k="comodo" data-v="${esc(c)}" aria-pressed="${f.comodo === c}">${esc(c)}</button>`).join('')}</div>` : ''}</div>
         <div class="r" style="margin-bottom:12px"><h2>O quê ${conf && R.ant ? '<button type="button" class="bt limpo" id="rIgual">Igual à anterior</button>' : ''}</h2><div class="fala"><textarea class="entra" id="rTxt" aria-label="O que está errado" placeholder="Ex.: vazamento na conexão">${esc(f.descricao)}</textarea>${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button type="button" class="bt limpo" id="rFala" aria-pressed="false" aria-label="Falar em vez de digitar">${IC('microfone')}</button>` : ''}</div></div>
-        ${md || ps.length ? `<p style="margin-bottom:12px"><span class="modif">${esc(f.unidade)} é modificado</span> ${esc(md && md.servicos.length ? md.servicos.slice(0, 2).map(s => s.texto || s.servico).join('; ') : ps.map(x => x.titulo).join('; '))} <a href="personalizacoes.html${obraQ}${ps[0] ? '&p=' + encodeURIComponent(ps[0].id) : ''}">Ver</a></p>` : ''}
+        ${md || ps.length ? `<p style="margin-bottom:12px"><span class="modif">${esc(f.unidade)} é modificado</span> ${esc(md && md.servicos.length ? md.servicos.slice(0, 2).map(s => s.texto || s.servico).join('; ') : ps.map(x => x.titulo).join('; '))} <a href="${Casca.link('apartamento.html' + obraQ + '&ap=' + encodeURIComponent(f.unidade))}">Ver</a></p>` : ''}
         <div class="vai2"><div id="rVai">${vai}</div><button type="button" class="bt limpo" id="rMuda" aria-expanded="${R.muda}">${R.muda ? 'Recolher' : 'Mudar'}</button></div>
         ${R.muda ? mudarHtml(m) : ''}
         <div class="rod fixo"><span class="msg" id="rMsg" role="alert"></span>${conf ? '<button type="button" class="bt" id="rFim">Terminar</button>' : ''}<button type="button" class="bt principal" id="rOk">${m === 'sugestao' ? 'Enviar sugestão' : m === 'seg' ? 'Mandar para a Segurança' : 'Registrar'}</button></div>
@@ -305,7 +305,7 @@ window.PEND_NOVA = function (M) {
     const f = R.f; try { localStorage.setItem(PK(), f.pavimento); } catch (e) {}
     const ult = { descricao: f.descricao, tipo: f.tipo, disciplina: f.disciplina, responsavel: f.responsavel, equipe: f.equipe, prioridade: f.prioridade, fixo: R.fixo };
     if (R.conf) { const c = R.conf; c.feitas.push(id); gravaConf(c); novoReg(c, f); R.ant = ult; desenharR(); scrollTo(0, 0); M.toast('Registrada no ' + (f.unidade || f.local_tipo) + '. ' + pl(c.feitas.length, 'pendência', 'pendências') + ' neste andar.', 3500); }
-    else { const p = M.itens().find(x => x.id === id); R = null; telaPronta(p || { id }); }
+    else { R = null; const mostra = () => { const p = M.itens().find(x => x.id === id); if (p) telaPronta(p); return !!p; }; if (!mostra()) FIM = () => { if (mostra()) FIM = null; }; }
   }
   // o formulário completo foi salvo ou fechado: volta para a sequência
   function depoisDaJanela() {
@@ -314,7 +314,6 @@ window.PEND_NOVA = function (M) {
     let tem = null; try { tem = localStorage.getItem(M.rascK('nova')); } catch (e) {} if (!tem) R.novas = [];   // descartou lá: as fotos foram junto
     desenharR();
   }
-  const PRONTA = id => VISTA === 'registro' && !R && $('main').querySelector('[data-pronta="' + id + '"]');
   function telaPronta(p) {
     topo('Registro rápido', 'Uma pendência só', paraLista); const sv = M.editor(p) && p.status === 'aberta' && !(p.bloqueios || []).length ? M.LO.ativos(M.L.servico).filter(s => (s.extra || {}).oficio === p.disciplina).map(s => s.valor) : [], lug = p.unidade || M.lugarDe(p);
     const quem = p.status === 'avaliacao' ? (p.seguranca ? 'A Segurança do Trabalho vai avaliar.' : 'A Engenharia vai avaliar.') : (navigator.onLine ? quemDe(p) + ' já recebeu.' : 'Vai para ' + quemDe(p) + ' quando o sinal voltar.') + (p.prazo ? ' Prazo ' + diaTxt(p.prazo) + '.' : '');
@@ -327,9 +326,12 @@ window.PEND_NOVA = function (M) {
       if ($('trava')) $('trava').innerHTML = `<p style="margin-top:20px" class="fraco">${b.dataset.tv ? 'Marcado: trava ' + esc(b.dataset.tv.toLowerCase()) + '. Ao liberar a frente, o site pede uma justificativa.' : 'Certo, não trava nenhum serviço.'}</p>`; });
   }
   function telaFimConf() {
-    const c = lerConf(); gravaConf(null); R = null; const ps = M.itens().filter(p => c && c.feitas.includes(p.id)); if (!ps.length) return ir('#');
+    const c = lerConf(); gravaConf(null); R = null; if (!c || !c.feitas.length) return ir('#'); FIM = () => desenharFim(c); FIM();
+  }
+  function desenharFim(c) {
+    const ps = M.itens().filter(p => c.feitas.includes(p.id));
     topo('Conferência do ' + c.pav, 'Terminada', paraLista); const quem = porResponsavel(ps);
-    $('main').innerHTML = `<div class="fim" style="max-width:820px"><span class="certo">${IC('ok', 'g')}</span><h1>${pl(ps.length, 'pendência registrada', 'pendências registradas')}</h1><p style="font-size:19px">Em ${pl(new Set(ps.map(M.lugarDe)).size, 'lugar', 'lugares')} do ${esc(c.pav)}. ${navigator.onLine ? 'Os responsáveis já receberam.' : 'Elas são enviadas quando o sinal voltar.'}</p>
+    $('main').innerHTML = `<div class="fim" style="max-width:820px"><span class="certo">${IC('ok', 'g')}</span><h1>${pl(c.feitas.length, 'pendência registrada', 'pendências registradas')}</h1><p style="font-size:19px">Em ${pl(new Set(ps.map(M.lugarDe)).size, 'lugar', 'lugares')} do ${esc(c.pav)}. ${navigator.onLine ? 'Os responsáveis já receberam.' : 'Elas são enviadas quando o sinal voltar.'}</p>
       <section class="secao"><header><h2>Por responsável</h2></header><ul class="lista">${quem.map(([q, a]) => `<li><div class="corpo"><b class="t">${esc(q)}</b><span class="fraco">${esc([...new Set(a.map(p => p.unidade || M.lugarDe(p)))].join(', '))}</span></div><b>${a.length}</b></li>`).join('')}</ul></section>
       <div class="rod"><button type="button" class="bt principal" id="cCada">PDF de cada responsável</button><button type="button" class="bt" id="cFim">Voltar para a lista</button></div></div>`;
     $('cCada').onclick = () => pdfsDeCada(ps.filter(p => p.status !== 'avaliacao'), 'aberto', { pav: c.pav }); $('cFim').onclick = () => ir('#');
@@ -477,15 +479,20 @@ window.PEND_NOVA = function (M) {
   function abrirVista() {
     const v = VISTAS[location.hash] || 'lista'; if (v !== 'registro' && VISTA === 'registro' && R && R.novas.length) guardarR();
     if (v === 'registro' && !M.podeCriar()) return void (location.hash = '#');
-    if (v !== VISTA) scrollTo(0, 0); VISTA = v; if (!$('ovl').hidden && !$('ovl').dataset.form) M.closeSheet();
+    if (v !== VISTA) scrollTo(0, 0); VISTA = v; FIM = null; if (!$('ovl').hidden && !$('ovl').dataset.form) M.closeSheet();
     if (v === 'registro') { if (R && !R.conf !== (location.hash === '#rapido')) { if (R.novas.length || R.f.descricao) guardarR(); R = null; } telaRegistro(); } else if (v === 'reinsp') telaReinsp(); else { topoLista(); render(); }
   }
   async function pronta() {
-    EU = await Casca.pronta || {}; if (location.hash === '#painel') return location.replace('painel.html' + obraQ);
+    EU = await Casca.pronta || {}; if (location.hash === '#painel') return location.replace(Casca.link('painel.html' + obraQ));
+    // o Início manda já filtrado (?ver=) ou com o andar da conferência (?pav=)
+    const q = new URLSearchParams(location.search), ver = q.get('ver'), pav = q.get('pav');
+    if (ver === 'vencidas') F.venc = true; if (ver === 'avaliar') F.st = new Set(['avaliacao']); if (ver === 'minhas') F.meu = true;
+    if (pav && M.CFG.pavimentos.some(x => x.nome === pav)) { PAV = pav; if (location.hash === '#pavimento' && (lerConf() || {}).pav !== pav) gravaConf({ pav, feitas: [] }); }
+    if (ver || pav) { q.delete('ver'); q.delete('pav'); history.replaceState(null, '', location.pathname + '?' + q + location.hash); }
     VISTA = VISTAS[location.hash] || 'lista'; if (!['registro', 'reinsp'].includes(VISTA)) topoLista();
     Casca.modificados(M.OBRA).then(m => { MODS = m || MODS; if (VISTA === 'registro' && R) { if ($('rTxt')) soVai(); } else if (VISTA === 'reinsp' && S) telaReinsp(); else render(); }).catch(e => console.warn(e));
     addEventListener('hashchange', abrirVista); window.itemAberto = () => $('ovl').hidden ? '' : $('ovl').dataset.det || '';
-    if (Casca.guardar) Casca.guardar(async () => { await M.esperarFotos(); if (R && VISTA === 'registro') { if ($('rTxt')) R.f.descricao = $('rTxt').value; guardarR(); } gravarS(); });
+    Casca.guardar(async () => { await M.esperarFotos(); if (R && VISTA === 'registro') { if ($('rTxt')) R.f.descricao = $('rTxt').value; guardarR(); } gravarS(); });
   }
   return { render, registrar, reinspecionar, pronta, escolherReinsp, pdfsDeCada, ocupada: () => VISTA === 'registro' && !!R && !!(R.novas.length || R.f.descricao) || VISTA === 'reinsp' && !!S,
     // chamado no fim da abertura; diz se a tela pedida pelo endereço já é um formulário

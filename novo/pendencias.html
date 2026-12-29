@@ -7,7 +7,6 @@
 <link rel="stylesheet" href="sistema.css">
 <link rel="stylesheet" href="formas.css">
 <style>
-.dois{display:none}
 .abas a,.abas button{cursor:pointer}
 .lin{padding:12px 0 0;font-weight:600}
 /* lista */
@@ -24,7 +23,7 @@
 .predio.p12>button{display:grid;grid-template-columns:44px repeat(var(--n,12),minmax(0,1fr));gap:3px;align-items:center;width:100%;aspect-ratio:auto;min-height:44px;border:0;background:none;padding:2px 0;box-shadow:none;color:inherit;border-radius:4px;font-size:16px}
 .predio.p12>button[aria-pressed=true]{background:var(--escolhido);box-shadow:0 0 0 2px var(--acao)}
 .predio.p12 b{font:700 16px/1 var(--f-titulo);text-align:left;padding-left:4px;color:var(--tinta)}
-.predio.p12 i{font-style:normal;display:grid;place-items:center;height:38px;border-radius:3px;background:var(--recuo);color:var(--tinta);font-weight:700;box-shadow:inset 0 0 0 1px var(--linha)} .predio.p12 i.zero{color:transparent;font-weight:400} .predio.p12 i.venc{background:var(--pare);color:var(--fundo);box-shadow:none}
+.predio.p12 i{font-style:normal;padding:0;aspect-ratio:auto;display:grid;place-items:center;height:38px;border-radius:3px;background:var(--recuo);color:var(--tinta);font-weight:700;box-shadow:inset 0 0 0 1px var(--linha)} .predio.p12 i.zero{color:transparent;font-weight:400} .predio.p12 i.venc{background:var(--pare);color:var(--fundo);box-shadow:none}
 .predio.p12 .fin{display:grid;grid-template-columns:44px repeat(var(--n,12),minmax(0,1fr));gap:3px;color:var(--tinta2);text-align:center;font-size:15px}
 .aps{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:8px}
 .aps button{display:grid;gap:1px;justify-items:start;min-height:60px;padding:7px 9px;border:1.5px solid var(--contorno);border-radius:var(--canto);background:var(--fundo);text-align:left;line-height:1.15}
@@ -59,7 +58,7 @@
 @media (min-width:761px){.miolo.longe .topo .bt{white-space:nowrap}}
 @media (max-width:760px){
   #main{padding-top:14px}
-  .dois{display:grid;gap:10px;grid-template-columns:1fr 1fr;margin-bottom:6px} .dois .bt{min-height:60px;padding:0 8px}
+  body:has(.rod.fixo) .baixo{display:none}
   .conta{overflow-x:auto;scrollbar-width:none;margin:0 -16px;border-radius:0;border-width:1px 0;flex:1 0 calc(100% + 32px)} .conta button{min-height:48px}
   .filtros .busca{min-width:0}
   .pd>li{grid-template-columns:96px minmax(0,1fr);gap:0 14px;padding:14px 0;align-items:start} .pd .cap{width:96px;height:112px;grid-row:1/6} .pd li>*{grid-column:2} .pd li>.cap{grid-column:1} .pd .num .ap{font-size:22px} .pd .num{padding-bottom:3px} .pd .corpo{display:contents} .pd .corpo>*{grid-column:2} .pd .lo,.pd .q,.pd .z{display:none} .pd .s{margin-top:2px}
@@ -74,10 +73,9 @@
 </head>
 <body data-ferramenta="pendencias">
 <main id="pagina">
-  <p class="lin" id="modeChip" role="status" hidden></p>
   <div id="main"><p class="fraco">Carregando…</p></div>
 </main>
-<div hidden><span id="obraNome"></span><button id="bAvisos" type="button"></button><button id="bListas" type="button"></button><button id="fab" type="button"></button></div>
+<div hidden><span id="modeChip"></span><span id="obraNome"></span><button id="bAvisos" type="button"></button><button id="bListas" type="button"></button><button id="fab" type="button"></button></div>
 <div class="overlay" id="ovl" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ovlT"><header><h3 id="ovlT"></h3><button class="x" id="ovlX" type="button" aria-label="Voltar">×</button></header><div class="body" id="ovlB"></div><footer id="ovlF"></footer></div></div>
 <div class="viewer" id="viewer" hidden><button type="button" class="vx" id="viewerX" aria-label="Fechar a imagem">×</button><img id="viewerImg" alt="Foto ampliada"><div class="vgeo" id="viewerGeo" hidden></div></div>
 <div class="toast" id="toast" hidden role="status"></div>
