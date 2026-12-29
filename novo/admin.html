@@ -259,10 +259,8 @@ async function saiu(u) {
 
 /* ---------------- ver como: só nesta aba, só para olhar ---------------- */
 async function verComo(u) {
-  if (!await Casca.pergunta({ titulo: 'Ver o site como ' + chama(u) + '?', texto: 'Você vê o que ' + primeiro(u) + ' vê. É só para olhar: nada é salvo e ninguém fica sabendo. Para voltar, use "Voltar a ser eu", no alto da tela.', sim: 'Ver como ' + primeiro(u) })) return;
-  const obs = u.obras || [], ob = cargoDe(u) === 'admin' || obs.includes(OBRA) ? OBRA : obs[0];
-  try { sessionStorage.setItem('obra-ver-como', u.email); } catch (e) { return falha(e, 'Este navegador não deixa'); }
-  location.href = Casca.link('index.html' + (ob ? '?obra=' + encodeURIComponent(ob) : ''));
+  if (!await Casca.pergunta({ titulo: 'Ver o site como ' + chama(u) + '?', texto: 'Você vê o que ' + primeiro(u) + ' vê. É só para olhar: nada é gravado. Para voltar, use "Voltar a ser eu", no alto da tela.', sim: 'Ver como ' + primeiro(u) })) return;
+  await NV.verComo(u.email);
 }
 
 /* ---------------- cargos ---------------- */

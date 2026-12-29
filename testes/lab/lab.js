@@ -60,7 +60,7 @@ http.createServer(async (r, s) => {
     if (c.startsWith('/storage/v1/object')) return await arquivos(r, s, u, c, tok);
     if (c.startsWith('/realtime/')) { s.writeHead(404); return s.end(); }
     if (c === '/config.js') { s.writeHead(200, { 'content-type': T['.js'], 'cache-control': 'no-cache' }); return s.end(CONFIG); }
-    const f = path.join(SITE, c === '/' ? '/index.html' : c); if (!f.startsWith(SITE) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { s.writeHead(404); return s.end('404'); }
+    const f = path.join(SITE, c === '/' ? '/index.html' : c); if (!f.startsWith(SITE) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { const n = path.join(SITE, '404.html'); s.writeHead(404, { 'content-type': 'text/html' }); return s.end(fs.existsSync(n) ? fs.readFileSync(n) : '404'); }   // como o GitHub Pages
     s.writeHead(200, { 'content-type': T[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' }); s.end(fs.readFileSync(f));
   } catch (e) { console.log('ERRO', r.method, r.url, e.message); if (!s.headersSent) s.writeHead(500); s.end(); }
 }).on('error', e => { console.log(e.message); fim(); }).listen(P, () => console.log('pronto: http://localhost:' + P + '  site: ' + SITE + '  banco: ' + BD));

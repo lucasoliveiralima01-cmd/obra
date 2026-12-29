@@ -12,6 +12,7 @@
     'index',
     'apartamento',
     'andar',
+    'pendencias',
     'almoxarifado',
     'ceramicas',
     'admin',
