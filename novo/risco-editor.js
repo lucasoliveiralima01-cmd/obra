@@ -43,7 +43,7 @@ async function montarPlaca(ctx, a, blocos, papel, soltas) {
   const c = m.querySelector('.meio'), h1 = m.querySelector('h1'), cabe = () => c.scrollHeight <= c.clientHeight + 1; let z = 1;
   if (h1 && h1.textContent.length > 26) h1.style.fontSize = Math.max(24, 40 * 26 / h1.textContent.length) + 'pt';
   while (!cabe() && z > Z_MIN) { z = Math.max(Z_MIN, +(z - .04).toFixed(2)); c.style.setProperty('--z', z); }
-  let passou = []; if (!cabe()) { const fim = c.getBoundingClientRect().bottom + 1; passou = [...c.querySelectorAll('[data-p]')].filter(e => e.getBoundingClientRect().bottom > fim && ![...e.querySelectorAll('[data-p]')].length).map(e => dizParte(blocos, e.dataset.p, d)); if (!passou.length) passou = ['o fim da placa']; }
+  let passou = []; if (!cabe()) { const fim = c.getBoundingClientRect().bottom + 1; passou = [...c.querySelectorAll('[data-p]')].filter(e => e.getBoundingClientRect().bottom > fim && ![...e.querySelectorAll('[data-p]')].length).map(e => dizParte(blocos, e.dataset.p, d)); if (!passou.length) { const u = [...c.querySelectorAll('[data-p]')].pop(); passou = [u ? dizParte(blocos, u.dataset.p, d) : 'o fim da placa']; } }
   const semFoto = blocos.some(b => b.k === 'img' && !b.fora && !img.has(b.asset)), html = m.innerHTML; m.remove(); return { html, cabe: !passou.length, passou, semFoto };
 }
 
