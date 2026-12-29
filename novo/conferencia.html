@@ -35,6 +35,7 @@
 .bts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.bts .bt{min-height:56px;font-size:18px;white-space:normal}.bts .bt.sim{background:var(--certo);border-color:var(--certo);color:var(--fundo)}.bts .bt.nc{background:var(--pare);border-color:var(--pare);color:var(--fundo)}
 .junto{display:flex;gap:8px}.junto .entra{flex:1;min-width:0}
 .cam{border-radius:6px;overflow:hidden;background:#000;aspect-ratio:4/3;max-height:40dvh}.cam video{width:100%;height:100%;object-fit:cover;display:block}
+.sem-local{color:var(--atencao);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fts{display:flex;gap:6px;flex-wrap:wrap}.fts img{width:64px;height:64px;object-fit:cover;border-radius:4px}
 .itens li{display:grid;grid-template-columns:132px minmax(0,1fr);gap:2px 16px;padding:12px 0;border-bottom:1px solid var(--linha)}.itens p{grid-column:2;color:var(--tinta2)}
 .placar{display:flex;flex-wrap:wrap;gap:8px 32px;margin:18px 0 6px}.placar b{font:700 30px/1 var(--f-titulo);margin-right:7px}
@@ -44,9 +45,14 @@ body:has(.conv) .recado{top:76px;bottom:auto}
 .bts .bt:nth-child(3):last-child{grid-column:1/-1} .aviso p a,.itens p a{display:inline-block;padding:10px 0}
 @media (max-width:760px){
   .onde3{grid-template-columns:1fr 1fr}.onde3 .campo:first-child{grid-column:1/-1}.comeca{grid-template-columns:1fr}
-  .conv{display:flex;flex-direction:column;gap:10px;height:auto;min-height:0}.estado{gap:8px}.ctl{width:100%}.ctl .bt{flex:1;padding:0 6px}#prog{order:3;flex-basis:100%}.mic{order:4}
-  .chat{height:24dvh;min-height:110px}
-  .atual{position:sticky;bottom:calc(72px + env(safe-area-inset-bottom));background:var(--fundo);border:solid var(--tinta);border-width:2px 0 0;padding:12px 0;overflow:visible;z-index:2}
+  /* conversa em andamento: sem a barra de baixo, e a conversa fica com toda a sobra da tela */
+  body:has(.conv) .baixo{display:none} body:has(.conv) .miolo{padding-top:10px;padding-bottom:0} body:has(.conv) .cel-topo :is(b,div>span){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .conv{display:flex;flex-direction:column;gap:10px;height:auto;min-height:calc(100dvh - 72px)}.estado{gap:8px}.ctl{width:100%}.ctl .bt{flex:1;padding:0 6px}#prog{order:3;flex-basis:100%}.mic{order:4}
+  /* o que muda foi mostrado antes de começar e está no link: aqui o aviso é curto */
+  .estado .aviso{padding-top:8px;padding-bottom:0} .estado .aviso ul{display:none} .estado .aviso p{margin:0}
+  .ctl:not(:has(#tOuvir[aria-pressed=true]))+.mic{display:none}
+  .chat{flex:1 0 110px}
+  .atual{position:sticky;bottom:0;background:var(--fundo);border:solid var(--tinta);border-width:2px 0 0;padding:12px 0 calc(12px + env(safe-area-inset-bottom));overflow:visible;z-index:2}
   .itens li{grid-template-columns:minmax(0,1fr)}.itens p{grid-column:1}
 }
 @media (prefers-reduced-motion:reduce){.mic.ouv .d{animation:none}}

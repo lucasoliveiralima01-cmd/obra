@@ -362,7 +362,7 @@ async function tirarFoto() {
   // com data, hora e localização (marca na foto e no arquivo); se falhar, a foto entra sem elas
   let blob = null, geo = null;
   if (window.FotoGeo) { try { const quando = new Date(); const cv0 = document.createElement('canvas'); cv0.width = v.videoWidth; cv0.height = v.videoHeight; cv0.getContext('2d').drawImage(v, 0, 0);
-    ({ blob, geo } = await FotoGeo.processar(null, { origem: 'camera', imagem: cv0, quando, qualidade: 0.82, avisar: t => toast(t, 7000) })); cv0.width = cv0.height = 0; } catch (e) { console.warn('foto-geo', e); } }
+    ({ blob, geo } = await FotoGeo.processar(null, { origem: 'camera', imagem: cv0, quando, qualidade: 0.82, avisar: t => TELA ? NC.semLocal = true : toast(t, 7000) })); cv0.width = cv0.height = 0; } catch (e) { console.warn('foto-geo', e); } }
   if (!blob) { const k = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight)); const cv = document.createElement('canvas');
     cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k); cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
     blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.82)); }
@@ -392,21 +392,24 @@ async function fecharNC(abrir) {
   const r = await criarPendencia(it, nc);
   if (r.ok) { C.res[it.id].pend = r.id; C.res[it.id].pnum = r.numero; salvar(); desenharAtual();
     perguntar('Pendência ' + (r.numero ? 'número ' + r.numero + ' ' : '') + 'registrada' + (nfotos ? ' com ' + (nfotos === 1 ? 'a foto' : nfotos + ' fotos') : '') + '. ' + fala('transicao')); }
-  else { C.res[it.id].pendErro = r.erro; C.res[it.id].fotosPend = nc.fotos; salvar(); perguntar('Não consegui registrar a pendência agora (' + r.erro + '). Ficou anotada e dá para registrar no final. '); }
+  else { C.res[it.id].pendErro = r.erro; C.res[it.id].ncPend = nc; if (nc.gravada) C.res[it.id].pend = nc.id; salvar();
+    perguntar(nc.gravada ? 'A pendência foi registrada, mas faltou enviar a foto (' + r.erro + '). Dá para enviar no final. ' : 'Não consegui registrar a pendência agora (' + r.erro + '). Ficou anotada e dá para registrar no final. '); }
 }
+// tentar de novo não repete: o id da pendência e o de cada foto nascem uma vez (em nc) e o que já chegou ao banco é pulado
+const jaTem = e => e && (e.code === '23505' || String(e.statusCode) === '409' || /already exists|duplicate/i.test(e.message || ''));
 async function criarPendencia(it, nc) {
   try {
-    const id = uuid();
+    const id = nc.id || (nc.id = uuid());
     const row = { id, obra: OBRA, pavimento: C.pavimento, local_tipo: C.unidade ? 'Apartamento' : 'Outro', unidade: C.unidade, comodo: C.unidade ? (comodoDe(nc.desc) || C.comodo) : null,
       tipo: C.modelo.tipo, disciplina: C.modelo.oficio, prioridade: 'media', seguranca: false,
       descricao: it.txt + ': ' + nc.desc, observacoes: 'Registrada na conferência por voz (' + C.modelo.nome + ').' };
-    const { error } = await sb.from('pendencias').insert(row); if (error) throw error;
-    for (const f of nc.fotos) { const fid = uuid(); const cam = 'pendencias/' + OBRA + '/' + id + '/' + fid + '.jpg';
-      const up = await sb.storage.from('arquivos').upload(cam, f.blob, { contentType: 'image/jpeg', upsert: false }); if (up.error) throw up.error;
+    const { error } = nc.gravada ? {} : await sb.from('pendencias').insert(row); if (error && !jaTem(error)) throw error; nc.gravada = true;
+    for (const f of nc.fotos) { if (f.ok) continue; const fid = f.id || (f.id = uuid()); const cam = 'pendencias/' + OBRA + '/' + id + '/' + fid + '.jpg';
+      const up = await sb.storage.from('arquivos').upload(cam, f.blob, { contentType: 'image/jpeg', upsert: false }); if (up.error && !jaTem(up.error)) throw up.error;
       const fr = Object.assign({ id: fid, pendencia: id, tipo: 'antes', caminho: cam }, f.geo || {});
       let { error: e2 } = await sb.from('pendencia_fotos').insert(fr);
       if (e2 && f.geo && /tirada_em|lat|lng|precisao|endereco|column/i.test(e2.message || '')) { ['tirada_em', 'lat', 'lng', 'precisao', 'endereco'].forEach(k => delete fr[k]); ({ error: e2 } = await sb.from('pendencia_fotos').insert(fr)); }
-      if (e2) throw e2; }
+      if (e2 && !jaTem(e2)) throw e2; f.ok = true; }
     const { data } = await sb.from('pendencias').select('numero').eq('id', id).maybeSingle();
     return { ok: true, id, numero: data && data.numero };
   } catch (e) { console.error(e); return { ok: false, erro: (e && e.message) || 'sem conexão' }; }
@@ -432,13 +435,13 @@ function resumo() {
   if ($('voltaIni')) $('voltaIni').onclick = ev => { ev.preventDefault(); recarregarInicio(); };
   $('nova').onclick = () => recarregarInicio();
   if ($('cont')) $('cont').onclick = () => { MODO = 'pergunta'; C.fim = null; telaConversa(); perguntar('Vamos nos que faltam. '); };
-  if ($('rePend')) $('rePend').onclick = async () => { for (const it of itens()) { const x = resp(it); if (!x || !x.pendErro) continue;
-    const r = await criarPendencia(it, { desc: x.desc, fotos: x.fotosPend || [] }); if (r.ok) { x.pend = r.id; x.pnum = r.numero; delete x.pendErro; delete x.fotosPend; } } salvar(true); resumo(); };
+  if ($('rePend')) $('rePend').onclick = async () => { $('rePend').disabled = true; for (const it of itens()) { const x = resp(it); if (!x || !x.pendErro) continue;
+    const r = await criarPendencia(it, x.ncPend); if (r.ok) { x.pend = r.id; x.pnum = r.numero; delete x.pendErro; delete x.ncPend; } else if (x.ncPend.gravada) x.pend = x.ncPend.id; } salvar(true); resumo(); };
 }
 function itemRes(it) {
   const x = resp(it) || {}; const st = x.st || 'vz'; const ic = { ok: '✓', nc: '✗', na: '—', vz: '?' }[st];
   return `<div class="ri ${st}"><span class="ic">${ic}</span><span>${it.id.includes('.') ? '<b>' + esc(it.id) + '</b> ' : ''}${esc(it.txt)}</span>
-    <small>${st === 'ok' ? (x.valor != null ? num(x.valor) + ' ' + it.unidade + ' · ' : '') + (x.lote ? 'conforme (no “resto tudo ok”)' : x.semMedida ? 'conforme, dentro da tolerância' : 'conforme') : st === 'na' ? 'não se aplica' : st === 'nc' ? esc(x.desc || 'não conforme') + (x.pnum ? ' · <a href="pendencias.html?obra=' + encodeURIComponent(OBRA) + '">pendência #' + x.pnum + '</a>' : x.pend ? ' · pendência aberta' : x.pendErro ? ' · <b style="color:var(--bad)">pendência não registrada</b>' : ' · só anotado') : 'sem resposta'}</small></div>`;
+    <small>${st === 'ok' ? (x.valor != null ? num(x.valor) + ' ' + it.unidade + ' · ' : '') + (x.lote ? 'conforme (no “resto tudo ok”)' : x.semMedida ? 'conforme, dentro da tolerância' : 'conforme') : st === 'na' ? 'não se aplica' : st === 'nc' ? esc(x.desc || 'não conforme') + (x.pnum ? ' · <a href="pendencias.html?obra=' + encodeURIComponent(OBRA) + '">pendência #' + x.pnum + '</a>' : x.pend ? (x.pendErro ? ' · <b style="color:var(--bad)">pendência aberta, falta a foto</b>' : ' · pendência aberta') : x.pendErro ? ' · <b style="color:var(--bad)">pendência não registrada</b>' : ' · só anotado') : 'sem resposta'}</small></div>`;
 }
 async function recarregarInicio() { C = null; try { await carregar(); } catch (e) {} inicio(); }
 
@@ -505,6 +508,7 @@ function desenharAtual() {
   const env = () => { const v = $('dTxt').value.trim(); if (v) { $('dTxt').value = ''; processar(v, 'digitado'); } };
   $('dEnv').onclick = env; $('dTxt').onkeydown = ev => { if (ev.key === 'Enter') env(); };
   if (MODO === 'foto' && STREAM) { const v = el.querySelector('video'); if (v) { v.srcObject = STREAM; v.play().catch(() => {}); } }
+  if (TELA) $('chat').scrollTop = $('chat').scrollHeight;   // na nova a conversa cede altura à pergunta: a última fala continua à vista
 }
 
 /* ======================= voz: falar e ouvir ======================= */
