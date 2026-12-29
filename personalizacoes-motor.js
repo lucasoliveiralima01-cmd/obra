@@ -224,7 +224,7 @@ function fichaApto(pav, un) {
 }
 // PDF para imprimir e colar na parede: página 1 o painel; depois a lista dos apartamentos modificados
 async function pdfPainel() {
-  const b = $('bPdfPainel'); b.disabled = true; b.textContent = 'Gerando…';
+  const b = $('bPdfPainel') || {}; b.disabled = true; b.textContent = 'Gerando…';
   try {
     if (!window.jspdf) await AppObra.lib('jspdf');
     const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
