@@ -504,6 +504,7 @@ const impDe = (sv, pav, tipo) => IMP.filter(x => x.servico === sv && x.pavimento
 const listaE = l => { l = [...new Set(l)]; return l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : l[0] || ''; };
 const aptos = L2 => { const u = L2.map(x => x.unidade).filter(Boolean).sort((a, b) => String(a).localeCompare(String(b), 'pt', { numeric: true })); return listaE(u); };
 const noApto = L2 => { const n = new Set(L2.map(x => x.unidade).filter(Boolean)).size; return n ? (n > 1 ? 'aptos ' : 'apto ') + aptos(L2) : ''; };
+const art = (a, L2) => a + (new Set(L2.map(x => x.unidade)).size > 1 ? 's ' : ' ') + noApto(L2);   // "no apto 402", "nos aptos 804 e 806"
 const travam = L2 => 'pendência' + (L2.length > 1 ? 's ' : ' ') + listaE(L2.map(x => '#' + x.numero)) + (L2.length > 1 ? ' travam' : ' trava');
 // situação de uma frente. Liberada volta a alertar quando algo muda depois da liberação; quem ficou de fora continua de fora
 function estadoFrente(sv, pav) {
@@ -517,9 +518,9 @@ function bandeiras(a) {
   const f = [];
   if (a.servico && !a.concluida) for (const pav of a.pavimentos || []) { const e = estadoFrente(a.servico, pav), p = pav + (e.lib ? ' (já liberada): ' : ': ');
     if (e.pend.length) f.push(['bad', p + travam(e.pend)]);
-    if (e.cien.length) f.push(['bad', p + 'falta ciência no ' + noApto(e.cien)]);
-    if (e.apr.length) f.push(['warn', p + 'modificação em aprovação no ' + noApto(e.apr)]);
-    if (e.fora.length) f.push(['warn', pav + ': liberada menos o ' + noApto(e.fora)]);
+    if (e.cien.length) f.push(['bad', p + 'falta ciência ' + art('no', e.cien)]);
+    if (e.apr.length) f.push(['warn', p + 'modificação em aprovação ' + art('no', e.apr)]);
+    if (e.fora.length) f.push(['warn', pav + ': liberada menos ' + art('o', e.fora)]);
     const cientes = e.ps.filter(x => !e.novos.concat(e.lib ? e.fora : e.imp).some(i => i.id === x.id)); if (cientes.length) f.push(['info', pav + ': ' + noApto(cientes) + (cientes.length > 1 ? ' modificados' : ' modificado')]);
     if (e.lib) { if (!e.novos.length && !e.fora.length) f.push(['ok', pav + ': frente liberada']); } else if (e.ps.length && !e.imp.length) f.push(['warn', pav + ': frente a liberar']); }
   const av = avisosDe(a.chave); if (av.some(x => x.nivel === 'erro')) f.push(['bad', 'erro no planejamento']); else if (av.length) f.push(['warn', 'conferir datas']);
@@ -850,8 +851,8 @@ function fichaFrente(sv, pav) {
       return `<a class="svc ${k}" href="personalizacoes.html?obra=${encodeURIComponent(OBRA)}&p=${encodeURIComponent(p.id)}" style="text-decoration:none;color:inherit"><span class="h"><b>Apto ${esc(p.unidade)} · ${esc(p.titulo)}</b><span class="st st-${p.status}">${ST[p.status] || p.status}</span></span>
         ${i.instrucao ? `<span class="ins">${esc(i.instrucao)}</span>` : ''}<span class="ci ${k}">${c ? '✓ Ciente: ' + esc(nomeDe(c.por)) + ' · ' + fmtDH(c.em) : p.status === 'aprovada' ? 'Falta a ciência da equipe (' + esc(i.oficio || '') + ')' : p.status === 'solicitada' ? 'Ainda não aprovada' : ''}</span></a>`; }).join('')
       : '<p class="muted" style="margin:0">Nenhuma modificação afeta este serviço neste pavimento.</p>'}
-    ${edita() && (!lib || deNovo) && trava.length ? `<div class="fld"><label for="frJus">Liberar mesmo com ${esc(travam(trava))} (justificativa) <span class="req">*</span></label><textarea id="frJus" placeholder="Ex.: a pendência é no hall e não atrapalha este serviço"></textarea></div>` : ''}</div>`,
-    edita() ? `<span class="msg" id="frMsg"></span>${lib ? '<button class="btn ghost danger" id="frDesf" type="button">Desfazer liberação</button>' + (deNovo ? `<button class="btn ok" id="frLib" type="button">Liberar de novo${esperam.length ? ' menos o ' + esc(noApto(esperam)) : ''}</button>` : '') : (as.length ? '' : '<button class="btn ghost" id="frSalvar" type="button">Salvar data</button>') + `<button class="btn ok" id="frLib" type="button">Liberar a frente${esperam.length ? ' menos o ' + esc(noApto(esperam)) : ''}</button>`}` : '');
+    ${edita() && (!lib || deNovo) && trava.length ? `<div class="fld"><label for="frJus">Por que liberar mesmo com pendência aberta? <span class="req">*</span></label><textarea id="frJus" placeholder="Ex.: a pendência é no hall e não atrapalha este serviço"></textarea></div>` : ''}</div>`,
+    edita() ? `<span class="msg" id="frMsg"></span>${lib ? '<button class="btn ghost danger" id="frDesf" type="button">Desfazer liberação</button>' + (deNovo ? `<button class="btn ok" id="frLib" type="button">Liberar de novo${esperam.length ? ' menos ' + esc(art('o', esperam)) : ''}</button>` : '') : (as.length ? '' : '<button class="btn ghost" id="frSalvar" type="button">Salvar data</button>') + `<button class="btn ok" id="frLib" type="button">Liberar a frente${esperam.length ? ' menos ' + esc(art('o', esperam)) : ''}</button>`}` : '');
   ligarCliques($('ovlB'));
   const msg = (t, ok) => { $('frMsg').className = 'msg ' + (ok ? 'ok' : 'err'); $('frMsg').textContent = t; };
   if ($('frSalvar')) $('frSalvar').onclick = async () => {
@@ -861,7 +862,7 @@ function fichaFrente(sv, pav) {
     const jus = $('frJus') ? $('frJus').value.trim() : '';
     if (trava.length && !jus) { msg('Há pendência que trava este serviço. Para liberar mesmo assim, escreva a justificativa.'); $('frJus').focus(); return; }
     const { error } = await sb.rpc('frente_liberar', { p_obra: OBRA, p_servico: sv, p_pavimento: pav, p_justificativa: jus || null });
-    if (error) { msg(erroMsg(error)); return; } closeSheet(); await recarregar(); const f2 = estadoFrente(sv, pav).fora; toast('Frente liberada: ' + sv + ', ' + pav + (f2.length ? ', menos o ' + noApto(f2) + '. Avise a equipe.' : '.'), 7000); };
+    if (error) { msg(erroMsg(error)); return; } closeSheet(); await recarregar(); const f2 = estadoFrente(sv, pav).fora; toast('Frente liberada: ' + sv + ', ' + pav + (f2.length ? ', menos ' + art('o', f2) + '. Avise a equipe.' : '.'), 7000); };
   if ($('frDesf')) $('frDesf').onclick = async () => { if (!confirm('Desfazer a liberação desta frente?')) return;
     const { error } = await sb.from('frentes').update({ liberada_em: null, liberada_por: null, justificativa: null }).eq('id', fr.id); if (error) { msg('Não foi possível: ' + erroMsg(error)); return; } closeSheet(); await recarregar(); };
 }
