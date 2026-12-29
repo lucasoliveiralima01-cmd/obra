@@ -2,7 +2,7 @@
 create temp table falhas (n serial, nome text, detalhe text);
 grant all on falhas, falhas_n_seq to public;
 create temp table ids (k text primary key, id uuid default gen_random_uuid());
-insert into ids (k) select unnest('{p1,p2,p3,p4,p5,p6,m1,m2,m3,m4,m5,mat,e1,s1,d1,prod,pal,pal2,c1,c2,c3,c4,c5,est,r1}'::text[]);
+insert into ids (k) select unnest('{p1,p2,p3,p4,p5,p6,m1,m2,m3,m4,m5,mat,e1,s1,d1,prod,pal,pal2,c1,c2,c3,c4,c5,est,r1,r2}'::text[]);
 grant select on ids to public;
 create function pg_temp.i(p text) returns uuid language sql as $$ select id from ids where k = p $$;
 -- vira a pessoa; '' volta a ser o servidor
@@ -20,7 +20,7 @@ create function pg_temp.nao(nome text, q text, texto text) returns void language
   begin execute q; get diagnostics n = row_count; if n > 0 then raise exception 'FOI ACEITO'; end if;   -- desfaz, para não atrapalhar o resto
     if texto <> '' then raise exception 'não mexeu em nada, sem dizer por quê'; end if;
   exception when others then if sqlerrm = 'FOI ACEITO' or sqlerrm !~ texto then insert into falhas (nome, detalhe) values (nome, sqlerrm); end if; end; end $$;
-create function pg_temp.avisos(tipo text) returns int language sql security definer as $$ select count(*)::int from net.enviados where body ->> 'tipo' = tipo $$;
+create function pg_temp.avisos(tipo text) returns int language sql security definer as $$ select count(*)::int from net.enviados where tipo in (body ->> 'tipo', body -> 'evento' ->> 'acao') $$;
 
 insert into public.obras (id, nome) values ('mod', 'Modelo'), ('ob2', 'Outra');
 insert into auth.users (email) select p || '@t.com' from unnest('{adm,en,sg,pedr,pedr2,ele,cons,alm}'::text[]) p;
@@ -58,6 +58,10 @@ select pg_temp.eu('en'); select pg_temp.da('reinspeção', $$select public.pende
 select pg_temp.da('reinspeção mandada de novo', $$select public.pendencia_reinspecionar(pg_temp.i('p5'), 'continua', 'x', null, pg_temp.i('r1'))$$);
 select pg_temp.t('conta uma vez', $$(select count(*) = 1 from public.pendencia_eventos where pendencia = pg_temp.i('p5') and acao = 'reinspecao')$$);
 
+select pg_temp.t('e avisa', $$pg_temp.avisos('reinspecao') = 1$$);
+select pg_temp.da('comentário', $$select public.pendencia_comentar(pg_temp.i('p5'), 'oi', pg_temp.i('r2'))$$), pg_temp.da('comentário mandado de novo', $$select public.pendencia_comentar(pg_temp.i('p5'), 'oi', pg_temp.i('r2'))$$), pg_temp.da('comentário sem código', $$select public.pendencia_comentar(pg_temp.i('p5'), 'oi')$$);
+select pg_temp.t('comentário repetido conta uma vez', $$(select count(*) = 2 from public.pendencia_eventos where pendencia = pg_temp.i('p5') and acao = 'comentario')$$);
+
 -- ---- modificação alterada ----
 insert into public.personalizacoes (id, obra, pavimento, unidade, titulo, itens, status, versao) values
   (pg_temp.i('m1'), 'mod', '3º pavimento', '301', 'Fechar porta', '[{"servico": "Reboco", "oficio": "Pedreiro", "instrucao": "parede A"}, {"servico": "Elétrica", "oficio": "Eletricista", "instrucao": "tomada"}]', 'aprovada', 7),
@@ -73,9 +77,14 @@ select pg_temp.da('muda a instrução do reboco', pg_temp.muda($$itens = '[{"ser
 select pg_temp.t('cai só a ciência do reboco e a equipe é avisada', $$pg_temp.ver() = '2 1' and pg_temp.avisos('personalizacao') = 2$$);
 select pg_temp.t('as ciências que caíram ficam guardadas', $$(select jsonb_array_length(historico -> -1 -> 'ciencias') = 2 and historico -> -1 -> 'servicos' -> 0 ->> 'antes' = 'parede  A' from public.personalizacoes where id = pg_temp.i('m1'))$$);
 select pg_temp.da('muda de apartamento', pg_temp.muda($$unidade = '302'$$)); select pg_temp.t('caem todas', $$pg_temp.ver() = '3 0'$$);
+select pg_temp.ciente('pedr', 'Reboco'), pg_temp.ciente('ele', 'Elétrica'); select pg_temp.eu('en');
+select pg_temp.da('foto acrescentada', pg_temp.muda($$arquivos = '[{"caminho": "f1", "tipo": "image/jpeg"}]'$$)); select pg_temp.t('foto não derruba', $$pg_temp.ver() = '3 2'$$);
+select pg_temp.da('projeto acrescentado', pg_temp.muda($$arquivos = '[{"caminho": "f1", "tipo": "image/jpeg"}, {"caminho": "a", "tipo": "application/pdf"}]'$$)); select pg_temp.t('projeto acrescentado derruba todas e avisa', $$pg_temp.ver() = '4 0' and pg_temp.avisos('personalizacao') = 4 and (select (historico -> -1 -> 'servicos' -> 1 ->> 'projeto')::boolean from public.personalizacoes where id = pg_temp.i('m1'))$$);
+select pg_temp.ciente('pedr', 'Reboco'); select pg_temp.eu('en'); select pg_temp.da('projeto trocado', pg_temp.muda($$arquivos = '[{"caminho": "b", "tipo": "application/pdf"}]'$$)); select pg_temp.t('projeto trocado derruba', $$pg_temp.ver() = '5 0'$$);
+select pg_temp.ciente('pedr', 'Reboco'); select pg_temp.eu('en'); select pg_temp.da('projeto tirado', pg_temp.muda($$arquivos = '[]'$$)); select pg_temp.t('projeto tirado derruba', $$pg_temp.ver() = '6 0'$$);
 select pg_temp.ciente('pedr', 'Reboco'); select pg_temp.eu('en');
-select pg_temp.da('cancela', pg_temp.muda($$status = 'cancelada'$$)); select pg_temp.t('avisa quem leu', $$pg_temp.avisos('pers_cancelada') = 1 and pg_temp.ver() = '3 0'$$);
-select pg_temp.da('reativa', pg_temp.muda($$status = 'aprovada', versao = 1, historico = '[]'$$)); select pg_temp.t('sem ciência antiga, e o histórico não se apaga', $$pg_temp.ver() = '3 0' and (select jsonb_array_length(historico) = 4 from public.personalizacoes where id = pg_temp.i('m1'))$$);
+select pg_temp.da('cancela', pg_temp.muda($$status = 'cancelada'$$)); select pg_temp.t('avisa quem leu', $$pg_temp.avisos('pers_cancelada') = 1 and pg_temp.ver() = '6 0'$$);
+select pg_temp.da('reativa', pg_temp.muda($$status = 'aprovada', versao = 1, historico = '[]'$$)); select pg_temp.t('sem ciência antiga, e o histórico não se apaga', $$pg_temp.ver() = '6 0' and (select jsonb_array_length(historico) = 7 from public.personalizacoes where id = pg_temp.i('m1'))$$);
 -- unificar: o que os dois já leram continua valendo
 insert into public.personalizacoes (id, obra, pavimento, unidade, titulo, itens, status) select pg_temp.i(k), 'mod', '4º pavimento', '401', k, '[{"servico": "Reboco", "oficio": "Pedreiro", "instrucao": "x"}]', 'aprovada' from unnest('{m3,m4}'::text[]) k;
 select pg_temp.eu('pedr'); select public.pers_ciente(pg_temp.i('m3'), 'Reboco'), public.pers_ciente(pg_temp.i('m4'), 'Reboco'); select pg_temp.eu('en');
