@@ -3,6 +3,8 @@
 'use strict';
 const assert = require('assert'), fs = require('fs'), path = require('path');
 const NOVAS = eval(fs.readFileSync(path.join(__dirname, '../versao.js'), 'utf8').match(/const NOVAS = (\[[\s\S]*?\]);/)[1]).filter(n => fs.existsSync(path.join(__dirname, '..', n + '.html')));   // painel só existe na nova
+// uma página que ainda não tem versão nova; quando todas tiverem, as provas dela deixam de ter o que provar
+const SEM = ['concretagem', 'fachadas'].find(n => !NOVAS.includes(n));
 const passos = []; const passo = (nome, f) => passos.push([nome, f]);
 (async () => {
   const L = await require('./lab/usar.js').ligar(+process.argv[2] || 7), U = L.url, falhas = [];
@@ -13,12 +15,12 @@ const passos = []; const passo = (nome, f) => passos.push([nome, f]);
 
   passo('nova escolhida: cada endereço da raiz chega na nova uma vez só, com a busca e o #', async () => { const p = await abrir('admin', 'nova');
     for (const n of NOVAS) { p.idas.length = 0; await p.goto(U + '/' + n + '.html?obra=modelo&ap=402&pav=x#z').catch(() => {}); await p.waitForURL('**/novo/**'); await p.waitForTimeout(700); assert(p.idas.filter(u => u.startsWith('/' + n)).length <= 1 && p.idas.filter(u => /^\/novo\//.test(u)).length <= 3, n + ': ' + p.idas); assert(p.idas.some(u => u.startsWith('/novo/' + n + '.html?obra=modelo&ap=402&pav=x')), n + ': ' + p.idas); assert(!p.idas.slice(1).some(u => !u.startsWith('/novo/')), 'voltou para a clássica: ' + p.idas); }
-    await p.goto(U + '/risco.html?obra=modelo'); await dentro(p); assert.equal(onde(p), '/risco.html?obra=modelo', 'página sem versão nova abre a clássica'); });
+    if (!SEM) return; await p.goto(U + `/${SEM}.html?obra=modelo`); await dentro(p); assert.equal(onde(p), `/${SEM}.html?obra=modelo`, 'página sem versão nova abre a clássica'); });
   passo('clássica escolhida (ou nada escolhido): fica na raiz; QR da placa abre Modificações', async () => { for (const v of ['', 'classica']) { const p = await abrir('eng', v);
     for (const n of NOVAS.filter(n => fs.readFileSync(path.join(__dirname, '..', n + '.html'), 'utf8').includes('nuvem.js'))) { p.idas.length = 0; await p.goto(U + '/' + n + '.html?obra=modelo'); await dentro(p); assert(!p.idas.some(u => u.startsWith('/novo/')), n + ': ' + p.idas); }
     await p.goto(U + '/apartamento.html?obra=modelo&ap=402&v=1').catch(() => {}); await p.waitForURL('**/personalizacoes.html?obra=modelo&ap=402&v=1'); } });
-  passo('página que não existe na nova: abre a clássica desta vez, sem mudar a escolha', async () => { for (const sw of [false, true]) { const p = await abrir('eng', 'nova', sw); if (sw) { await p.goto(U + '/novo/index.html?obra=modelo'); await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 30000 }); }
-    await p.goto(U + '/novo/risco.html?obra=modelo').catch(() => {}); await p.waitForURL('**/risco.html?obra=modelo'); await dentro(p); assert.equal(onde(p), '/risco.html?obra=modelo'); assert.equal(await p.evaluate(() => localStorage['obra-versao']), 'nova'); } });
+  passo('página que não existe na nova: abre a clássica desta vez, sem mudar a escolha', async () => { if (SEM) for (const sw of [false, true]) { const p = await abrir('eng', 'nova', sw); if (sw) { await p.goto(U + '/novo/index.html?obra=modelo'); await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 30000 }); }
+    await p.goto(U + `/novo/${SEM}.html?obra=modelo`).catch(() => {}); await p.waitForURL(u => u.pathname === `/${SEM}.html`); await dentro(p); assert.equal(onde(p), `/${SEM}.html?obra=modelo`); assert.equal(await p.evaluate(() => localStorage['obra-versao']), 'nova'); } });
   passo('trocar e voltar pelo botão, na mesma obra', async () => { const p = await abrir('eng', 'nova'); await p.goto(U + '/novo/index.html?obra=modelo&mais=1'); await dentro(p); await p.waitForTimeout(600); await p.locator('main').getByText('Versão clássica').click(); await p.waitForURL(u => !u.pathname.includes('/novo/')); await dentro(p); assert(/obra=modelo/.test(onde(p))); assert.equal(await p.evaluate(() => localStorage['obra-versao']), 'classica');
     await p.evaluate(() => Versao.trocar()); await p.waitForURL('**/novo/index.html**'); await dentro(p); assert(/obra=modelo/.test(onde(p))); assert.deepEqual(p.erros, []); });
   passo('formulário aberto na clássica: pergunta antes, e "não" deixa tudo como estava', async () => { const p = await abrir('eng', 'classica'); await p.goto(U + '/pendencias.html?obra=modelo'); await dentro(p); await p.waitForTimeout(800); await p.click('#fab'); await p.waitForSelector('#ovl textarea'); await p.fill('#ovl textarea', 'texto pela metade'); let perguntas = 0; p.once('dialog', d => { perguntas++; d.dismiss(); }); await p.evaluate(() => Versao.trocar()); await p.waitForTimeout(400); assert.equal(perguntas, 1, 'devia perguntar'); assert.equal(await p.inputValue('#ovl textarea'), 'texto pela metade'); assert.equal(await p.evaluate(() => localStorage['obra-versao']), 'classica'); });
@@ -26,7 +28,7 @@ const passos = []; const passo = (nome, f) => passos.push([nome, f]);
     await c.setOffline(true);
     await p.goto(U + '/novo/index.html?obra=modelo'); await dentro(p); await p.waitForTimeout(1500); assert(/Pendências/.test(await p.innerText('body'))); assert.deepEqual(p.erros, []);
     await p.goto(U + '/apartamento.html?obra=modelo&ap=402&v=1').catch(() => {}); await p.waitForURL('**/novo/apartamento.html**'); await dentro(p); await p.waitForTimeout(800); assert(/Reboco/.test(await p.innerText('main')), 'ficha sem sinal: ' + (await p.innerText('main')).slice(0, 200));
-    await p.goto(U + '/novo/risco.html?obra=modelo').catch(() => {}); await p.waitForURL('**/risco.html?obra=modelo'); await dentro(p);
+    if (SEM) { await p.goto(U + `/novo/${SEM}.html?obra=modelo`).catch(() => {}); await p.waitForURL(u => u.pathname === `/${SEM}.html`); await dentro(p); }
     await p.evaluate(() => { localStorage['obra-versao'] = 'classica'; }); await p.goto(U + '/pendencias.html?obra=modelo'); await dentro(p); assert.equal(onde(p), '/pendencias.html?obra=modelo');
     await p.evaluate(() => Versao.trocar()); await p.waitForURL('**/novo/**'); await dentro(p); });
   passo('fila sem sinal: o que foi registrado numa versão continua na fila depois de trocar', async () => { const p = await abrir('eng', 'classica', true), c = p.context(); await p.goto(U + '/pendencias.html?obra=modelo'); await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 30000 }); await dentro(p); await p.waitForTimeout(1000); await c.setOffline(true);
