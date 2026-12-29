@@ -343,20 +343,23 @@ const obraNome = () => EU.obra.nome, sabado = its => its.some(i => (i.dias || []
 // Mede o texto para escolher a letra: a grande se couber em 2 meias folhas; senão vai diminuindo até 8 pt (2,8 mm)
 const FOLGA = 1.06, tela = document.createElement('canvas').getContext('2d'), pt = .3528;
 const larg = (t, corpo, titulo) => { tela.font = `${titulo ? 700 : 400} ${corpo * 10}px ${titulo ? '"Titillium Web"' : '"Source Sans 3"'}, "Segoe UI", Arial, sans-serif`; return tela.measureText(t).width / 10 * pt * FOLGA; };
-const linhasDe = (t, mm, corpo, titulo) => { let n = 1, x = 0; const sp = larg(' ', corpo, titulo); for (const w of t.split(' ')) { const l = larg(w, corpo, titulo); if (x && x + l > mm) { n++; x = 0; } n += Math.max(0, Math.ceil(l / mm) - 1); x += l + sp; } return n; };
-function montarFolha(si, corpo, alto, inteiras) {
+const linhasDe = (t, mm, corpo, titulo, x0) => { let n = 1, x = x0 || 0; const sp = larg(' ', corpo, titulo); for (const w of t.split(' ')) { const l = larg(w, corpo, titulo); if (x && x + l > mm) { n++; x = 0; } n += Math.max(0, Math.ceil(l / mm) - 1); x += l + sp; } return n; };
+// abrevia a palavra mais comprida até caber ("Impermeab. das sacadas"); em último caso corta o fim
+function abrevia(t, max, linhas) { const ps = t.split(' ');
+  while (linhas(ps.join(' ')) > max) { const k = ps.reduce((m, p, i) => /[.…]$/.test(p) || p.length < 8 || (m >= 0 && ps[m].length >= p.length) ? m : i, -1);
+    if (k >= 0) ps[k] = ps[k].slice(0, 6).replace(/[aeiouáéíóúâêôãõ]+$/i, '') + '.'; else if (ps.length > 1) { ps.pop(); ps[ps.length - 1] = ps[ps.length - 1].replace(/…$/, '') + '…'; } else break; }
+  return ps.join(' '); }
+function montarFolha(si, corpo, alto, inteiras, max) {
   const its = itensDa(si).filter(i => (i.dias || []).length), n = sabado(its) ? 6 : 5, ld = 156 / n, folhas = []; let livre = 0;
   const alguns = (l, um) => { const c = um ? 1 : 3; return l.length > c + 1 ? l.slice(0, c).join(', ') + ' e mais ' + (l.length - c) : l.join(', '); };
-  // o traço cinza são os dias do serviço; o texto que não cabe nele segue pelos dias vazios ao lado (de lo até hi)
-  const barra = (i, lo, hi) => { const t = trecho(i), ds = i.dias.slice().sort(), a = ds[0], b = ds[ds.length - 1], um = a === b, un = alguns([...new Set(t.mods.map(m => m.unidade))], um), nb = alguns([...new Set(t.bloq.map(x => x.unidade || curto(x.pav)))], um);
-    const p = andares(t.pavs), tx = nomeServ(i, t.pavs) + (ds.length < b - a + 1 ? ' (' + ds.map(k => DIAS[k].toLowerCase()).join(', ') + ')' : ''), tag = [un, nb].reduce((s, x) => s + (x ? larg(x, corpo, false) * 1.08 + 4 : 0), 0);
-    const cabe = (c0, c1) => (c1 - c0 + 1) * ld - 4.6 - (p ? larg(p, corpo + 1, true) + 1.5 : 0) - tag, uma = larg(tx, corpo); let c0 = a, c1 = b;
-    while (cabe(c0, c1) < uma && (c1 < hi || c0 > lo)) if (c1 < hi) c1++; else c0--;
-    let mm = cabe(c0, c1), baixo = false; const w = c1 - c0 + 1, pc = x => (x / w * 100).toFixed(2) + '%', fundo = c0 === a && c1 === b ? '' : `;background:linear-gradient(90deg,transparent ${pc(a - c0)},#e6e6e6 0 ${pc(b - c0 + 1)},transparent 0)`; if (tag && mm < 16) { baixo = true; mm += tag; }   // quadro estreito: os apartamentos vão para a linha de baixo
-    const tags = (nb ? `<em>${esc(nb)}</em>` : '') + (un ? `<i>${esc(un)}</i>` : '');
-    return { mm: linhasDe(tx, mm, corpo) * corpo * pt * 1.02 + (baixo ? corpo * pt * 1.3 : 0) + (tag && !baixo ? .7 : .5), c1, html: r => `<div class="s${c0 < a && c1 === b ? ' esq' : ''}" style="grid-column:${c0 + 1}/span ${w};grid-row:${r}${fundo}">${p ? `<b>${esc(p)}</b>` : ''}<span>${esc(tx)}${baixo ? `<br>${tags}` : ''}</span>${baixo ? '' : tags}</div>` }; };
+  // o andar e o nome ficam dentro da faixa cinza, que são os dias do serviço; sem espaço, o nome quebra ou abrevia, o andar nunca
+  const barra = i => { const t = trecho(i), ds = i.dias.slice().sort(), a = ds[0], b = ds[ds.length - 1], um = a === b, un = alguns([...new Set(t.mods.map(m => m.unidade))], um), nb = alguns([...new Set(t.bloq.map(x => x.unidade || curto(x.pav)))], um);
+    const p = andares(t.pavs), x0 = p ? larg(p, corpo + 1, true) + 1.5 : 0, dd = ds.length < b - a + 1 ? ' (' + ds.map(k => DIAS[k].toLowerCase()).join(', ') + ')' : '', tag = [un, nb].reduce((s, x) => s + (x ? larg(x, corpo, false) * 1.08 + 4 : 0), 0);
+    let mm = (b - a + 1) * ld - 4.6 - tag, baixo = false; if (tag && mm - x0 < 22) { baixo = true; mm += tag; }   // faixa estreita: os apartamentos vão para a linha de baixo
+    const linhas = x => linhasDe(x + dd, mm, corpo, false, x0), tx = abrevia(nomeServ(i, t.pavs), max, linhas), tags = (nb ? `<em>${esc(nb)}</em>` : '') + (un ? `<i>${esc(un)}</i>` : '');
+    return { mm: linhas(tx) * corpo * pt * 1.02 + (baixo ? corpo * pt * 1.3 : 0) + (tag && !baixo ? .7 : .5), html: r => `<div class="s" style="grid-column:${a + 1}/span ${b - a + 1};grid-row:${r}"><span>${p ? `<b>${esc(p)}</b> ` : ''}${esc(tx + dd)}${baixo ? `<br>${tags}` : ''}</span>${baixo ? '' : tags}</div>` }; };
   for (const [e, l] of porEquipe(its)) {
-    let rs = S.raias(l).map(r => { let lo = 0; const bs = r.map((i, k) => { const x = barra(i, lo, r[k + 1] ? Math.min(...r[k + 1].dias) - 1 : n - 1); lo = x.c1 + 1; return x; }); return { mm: Math.max(...bs.map(b => b.mm)) + .35, bs }; }), cont = false;
+    let rs = S.raias(l).map(r => { const bs = r.map(barra); return { mm: Math.max(...bs.map(b => b.mm)) + .35, bs }; }), cont = false;
     const nome = c => linhasDe(eqTxt(e) + (c ? ' (continua)' : ''), 34, corpo, true) * corpo * pt * 1.05 + 1, alt = (x, c) => Math.max(nome(c), x.reduce((s, r) => s + r.mm, .55));
     while (rs.length) { let k = rs.length; while (k && alt(rs.slice(0, k), cont) > livre) k--;
       if (!k || (inteiras && k < rs.length && alt(rs, cont) <= alto && folhas.length)) { if (livre === alto) k = 1; else { folhas.push([]); livre = alto; continue; } }
@@ -365,7 +368,7 @@ function montarFolha(si, corpo, alto, inteiras) {
 }
 async function folhaSemana(si) {
   if (document.fonts) await Promise.all(['700 12px "Titillium Web"', '400 12px "Source Sans 3"', '700 12px "Source Sans 3"'].map(f => document.fonts.load(f).catch(() => {})));
-  const escolhe = (alto, max) => { let r; for (const c of [10.5, 9.4, 8.6, 8]) for (const junta of [true, false]) { r = montarFolha(si, c, alto, junta); if (r.folhas.length <= max) return r; } return r; };
+  const escolhe = (alto, max) => { let r; for (const lin of [9, 2, 1]) for (const c of [10.5, 9.4, 8.6, 8]) for (const junta of [true, false]) { r = montarFolha(si, c, alto, junta, lin); if (r.folhas.length <= max) return r; } return montarFolha(si, 8, alto, false, 2); };
   let r = escolhe(125, 2), meia = true;
   if (r.folhas.length > 2) { const a4 = escolhe(272, 1), v = await qualFolha(r.folhas.length, a4.folhas.length); if (!v) return; if (v === 'a4') { r = a4; meia = false; } }
   const nf = r.folhas.length, um = (f, k) => `<div class="fsem${meia ? '' : ' a4'}" style="--n:${r.n};--corpo:${r.corpo}pt"><header><h1>Semana de ${semanaTxt(si)}</h1><p>${esc(obraNome())}${nf > 1 ? ', folha ' + (k + 1) + ' de ' + nf : ''}</p></header><div class="g cb"><span></span>${Array.from({ length: r.n }, (_, d) => `<b>${DIAS[d]} ${+S.somaDias(si, d).slice(8)}</b>`).join('')}</div>
