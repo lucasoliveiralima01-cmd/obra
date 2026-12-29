@@ -19,7 +19,7 @@ test('conferência por voz: o problema falado não vira o contrário', () => {
 });
 
 test('listas: grava antes de apagar o que saiu', async () => {
-  const s = trecho('listas.html', '// grava primeiro', '\n  }'); assert.ok(s.indexOf('upsert(') < s.indexOf('.delete()'));
+  const s = trecho('listas-motor.js', '// grava primeiro', '\n  }'); assert.ok(s.indexOf('upsert(') < s.indexOf('.delete()'));
 });
 
-test('nenhum registro de pendência é apagado pela tela', () => assert.ok(!/from\('pendencias'\)\s*\.delete/.test(ler('pendencias.html'))));
+test('nenhum registro de pendência é apagado pela tela', () => assert.ok(!/from\('pendencias'\)\s*\.delete/.test(ler('pendencias-motor.js'))));

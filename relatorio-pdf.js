@@ -354,18 +354,40 @@
     linhaTempo(pdf, p, ix, iw, y + 93, 17.5, anexos, 46);
     return { y0: y, y1: y + H };
   }
+  // primeira página da reinspeção: os números e uma linha por pendência
+  // o.reinsp: { titulo, sub, numeros: [[n, texto, cor]], linhas: [[apto, problema, quem corrige, resultado, prazo, 'ok'|'nao'|'']] }
+  function resumoReinsp(pdf, o, vt) {
+    const R = o.reinsp || { titulo: '', numeros: [], linhas: [] }, X = PG.M, cols = [0, 20, 92, 134, 163], larg = [18, 70, 40, 27, 19], tint = { ok: C2.pill.fechada[1], nao: VERM, '': C2.cinza };
+    let y = 0;
+    const topo = cont => { if (cont) pdf.addPage(); cab2(pdf, o, vt, null); y = 50;
+      fonte(pdf, 'bold', 16, C2.navy); pdf.text(uma(pdf, R.titulo + (cont ? ' (continuação)' : ''), PG.L), X, y); y += 6;
+      if (R.sub && !cont) { fonte(pdf, 'normal', 10, C2.cinza); const l = caber(pdf, R.sub, PG.L, 2).ls; pdf.text(l, X, y); y += l.length * 4.6 + 2; }
+      if (!cont) { const w = (PG.L - 4 * (R.numeros.length - 1)) / Math.max(1, R.numeros.length); R.numeros.forEach(([n, t, k], i) => { const x = X + i * (w + 4); pdf.setFillColor(...C2.faixa); pdf.roundedRect(x, y, w, 19, 2, 2, 'F');
+        fonte(pdf, 'bold', 20, tint[k || ''] === C2.cinza ? C2.navy : tint[k]); pdf.text(String(n), x + 4, y + 9.5); fonte(pdf, 'normal', 9, C2.tinta); pdf.text(uma(pdf, t, w - 8), x + 4, y + 15.5); }); y += 27; } else y += 3;
+      fonte(pdf, 'bold', 8, C2.rot); ['LOCAL', 'PROBLEMA', 'QUEM CORRIGE', 'RESULTADO', 'PRAZO'].forEach((t, i) => pdf.text(t, X + cols[i], y)); pdf.setDrawColor(...C2.navy); pdf.setLineWidth(.5); pdf.line(X, y + 2, X + PG.L, y + 2); y += 7; };
+    topo(false);
+    for (const l of R.linhas) {
+      fonte(pdf, 'normal', 9.4, C2.tinta); const pr = caber(pdf, l[1], larg[1], 2).ls, qm = caber(pdf, l[2], larg[2], 2).ls, h = Math.max(pr.length, qm.length) * 4.1 + 3;
+      if (y + h > L2.rodLinha - 4) topo(true);
+      fonte(pdf, 'bold', 10.5, C2.tinta); pdf.text(uma(pdf, l[0], larg[0]), X, y); fonte(pdf, 'normal', 9.4, C2.tinta); pdf.text(pr, X + cols[1], y); pdf.text(qm, X + cols[2], y); pdf.text(uma(pdf, l[4], larg[4]), X + cols[4], y);
+      fonte(pdf, 'bold', 9.4, tint[l[5] || '']); pdf.text(uma(pdf, l[3], larg[3]), X + cols[3], y);
+      pdf.setDrawColor(...C2.borda); pdf.setLineWidth(.25); pdf.line(X, y + h - 4.4, X + PG.L, y + h - 4.4); y += h;
+    }
+  }
   function gerarConsolidado(versao, pends, o) {
     const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
-    const vt = versao === 'pos' ? 'Pós-correção' : 'Em aberto', layout = [], todos = [];
+    const ri = versao === 'reinspecao', vt = ri ? 'Resultado da reinspeção' : versao === 'pos' ? 'Pós-correção' : 'Em aberto', layout = [], todos = [];
     pdf.setProperties({ title: 'Relatório de pendências · ' + vt + ' · ' + o.obra, subject: 'Pendências da obra ' + o.obra + ' (' + pends.length + ')', author: o.empresa || '', creator: 'Ferramentas da Obra' });
+    if (ri) resumoReinsp(pdf, o, vt);
     for (let i = 0; i < pends.length; i += 2) {
-      if (i) pdf.addPage();
+      if (i || ri) pdf.addPage();
       cab2(pdf, o, vt, pends.length);
       for (let k = 0; k < 2 && i + k < pends.length; k++) {
         const p = pends[i + k], y0 = L2.card1 + k * (L2.cardH + L2.gap), anexos = [];
-        const r = versao === 'pos' ? cardPos(pdf, p, y0, anexos) : cardAberto(pdf, p, y0, anexos);
+        const pos = ri ? p.status === 'fechada' || p.status === 'sem_correcao' : versao === 'pos';
+        const r = pos ? cardPos(pdf, p, y0, anexos) : cardAberto(pdf, p, y0, anexos);
         layout.push({ pend: p.numeroTxt, pagina: pdf.getNumberOfPages(), y0: r.y0, y1: r.y1 });
-        const ex = excedentes(p, versao !== 'pos' || p.aceite ? { antes: 4, reinsp: 4 } : { antes: 4, depois: 4 });
+        const ex = excedentes(p, !pos || p.aceite ? { antes: 4, reinsp: 4 } : { antes: 4, depois: 4 });
         todos.push({ p, itens: anexos.concat(ex) });
       }
     }
@@ -497,7 +519,7 @@
   /* ---------------- geração ---------------- */
   // modelo: 'individual' | 'consolidado'; devolve { pdf, layout } (layout = posição de cada bloco, para conferir)
   function gerar(modelo, pends, o) {
-    if (modelo === 'aberto' || modelo === 'pos') return gerarConsolidado(modelo, pends, o);
+    if (modelo === 'aberto' || modelo === 'pos' || modelo === 'reinspecao') return gerarConsolidado(modelo, pends, o);
     if (modelo === 'fotografico') return gerarFotografico(pends, o);
     // individual: uma página por pendência (e os anexos dela logo depois)
     const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }), layout = [], vt = 'Ficha individual';
