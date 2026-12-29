@@ -2454,8 +2454,7 @@ async function exportHTML(){
     else if(S.res&&S.ifcSrc&&window.CompressionStream) snap.model={name:S.ifcSrc.name,gz:await gzB64(S.ifcSrc.buf)};
     const json=JSON.stringify(snap).replace(/</g,'\\u003c');
     const S1='<scr'+'ipt data-snap>', S2='</scr'+'ipt>';
-    const html='<!doctype html>\n<html lang="pt-BR"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">\n'+PAGE0.h+'\n</head><body>\n'+PAGE0.b+'\n'+S1+'window.SNAPSHOT='+json+';'+S2+'\n'+PAGE0.s+'\n</body></html>';
+    const html='<!doctype html>\n<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">\n'+PAGE0.h+'\n</head><body>\n'+PAGE0.b+'\n'+S1+'window.SNAPSHOT='+json+';'+S2+'\n'+PAGE0.s+'\n</body></html>';
     const nome=(S.cfg.obra?S.cfg.obra.replace(/[^\w\u00C0-\u017F]+/g,'_').slice(0,40)+'_':'')+'Mapa_concretagem_'+today().replace(/-/g,'_')+'.html';
     await Store.saveFile(nome,new Blob([html],{type:'text/html'}),'text/html');
     toast(`HTML gerado com ${S.conc.length} concretagem(ns)${snap.model&&snap.model.gz?', o modelo IFC':''}${Object.keys(snap.img).length?' e '+Object.keys(snap.img).length+' mapa(s) em papel':''}. Abra o arquivo no navegador: tudo já vem preenchido.`,7000);
