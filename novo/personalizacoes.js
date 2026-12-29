@@ -344,7 +344,7 @@ window.PERS_NOVA = function (M) {
     const q = new URLSearchParams(location.search); peloEndereco();
     if (q.get('aba') === 'frentes') return location.replace(Casca.link('planejamento.html' + obraQ() + '&aba=frentes'));
     if (q.get('ver') === 'aprovar') F.aba = 'aprovar'; if (q.get('ver') === 'avisar') F.falta = true;
-    try { await M.carregar(); }
+    try { if (!navigator.onLine) throw Error('sem sinal'); await M.carregar(); }
     catch (e) { console.warn(e); MODS = await Casca.modificados(C.obra.id); APTOS = aptos(MODS, []); SEM = true; try { M.CFG.pavimentos = JSON.parse(localStorage.getItem('mod_cfg_' + C.obra.id)) || []; } catch (e2) {}
       if (!APTOS.size) { pg.innerHTML = `<div class="vazio"><h2>Não deu para carregar</h2><p>${esc(M.erroMsg(e).replace(/^./, c => c.toUpperCase()))}</p><button type="button" class="bt" onclick="location.reload()">Tentar de novo</button></div>`; addEventListener('online', () => location.reload(), { once: true }); return; } }
     if (q.get('p')) { const p = regDe(q.get('p')), de = p ? String(p.unidade) : ([...APTOS.values()].find(x => x.sv.some(s => s.id === q.get('p'))) || {}).un; if (de) AP = de; else Casca.aviso('Esta modificação foi excluída ou juntada a outra do mesmo apartamento.'); }
