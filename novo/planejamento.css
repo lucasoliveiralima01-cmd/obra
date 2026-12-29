@@ -105,18 +105,18 @@ dl.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px}.kv dt{
   .plano .filtros select{flex:1 1 40%;min-width:0}
 }
 
-/* ---------- folha da semana (meia A4 deitada) e folha do empreiteiro (A4): preto em papel branco ---------- */
+/* ---------- folha da semana (A4 deitada) e folha do empreiteiro (A4): preto em papel branco ---------- */
 .fsem,.femp{color:#000;background:#fff;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;print-color-adjust:exact;-webkit-print-color-adjust:exact;font-family:var(--f)}
-.fsem{width:210mm;height:148mm;padding:4.5mm 8mm 3.5mm 9mm;font-size:var(--corpo);line-height:1.02}.fsem.a4{height:296mm}.fsem+.fsem{border-top:.2mm dashed #7d8f9c}
-.fsem header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:.4mm}.fsem h1{font-size:14pt;line-height:1}.fsem header p{font-size:10.5pt}
+.fsem{width:297mm;height:209.5mm;padding:8mm 10mm 6mm 11mm;font-size:var(--corpo);line-height:1.15}
+.fsem header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:3mm}.fsem h1{font-size:20pt;line-height:1}.fsem header p{font-size:13pt}
 .fsem .corpo{flex:1;display:flex;flex-direction:column;min-height:0}
-.fsem .g{display:grid;grid-template-columns:36mm minmax(0,1fr);border-bottom:.3mm solid #7d8f9c;align-items:center;box-sizing:border-box}
-.fsem .cb{flex:none;grid-template-columns:36mm repeat(var(--n),1fr);border-bottom:.6mm solid #000;padding-bottom:.3mm}.fsem .cb b{font:700 10.5pt/1.1 var(--f-titulo);padding-left:2mm}
-.fsem .e{font:700 1em/1.05 var(--f-titulo);padding-right:1.5mm;overflow-wrap:anywhere}
-.fsem .fx{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));row-gap:.35mm;padding:.25mm 0;height:100%;box-sizing:border-box;background:linear-gradient(90deg,#c9d3da .25mm,transparent 0) 0 0/calc(100%/var(--n)) 100%}
-.fsem .s{margin:0 .8mm 0 1mm;background:#e6e6e6;padding:0 1.3mm;display:flex;gap:1.4mm;align-items:center;border-radius:.6mm;min-width:0}.fsem .s b{font:700 calc(1em + 1pt)/1 var(--f-titulo);white-space:nowrap;margin-right:.6mm}.fsem .s span{flex:1;min-width:0;overflow-wrap:anywhere}
+.fsem .g{display:grid;grid-template-columns:48mm minmax(0,1fr);border-bottom:.3mm solid #7d8f9c;align-items:center;box-sizing:border-box}
+.fsem .cb{flex:none;grid-template-columns:48mm repeat(var(--n),1fr);border-bottom:.6mm solid #000;padding-bottom:1mm}.fsem .cb b{font:700 14pt/1.1 var(--f-titulo);padding-left:2mm}
+.fsem .e{font:700 1em/1.15 var(--f-titulo);padding-right:3mm;overflow-wrap:anywhere}
+.fsem .fx{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));row-gap:.8mm;padding:.8mm 0;height:100%;box-sizing:border-box;background:linear-gradient(90deg,#c9d3da .25mm,transparent 0) 0 0/calc(100%/var(--n)) 100%}
+.fsem .s{margin:0 1.2mm 0 1.4mm;background:#e6e6e6;padding:0 1.8mm;display:flex;gap:2mm;align-items:center;border-radius:.6mm;min-width:0}.fsem .s b{font:700 calc(1em + 1pt)/1 var(--f-titulo);white-space:nowrap;margin-right:.6mm}.fsem .s span{flex:1;min-width:0;overflow-wrap:anywhere}
 .fsem i,.fsem em{font-style:normal;font-weight:700;padding:0 .8mm;border-radius:.5mm;line-height:1;white-space:nowrap}.fsem i{background:#fff;border:.3mm solid #000}.fsem em{background:#000;color:#fff;text-decoration:line-through}.fsem .s span i,.fsem .s span em{display:inline-block;margin:.3mm .8mm 0 0}
-.fsem footer{display:flex;justify-content:space-between;padding-top:.9mm;font-size:9pt;line-height:1.1}
+.fsem footer{display:flex;justify-content:space-between;padding-top:2.5mm;font-size:11pt;line-height:1.1}
 .femp{width:210mm;min-height:296.5mm;overflow:visible;padding:12mm 13mm 9mm;font-size:13pt;line-height:1.25}
 .femp header{display:flex;justify-content:space-between;align-items:flex-end;gap:8mm;border-bottom:1mm solid #000;padding-bottom:3mm}.femp h1{font-size:28pt;line-height:1}.femp header p{font-size:14pt;margin-top:1.5mm}.femp .r{text-align:right;white-space:nowrap}
 .femp .lg{display:flex;gap:10mm;padding:3mm 0 0}.femp .lg em{font:700 13pt var(--f-titulo);border:.45mm solid #000;padding:.3mm 2mm;margin-right:1.5mm}.femp .b{background:#000;color:#fff;text-decoration:line-through;text-decoration-thickness:.7mm}

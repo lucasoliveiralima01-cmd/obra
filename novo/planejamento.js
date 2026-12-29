@@ -311,44 +311,36 @@ function cruzar() {
 
 /* =======================  FOLHAS PARA IMPRIMIR  ======================= */
 const obraNome = () => EU.obra.nome, sabado = its => its.some(i => (i.dias || []).includes(5));
-// folha da Engenharia: um traço por serviço, e quem não se cruza nos dias divide a linha. Duas meias folhas saem numa A4, com a linha de corte.
-// Mede o texto para escolher a letra: a grande se couber em 2 meias folhas; senão vai diminuindo até 8 pt (2,8 mm)
+// folha da Engenharia, A4 deitada: uma faixa por serviço, e quem não se cruza nos dias divide a linha.
+// Mede o texto para saber quantas folhas precisa com a menor letra (10,5 pt, 3,7 mm) e usa a maior letra que cabe nessas folhas
 const FOLGA = 1.06, tela = document.createElement('canvas').getContext('2d'), pt = .3528;
 const larg = (t, corpo, titulo) => { tela.font = `${titulo ? 700 : 400} ${corpo * 10}px ${titulo ? '"Titillium Web"' : '"Source Sans 3"'}, "Segoe UI", Arial, sans-serif`; return tela.measureText(t).width / 10 * pt * FOLGA; };
 const linhasDe = (t, mm, corpo, titulo, x0) => { let n = 1, x = x0 || 0; const sp = larg(' ', corpo, titulo); for (const w of t.split(' ')) { const l = larg(w, corpo, titulo); if (x && x + l > mm) { n++; x = 0; } n += Math.max(0, Math.ceil(l / mm) - 1); x += l + sp; } return n; };
-// abrevia a palavra mais comprida até caber ("Impermeab. das sacadas"); em último caso corta o fim
-function abrevia(t, max, linhas) { const ps = t.split(' ');
-  while (linhas(ps.join(' ')) > max) { const k = ps.reduce((m, p, i) => /[.…]$/.test(p) || p.length < 8 || (m >= 0 && ps[m].length >= p.length) ? m : i, -1);
-    if (k >= 0) ps[k] = ps[k].slice(0, 6).replace(/[aeiouáéíóúâêôãõ]+$/i, '') + '.'; else if (ps.length > 1) { ps.pop(); ps[ps.length - 1] = ps[ps.length - 1].replace(/…$/, '') + '…'; } else break; }
-  return ps.join(' '); }
-function montarFolha(si, corpo, alto, inteiras, max) {
-  const its = itensDa(si).filter(i => (i.dias || []).length), n = sabado(its) ? 6 : 5, ld = 156 / n, folhas = []; let livre = 0;
+function montarFolha(si, corpo, alto, ar) {
+  const its = itensDa(si).filter(i => (i.dias || []).length), n = sabado(its) ? 6 : 5, ld = 228 / n, folhas = []; let livre = 0;
   const alguns = (l, um) => { const c = um ? 1 : 3; return l.length > c + 1 ? l.slice(0, c).join(', ') + ' e mais ' + (l.length - c) : l.join(', '); };
-  // o andar e o nome ficam dentro da faixa cinza, que são os dias do serviço; sem espaço, o nome quebra ou abrevia, o andar nunca
+  // o andar e o nome ficam dentro da faixa cinza, que são os dias do serviço; sem espaço, o nome quebra em duas linhas
   const barra = i => { const t = trecho(i), ds = i.dias.slice().sort(), a = ds[0], b = ds[ds.length - 1], um = a === b, un = alguns([...new Set(t.mods.map(m => m.unidade))], um), nb = alguns([...new Set(t.bloq.map(x => x.unidade || curto(x.pav)))], um);
     const p = andares(t.pavs), x0 = p ? larg(p, corpo + 1, true) + 1.5 : 0, dd = ds.length < b - a + 1 ? ' (' + ds.map(k => DIAS[k].toLowerCase()).join(', ') + ')' : '', tag = [un, nb].reduce((s, x) => s + (x ? larg(x, corpo, false) * 1.08 + 4 : 0), 0);
-    let mm = (b - a + 1) * ld - 4.6 - tag, baixo = false; if (tag && mm - x0 < 22) { baixo = true; mm += tag; }   // faixa estreita: os apartamentos vão para a linha de baixo
-    const linhas = x => linhasDe(x + dd, mm, corpo, false, x0), tx = abrevia(nomeServ(i, t.pavs), max, linhas), tags = (nb ? `<em>${esc(nb)}</em>` : '') + (un ? `<i>${esc(un)}</i>` : '');
-    return { mm: linhas(tx) * corpo * pt * 1.02 + (baixo ? corpo * pt * 1.3 : 0) + (tag && !baixo ? .7 : .5), html: r => `<div class="s" style="grid-column:${a + 1}/span ${b - a + 1};grid-row:${r}"><span>${p ? `<b>${esc(p)}</b> ` : ''}${esc(tx + dd)}${baixo ? `<br>${tags}` : ''}</span>${baixo ? '' : tags}</div>` }; };
+    let mm = (b - a + 1) * ld - 6.4 - tag, baixo = false; if (tag && mm - x0 < 34) { baixo = true; mm += tag; }   // faixa estreita: os apartamentos vão para a linha de baixo
+    const linhas = x => linhasDe(x + dd, mm, corpo, false, x0), tx = nomeServ(i, t.pavs), tags = (nb ? `<em>${esc(nb)}</em>` : '') + (un ? `<i>${esc(un)}</i>` : '');
+    return { mm: linhas(tx) * corpo * pt * 1.15 + (baixo ? corpo * pt * 1.5 : 0) + ar, html: r => `<div class="s" style="grid-column:${a + 1}/span ${b - a + 1};grid-row:${r}"><span>${p ? `<b>${esc(p)}</b> ` : ''}${esc(tx + dd)}${baixo ? `<br>${tags}` : ''}</span>${baixo ? '' : tags}</div>` }; };
   for (const [e, l] of porEquipe(its)) {
-    let rs = S.raias(l).map(r => { const bs = r.map(barra); return { mm: Math.max(...bs.map(b => b.mm)) + .35, bs }; }), cont = false;
-    const nome = c => linhasDe(eqTxt(e) + (c ? ' (continua)' : ''), 34, corpo, true) * corpo * pt * 1.05 + 1, alt = (x, c) => Math.max(nome(c), x.reduce((s, r) => s + r.mm, .55));
-    while (rs.length) { let k = rs.length; while (k && alt(rs.slice(0, k), cont) > livre) k--;
-      if (!k || (inteiras && k < rs.length && alt(rs, cont) <= alto && folhas.length)) { if (livre === alto) k = 1; else { folhas.push([]); livre = alto; continue; } }
-      const p = rs.slice(0, k), h = alt(p, cont); folhas[folhas.length - 1].push({ h, html: `<div class="g" style="flex:${h.toFixed(2)} 0 ${h.toFixed(2)}mm;max-height:${(h * 1.7).toFixed(1)}mm"><b class="e">${esc(eqTxt(e))}${cont ? ' (continua)' : ''}</b><div class="fx" style="grid-template-rows:${p.map(r => `minmax(${(r.mm - .35).toFixed(2)}mm,${r.mm.toFixed(2)}fr)`).join(' ')}">${p.map((r, y) => r.bs.map(b => b.html(y + 1)).join('')).join('')}</div></div>` }); livre -= h; rs = rs.slice(k); cont = true; } }
+    let rs = S.raias(l).map(r => { const bs = r.map(barra); return { mm: Math.max(...bs.map(b => b.mm)) + .8, bs }; }), cont = false;
+    const nome = c => linhasDe(eqTxt(e) + (c ? ' (continua)' : ''), 44, corpo, true) * corpo * pt * 1.15 + 2, alt = (x, c) => Math.max(nome(c), x.reduce((s, r) => s + r.mm, 1.6));
+    if (alt(rs) > livre) { folhas.push([]); livre = alto; }   // a equipe fica inteira em uma folha; só se divide a que não cabe em uma A4
+    while (rs.length) { let k = rs.length; while (k > 1 && alt(rs.slice(0, k), cont) > livre) k--;
+      const p = rs.slice(0, k), h = alt(p, cont); folhas[folhas.length - 1].push({ h, html: `<div class="g" style="flex:${h.toFixed(2)} 0 ${h.toFixed(2)}mm;max-height:${(h * 1.7).toFixed(1)}mm"><b class="e">${esc(eqTxt(e))}${cont ? ' (continua)' : ''}</b><div class="fx" style="grid-template-rows:${p.map(r => `minmax(${(r.mm - .8).toFixed(2)}mm,${r.mm.toFixed(2)}fr)`).join(' ')}">${p.map((r, y) => r.bs.map(b => b.html(y + 1)).join('')).join('')}</div></div>` }); livre -= h; rs = rs.slice(k); cont = true; if (rs.length) { folhas.push([]); livre = alto; } } }
   return { corpo, n, folhas };
 }
 async function folhaSemana(si) {
   if (document.fonts) await Promise.all(['700 12px "Titillium Web"', '400 12px "Source Sans 3"', '700 12px "Source Sans 3"'].map(f => document.fonts.load(f).catch(() => {})));
-  const escolhe = (alto, max) => { let r; for (const lin of [9, 2, 1]) for (const c of [10.5, 9.4, 8.6, 8]) for (const junta of [true, false]) { r = montarFolha(si, c, alto, junta, lin); if (r.folhas.length <= max) return r; } return montarFolha(si, 8, alto, false, 2); };
-  let r = escolhe(125, 2), meia = true;
-  if (r.folhas.length > 2) { const a4 = escolhe(272, 1), v = await qualFolha(r.folhas.length, a4.folhas.length); if (!v) return; if (v === 'a4') { r = a4; meia = false; } }
-  const nf = r.folhas.length, um = (f, k) => `<div class="fsem${meia ? '' : ' a4'}" style="--n:${r.n};--corpo:${r.corpo}pt"><header><h1>Semana de ${semanaTxt(si)}</h1><p>${esc(obraNome())}${nf > 1 ? ', folha ' + (k + 1) + ' de ' + nf : ''}</p></header><div class="g cb"><span></span>${Array.from({ length: r.n }, (_, d) => `<b>${DIAS[d]} ${+S.somaDias(si, d).slice(8)}</b>`).join('')}</div>
-    <div class="corpo">${f.map(x => x.html).join('')}</div><footer><span><i>905</i> modificado: não siga o projeto original. <em>905</em> não entrar.</span><span>Marcar no celular todo dia, até 13h15.</span></footer></div>`;
-  const hs = r.folhas.map(um), por = meia ? 2 : 1; let html = ''; for (let k = 0; k < hs.length; k += por) html += `<section class="folha-papel">${hs.slice(k, k + por).join('')}</section>`;
-  return Casca.imprimir(html, { folha: 'A4', margem: '0', nome: 'Semana de ' + semanaTxt(si) });
+  const ALTO = 168, nf = montarFolha(si, 10.5, ALTO, 1.5).folhas.length; let ar = 1, r; for (const [c, a] of [[13, 2.4], [12, 2.2], [11, 2], [11, 1.5], [10.5, 1.5]]) { r = montarFolha(si, c, ALTO, ar = a); if (r.folhas.length === nf) break; }
+  for (let h = ALTO - 4; h > 60; h -= 4) { const x = montarFolha(si, r.corpo, h, ar); if (x.folhas.length > nf) break; r = x; }   // reparte por igual entre as folhas
+  const um = (f, k) => `<section class="folha-papel fsem" style="--n:${r.n};--corpo:${r.corpo}pt"><header><h1>Semana de ${semanaTxt(si)}</h1><p>${esc(obraNome())}${nf > 1 ? ', folha ' + (k + 1) + ' de ' + nf : ''}</p></header><div class="g cb"><span></span>${Array.from({ length: r.n }, (_, d) => `<b>${DIAS[d]} ${+S.somaDias(si, d).slice(8)}</b>`).join('')}</div>
+    <div class="corpo">${f.map(x => x.html).join('')}</div><footer><span><i>905</i> modificado: não siga o projeto original. <em>905</em> não entrar.</span><span>Marcar no celular todo dia, até 13h15.</span></footer></section>`;
+  return Casca.imprimir(r.folhas.map(um).join(''), { folha: 'A4', deitada: true, margem: '0', nome: 'Semana de ' + semanaTxt(si) });
 }
-const qualFolha = (n, a4) => new Promise(ok => { const f = Casca.folha({ titulo: 'Folha da semana', html: `<p>São muitos serviços para duas meias folhas.</p><div class="pes"><button type="button" class="bt" data-f="meia">${n} meias folhas</button><button type="button" class="bt principal" data-f="a4">${a4 === 1 ? 'Uma A4 inteira' : a4 + ' folhas A4 inteiras'}</button></div>`, aoFechar: () => { ok(null); } }); f.el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { f.fechar(true); ok(b.dataset.f); }); });
 function escolherEmpresas(si) {
   const g = porEquipe(itensDa(si)), f = Casca.folha({ titulo: 'Folha por empreiteiro', html: `<p class="fraco">Uma folha A4 para cada equipe marcada, com os dias, os apartamentos liberados e os bloqueados.</p><button type="button" class="bt limpo" data-todos>Marcar todos</button><div class="etl">${g.map(([e, l], n) => `<label><input type="checkbox" data-n="${n}"${EQ === e ? ' checked' : ''}><span><b>${esc(eqTxt(e))}</b> <span class="fraco">${plural(l.length, 'serviço', 'serviços')}</span></span></label>`).join('')}</div><div class="pes"><button type="button" class="bt principal" data-ok>Imprimir</button></div>` });
   const cx = [...f.el.querySelectorAll('[data-n]')]; f.el.querySelector('[data-todos]').onclick = () => { const v = !cx.every(c => c.checked); cx.forEach(c => { c.checked = v; }); };
