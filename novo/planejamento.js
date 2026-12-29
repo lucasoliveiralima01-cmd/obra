@@ -67,8 +67,9 @@ const importa = () => $('arqPdf').click();
 function acoes() {
   const imp = { texto: 'Importar PDF', icone: 'enviar', onclick: importa }, l = [];
   if (ABA === 'semana' && VER === 'equipes' && itensDa(SI).length) l.push({ texto: 'Folha da semana', icone: 'imprimir', principal: true, onclick: () => folhaSemana(SI) }, { texto: 'Folha por empreiteiro', icone: 'imprimir', onclick: () => escolherEmpresas(SI) });
-  if (enge() && ABA !== 'hoje') l.push(imp);
-  if (ABA === 'mp' && enge()) l.push({ texto: 'Ligar serviços e locais', icone: 'editar', onclick: () => M.ATV.length ? M.ligacoes() : aviso('Importe um médio prazo primeiro.') }, { texto: 'Desfazer a última importação', icone: 'desfazer', onclick: () => M.desfazerImportacao() }, { texto: 'Zerar o planejamento', icone: 'excluir', perigo: true, onclick: () => M.zerar() });
+  if (enge() && !['hoje', 'frentes'].includes(ABA)) l.push(imp);
+  if (ABA === 'mp' && VER !== 'historico' && enge()) l.push({ texto: 'Ligar serviços e locais', icone: 'editar', onclick: () => M.ATV.length ? M.ligacoes() : aviso('Importe um médio prazo primeiro.') });
+  if (ABA === 'mp' && VER === 'historico' && enge()) l.push({ texto: 'Desfazer a última importação', icone: 'desfazer', onclick: () => M.desfazerImportacao() }, { texto: 'Zerar o planejamento', icone: 'excluir', perigo: true, onclick: () => M.zerar() });
   return l;
 }
 
@@ -82,9 +83,11 @@ const palavras = t => PP.norm(t).replace(/[^A-Z0-9 ]/g, ' ').split(' ').filter(w
 // item sem atividade ligada: o serviço da atividade de mesmo nome (em qualquer pavimento) ou o que aparece inteiro no texto
 function servicoDoTexto(i) { const w = palavras(semPav(i)), k = w.slice().sort().join(' '), a = M.ATV.find(x => x.servico && palavras(x.atividade).sort().join(' ') === k); if (a) return a.servico;
   return M.servicos.filter(s => { const q = palavras(s); return q.length && q.every(x => w.includes(x)); }).sort((x, y) => y.length - x.length)[0] || ''; }
+// a ligação sugerida só vale para concluir ou bloquear quando o nome da atividade está inteiro no texto do PCP; a escolhida à mão vale sempre
+function ligada(i, atrasadas) { const l = M.ligacaoPCP(i, atrasadas); if (!l || !l.auto) return l ? l.a : null; const w = palavras(S.semMais(i.texto)); return palavras(l.a.atividade).every(x => w.includes(x)) ? l.a : null; }
 // o mesmo cálculo da tela de Frentes: quem não pode entrar (pendência que trava, falta "Estou ciente", em aprovação) e quem é modificado
 function trecho(i, atividade) {
-  const l = atividade || (M.ligacaoPCP(i) || {}).a, sv = l ? l.servico : servicoDoTexto(i), txt = PP.pavimentosNoTexto(i.texto, M.PAVS), pavs = txt.length ? txt : (l && l.pavimentos) || [], mods = [], bloq = [], juntos = new Map();
+  const l = atividade || ligada(i), sv = l ? l.servico : servicoDoTexto(i), txt = PP.pavimentosNoTexto(i.texto, M.PAVS), pavs = txt.length ? txt : (l && l.pavimentos) || [], mods = [], bloq = [], juntos = new Map();
   if (sv) for (const p of pavs) { const e = M.estadoFrente(sv, p), vistos = new Set();
     for (const x of [...e.pend, ...e.cien, ...e.apr, ...e.fora]) { const t = x.tipo === 'pendencia' ? 'Pendência ' + x.numero + (x.titulo ? ': ' + x.titulo : '') : x.tipo === 'aprovacao' ? 'Modificação ainda em aprovação' : 'O projeto mudou. Esperar a Engenharia explicar', k = (x.unidade || '') + p;
       if (juntos.has(k + t)) continue; juntos.set(k + t, 1); vistos.add(x.unidade); bloq.push({ pav: p, unidade: x.unidade || '', texto: t.replace(/\.$/, '') + '.' }); }
@@ -117,8 +120,8 @@ async function marcar(i, dia, estado, mais) { const r = await gravarMarca(i, dia
   Casca.aviso(estado === 'terminou' && !enge() ? 'Marcado que terminou. A Engenharia confirma.' : DITO[estado] + '. Salvo.', { desfazer: () => desfazerMarca(i, dia, r.antes) });
   if (estado === 'terminou' && enge()) await oferecerConcluir(i); return true; }
 // a Engenharia confirmou no PCP: a atividade do médio prazo também pode fechar
-async function oferecerConcluir(i) { const l = M.ligacaoPCP(i, true); if (!l || l.a.concluida || PP.diasAMais(i.texto)) return;
-  if (await Casca.pergunta({ titulo: 'Concluir também no médio prazo?', texto: M.rotAtv(l.a).replace(' · ', ', ') + ', ' + M.datas(l.a).split(' · ')[0] + '.', sim: 'Concluir', nao: 'Só no PCP' })) await M.concluir(l.a.id, true); }
+async function oferecerConcluir(i) { const a = ligada(i, true); if (!a || a.concluida || PP.diasAMais(i.texto)) return;
+  if (await Casca.pergunta({ titulo: 'Concluir também no médio prazo?', texto: M.rotAtv(a).replace(' · ', ', ') + ', ' + M.datas(a).split(' · ')[0] + '.', sim: 'Concluir', nao: 'Só no PCP' })) await M.concluir(a.id, true); }
 function hoje() {
   const h = M.hoje(), itens = itensDa(S.segunda(DIA)), todos = S.doDia(itens, marcasDa(S.segunda(DIA)), DIA), eqs = [...new Set(todos.map(x => S.equipeDe(x.item)))]; if (EQ && !eqs.includes(EQ)) EQ = '';
   const L = todos.filter(x => !EQ || S.equipeDe(x.item) === EQ).map(x => Object.assign(x, { t: trecho(x.item) })).sort((a, b) => Math.max(0, ...b.t.pavs.map(nPav)) - Math.max(0, ...a.t.pavs.map(nPav)) || a.item.ordem - b.item.ordem);
@@ -191,10 +194,10 @@ function fechar() {
 /* ---- 2. a lista da semana que vem: sobrou, continua e começa ---- */
 const ORIG = { sobrou: 'Sobrou', continua: 'Continua', comeca: 'Começa', mao: 'Incluído aqui' };
 function listaDe(si) {
-  const ant = itensDa(S.somaDias(si, -7)), sal = LISTA.filter(x => x.semana === si), refs = new Set(sal.map(x => x.ref)), id = i => { const l = M.ligacaoPCP(i, true); return l ? l.a.id : null; };
+  const ant = itensDa(S.somaDias(si, -7)), sal = LISTA.filter(x => x.semana === si), refs = new Set(sal.map(x => x.ref)), id = i => (ligada(i, true) || {}).id || null;
   const atv = M.ATV.filter(a => a.ativa && !a.concluida).map(a => { const p = M.periodo(a); return { id: a.id, atividade: a.atividade, local: a.local, grupo: a.grupo, equipe: a.equipe, i: p.fer ? null : p.i, f: p.f }; });
   const sug = S.montar({ si, itens: ant, marcas: marcasDa(S.somaDias(si, -7)), atv, ligar: id, util: M.util }), mot = new Map(sug.map(x => [x.ref, x.motivo]));
-  const l = S.ordenar([...sal.map(x => Object.assign({}, x, { motivo: mot.get(x.ref) || '' })), ...sug.filter(x => !refs.has(x.ref)).map(x => Object.assign({ situacao: 'entra', digitado: false }, x))], M.PCP);
+  const l = S.ordenar([...sal.map(x => Object.assign({}, x, { motivo: mot.get(x.ref) || '' })), ...sug.filter(x => !refs.has(x.ref)).map(x => Object.assign({ situacao: 'entra', digitado: false }, x))], M.PCP.slice().sort((a, b) => b.v.referencia.localeCompare(a.v.referencia) || a.ordem - b.ordem));
   return { ant, entra: l.filter(x => x.situacao === 'entra'), fora: l.filter(x => x.situacao === 'fora') };
 }
 async function gravarLinha(x, mud, ordem) {
@@ -260,11 +263,11 @@ function conferir() {
 /* =======================  PCP E MÉDIO PRAZO  ======================= */
 function cruzar() {
   const sis = [...new Set(M.PCP.map(i => S.segunda(i.v.referencia)))].sort().reverse(), T = $('tabBody'); if (!sis.length) return vazio('Nenhum PCP importado', 'Importe o PDF do PCP fechado para comparar com o médio prazo.', enge());
-  const r = S.cruzar(sis.map(si => ({ si, itens: itensDa(si) })), i => (M.ligacaoPCP(i, true) || {}).a, a => M.situacao(a)[0] === 'atr'), tot = r.motivos.reduce((s, x) => s + x[1], 0), mx = Math.max(1, ...r.motivos.map(x => x[1]));
+  const r = S.cruzar(sis.map(si => ({ si, itens: itensDa(si) })), i => ligada(i, true), a => M.situacao(a)[0] === 'atr'), tot = r.motivos.reduce((s, x) => s + x[1], 0), mx = Math.max(1, ...r.motivos.map(x => x[1]));
   const pp = sis.map(si => [si, String((((itensDa(si)[0].v || {}).resumo || {}).ppc || {}).semana || '').split(' ')[0]]).filter(x => x[1]).reverse();
   T.innerHTML = `<p class="fraco">Últimas ${plural(sis.length, 'semana importada', 'semanas importadas')}, de ${semanaTxt(sis[sis.length - 1])} até ${semanaTxt(sis[0])}.</p>
     <section class="grupo"><h2>Feito no PCP e atrasado no médio prazo<small>${r.feitoAtrasado.length}</small></h2>${r.feitoAtrasado.length ? r.feitoAtrasado.map((x, n) => `<div class="fecha"><div class="t"><b>${esc(M.rotAtv(x.a).replace(' · ', ', '))}</b><span class="fraco">${esc(M.datas(x.a).split(' · ')[0])}. OK na semana de ${semanaTxt(x.si)}: ${esc(S.frase(S.semMais(x.i.texto)))}</span></div>${enge() ? `<button type="button" class="bt" data-c="${n}">Concluir</button>` : ''}</div>`).join('') : '<p class="fraco">Nada: o médio prazo está de acordo com o PCP.</p>'}</section>
-    <section class="grupo"><h2>Por que não foi feito<small>${plural(tot, 'vez', 'vezes')}</small></h2>${r.motivos.length ? r.motivos.map(([k, v]) => `<div class="mbar"><span>${esc(k === 'sem motivo' ? 'Sem motivo' : k + ' ' + PP.motivoTxt(k))}</span><b>${v}</b><i style="width:${v / mx * 100}%"></i></div>`).join('') : '<p class="fraco">Nenhum PCP fechado com motivo.</p>'}</section>
+    <section class="grupo"><h2>Por que não foi feito<small>${plural(tot, 'vez', 'vezes')}</small></h2>${r.motivos.length ? r.motivos.map(([k, v]) => `<div class="mbar"><span>${esc(k === 'sem motivo' ? 'Sem motivo' : PP.MOTIVOS[k] ? k + ' ' + PP.motivoTxt(k) : S.frase(k))}</span><b>${v}</b><i style="width:${v / mx * 100}%"></i></div>`).join('') : '<p class="fraco">Nenhum PCP fechado com motivo.</p>'}</section>
     <section class="grupo"><h2>Voltou em mais de uma semana<small>${r.voltou.length}</small></h2>${r.voltou.length ? r.voltou.map(x => `<div class="codl"><span>${esc(S.frase(x.texto))}<small class="fraco">${esc(eqTxt(x.equipe))}</small></span><span><b>${x.semanas.length} semanas</b></span></div>`).join('') : '<p class="fraco">Nenhum serviço se repetiu.</p>'}</section>
     ${pp.length ? `<section class="grupo"><h2>PPC de cada semana</h2>${pp.map(([si, v]) => `<div class="codl"><span>${semanaTxt(si)}</span><b>${esc(v)}</b></div>`).join('')}</section>` : ''}`;
   T.querySelectorAll('[data-c]').forEach(b => b.onclick = async () => { b.disabled = true; await M.concluir(r.feitoAtrasado[+b.dataset.c].a.id, true); });

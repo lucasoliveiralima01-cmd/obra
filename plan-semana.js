@@ -54,7 +54,7 @@
       const ds = dias.filter(k => { const d = somaDias(si, k); return d >= a.i && d <= a.f; }); if (!ds.length) continue;
       let extra = 0; for (let d = somaDias(si, 5); d <= a.f && extra < 99; d = somaDias(d, 1)) if (util(d)) extra++;
       const e = eq.get(norm(a.equipe)), loc = String(a.local || '').trim();
-      por({ origem: comeca ? 'comeca' : 'continua', equipe: e ? e.frente : a.equipe || a.grupo || '', empresa: e ? e.empresa || '' : '', texto: norm(a.atividade + ' ' + (/^\d+\s*[º°]?$/.test(loc) ? loc.replace(/\s*[º°]?$/, '') + 'º PAVIMENTO' : loc)).replace(/(\d+)O PAVIMENTO/, '$1º PAVIMENTO') + (extra ? ' (+' + extra + (extra === 1 ? ' DIA)' : ' DIAS)') : ''), dias: ds, ref: 'mp|' + a.id, atividade: a.id, motivo: '' }); }
+      por({ origem: comeca ? 'comeca' : 'continua', equipe: e ? e.frente : a.equipe || a.grupo || '', empresa: e ? e.empresa || '' : '', texto: (a.atividade + ' ' + (/^\d+\s*[º°]?$/.test(loc) ? loc.replace(/\s*[º°]?$/, '') + 'º PAVIMENTO' : loc)).toUpperCase().replace(/\s+/g, ' ').trim() + (extra ? ' (+' + extra + (extra === 1 ? ' DIA)' : ' DIAS)') : ''), dias: ds, ref: 'mp|' + a.id, atividade: a.id, motivo: '' }); }
     return ordenar(out, itens);
   }
   // na ordem das equipes do último PCP; equipe nova vai para o fim
