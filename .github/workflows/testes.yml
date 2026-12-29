@@ -38,7 +38,7 @@ jobs:
         run: PARTE=${{ matrix.parte }}/3 node testes/telas-ui.js
       - name: Clássica e nova, com e sem sinal
         if: always() && matrix.parte == 1
-        run: node testes/duas-versoes-ui.js
+        run: node testes/duas-versoes-ui.js && node testes/listas-nova-ui.js && node testes/personalizacoes-nova-ui.js
       - name: Casos de perda de dados
         if: always() && matrix.parte == 2
         run: node testes/perda-ui.js && node testes/pendencias-nova-ui.js
