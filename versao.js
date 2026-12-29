@@ -14,8 +14,8 @@
     'andar',
     'almoxarifado',
     'ceramicas',
-    'pendencias',
     'painel',
+    'personalizacoes',
     'planejamento',
     'admin',
   ];

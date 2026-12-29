@@ -8,14 +8,17 @@
   const dif = (a, b) => Math.round((Date.parse(a.slice(0, 10) + 'T12:00:00Z') - Date.parse(b.slice(0, 10) + 'T12:00:00Z')) / 864e5);
   const quando = (d, hoje, lib) => { if (lib) return 'já começou'; if (!d) return 'está para começar'; const n = dif(d, hoje); return n < 0 ? 'devia ter começado em ' + dia(d) : n === 0 ? 'começa hoje' : n === 1 ? 'começa amanhã' : 'começa em ' + dia(d); };
   const andar = p => /pavimento/i.test(p) ? 'o ' + p : p;
-  // fora: { romper: [{hoje, pendentes}], cura: [{hoje, breve, prox}], liberar: pessoas sem cargo }
+  // artigo antes do ofício ('o gesseiro'); nome de pessoa ou de empresa fica como foi escrito
+  const comArtigo = (nome, oficios) => !(oficios || []).includes(nome) ? nome : (/^\S*(eza|ança|ura|ção|aria|agem|ica)(\s|$)/i.test(nome) ? 'a ' : 'o ') + nome[0].toLowerCase() + nome.slice(1);
+  const maius = t => t[0].toUpperCase() + t.slice(1);
+  // fora: { oficios: [nomes], equipes: [{pavimento, servico, equipe}], romper: [{hoje, pendentes}], cura: [{hoje, breve, prox}], liberar: pessoas sem cargo }
   function itens(j, perfil, fora) {
     j = j || {}; fora = fora || {}; const c = j.contagens || {}, hoje = j.hoje || new Date().toISOString().slice(0, 10), out = [], campo = perfil === 'campo';
     const mais = (ordem, icone, titulo, texto, botao, href) => out.push({ ordem, icone, titulo, texto, botao, href });
     // avisos de modificação, por apartamento
     const por = new Map(); for (const a of j.avisar || []) { const k = a.unidade; if (!por.has(k)) por.set(k, []); por.get(k).push(a); }
     const aptos = [...por.values()].map(l => l.sort((a, b) => (b.liberada ? 1 : 0) - (a.liberada ? 1 : 0) || String(a.inicio || '9').localeCompare(String(b.inicio || '9')))).sort((a, b) => (b[0].liberada ? 1 : 0) - (a[0].liberada ? 1 : 0) || String(a[0].inicio || '9').localeCompare(String(b[0].inicio || '9')));
-    aptos.slice(0, aptos.length > 4 ? 3 : 4).forEach((l, k) => { const a = l[0], perto = a.liberada || (a.inicio && dif(a.inicio, hoje) <= 1), of = junta([...new Set(l.map(x => x.oficio || x.servico))]);
+    aptos.slice(0, aptos.length > 4 ? 3 : 4).forEach((l, k) => { const a = l[0], perto = a.liberada || (a.inicio && dif(a.inicio, hoje) <= 1), of = junta([...new Set(l.map(x => { const e = (fora.equipes || []).find(q => q.servico === x.servico && q.pavimento === x.pavimento && q.equipe); return e ? e.equipe : x.oficio ? comArtigo(x.oficio, fora.oficios) : 'a equipe de ' + x.servico; }))]);
       mais((perto ? 0 : 4) + k / 10, 'modificacoes', campo ? 'Ler o que muda no ' + a.unidade : 'Avisar ' + of + ' sobre o ' + a.unidade, a.servico + ' ' + quando(a.inicio, hoje, a.liberada) + '. ' + (a.titulo || ''), campo ? 'Ler' : 'Ver e avisar', 'personalizacoes.html?p=' + a.id); });
     if (aptos.length > 4) mais(4.9, 'modificacoes', 'Mais ' + (aptos.length - 3) + ' apartamentos modificados para avisar', junta(aptos.slice(3, 9).map(l => l[0].unidade)) + (aptos.length > 9 ? ' e outros' : '') + '.', 'Ver', 'personalizacoes.html?ver=avisar');
     const m = j.minhas || {};
@@ -23,7 +26,7 @@
       if (m.cientes && !aptos.length) mais(1.5, 'modificacoes', 'Ler ' + plural(m.cientes, 'modificação', 'modificações'), 'Falta a sua confirmação de leitura.', 'Ler', 'personalizacoes.html'); }
     else {
       const v = j.vencidas || [], tv = v.reduce((s, x) => s + x.total, 0);
-      if (tv) { const desde = v.map(x => x.desde).filter(Boolean).sort()[0]; mais(1, 'pendencias', 'Cobrar ' + plural(tv, 'pendência vencida', 'pendências vencidas'), junta(v.slice(0, 3).map(x => (x.quem || 'Sem responsável') + ' tem ' + x.total)) + (v.length > 3 ? ', e outros' : '') + '.' + (desde ? ' A mais antiga venceu em ' + dia(desde) + '.' : ''), 'Ver', 'pendencias.html?ver=vencidas'); }
+      if (tv) { const desde = v.map(x => x.desde).filter(Boolean).sort()[0]; mais(1, 'pendencias', 'Cobrar ' + plural(tv, 'pendência vencida', 'pendências vencidas'), maius(junta(v.slice(0, 3).map(x => (x.quem ? comArtigo(x.quem, fora.oficios) + ' tem ' + x.total : x.total + ' sem responsável')))) + (v.length > 3 ? ', e outros' : '') + '.' + (desde ? ' A mais antiga venceu em ' + dia(desde) + '.' : ''), 'Ver', 'pendencias.html?ver=vencidas'); }
       const r = (j.reinspecionar || []).filter(x => x.corrigidas).sort((a, b) => b.corrigidas - a.corrigidas);
       r.slice(0, 2).forEach((x, k) => mais(2 + k / 10, 'andar', 'Reinspecionar ' + andar(x.pavimento), plural(x.total, 'pendência', 'pendências') + '. ' + (x.corrigidas === x.total ? (x.total === 1 ? 'Já foi corrigida, segundo quem fez.' : 'Todas já corrigidas, segundo quem fez.') : x.corrigidas + (x.corrigidas === 1 ? ' já corrigida, segundo quem fez.' : ' já corrigidas, segundo quem fez.')), 'Abrir o andar', 'pendencias.html?pav=' + encodeURIComponent(x.pavimento) + '#pavimento'));
     }

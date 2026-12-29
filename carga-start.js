@@ -18,7 +18,8 @@
 
   function carregarScript(src) {
     return new Promise((res, rej) => {
-      const s = document.createElement('script'); s.src = src; s.onload = res;
+      const s = document.createElement('script'); s.src = (window.Versao ? Versao.raiz : '') + src;   // novo/ usa este mesmo arquivo
+      s.onload = res;
       s.onerror = () => rej(new Error('não foi possível carregar ' + src));
       document.head.appendChild(s);
     });

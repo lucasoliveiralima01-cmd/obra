@@ -9,12 +9,12 @@
    Os dados (Supabase) não passam por aqui.
    ===================================================================== */
 // Só troque o número se mudar a lista BASICO (o que é guardado já na instalação).
-const CACHE = 'obra-v31';
+const CACHE = 'obra-v32';
 const BASICO = ['./', 'index.html', 'pendencias.html', 'personalizacoes.html', 'ceramicas.html', 'almoxarifado.html', 'planejamento.html', 'conferencia.html', 'risco.html', 'concretagem.html', 'fachadas.html',
   'estilo.css', 'listas-comum.js', 'plan-pdf.js', 'fvq-voz.js', 'fvq-modelos.js', 'relatorio-pdf.js', 'ifc-leitor.js', 'asbuilt2.html', 'dxf-leitor.js', 'ab2-base.js', 'ab2-prancha.js', 'ab2-editor.js', 'ab2-cotas.js', 'ab2-disc.js', 'ab2-campo.js', 'ab2-painel.js', 'asbuilt-extrator.js', 'asbuilt-prancha.js', 'foto-geo.js', 'nuvem.js', 'config.js', 'app.js', 'manifest.webmanifest', 'icone-192.png', 'icones/aviso.png',
   'icones/principal.svg', 'icones/pendencias.svg', 'icones/risco.svg', 'icones/concretagem.svg', 'icones/fachadas.svg', 'icones/personalizacoes.svg', 'icones/ceramicas.svg', 'icones/almoxarifado.svg', 'icones/planejamento.svg', 'icones/conferencia.svg', 'icones/asbuilt.svg',
   // motores usados pelas duas versões e as páginas da versão nova (o que ainda não existir fica de fora sozinho)
-  'versao.js', 'pendencias-motor.js', 'personalizacoes-motor.js', 'listas-motor.js', 'almoxarifado-motor.js', 'ceramicas-motor.js', 'planejamento-motor.js', 'material-contas.js', 'plan-semana.js', 'apartamento.html', 'andar.html',
+  'versao.js', 'pendencias-motor.js', 'personalizacoes-motor.js', 'listas-motor.js', 'almoxarifado-motor.js', 'ceramicas-motor.js', 'planejamento-motor.js', 'risco-motor.js', 'concretagem-dados.js', 'concretagem-motor.js', 'fachadas-motor.js', 'material-contas.js', 'plan-semana.js', 'apartamento.html', 'andar.html',
   'novo/sistema.css', 'novo/formas.css', 'novo/icones.svg', 'novo/casca.js', 'novo/index.html', 'novo/apartamento.html', 'novo/andar.html', 'novo/pendencias.html', 'novo/pendencias.js', 'novo/painel.html', 'novo/painel.js', 'novo/personalizacoes.html', 'novo/personalizacoes.js', 'novo/listas.html',
   'novo/inicio.js', 'novo/ficha.js', 'novo/ficha.css', 'novo/almoxarifado.html', 'novo/almoxarifado.js', 'novo/ceramicas.html', 'novo/planejamento.html', 'novo/planejamento.css', 'novo/planejamento.js', 'novo/material.js', 'novo/material.css', 'novo/admin.html',
   'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js',
@@ -45,11 +45,22 @@ self.addEventListener('push', ev => {
   let d = {}; try { d = ev.data ? ev.data.json() : {}; } catch (e) { d = { title: 'Pendências de obra', body: ev.data ? ev.data.text() : '' }; }
   ev.waitUntil(self.registration.showNotification(d.title || 'Pendências de obra', {
     body: d.body || '', icon: 'icone-192.png', badge: 'icones/aviso.png', tag: d.tag || undefined, renotify: !!d.tag,
-    data: { url: d.url || './index.html' }
+    data: { ...d, url: d.url || './index.html' }, actions: d.lembrar ? [{ action: 'lembrar', title: 'Lembrar às 14h' }] : []
   }));
 });
+// "Lembrar às 14h": guarda o pedido no banco sem abrir o site; se não der, o aviso volta dizendo isso
+async function lembrar(n) {
+  try {
+    const txt = await ((await caches.match(new URL('config.js', self.registration.scope).href)) || await fetch('config.js')).text().then(t => t.split('MAPA_CONFIG =').pop()), de = k => txt.match(new RegExp(k + ":\\s*['\"]([^'\"]+)"))[1];
+    const s = await self.registration.pushManager.getSubscription();
+    const r = await fetch(de('supabaseUrl') + '/rest/v1/rpc/push_lembrar', { method: 'POST', headers: { apikey: de('supabaseAnonKey'), 'content-type': 'application/json' }, body: JSON.stringify({ p_endpoint: s.endpoint, p_obra: n.data.lembrar }) });
+    if (r.ok && await r.json() === true) return;
+  } catch (e) {}
+  return self.registration.showNotification(n.title, { body: n.body + '\nO lembrete das 14h não foi guardado. Toque para abrir.', icon: 'icone-192.png', badge: 'icones/aviso.png', tag: n.tag || undefined, data: { url: n.data.url } });
+}
 self.addEventListener('notificationclick', ev => {
   ev.notification.close();
+  if (ev.action === 'lembrar') return ev.waitUntil(lembrar(ev.notification));
   const url = new URL((ev.notification.data && ev.notification.data.url) || './index.html', self.registration.scope).href;
   ev.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
     // a página já aberta serve, na versão (clássica ou nova) em que estiver

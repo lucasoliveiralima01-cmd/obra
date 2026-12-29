@@ -49,7 +49,7 @@ async function todas(q: () => any): Promise<any[]> {
 }
 
 type Membro = { email: string; perfil?: string | null; cargo: string | null; disciplinas: string[] | null; obras?: string[] | null };
-type Aviso = { title: string; body: string; url: string; tag: string };
+type Aviso = { title: string; body: string; url: string; tag: string; lembrar?: string };
 
 async function membros(): Promise<Membro[]> {
   try { return await todas(() => sb.from('membros').select('email,perfil,cargo,disciplinas,obras').order('email')); }
@@ -278,15 +278,18 @@ async function outros(c: any, site: string): Promise<{ enviados: number } | null
     const ls = (c.locais || []) as { local: string; ambiente: string; motivo?: string }[];
     return await manda(engenhariaDe(ms, obra).filter(e => e !== low(c.por)), 'Cerâmica acima do previsto', linha + ls.slice(0, 5).map(l => [l.local, l.ambiente].filter(Boolean).join(', ') + (l.motivo ? ': ' + l.motivo : '')).join('\n') + (ls.length > 5 ? '\ne mais ' + (ls.length - 5) : ''), link('almoxarifado.html?aba=ceramicas'), 'cer-excesso-' + obra);
   }
-  // 13h15: serviços de hoje sem marcação (a Produção marca, a Engenharia acompanha)
-  if (c.tipo === 'servicos_dia') {
+  // 13h15: serviços de hoje sem marcação (a Produção marca, a Engenharia acompanha). 14h: de novo, só para quem tocou em "Lembrar às 14h"
+  if (c.tipo === 'servicos_dia' || c.tipo === 'servicos_lembrar') {
+    const lembrar = c.tipo === 'servicos_lembrar', hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    const pediram = lembrar ? await todas(() => sb.from('push_inscricoes').select('endpoint,email,lembrar_obras').eq('lembrar_dia', hoje).order('endpoint')) : [];
+    if (lembrar && !pediram.length) return { enviados: 0 };
     const { data, error } = await sb.rpc('plan_dia_faltam'); if (error) throw error;
     let enviados = 0;
     for (const f of data || []) {
       if (!f.faltam) continue;
       const ps = ((f.pavimentos || []) as string[]).map(p => p.replace(/ pavimento$/, '')), so = ps.every(p => /^\d+º$/.test(p));
       const onde = ps.length > 1 ? ps.slice(0, -1).join(', ') + ' e ' + ps[ps.length - 1] : ps[0] || '';
-      enviados += await enviar(engenhariaDe(ms, f.obra).concat(producaoDe(ms, f.obra)), { title: 'Atualizar serviços do dia', body: 'Faltam ' + f.faltam + (onde ? ': ' + onde + (so ? ' pavimento' : '') : '') + '.', url: site + 'planejamento.html?obra=' + encodeURIComponent(f.obra) + '&aba=hoje', tag: 'servicos-' + f.obra });
+      enviados += await enviar(engenhariaDe(ms, f.obra).concat(producaoDe(ms, f.obra)).filter(e => !lembrar || pediram.some(s => low(s.email) === e && (s.lembrar_obras || []).includes(f.obra))), { title: 'Atualizar serviços do dia', body: 'Faltam ' + f.faltam + (onde ? ': ' + onde + (so ? ' pavimento' : '') : '') + '.', url: site + 'planejamento.html?obra=' + encodeURIComponent(f.obra) + '&aba=hoje', tag: 'servicos-' + f.obra, ...(lembrar ? {} : { lembrar: f.obra }) });
     }
     return { enviados };
   }
