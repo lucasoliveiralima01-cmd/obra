@@ -321,12 +321,12 @@ function meuDiaHtml() {
     listas.push({ id: '', arr: corr, tit: n => plural(n, 'pendência para corrigir', 'pendências para corrigir'), vazio: 'Nenhuma pendência para corrigir nos seus ofícios.', cor: corr.some(venc) ? 'ruim' : '' });
     listas.push({ id: 'aprov', arr: PENDS.filter(p => p.status === 'corrigida').sort(ordem), tit: n => plural(n, 'aguardando aprovação', 'aguardando aprovação'), nada: 'Nada aguardando aprovação' });
     listas.push({ id: 'sug', arr: PENDS.filter(p => p.status === 'avaliacao' && String(p.criado_por || '').toLowerCase() === eu).sort(ordem), tit: n => plural(n, 'sugestão em avaliação', 'sugestões em avaliação'), oculta: true });
-  } else if (['admin', 'engenharia', 'seguranca'].includes(pf)) {
+  } else if (['admin', 'engenharia', 'producao', 'seguranca'].includes(pf)) {
     // Segurança: as de segurança; Engenharia: as outras; administrador: todas
     const minhas = p => pf === 'admin' || (pf === 'seguranca' ? p.seguranca : !p.seguranca);
     listas.push({ id: '', arr: PENDS.filter(p => venc(p) && (pf !== 'seguranca' || p.seguranca)).sort(ordem), tit: n => plural(n, 'pendência em atraso', 'pendências em atraso'), vazio: 'Nenhuma pendência em atraso.', cor: 'ruim' });
     listas.push({ id: 'aval', arr: PENDS.filter(p => p.status === 'avaliacao' && minhas(p)).sort(ordem), tit: n => plural(n, pf === 'seguranca' ? 'pendência para a Segurança avaliar' : 'sugestão para avaliar', pf === 'seguranca' ? 'pendências para a Segurança avaliar' : 'sugestões para avaliar'), oculta: true });
-    listas.push({ id: 'aprov', arr: PENDS.filter(p => p.status === 'corrigida' && minhas(p)).sort(ordem), tit: n => plural(n, 'pendência para aprovar', 'pendências para aprovar'), nada: 'Nenhuma pendência para aprovar' });
+    if (pf !== 'producao') listas.push({ id: 'aprov', arr: PENDS.filter(p => p.status === 'corrigida' && minhas(p)).sort(ordem), tit: n => plural(n, 'pendência para aprovar', 'pendências para aprovar'), nada: 'Nenhuma pendência para aprovar' });
   }
   // corpos de prova e fachadas: cartões no mesmo formato, depois das pendências
   const extras = [];

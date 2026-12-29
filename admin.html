@@ -60,6 +60,7 @@ a.tab{text-decoration:none;margin-left:auto}
 .sheet h3{margin:0;font:700 1.1rem var(--f-disp)}.sheet p{margin:0}
 .sheet-f{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .chip b{font-family:var(--f-mono);font-weight:600;margin-left:4px}
+.tit{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:8px 11px;min-width:0;max-width:280px}
 .busca{flex:1 1 220px;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:8px 11px;min-width:0}
 .pessoas{display:grid;gap:10px}
 .p{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px 12px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px}
@@ -133,7 +134,8 @@ const iniciais = n => String(n || '').trim().split(/[\s.@_-]+/).filter(Boolean).
 // perfis: um por pessoa; diz o que ela vê e faz em todo o sistema
 const PERFIS = [
   ['admin', 'Administrador', 'Tudo, em todas as obras, e esta Administração.'],
-  ['engenharia', 'Engenharia', 'Edita Risco, Concretagem e Fachadas. Abre, aprova e fecha pendências. Registra as modificações, importa o planejamento (médio prazo e PCP) e libera as frentes.'],
+  ['engenharia', 'Engenharia', 'Edita Risco, Concretagem e Fachadas. Abre, aprova e fecha pendências. Registra as modificações, importa o planejamento (médio prazo e PCP) e libera as frentes. Estagiário e assistente entram aqui: escreva o título.'],
+  ['producao', 'Produção', 'Mestre e encarregado. Vê todas as ferramentas da obra; nas Pendências registra, avalia sugestão e marca como corrigida, mas não fecha. Registra que a equipe foi avisada das modificações e marca os serviços do dia.'],
   ['seguranca', 'Segurança', 'Técnicos de segurança do trabalho. Edita o Mapa de Risco e registra pendências oficiais direto, sem passar pela Engenharia; avalia e fecha as de segurança. Não vê Concretagem nem Fachadas.'],
   ['campo', 'Campo', 'Equipes que corrigem. Pendências dos seus ofícios (marca como corrigida e sugere novas) e as modificações que afetam o seu serviço, para dar “Estou ciente”.'],
   ['consulta', 'Consulta', 'Só visualiza os mapas, as pendências e as cerâmicas, sem alterar nada.'],
@@ -208,7 +210,7 @@ function render() {
 const FILTROS = {
   todos: ['Todos', () => true], aguardando: ['Aguardando liberação', aguardando], convite: ['Convite não aceito', conviteAberto],
   admin: ['Administrador', u => perfilDe(u) === 'admin'], engenharia: ['Engenharia', u => perfilDe(u) === 'engenharia'],
-  seguranca: ['Segurança', u => perfilDe(u) === 'seguranca'], campo: ['Campo', u => perfilDe(u) === 'campo'],
+  producao: ['Produção', u => perfilDe(u) === 'producao'], seguranca: ['Segurança', u => perfilDe(u) === 'seguranca'], campo: ['Campo', u => perfilDe(u) === 'campo'],
   consulta: ['Consulta', u => perfilDe(u) === 'consulta'], almoxarifado: ['Almoxarifado', u => perfilDe(u) === 'almoxarifado'], semobra: ['Sem obra', semObra], bloqueado: ['Bloqueado', bloqueado]
 };
 function telaPessoas() {
@@ -244,6 +246,7 @@ function pessoaHtml(u) {
   const errado = pf === 'campo' && !sou && ofs.some(o => /segur/i.test(o)) ? `<div class="aviso-pf"><p>Tem o ofício <b>${esc(ofs.find(o => /segur/i.test(o)))}</b>, mas está no perfil Campo: só vê Pendências e o que registra passa pela Engenharia. No perfil <b>Segurança</b> passa a editar o Mapa de Risco e a registrar pendências oficiais direto. O ofício continua marcado.</p><button type="button" class="btn sm" data-paraseg="${i}">Mudar para Segurança</button></div>` : '';
   const obras = pf && pf !== 'admin' ? `<div class="grupo"><span class="lbl">Obras${obs.length ? ' · ' + obs.length + ' de ' + OBRAS.length : ''}</span><div class="dsc" role="group" aria-label="Obras">${chipsObras(obs, 'data-ob')}</div></div>`
     : pf === 'admin' ? '<p class="hint">Administrador vê todas as obras.</p>' : '';
+  const titulo = pf && !r ? `<div class="grupo"><label class="lbl" for="tit${i}">Título (opcional)</label><input class="tit" id="tit${i}" data-tit="${i}" maxlength="40" value="${esc(u.titulo || '')}" placeholder="Ex.: Mestre, Estagiário"></div>` : '';
   const acoes = [u.tem_conta && !sou ? `<button class="btn sm ghost" data-senha="${i}" type="button">Enviar link de senha</button>` : '',
     (!u.tem_conta || conviteAberto(u)) ? `<button class="btn sm ghost" data-conv="${i}" type="button">${u.tem_conta ? 'Reenviar convite' : 'Enviar convite'}</button>` : '',
     !sou && perfilDe(u) && u.tem_conta ? `<button class="btn sm ghost" data-bloq="${i}" type="button">Bloquear acesso</button>` : '',
@@ -252,12 +255,12 @@ function pessoaHtml(u) {
     <span class="av" aria-hidden="true">${esc(iniciais(u.nome || u.email))}</span>
     <div class="pi"><div class="nm"><input class="nome" data-nome="${i}" maxlength="80" value="${esc(u.nome || '')}" placeholder="${esc(u.email.split('@')[0])} (sem nome)" aria-label="Nome de ${esc(u.email)}">${badges}</div>
       <span class="em">${esc(u.email)}</span>${info ? `<span class="info">${esc(info)}</span>` : ''}</div>
-    <div class="pc"><span class="lbl">Perfil</span>${perfis}${errado}${oficios}${obras}</div>
+    <div class="pc"><span class="lbl">Perfil</span>${perfis}${titulo}${errado}${oficios}${obras}</div>
     ${acoes ? `<div class="pa">${acoes}</div>` : ''}
   </article>`;
 }
-async function salvarPerfil(u, perfil, oficios, obras, txt) {
-  try { await NV.administracao.definirPerfil(u.email, perfil, oficios, obras); delete RASC[u.email]; LOG = null; await recarregar(); if (txt) toast(txt); }
+async function salvarPerfil(u, perfil, oficios, obras, txt, titulo) {
+  try { await NV.administracao.definirPerfil(u.email, perfil, oficios, obras, titulo); delete RASC[u.email]; LOG = null; await recarregar(); if (txt) toast(txt); }
   catch (e) { toast('Não foi possível: ' + e.message, 6000); await recarregar(); }
 }
 function ligarPessoas(C) {
@@ -289,6 +292,7 @@ function ligarPessoas(C) {
     await salvarPerfil(u, perfilDe(u), null, os, (u.nome || u.email) + (k >= 0 ? ' saiu de ' : ' entrou em ') + nomeObra(v) + '.'); });
   C.querySelectorAll('[data-nome]').forEach(inp => inp.onchange = async () => { const u = L(inp.dataset.nome), n = inp.value.trim();
     try { await NV.pessoas.salvarNome(u.email, n); u.nome = n; toast('Nome salvo.'); } catch (e) { toast('Não foi possível salvar o nome: ' + e.message, 6000); } });
+  C.querySelectorAll('[data-tit]').forEach(inp => inp.onchange = () => { const u = L(inp.dataset.tit), t = inp.value.trim(); return salvarPerfil(u, perfilDe(u), null, null, (u.nome || u.email) + ': ' + (t || 'sem título') + '.', t); });
   C.querySelectorAll('[data-senha]').forEach(b => b.onclick = async () => { const u = L(b.dataset.senha);
     if (!(await confirmar('Enviar link de senha?', 'Vai para <b>' + esc(u.email) + '</b> um e-mail com o link para criar ou redefinir a senha.', 'Enviar'))) return; b.disabled = true;
     try { await linkSenha(u.email); LOG = null; toast('Link enviado para ' + u.email + '.'); } catch (e) { toast('Não foi possível enviar: ' + e.message, 6000); } b.disabled = false; });

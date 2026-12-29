@@ -18,7 +18,7 @@ function ligar(nome, M) {
     upload: async (c, b) => { M.passos.push('sobe ' + c); if (M.semEspaco) return { error: new Error('sem espaço') }; M.arquivos[c] = await b.text(); return { error: null }; }, remove: async cs => { M.passos.push('apaga ' + cs.join(' ')); cs.forEach(c => delete M.arquivos[c]); return { error: null }; } };
   const env = { AVISO_SEGREDO: 's', VAPID_PUBLIC: 'x', VAPID_PRIVATE: 'x' }; let atende;
   const src = stripTypeScriptTypes(fs.readFileSync(path.join(__dirname, '../supabase/functions', nome, 'index.ts'), 'utf8')).replace(/^import .*$/gm, '');
-  new Function('Deno', 'createClient', 'webpush', 'fetch', 'console', src)({ env: { get: k => env[k] }, serve: f => { atende = f; } }, () => ({ from: t => consulta(M, t), storage: { from: () => pasta }, rpc: async () => ({ data: [], error: null }) }),
+  new Function('Deno', 'createClient', 'webpush', 'fetch', 'console', src)({ env: { get: k => env[k] }, serve: f => { atende = f; } }, () => ({ from: t => consulta(M, t), storage: { from: () => pasta }, rpc: async n => ({ data: (M.rpc || {})[n] || [], error: null }) }),
     { setVapidDetails() {}, sendNotification: async (s, t) => { M.enviados.push({ para: s.endpoint, ...JSON.parse(t) }); } }, async (u, o) => { M.chamadas.push([u, JSON.parse(o.body)]); }, { ...console, error() {}, warn() {} });
   return async corpo => { const r = await atende(new Request('http://x', { method: 'POST', headers: { 'x-aviso-segredo': 's' }, body: JSON.stringify(corpo) })); return { status: r.status, ...(await r.json()) }; };
 }
@@ -47,6 +47,20 @@ test('modificação: alterada avisa só o serviço que mudou; cancelada avisa as
   await f({ tipo: 'personalizacao', p }); assert.strictEqual(foi(M), 'ele ped');
   M.enviados.length = 0; await f({ tipo: 'personalizacao', p, mudou: [{ servico: 'Luz', oficio: 'Eletricista', instrucao: 'x' }] }); assert.strictEqual(foi(M), 'ele'); assert.match(M.enviados[0].body, /de novo/);
   M.enviados.length = 0; await f({ tipo: 'pers_cancelada', p: { ...p, itens: p.itens.slice(1) }, leitores: ['ped', 'saiu'] }); assert.strictEqual(foi(M), 'ele ped'); assert.match(M.enviados[0].title, /cancelada/);
+});
+test('Produção recebe a sugestão comum para avaliar, mas não a de segurança nem a corrigida', async () => {
+  const caso = async (p, ev, para) => { const M = obra({ pendencias: [pend(p)] }); M.tabelas.membros.push(pessoa('mes', 'producao')); M.tabelas.push_inscricoes.push({ endpoint: 'mes', email: 'mes' }); await ligar('notificar', M)({ tipo: 'evento', evento: { pendencia: 'p', por: 'ped', ...ev } }); assert.strictEqual(foi(M), para); };
+  await caso({ status: 'avaliacao' }, { acao: 'criada', para: 'avaliacao' }, 'adm eng mes'); await caso({ status: 'avaliacao', seguranca: true }, { acao: 'criada', para: 'avaliacao' }, 'seg'); await caso({ status: 'corrigida' }, { acao: 'status', de: 'aberta', para: 'corrigida' }, 'adm eng');
+});
+test('frente, cerâmica, quem assume e serviços do dia: cada aviso para a pessoa certa', async () => {
+  const caso = async (corpo, para, texto, mais) => { const M = obra(); M.tabelas.membros.push(pessoa('mes', 'producao'), pessoa('alm', 'almoxarifado')); M.tabelas.push_inscricoes.push({ endpoint: 'mes', email: 'mes' }, { endpoint: 'alm', email: 'alm' }); M.rpc = mais;
+    const r = await ligar('notificar', M)({ obra: 'm', site: 'http://s/', ...corpo }); assert.strictEqual(r.status, 200); assert.strictEqual(foi(M), para); if (para) { const e = M.enviados[0]; assert.match([e.title, e.body, e.url].join('|'), texto); } };
+  await caso({ tipo: 'assumiu', para: 'ped', numeros: [3, 9] }, 'ped', /2 pendências passaram para você.*#3, #9/s); await caso({ tipo: 'assumiu', para: 'fora', numeros: [3] }, '');
+  await caso({ tipo: 'frente', aviso: { servico: 'Elétrica', pavimento: '9º pavimento', oficio: 'Eletricista', bloqueados: [{ unidade: '905' }], modificados: [{ unidade: '903' }] } }, 'ele', /Liberado: Elétrica, 9º pavimento.*NÃO entrar ainda: 905\nCom modificação: 903/s);
+  const p = { id: 'x', unidade: '504', ambiente: 'Banheiro', motivo: 'Recorte', por: 'alm', situacao: 'aberto' };
+  await caso({ tipo: 'cer_pedido', p, caixas: 2 }, 'adm eng', /2 caixas a mais.*Apto 504, Banheiro\nRecorte\|http:\/\/s\/almoxarifado\.html\?aba=ceramicas&ver=pedidos&obra=m/s); await caso({ tipo: 'cer_pedido', p: { ...p, situacao: 'autorizado' }, caixas: 1 }, 'alm', /autorizada: 1 caixa\|/);
+  await caso({ tipo: 'cer_excesso', por: 'eng', locais: [{ local: '504', ambiente: 'Banheiro', motivo: 'Recorte' }] }, 'adm', /504, Banheiro: Recorte/);
+  await caso({ tipo: 'servicos_dia' }, 'adm eng mes', /Faltam 3: 9º, 8º e 7º pavimento\.\|.*aba=hoje/, { plan_dia_faltam: [{ obra: 'm', faltam: 3, pavimentos: ['9º pavimento', '8º pavimento', '7º pavimento'] }, { obra: 'outra', faltam: 0, pavimentos: [] }] });
 });
 test('resumo do dia: conta acima de 1.000, sem as fechadas, e quem saiu não recebe a vencida dele', async () => {
   const M = obra({ pendencias: [...Array(1500)].map((_, i) => pend({ id: i, numero: i, status: 'fechada' })).concat([...Array(1200)].map((_, i) => pend({ id: 'a' + i, numero: 5000 + i })), pend({ id: 'v', numero: 9001, prazo: '2020-01-01', responsavel: 'f1' }), pend({ id: 's', numero: 9002, seguranca: true, status: 'avaliacao' })) });

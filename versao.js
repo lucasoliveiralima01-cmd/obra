@@ -10,9 +10,13 @@
   // páginas que já existem em novo/ (testes/versao.test.js confere com a pasta). Uma por linha: cada um acrescenta a sua.
   const NOVAS = [
     'index',
+    'apartamento',
+    'andar',
+    'pendencias',
     'almoxarifado',
     'ceramicas',
     'planejamento',
+    'admin',
   ];
   // páginas que só existem na nova: qual abre no lugar, na clássica
   const SO_NOVA = { apartamento: 'personalizacoes', andar: 'personalizacoes', painel: 'pendencias' };

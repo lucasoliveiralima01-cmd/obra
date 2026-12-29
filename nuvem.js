@@ -42,20 +42,21 @@
   const hashInicial = location.hash || '';
 
   /* ---------------- perfis: o que cada um vê e edita ---------------- */
-  const PERFIS = { admin: 'Administrador', engenharia: 'Engenharia', seguranca: 'Segurança', campo: 'Campo', consulta: 'Consulta', almoxarifado: 'Almoxarifado' };
+  const PERFIS = { admin: 'Administrador', engenharia: 'Engenharia', seguranca: 'Segurança', campo: 'Campo', consulta: 'Consulta', producao: 'Produção', almoxarifado: 'Almoxarifado' };
   const FERR_NOMES = [['risco', 'Mapa de Risco'], ['concretagem', 'Mapa de Concretagem'], ['fachada', 'Mapa de Fachadas'], ['pendencias', 'Pendências'], ['personalizacao', 'Modificações'], ['ceramica', 'Cerâmicas'], ['almox', 'Almoxarifado'], ['planejamento', 'Planejamento'], ['conferencia', 'Conferências (FVQ)'], ['asbuilt', 'As-built']];
   // personalizacao: Campo vê as que afetam os seus ofícios (para dar "Estou ciente")
   // ceramica e almox: Almoxarifado recebe material e registra entregas (só essas ferramentas)
   // conferencia (FVQ): só o Administrador
   // asbuilt: quem prepara e quem mede é a Engenharia; Campo (pedreiro, servente) não usa
   const VE = { admin: ['risco', 'concretagem', 'fachada', 'pendencias', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'conferencia', 'asbuilt'], engenharia: ['risco', 'concretagem', 'fachada', 'pendencias', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'],
-    seguranca: ['risco', 'pendencias', 'planejamento'], campo: ['pendencias', 'personalizacao', 'planejamento'], consulta: ['risco', 'concretagem', 'fachada', 'pendencias', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'], almoxarifado: ['ceramica', 'almox', 'planejamento'] };
-  const EDITA = { admin: ['risco', 'concretagem', 'fachada', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'conferencia', 'asbuilt'], engenharia: ['risco', 'concretagem', 'fachada', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'], seguranca: ['risco'], campo: [], consulta: [], almoxarifado: ['ceramica', 'almox'] };
+    seguranca: ['risco', 'pendencias', 'planejamento'], campo: ['pendencias', 'personalizacao', 'planejamento'], consulta: ['risco', 'concretagem', 'fachada', 'pendencias', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'], almoxarifado: ['ceramica', 'almox', 'planejamento'],
+    producao: ['risco', 'concretagem', 'fachada', 'pendencias', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'] };   // mestre e encarregado: não fecham pendência; o que gravam é a regra de cada ferramenta
+  const EDITA = { admin: ['risco', 'concretagem', 'fachada', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'conferencia', 'asbuilt'], engenharia: ['risco', 'concretagem', 'fachada', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'], seguranca: ['risco'], campo: [], consulta: [], producao: [], almoxarifado: ['ceramica', 'almox'] };
   const podeVer = f => (VE[perfil] || []).includes(f);
   const podeEditar = f => (EDITA[perfil] || []).includes(f);
   const temObra = id => obrasLib === null || obrasLib.includes(id);
-  function aplicarPerfil(p, ofs, obs) {
-    perfil = PERFIS[p] ? p : 'consulta';
+  function aplicarPerfil(p, ofs, obs, tit) {
+    perfil = PERFIS[p] ? p : 'consulta'; titulo = tit || '';
     admin = perfil === 'admin';
     papel = ['admin', 'engenharia', 'seguranca'].includes(perfil) ? 'editor' : 'leitor';
     cargo = { admin: 'engenharia', engenharia: 'engenharia', seguranca: 'seguranca', campo: 'encarregado' }[perfil] || null;
@@ -63,8 +64,31 @@
     obrasLib = admin || !Array.isArray(obs) ? null : obs;
   }
   let precisaSenha = /type=(invite|recovery|signup)/.test(hashInicial);
+  /* ---------------- Ver como: o administrador vê o site como outra pessoa, nesta aba, sem gravar nada ----------------
+     O banco responde como a pessoa e trava qualquer gravação (antes_do_pedido, em banco.sql). Arquivos e funções não passam
+     por lá: são travados aqui. O que a página guardaria no aparelho vai para um lugar à parte, apagado na saída. */
+  let comoQuem = null; try { comoQuem = sessionStorage.getItem('obra-ver-como'); } catch (e) {}
+  const A_PARTE = ' (ver como)';
+  if (comoQuem) { const abrir = indexedDB.open.bind(indexedDB); IDBFactory.prototype.open = (n, v) => { try { const l = JSON.parse(sessionStorage.getItem('obra-ver-como-bd') || '[]'); if (!l.includes(n + A_PARTE)) sessionStorage.setItem('obra-ver-como-bd', JSON.stringify([...l, n + A_PARTE])); } catch (e) {} return v ? abrir(n + A_PARTE, v) : abrir(n + A_PARTE); }; }
+  const soLeitura = (url, o) => { const u = String(url.url || url), m = String((o && o.method) || url.method || 'GET').toUpperCase();
+    return m !== 'GET' && m !== 'HEAD' && (/\/functions\/v1\//.test(u) || /\/auth\/v1\/user/.test(u) || /\/storage\/v1\/object\/(?!sign|list|info)/.test(u))
+      ? Promise.resolve(new Response('{"message":"Você está vendo como outra pessoa: nada é gravado.","statusCode":"403"}', { status: 403, headers: { 'content-type': 'application/json' } })) : rede(url, o); };
+  const rede = window.fetch.bind(window); if (comoQuem) window.fetch = soLeitura;   // vale também para quem chama a função direto
+  const verComo = async e => { if (await naoEnviadas()) { alert('Há registros seus ainda não enviados. Espere enviar antes de ver como outra pessoa.'); return; }
+    sessionStorage.setItem('obra-ver-como', String(e).trim().toLowerCase()); location.href = RAIZ + 'index.html'; };
+  function pararDeVerComo(msg) {
+    try { for (const n of JSON.parse(sessionStorage.getItem('obra-ver-como-bd') || '[]')) indexedDB.deleteDatabase(n); for (const k of ['obra-ver-como', 'obra-ver-como-bd']) sessionStorage.removeItem(k); } catch (e) {}
+    if (msg) alert(msg); location.href = RAIZ + 'admin.html';
+  }
+  function faixaVerComo() {
+    const f = document.createElement('div'); f.id = 'verComo'; f.setAttribute('role', 'status');
+    f.style.cssText = 'position:sticky;top:0;z-index:9000;display:flex;gap:12px;align-items:center;justify-content:center;padding:4px 12px;background:#ffd21f;color:#16212b;font:600 15px/1.3 system-ui,sans-serif';
+    f.innerHTML = `<span>Vendo como ${esc(pessoas.nome(comoQuem))}. Nada é gravado.</span><button type="button" style="min-height:44px;padding:0 14px;border:2px solid #16212b;border-radius:6px;background:none;color:inherit;font:inherit;flex:none">Voltar a ser eu</button>`;
+    f.querySelector('button').onclick = () => pararDeVerComo(); document.body.prepend(f);
+  }
   const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    ...(comoQuem ? { global: { headers: { 'X-Client-Info': 'obra-ver-como/' + comoQuem }, fetch: soLeitura } } : {})
   });
   const T = 'registros';
   const BUCKET = C.bucket || 'arquivos';
@@ -86,7 +110,7 @@
   const pasta = ferramenta ? ferramenta + '/' + obraId : '';
   let usuario = null, papel = null, admin = false, cargo = null, disciplinas = [], offline = false, iniciou = false;
   // perfil: admin | engenharia | seguranca | campo | consulta; obrasLib: null = todas as obras
-  let perfil = null, obrasLib = null;
+  let perfil = null, obrasLib = null, titulo = '';   // titulo: Mestre, Estagiário… só aparece, não muda o que a pessoa pode
 
   /* ---------------- erros no formato que o painel entende ---------------- */
   function erro(e) {
@@ -372,9 +396,9 @@
     },
     // perfil: 'admin' | 'engenharia' | 'seguranca' | 'campo' | 'consulta' | 'nenhum' (bloqueia);
     // ofícios e obras: null = mantém como está
-    async definirPerfil(email, perfil, oficios, obras) {
+    async definirPerfil(email, perfil, oficios, obras, titulo) {
       const { error } = await sb.rpc('admin_definir_perfil', { alvo: email, novo_perfil: perfil,
-        novos_oficios: oficios == null ? null : oficios, novas_obras: obras == null ? null : obras });
+        novos_oficios: oficios == null ? null : oficios, novas_obras: obras == null ? null : obras, ...(titulo === undefined ? {} : { novo_titulo: titulo }) });
       if (error) throw erro(error);
     },
     // versão do banco (null = banco sem o banco.sql)
@@ -619,6 +643,7 @@
     const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration(), sub = reg && reg.pushManager && await reg.pushManager.getSubscription(); if (!sub) return;
     await ate(3000, sb.rpc('push_remover', { p_endpoint: sub.endpoint }).then(r => r)); await sub.unsubscribe(); };
   async function sair() {
+    if (comoQuem) return pararDeVerComo();
     const n = await ate(2000, naoEnviadas());
     if (n && !confirm((n === 1 ? 'Um registro seu ainda não foi enviado.' : n + ' registros seus ainda não foram enviados.') + ' Fica guardado neste aparelho e só é enviado quando você entrar aqui de novo.\n\nSair mesmo assim?')) return;
     await ate(5000, desligarAvisos()); await ate(5000, sb.auth.signOut());
@@ -647,7 +672,7 @@
       catch (e) { tNome(primeira, 'Não foi possível salvar: ' + e.message); }
     };
   }
-  const rotQuem = () => pessoas.nome(usuario.email) + (perfil ? ', ' + (PERFIS[perfil] || perfil) : '');
+  const rotQuem = () => pessoas.nome(usuario.email) + (perfil ? ', ' + (titulo || PERFIS[perfil] || perfil) : '');
   function atualizarQuem() {
     const q = document.getElementById('bQuem'); if (!q) return;
     q.textContent = rotQuem();
@@ -672,12 +697,16 @@
     usuario = sessao.user;
     if (precisaSenha) { tNovaSenha(); return; }
     if (iniciou) { tela.hidden = true; return; }
+    if (comoQuem) {   // só segue se o banco confirmar que está respondendo como a pessoa
+      const { data, error } = await sb.rpc('quem_sou'); if (error || data !== comoQuem) return pararDeVerComo(error && semRede(error) ? 'Sem sinal: não dá para ver como outra pessoa.' : 'Não deu para ver como esta pessoa. ' + ((error && error.message) || 'O banco ainda não tem essa função.'));
+      usuario = { ...usuario, email: comoQuem };
+    }
     const chave = 'mr_acesso_' + String(usuario.email).toLowerCase();
     // já entrou neste aparelho: abre a página direto com o acesso guardado
     // e confere no servidor por trás (se mudou, a página recarrega sozinha)
     let guardado = null; try { guardado = JSON.parse(localStorage.getItem(chave) || 'null'); } catch (e) {}
     if (guardado && guardado.perfil) {
-      aplicarPerfil(guardado.perfil, guardado.oficios, guardado.obras);
+      aplicarPerfil(guardado.perfil, guardado.oficios, guardado.obras, guardado.titulo);
       pessoas.usarGuardados();
       liberar();
       conferirPorTras(chave, guardado);
@@ -695,7 +724,7 @@
       // sem sinal: usa o último acesso confirmado neste aparelho (para registrar pendências na obra)
       let ult = null; try { ult = JSON.parse(localStorage.getItem(chave) || 'null'); } catch (e) {}
       if (semRede(error) && ult && ult.perfil) {
-        aplicarPerfil(ult.perfil, ult.oficios, ult.obras); offline = true;
+        aplicarPerfil(ult.perfil, ult.oficios, ult.obras, ult.titulo); offline = true;
         liberar(); return;
       }
       tLogin('Não foi possível verificar o acesso: ' + error.message); return;
@@ -709,12 +738,12 @@
       aplicarPerfil(adm ? 'admin' : cg === 'encarregado' ? 'campo' : cg || (p === 'editor' ? 'engenharia' : 'consulta'), ds, null);
     } else {
       if (!data || !data.perfil) { try { localStorage.removeItem(chave); } catch (e) {} tSemAcesso(); return; }
-      aplicarPerfil(data.perfil, data.oficios, data.obras);
+      aplicarPerfil(data.perfil, data.oficios, data.obras, data.titulo);
     }
-    try { localStorage.setItem(chave, JSON.stringify({ perfil, oficios: disciplinas, obras: obrasLib })); } catch (e) {}
+    try { localStorage.setItem(chave, JSON.stringify({ perfil, titulo, oficios: disciplinas, obras: obrasLib })); } catch (e) {}
     try { await pessoas.carregar(); } catch (e) {}
     let pulou = false; try { pulou = !!sessionStorage.getItem('mr_pulou_nome'); } catch (e) {}
-    if (pessoas.disponivel() && !pessoas.temNome(usuario.email) && !pulou) { tNome(true); return; }
+    if (pessoas.disponivel() && !pessoas.temNome(usuario.email) && !pulou && !comoQuem) { tNome(true); return; }
     liberar();
   }
   // confere o acesso guardado; se mudou (perfil, ofícios, obras) ou foi tirado, recarrega
@@ -727,9 +756,9 @@
     }
     if (error) { if (semRede(error)) { offline = true; if (window.Nuvem) window.Nuvem.offline = true; } return; }
     if (!data || !data.perfil) { try { localStorage.removeItem(chave); } catch (e) {} location.reload(); return; }
-    const novo = { perfil: data.perfil, oficios: Array.isArray(data.oficios) ? data.oficios : [], obras: data.perfil === 'admin' || !Array.isArray(data.obras) ? null : data.obras };
-    const igual = JSON.stringify([novo.perfil, [...novo.oficios].sort(), novo.obras && [...novo.obras].sort()])
-      === JSON.stringify([guardado.perfil, [...(guardado.oficios || [])].sort(), guardado.obras && [...guardado.obras].sort()]);
+    const novo = { perfil: data.perfil, titulo: data.titulo || '', oficios: Array.isArray(data.oficios) ? data.oficios : [], obras: data.perfil === 'admin' || !Array.isArray(data.obras) ? null : data.obras };
+    const igual = JSON.stringify([novo.perfil, novo.titulo, [...novo.oficios].sort(), novo.obras && [...novo.obras].sort()])
+      === JSON.stringify([guardado.perfil, guardado.titulo || '', [...(guardado.oficios || [])].sort(), guardado.obras && [...guardado.obras].sort()]);
     try { localStorage.setItem(chave, JSON.stringify(novo)); } catch (e) {}
     if (!igual) { location.reload(); return; }
     try { await pessoas.carregar(); atualizarQuem(); } catch (e) {}
@@ -742,13 +771,13 @@
     iniciou = true; tela.hidden = true; tela.innerHTML = '';
     window.Nuvem = { db, assets, obras, pessoas, blobUrl, ferramenta, obraId, painel, offline,
       // perfil e o que ele permite
-      perfil, perfilNome: PERFIS[perfil] || perfil, PERFIS, oficios: disciplinas, obrasLiberadas: obrasLib,
+      perfil, perfilNome: titulo || PERFIS[perfil] || perfil, titulo, PERFIS, oficios: disciplinas, obrasLiberadas: obrasLib,
       podeVer, podeEditar, temObra,
       // nomes antigos (as telas ainda usam): papel = edita a ferramenta desta página
       papel: ferramenta && ferramenta !== 'pendencias' ? (podeEditar(ferramenta) ? 'editor' : 'leitor') : papel,
       admin, cargo, disciplinas,
-      administracao, usuario, sair, todas, naoEnviadas, mudarNome: () => tNome(false), cliente: sb };
-    mostrarQuem(); ligarAoVivo();
+      administracao, usuario, sair, todas, naoEnviadas, verComo, vendoComo: comoQuem, mudarNome: () => tNome(false), cliente: sb };
+    mostrarQuem(); ligarAoVivo(); if (comoQuem) faixaVerComo();
     pronto(window.Nuvem);
   }
 

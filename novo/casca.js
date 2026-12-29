@@ -75,7 +75,7 @@ function montar() {
   ladoEl = el('aside', 'lado'); celEl = el('header', 'cel-topo'); miolo = el('div', 'miolo'); topoEl = el('header', 'topo'); acCel = el('div', 'acoes-cel'); acCel.hidden = true;
   semEl = el('div', 'sem-sinal'); semEl.setAttribute('role', 'status'); semEl.hidden = true; baixoEl = el('nav', 'baixo');
   pagina.replaceWith(quadro); miolo.append(semEl, topoEl, acCel, pagina); quadro.append(ladoEl, celEl, miolo, baixoEl);
-  if (!OBRA) { quadro.style.display = 'block'; quadro.style.background = 'none'; ladoEl.hidden = baixoEl.hidden = celEl.hidden = topoEl.hidden = true; return; }
+  if (!OBRA) { quadro.classList.add('sem-obra'); ladoEl.hidden = baixoEl.hidden = celEl.hidden = topoEl.hidden = true; return; }
   desenharMenu();
 }
 function desenharMenu() {
@@ -210,7 +210,7 @@ async function qr(texto, lado) {
 }
 
 /* ---------------- tutorial ---------------- */
-const TUT = 'obra-tutorial', vistos = () => ler(TUT, {}), chaveTut = () => V.pagina + (MAIS() ? '-mais' : INICIO && !OBRA ? '-obras' : '');
+const TUT = 'obra-tutorial', vistos = () => localStorage.getItem(TUT) === 'nao' ? 'nao' : ler(TUT, {}), chaveTut = () => V.pagina + (MAIS() ? '-mais' : INICIO && !OBRA ? '-obras' : '');
 const alvoDe = s => [...D.querySelectorAll(s)].find(e => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4 && getComputedStyle(e).visibility !== 'hidden'; });
 function tutorial(pedido) {
   const passos = (window.TUTORIAL || []).filter(p => !p.alvo || alvoDe(p.alvo)); if (!passos.length) { if (pedido) aviso('Esta tela não tem tutorial.'); return; }

@@ -218,6 +218,7 @@ table.tab{width:100%;border-collapse:collapse}
 .topo p{color:var(--tinta2)}
 .cel-topo button{color:#fff;background:none;border:0;min-width:48px;min-height:48px;display:grid;place-items:center;padding:0}
 .cel-topo:has(>button:first-child){padding-left:4px}
+.casca.sem-obra{display:block;background:none}.sem-obra .miolo{padding:0;max-width:none}
 .acoes-cel{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:column;gap:10px;padding-top:16px}
 .acoes-cel .bt{min-height:60px;padding:0 8px;white-space:normal}
 .sem-sinal{display:flex;gap:10px;align-items:center;padding:9px 40px;margin:0 -40px;background:var(--atencao-f);color:var(--tinta);font-weight:600}
