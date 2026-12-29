@@ -2,7 +2,7 @@
    Rodar: node testes/duas-versoes-ui.js */
 'use strict';
 const assert = require('assert'), fs = require('fs'), path = require('path');
-const NOVAS = eval(fs.readFileSync(path.join(__dirname, '../versao.js'), 'utf8').match(/const NOVAS = (\[[\s\S]*?\]);/)[1]);
+const NOVAS = eval(fs.readFileSync(path.join(__dirname, '../versao.js'), 'utf8').match(/const NOVAS = (\[[\s\S]*?\]);/)[1]).filter(n => fs.existsSync(path.join(__dirname, '..', n + '.html')));   // painel só existe na nova
 const passos = []; const passo = (nome, f) => passos.push([nome, f]);
 (async () => {
   const L = await require('./lab/usar.js').ligar(+process.argv[2] || 7), U = L.url, falhas = [];

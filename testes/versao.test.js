@@ -23,3 +23,4 @@ test('trocar vai para a mesma página e volta, sem laço', () => {
   const c = b.trocar(); assert.equal(c.url, '/obra/pendencias.html?obra=a&p=1'); assert.equal(c.guarda['obra-versao'], 'classica');
   assert.equal(abrir('risco.html?obra=a', 'classica', COM).trocar().url, '/obra/novo/index.html?obra=a'); assert.equal(abrir('novo/apartamento.html?obra=a&apto=905', 'nova', COM).trocar().url, '/obra/personalizacoes.html?obra=a&apto=905'); });
 test('página da nova que não veio abre a clássica só desta vez', () => { const a = abrir('pendencias.html?obra=a&versao=classica', 'nova', COM); assert.equal(a.url, '/obra/pendencias.html?obra=a'); assert.equal(a.guarda['obra-versao'], 'nova'); });
+test('todo arquivo da versão nova é guardado para abrir sem sinal', () => { const sw = fs.readFileSync(RAIZ + '/sw.js', 'utf8'); for (const f of fs.readdirSync(RAIZ + '/novo')) assert.ok(sw.includes("'novo/" + f + "'"), 'falta novo/' + f + ' no BASICO do sw.js'); });
