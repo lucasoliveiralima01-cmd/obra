@@ -24,6 +24,19 @@ atualizar >/dev/null; zerou=$(sql -c "select (select string_agg(painel, ',') fro
 # avisos: domingo de recesso, segunda da volta, Carnaval e sábado comum
 dias=$(sql -c "select string_agg(public.dia_de_aviso(d)::text, ' ' order by o) from unnest('{2027-01-03,2027-01-04,2027-02-09,2027-01-09}'::date[]) with ordinality t(d, o)")
 [ "$dias" = "false true false false" ] || { echo "FALHOU: dias de aviso: $dias"; exit 1; }
+# passagem da versão 39 (a que estava no ar) direto para a atual, com uma obra cheia: nenhuma linha some e nenhum valor antigo muda
+no dropdb --if-exists ensaio_volta 2>/dev/null; no createdb ensaio_volta; trap 'no dropdb --if-exists ensaio_volta; no dropdb --if-exists ensaio_obra' EXIT
+P2="no psql -X -q -At -v ON_ERROR_STOP=1 -d ensaio_volta"; corte() { sed "/$1/,\$d" "$2"; }
+{ cat testes/supabase-minimo.sql; sed -E 's/^create extension if not exists (pg_net|pg_cron);//' banco-instalacao.sql; corte '^-- Passo 40:' banco.sql; for s in semente semente-grande; do corte '^-- ==== passo 41' testes/lab/$s.sql; done; } | $P2 >/dev/null 2>&1 || { echo "FALHOU: montar o banco na versão 39"; exit 1; }
+[ "$($P2 -c "select versao from public.banco_versao")" = 39 ] || { echo "FALHOU: o ensaio não ficou na versão 39"; exit 1; }
+# guarda cada tabela como estava e, depois, compara só as colunas que já existiam
+$P2 -c "create schema antes; do \$\$ declare t text; begin for t in select tablename from pg_tables where schemaname = 'public' loop execute format('create table antes.%1\$I as table public.%1\$I', t); end loop; end \$\$"
+$P2 -1 -f - < banco.sql >/dev/null 2>&1 || { echo "FALHOU: passar da versão 39 para a atual"; exit 1; }
+mudou=$($P2 -c "do \$\$ declare t text; c text; a bigint; b bigint; begin for t in select tablename from pg_tables where schemaname = 'antes' and tablename <> 'banco_versao' loop
+  select string_agg(quote_ident(column_name), ',') into c from information_schema.columns where table_schema = 'antes' and table_name = t;
+  execute format('select count(*) from (select %1\$s from antes.%2\$I except all select %1\$s from public.%2\$I) x', c, t) into a; execute format('select count(*) from (select %1\$s from public.%2\$I except all select %1\$s from antes.%2\$I) x', c, t) into b;
+  if a + b > 0 then raise warning 'tabela %: % linha(s) sumiram ou mudaram, % nova(s)', t, a, b; end if; end loop; end \$\$" 2>&1)
+[ -z "$mudou" ] || { echo "FALHOU: a passagem mexeu em dado antigo: $mudou"; exit 1; }
 # as-built: a Engenharia lê e grava, a Consulta só lê, o Campo não usa (registros e arquivos)
 sql -c "insert into public.obras (id, nome) values ('ensaio', 'Ensaio'); insert into public.membros (email, perfil, obras) values ('eng@t', 'engenharia', '{ensaio}'), ('campo@t', 'campo', '{ensaio}'), ('ve@t', 'consulta', '{ensaio}')"
 for quem in eng@t=1111 campo@t=0000 ve@t=1010; do

@@ -3164,6 +3164,11 @@ begin new.por := lower(auth.jwt() ->> 'email'); new.em := now(); return new; end
 drop trigger if exists plan_lista_quem on public.plan_lista;
 create trigger plan_lista_quem before insert or update on public.plan_lista for each row execute function public.plan_lista_quem();
 
+-- a mesma chave de plan-semana.js: equipe + texto, sem acento, sem espaço sobrando e sem o "(+3 DIAS)"
+create or replace function public.plan_chave(p_equipe text, p_texto text) returns text language sql immutable as $$
+  select trim(regexp_replace(upper(translate(coalesce(p_equipe, ''), 'áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ', 'aaaaaeeeeiiiiooooouuuucnAAAAAEEEEIIIIOOOOOUUUUCN')), '\s+', ' ', 'g')) || '|' ||
+    trim(regexp_replace(upper(translate(coalesce(regexp_replace(p_texto, '\s*\(?\+\s*\d{1,2}\s*DIAS?\)?', '', 'gi'), ''), 'áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ', 'aaaaaeeeeiiiiooooouuuucnAAAAAEEEEIIIIOOOOOUUUUCN')), '\s+', ' ', 'g'))
+$$;
 -- serviços de hoje no PCP mais novo da semana ainda sem marca (o que terminou antes, na mesma semana, não volta a ser cobrado)
 create or replace function public.plan_dia_itens(p_obra text) returns table (obra text, item uuid, pavimentos text[], falta boolean)
 language sql stable security definer set search_path = public as $$
@@ -3171,7 +3176,7 @@ language sql stable security definer set search_path = public as $$
   v as (select distinct on (x.obra) x.obra, x.id from public.plan_versoes x, h where x.tipo = 'pcp' and (p_obra is null or x.obra = p_obra) and date_trunc('week', x.referencia) = date_trunc('week', h.d) order by x.obra, x.criado_em desc)
   select v.obra, i.id, coalesce(nullif(a.pavimentos, '{}'), array(select distinct m[1] || 'º pavimento' from regexp_matches(i.texto, '(\d{1,2})\s*[º°]', 'g') m)),
     not exists (select 1 from public.plan_dia q where q.obra = v.obra and q.semana = date_trunc('week', h.d)::date and (q.dia = h.d or (q.dia < h.d and q.estado = 'terminou' and q.confirmado))
-      and lower(trim(q.texto)) = lower(trim(i.texto)) and lower(trim(coalesce(q.equipe, ''))) = lower(trim(coalesce(i.frente, ''))))
+      and q.chave = public.plan_chave(i.frente, i.texto))
   from v cross join h join public.plan_pcp i on i.versao = v.id left join public.plan_atividades a on a.id = i.atividade
   where (extract(isodow from h.d)::int - 1) = any(i.dias)
 $$;

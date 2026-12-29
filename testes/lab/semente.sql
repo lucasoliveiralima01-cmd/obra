@@ -20,3 +20,8 @@ insert into public.cer_estimativas (obra, produto, local, final, ambiente, parte
 insert into public.cer_movs (obra, pallet, tipo, pecas, pavimento, unidade, ambiente, funcionario_nome) values ('modelo', '33333333-3333-4333-8333-333333333333', 'entrega', 4, '3º pavimento', '301', 'Banheiro', 'Zé');
 insert into public.alm_materiais (id, obra, nome, unidade) values ('44444444-4444-4444-8444-444444444444', 'modelo', 'Cimento', 'sc');
 insert into public.alm_movs (obra, material, tipo, qtd) values ('modelo', '44444444-4444-4444-8444-444444444444', 'entrada', 5000);
+
+-- ==== passo 41
+insert into auth.users (email, email_confirmed_at, last_sign_in_at) values ('mestre@t.com', now(), now());
+insert into public.perfis (email, nome) values ('mestre@t.com', 'Marcos Mestre');
+insert into public.membros (email, perfil, titulo, obras) values ('mestre@t.com', 'producao', 'Mestre', '{modelo}');
