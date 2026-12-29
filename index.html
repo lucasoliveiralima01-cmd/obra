@@ -338,9 +338,10 @@ function meuDiaHtml() {
   if (NV.podeVer('personalizacao')) {
     const lim = (() => { const d = new Date(); d.setDate(d.getDate() + 7); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
     const cards = [];
-    if (NV.perfil !== 'campo') for (const f of FRENTESZ.filter(x => x.previsto <= lim).sort((a, b) => a.previsto.localeCompare(b.previsto))) {
-      const fa = PERSZ.filter(p => p.obra === f.obra && p.pavimento === f.pavimento && persFaltas(p).some(i => i.servico === f.servico)); if (!fa.length) continue;
-      cards.push(`<a class="md-c" href="planejamento.html?obra=${encodeURIComponent(f.obra)}&aba=frentes"><span class="md-t"><b>${esc(f.servico)} · ${esc(f.pavimento)}</b><small>${esc(nomeObra(f.obra))} · ${f.previsto < hoje ? '<b class="ruim">devia ter começado em ' + fmtD(f.previsto) + '</b>' : 'começa em ' + fmtD(f.previsto)} · <b class="ruim">falta ciência em ${fa.length}</b></small></span><span class="md-ch" aria-hidden="true">›</span></a>`); }
+    if (NV.perfil !== 'campo') for (const f of FRENTESZ.filter(x => x.liberada_em || x.previsto <= lim).sort((a, b) => String(a.liberada_em ? '' : a.previsto).localeCompare(b.liberada_em ? '' : b.previsto))) {
+      // já liberada: só o que mudou ou entrou depois da liberação
+      const fa = PERSZ.filter(p => p.obra === f.obra && p.pavimento === f.pavimento && (!f.liberada_em || p.atualizado_em > f.liberada_em) && (f.liberada_em && p.status === 'solicitada' ? p.itens : persFaltas(p)).some(i => i.servico === f.servico)); if (!fa.length) continue;
+      cards.push(`<a class="md-c" href="planejamento.html?obra=${encodeURIComponent(f.obra)}&aba=frentes"><span class="md-t"><b>${esc(f.servico)} · ${esc(f.pavimento)}</b><small>${esc(nomeObra(f.obra))} · ${f.liberada_em ? '<b class="ruim">liberada, mas mudou depois: ' + esc(fa.map(p => 'apto ' + p.unidade).join(', ')) + '</b>' : (f.previsto < hoje ? '<b class="ruim">devia ter começado em ' + fmtD(f.previsto) + '</b>' : 'começa em ' + fmtD(f.previsto)) + ' · <b class="ruim">falta ciência em ' + fa.length + '</b>'}</small></span><span class="md-ch" aria-hidden="true">›</span></a>`); }
     const meus = NV.oficios || [];
     for (const p of PERSZ.filter(p => persFaltas(p).some(i => NV.perfil === 'campo' ? meus.includes(i.oficio) : false)))
       cards.push(`<a class="md-c" href="personalizacoes.html?obra=${encodeURIComponent(p.obra)}&p=${encodeURIComponent(p.id)}"><span class="md-t"><b>Apto ${esc(p.unidade)} · ${esc(p.titulo)}</b><small>${esc(nomeObra(p.obra))} · ${esc(p.pavimento)} · <b class="ruim">confirme que está ciente</b></small></span><span class="md-ch" aria-hidden="true">›</span></a>`);
@@ -414,8 +415,9 @@ async function carregarResumo() {
   }));
   // modificações: faltas de ciência (de todos, para a Engenharia; as dos meus ofícios, para Campo) e frentes previstas
   if (NV.podeVer('personalizacao')) dia.push(tarefa('personalizacao', 'pers', async g => { PERSZ = []; FRENTESZ = [];
-    const [lp, lf] = await Promise.all([NV.todas(() => sb.from('personalizacoes').select('id,obra,numero,pavimento,unidade,titulo,status,itens,pers_ciencias(servico)').in('status', ['solicitada', 'aprovada', 'executada']).order('id')),
-      NV.todas(() => sb.from('frentes').select('obra,servico,pavimento,previsto,liberada_em').is('liberada_em', null).not('previsto', 'is', null).order('id'))]);
+    const lePers = async col => { const r = await NV.todas(() => sb.from('personalizacoes').select('id,obra,numero,pavimento,unidade,titulo,status,itens,atualizado_em,pers_ciencias(servico,por)' + col).in('status', ['solicitada', 'aprovada', 'executada']).order('id'));
+      return col && r.error && r.error.code === '42703' ? lePers('') : r; };   // banco antigo: sem a coluna versao
+    const [lp, lf] = await Promise.all([lePers(',versao'), NV.todas(() => sb.from('frentes').select('obra,servico,pavimento,previsto,liberada_em').or('liberada_em.not.is.null,previsto.not.is.null').order('id'))]);
     if (lp.error || lf.error) throw lp.error || lf.error; PERSZ = lp.data; FRENTESZ = lf.data;
     const meus = NV.oficios || [];
     for (const p of PERSZ) { const r = g(p.obra); r.pers = r.pers || { ativas: 0, faltas: 0, sol: 0 }; r.pers.ativas++; if (p.status === 'solicitada') r.pers.sol++;
@@ -469,7 +471,7 @@ function resumoDe(id, fid) {
 }
 // selo no ícone (como notificação de app): pendências abertas, em vermelho se alguma venceu
 // serviços de uma modificação aprovada que ainda não têm o "Estou ciente"
-const persFaltas = p => p.status === 'aprovada' ? (p.itens || []).filter(i => !(p.pers_ciencias || []).some(c => c.servico === i.servico)) : [];
+const persFaltas = p => p.status === 'aprovada' ? (p.itens || []).filter(i => !(p.pers_ciencias || []).some(c => c.servico === i.servico && (NV.perfil !== 'campo' || !('versao' in p) || c.por === String(NV.usuario.email || '').toLowerCase()))) : [];   // no Campo cada pessoa confirma a sua
 function seloDe(id, fid) {
   const r = RESUMO[id] || {};
   if (fid === 'personalizacao' && r.pers && r.pers.faltas) return `<span class="badge ruim" aria-label="${r.pers.faltas} sem ciência">${r.pers.faltas}</span>`;

@@ -251,7 +251,8 @@ const PAV_PADRAO = ['Térreo', 'Pavimento 02', 'Pavimento 03', 'Pavimento 04', '
 
 let NV = null, sb = null, OBRA = null, OBRA_NOME = '';
 let L = { servico: [], disciplina: [], comodo: [] }, CFG = { pavimentos: [] };
-let PERS = [], FRENTES = [], TAB = 'lista';
+// IMPED: o que impede cada frente ('ciencia', 'aprovacao', 'pendencia'); NOVO: o banco já tem o passo 40 (sem ele, a tela segue a regra antiga)
+let PERS = [], FRENTES = [], IMPED = [], NOVO = false, ENVIANDO = false, TAB = 'lista';
 const F = { q: '', pav: '', sit: 'ativas', falta: false };
 
 /* ---------------- quem pode o quê (o banco confere de novo) ---------------- */
@@ -261,8 +262,13 @@ const ativos = t => LO.ativos(L[t] || []).map(x => x.valor);
 const nomeDe = e => NV && NV.pessoas ? NV.pessoas.nome(e) : String(e || 'alguém').split('@')[0];
 const ciencia = (p, sv) => (p.pers_ciencias || []).find(c => c.servico === sv);
 const faltas = p => p.status === 'aprovada' ? (p.itens || []).filter(i => !ciencia(p, i.servico)) : [];
-const minhaFalta = p => faltas(p).some(i => meusOficios().includes(i.oficio));
-const podeCiente = (p, i) => p.status === 'aprovada' && !ciencia(p, i.servico) && (edita() || meusOficios().includes(i.oficio));
+const cientes = (p, sv) => (p.pers_ciencias || []).filter(c => c.servico === sv);
+// cada pessoa da equipe confirma a sua: a ciência de um colega não vale por mim
+const estouCiente = (p, sv) => NOVO ? cientes(p, sv).some(c => c.por === String(NV.usuario.email || '').toLowerCase()) : !!ciencia(p, sv);
+const podeCiente = (p, i) => p.status === 'aprovada' && (edita() ? !ciencia(p, i.servico) : meusOficios().includes(i.oficio) && !estouCiente(p, i.servico));
+const minhaFalta = p => !edita() && (p.itens || []).some(i => podeCiente(p, i));
+const veTudo = () => edita() || NV.perfil === 'consulta';   // os outros só leem as modificações do próprio serviço
+const txtCientes = (p, sv) => cientes(p, sv).map(c => `${esc(nomeDe(c.por))} · ${fmtDH(c.em)}${c.obs ? ' · ' + esc(c.obs) : ''}`).join('; ');
 const ehPdf = a => /pdf/i.test(a.tipo || '') || /\.pdf$/i.test(a.nome || a.caminho || '');
 const tamTxt = n => !n ? '' : n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
 // PDF: abre por link assinado (no celular abre no leitor de PDF; o blob não abre)
@@ -298,20 +304,24 @@ const equipeDe = sv => { const o = ((L.servico || []).find(x => x.valor === sv) 
 
 /* ---------------- dados ---------------- */
 async function carregar() {
-  const [lp, lc, lo, lpe, lfr] = await Promise.all([
+  const [lp, lc, lo, lpe, lfr, li] = await Promise.all([
     sb.from('pend_listas').select('tipo,valor,ordem,extra').order('ordem'),
     sb.from('pend_config').select('pavimentos,regras,listas').eq('obra', OBRA).maybeSingle(),
     NV.obras.obter(OBRA),
-    sb.from('personalizacoes').select('*, pers_ciencias(*)').eq('obra', OBRA).order('numero', { ascending: false }),
-    sb.from('frentes').select('*').eq('obra', OBRA)
+    NV.todas(() => sb.from('personalizacoes').select('*, pers_ciencias(*)').eq('obra', OBRA).order('numero', { ascending: false }).order('id')),
+    NV.todas(() => sb.from('frentes').select('*').eq('obra', OBRA).order('id')),
+    NV.todas(() => sb.rpc('frente_impedimentos', { p_obra: OBRA }).order('id').order('servico').order('pavimento'))
   ]);
   if (lpe.error) { const e = new Error(lpe.error.message); e.banco = /personalizacoes|relation|schema cache/i.test(lpe.error.message || ''); throw e; }
+  if (lfr.error) throw lfr.error; const semFn = li.error && li.error.code === 'PGRST202'; if (li.error && !semFn) throw li.error;
   if (!lo) { const e = new Error('obra não encontrada'); e.naoTem = true; throw e; }
   let cfg = lc; if (cfg.error) cfg = await sb.from('pend_config').select('pavimentos').eq('obra', OBRA).maybeSingle();
   const c = cfg.data || {};
   L = LO.efetivas(LO.deTabela(lp.data || []), c.listas || null);
   CFG = { pavimentos: (c.pavimentos && c.pavimentos.length) ? c.pavimentos : PAV_PADRAO, regras: LO.normRegras ? LO.normRegras(c.regras) : (c.regras || {}) };
-  OBRA_NOME = lo.nome; PERS = lpe.data || []; FRENTES = lfr.error ? [] : (lfr.data || []);
+  OBRA_NOME = lo.nome; PERS = lpe.data || []; FRENTES = lfr.data || []; NOVO = !semFn;
+  IMPED = NOVO ? li.data || [] : PERS.flatMap(p => (p.itens || []).filter(i => p.status === 'solicitada' || (p.status === 'aprovada' && !ciencia(p, i.servico)))
+    .map(i => ({ servico: i.servico, pavimento: p.pavimento, tipo: p.status === 'aprovada' ? 'ciencia' : 'aprovacao', id: p.id, numero: p.numero, unidade: p.unidade, titulo: p.titulo, desde: p.atualizado_em })));
 }
 async function recarregar() { try { await carregar(); render(); const o = $('ovl'); if (!o.hidden && o.dataset.det) ficha(o.dataset.det, true); if (!o.hidden && o.dataset.fr) { const [s, p] = JSON.parse(o.dataset.fr); fichaFrente(s, p); } } catch (e) { console.warn(e); } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && NV) recarregar(); });
@@ -320,6 +330,11 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && NV
 const frenteDe = (sv, pav) => FRENTES.find(f => f.servico === sv && f.pavimento === pav) || null;
 const persDaFrente = (sv, pav) => PERS.filter(p => p.pavimento === pav && ['aprovada', 'executada', 'conferida', 'solicitada'].includes(p.status) && (p.itens || []).some(i => i.servico === sv));
 const faltasFrente = (sv, pav) => persDaFrente(sv, pav).filter(p => p.status === 'aprovada' && !ciencia(p, sv));
+const impedDe = (sv, pav) => IMPED.filter(i => i.servico === sv && i.pavimento === pav);
+// frente já liberada: o que entrou ou mudou depois da liberação
+const mudouDepois = f => f && f.liberada_em ? impedDe(f.servico, f.pavimento).filter(i => i.desde > f.liberada_em) : [];
+const rotImped = i => (i.tipo === 'pendencia' ? 'pendência ' : '') + '#' + i.numero + (i.unidade ? ' do apto ' + i.unidade : '');
+const lista = a => a.join(', ').replace(/, ([^,]*)$/, ' e $1');
 // frentes que começam em breve (ou já deviam ter começado) e ainda têm ciência faltando
 function frentesEmRisco() {
   const lim = somaDias(hoje(), AVISO_DIAS), r = [];
@@ -329,11 +344,11 @@ function frentesEmRisco() {
 
 /* ======================= telas ======================= */
 function render() {
-  const m = $('main'), risco = frentesEmRisco(), minhas = PERS.filter(minhaFalta);
+  const m = $('main'), risco = frentesEmRisco(), minhas = PERS.filter(minhaFalta), refazer = FRENTES.filter(f => mudouDepois(f).length);
   const nAtivas = PERS.filter(p => ['solicitada', 'aprovada', 'executada'].includes(p.status)).length;
   m.innerHTML = `<nav class="crumbs" aria-label="Caminho"><a href="index.html">Obras</a><span>›</span><a href="index.html?obra=${encodeURIComponent(OBRA)}">${esc(OBRA_NOME)}</a><span>›</span><span>Modificações</span></nav>
     <div class="tabs"><div class="seg"><button type="button" class="tab" data-tab="lista" aria-pressed="${TAB !== 'painel'}">Modificações<b>${nAtivas}</b></button><button type="button" class="tab" data-tab="painel" aria-pressed="${TAB === 'painel'}">Painel</button><a class="tab" href="planejamento.html?obra=${encodeURIComponent(OBRA)}&aba=frentes" style="text-decoration:none" title="As frentes de trabalho ficam no Planejamento">Frentes de trabalho ↗</a></div></div>
-    ${risco.length || minhas.length ? `<div class="alertas">${risco.slice(0, 6).map(({ f, fa }) => `<button type="button" class="alerta" data-fr='${esc(JSON.stringify([f.servico, f.pavimento]))}'><span class="ic">!</span><span><b>${esc(f.servico)} · ${esc(f.pavimento)}</b> ${f.previsto < hoje() ? 'devia ter começado em' : 'começa em'} ${fmtD(f.previsto)} e falta a ciência da equipe em ${nPers(fa.length)}<small>${fa.map(p => 'Apto ' + esc(p.unidade) + ': ' + esc(p.titulo)).join(' · ')}</small></span></button>`).join('')}
+    ${risco.length || minhas.length || refazer.length ? `<div class="alertas">${refazer.slice(0, 6).map(f => { const md = mudouDepois(f); return `<button type="button" class="alerta" data-fr='${esc(JSON.stringify([f.servico, f.pavimento]))}'><span class="ic">!</span><span><b>${esc(f.servico)}, ${esc(f.pavimento)}: liberada, mas algo mudou depois</b> ${esc(lista([...new Set(md.map(rotImped))].slice(0, 8)))}<small>${md.slice(0, 4).map(i => esc(i.titulo)).join('; ')}</small></span></button>`; }).join('')}${risco.slice(0, 6).map(({ f, fa }) => `<button type="button" class="alerta" data-fr='${esc(JSON.stringify([f.servico, f.pavimento]))}'><span class="ic">!</span><span><b>${esc(f.servico)} · ${esc(f.pavimento)}</b> ${f.previsto < hoje() ? 'devia ter começado em' : 'começa em'} ${fmtD(f.previsto)} e falta a ciência da equipe em ${nPers(fa.length)}<small>${fa.map(p => 'Apto ' + esc(p.unidade) + ': ' + esc(p.titulo)).join(' · ')}</small></span></button>`).join('')}
       ${minhas.length && !edita() ? `<button type="button" class="alerta info" data-minhas><span class="ic">✓</span><span><b>${nPers(minhas.length)} ${minhas.length > 1 ? 'aguardam' : 'aguarda'} o seu “Estou ciente”</b><small>Leia o que muda em cada apartamento antes de montar.</small></span></button>` : ''}</div>` : ''}
     <div id="tabBody"></div>`;
   m.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { TAB = b.dataset.tab; render(); });
@@ -390,7 +405,9 @@ function sitApto(pav, un) {
   const k = !ms.length ? 'sem' : ms.some(p => ['solicitada', 'aprovada'].includes(p.status)) ? 'fazer' : ms.some(p => p.status === 'executada') ? 'conferir' : 'ok';
   // conta cada cômodo como uma modificação (as unificadas juntam vários cômodos num registro só)
   const n = ms.reduce((t, p) => t + Math.max(1, String(p.comodo || '').split(/\s*,\s*/).filter(Boolean).length), 0);
-  return { k, ms, n };
+  // mudança em serviço de outra equipe: a pessoa não lê a ficha, mas precisa saber que existe
+  const outros = veTudo() ? [] : IMPED.filter(i => i.tipo !== 'pendencia' && i.pavimento === pav && String(i.unidade) === String(un) && !ms.some(p => p.id === i.id));
+  return { k, ms, n, outros };
 }
 // do andar mais alto para o mais baixo, como o prédio visto de frente
 const pavsPainel = () => CFG.pavimentos.filter(x => (x.unidades || []).length || PERS.some(p => p.pavimento === x.nome)).slice().reverse();
@@ -398,19 +415,20 @@ const unsPainel = pv => { const u = (pv.unidades || []).map(String); PERS.forEac
 function renderPainel() {
   const pavs = pavsPainel(), cont = { sem: 0, fazer: 0, conferir: 0, ok: 0 };
   const html = pavs.map(pv => `<section class="pp"><h3>${esc(pv.nome)}</h3><div class="pps">${unsPainel(pv).map(u => { const s2 = sitApto(pv.nome, u); cont[s2.k]++;
-    return `<button type="button" class="pq ${s2.k}" data-ap='${esc(JSON.stringify([pv.nome, u]))}' title="${esc(PSIT[s2.k][0])}"><b>${esc(u)}</b>${s2.n ? `<small>${nPers(s2.n)}</small>` : ''}</button>`; }).join('')}</div></section>`).join('');
+    return `<button type="button" class="pq ${s2.k}" data-ap='${esc(JSON.stringify([pv.nome, u]))}' title="${esc(PSIT[s2.k][0])}"><b>${esc(u)}</b>${s2.n ? `<small>${nPers(s2.n)}</small>` : s2.outros.length ? '<small>outro serviço</small>' : ''}</button>`; }).join('')}</div></section>`).join('');
   const tot = cont.sem + cont.fazer + cont.conferir + cont.ok;
   $('tabBody').innerHTML = `<div class="pleg">${Object.entries(PSIT).map(([k, v]) => `<span><i style="background:${v[1]}"></i>${v[0]} <b>${cont[k]}</b></span>`).join('')}
       <button type="button" class="btn" id="bPdfPainel" style="margin-left:auto">Exportar PDF</button></div>
-    <p class="muted" style="margin:0">${tot} apartamentos · ${tot - cont.sem} com modificação. Toque num apartamento para ver as modificações dele.</p>
+    <p class="muted" style="margin:0">${tot} apartamentos · ${tot - cont.sem} com modificação${veTudo() ? '' : ' do seu serviço'}. Toque num apartamento para ver as modificações dele.</p>
     ${html || '<div class="vazio"><h3>Nenhum apartamento cadastrado</h3><p class="muted" style="margin:0">Os apartamentos de cada pavimento vêm do cadastro das Pendências (Listas e regras → Pavimentos).</p></div>'}`;
   $('tabBody').querySelectorAll('[data-ap]').forEach(b => b.onclick = () => { const [pv, u] = JSON.parse(b.dataset.ap); fichaApto(pv, u); });
   $('bPdfPainel').onclick = pdfPainel;
 }
 function fichaApto(pav, un) {
   const s2 = sitApto(pav, un);
-  openSheet('Apto ' + un + ' · ' + pav, `<div style="display:grid;gap:10px"><div class="pleg"><span><i style="background:${PSIT[s2.k][1]}"></i>${PSIT[s2.k][0]}</span></div>
-    ${s2.ms.length ? `<div class="lista">${s2.ms.map(cardHtml).join('')}</div>` : '<p class="muted" style="margin:0">Este apartamento não tem modificação.</p>'}</div>`,
+  openSheet('Apto ' + un + ' · ' + pav, `<div style="display:grid;gap:10px">${s2.k === 'sem' && !veTudo() ? '' : `<div class="pleg"><span><i style="background:${PSIT[s2.k][1]}"></i>${PSIT[s2.k][0]}</span></div>`}
+    ${s2.ms.length ? `<div class="lista">${s2.ms.map(cardHtml).join('')}</div>` : `<p class="muted" style="margin:0">${veTudo() ? 'Este apartamento não tem modificação.' : 'Nenhuma modificação do seu serviço neste apartamento.' + (s2.outros.length ? '' : ' Pode haver mudança já confirmada por outra equipe: na dúvida, pergunte à Engenharia.')}</p>`}
+    ${s2.outros.length ? `<div class="alerta" style="cursor:default"><span class="ic">!</span><span><b>Há mudança em outro serviço deste apartamento</b>${s2.outros.map(i => `<small>${esc(i.servico)}: ${esc(i.titulo)}${i.tipo === 'aprovacao' ? ' (ainda não aprovada)' : ''}</small>`).join('')}</span></div>` : ''}</div>`,
     edita() ? `<button class="btn" type="button" id="aNova">+ Nova modificação neste apartamento</button>` : '');
   $('ovlB').querySelectorAll('[data-p]').forEach(x => x.onclick = () => ficha(x.dataset.p));
   if ($('aNova')) $('aNova').onclick = () => { formPers(null, { pavimento: pav, unidade: un }); };
@@ -466,12 +484,15 @@ async function pdfPainel() {
 function openSheet(t, body, foot, form) { const o = $('ovl'); delete o.dataset.det; delete o.dataset.fr; $('ovlT').textContent = t; $('ovlB').innerHTML = body; $('ovlF').innerHTML = foot || ''; o.hidden = false; if (form) o.dataset.form = '1'; else delete o.dataset.form; $('ovlB').scrollTop = 0; }
 function closeSheet() { const o = $('ovl'); o.hidden = true; $('ovlB').innerHTML = ''; $('ovlF').innerHTML = ''; delete o.dataset.form; delete o.dataset.det; delete o.dataset.fr; render(); }
 $('ovl').addEventListener('click', ev => { if (ev.target === $('ovl') && !$('ovl').dataset.form) closeSheet(); });
-$('ovlX').onclick = () => { if ($('ovl').dataset.form && !confirm('Fechar sem salvar?')) return; closeSheet(); };
+const podeFechar = () => ENVIANDO ? confirm('Ainda está enviando. Se fechar agora, pode não ficar salvo. Fechar mesmo assim?') : !$('ovl').dataset.form || confirm('Fechar sem salvar?');
+$('ovlX').onclick = () => { if (podeFechar()) closeSheet(); };
+window.addEventListener('beforeunload', ev => { if (ENVIANDO) { ev.preventDefault(); ev.returnValue = ''; } });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { if (!$('viewer').hidden) { $('viewer').hidden = true; return; } if (!$('ovl').hidden && !$('ovl').dataset.form) closeSheet(); } });
 $('viewer').onclick = () => { $('viewer').hidden = true; };
 $('viewerX').onclick = ev => { ev.stopPropagation(); $('viewer').hidden = true; };
 document.addEventListener('click', ev => { const img = ev.target.closest('img[data-zoom]'); if (!img || !img.src) return; $('viewerImg').src = img.src; $('viewer').hidden = false; });
-const erroMsg = e => String((e && (e.message || e.error_description)) || e).replace(/^.*?:\s*(?=Falta|Só|Você)/, '');
+const erroMsg = e => { const t = String((e && (e.message || e.error_description)) || e);
+  return /failed to fetch|networkerror|load failed|network request|fetch failed/i.test(t) ? 'sem sinal. Confira a internet e tente de novo.' : t.replace(/^.*?:\s*(?=Falta|Só|Você)/, ''); };
 
 /* ---------------- ficha da modificação ---------------- */
 function ficha(id, manter) {
@@ -488,7 +509,7 @@ function ficha(id, manter) {
     ${(p.itens || []).map(i => { const c = ciencia(p, i.servico), k = p.status !== 'aprovada' && !c ? '' : c ? 'ok' : 'falta';
       return `<div class="svc ${k}"><div class="h"><b>${esc(i.servico)}</b><span class="muted">equipe: ${esc(i.oficio || '—')}</span></div>
         ${i.instrucao ? `<div class="ins">${textoBlocos(i.instrucao, p)}</div>` : ''}
-        <div class="ci ${k}">${c ? `✓ Ciente: ${esc(nomeDe(c.por))} · ${fmtDH(c.em)}${c.obs ? ' · ' + esc(c.obs) : ''}${edita() ? ` <button type="button" class="lnk" data-desf="${esc(i.servico)}">desfazer</button>` : ''}`
+        <div class="ci ${k}">${c ? `✓ Ciente: ${txtCientes(p, i.servico)}${podeCiente(p, i) ? ` <button type="button" class="btn sm ok" data-ci="${esc(i.servico)}">Estou ciente</button>` : ''}${edita() ? ` <button type="button" class="lnk" data-desf="${esc(i.servico)}">desfazer</button>` : ''}`
           : p.status === 'aprovada' ? `Falta a ciência da equipe${podeCiente(p, i) ? ` <button type="button" class="btn sm ${edita() ? 'ghost' : 'ok'}" data-ci="${esc(i.servico)}">${edita() ? 'Registrar que a equipe foi avisada' : 'Estou ciente'}</button>` : ''}` : '<span>A ciência é pedida depois da aprovação.</span>'}</div></div>`; }).join('')}
     ${imgs.some(a => !/^image\//.test(a.tipo || '')) ? `<h4>Projetos</h4><div class="projs">${imgs.filter(a => !/^image\//.test(a.tipo || '')).map(a => `<button type="button" class="proj" data-abrir="${esc(a.caminho)}" data-nome="${esc(a.nome || '')}"><i>${ehPdf(a) ? 'PDF' : 'ARQ'}</i><span>${esc(a.nome || 'arquivo')}<small>${[tamTxt(a.tam), 'toque para abrir'].filter(Boolean).join(' · ')}</small></span><b>Abrir ›</b></button>`).join('')}</div>` : ''}
     ${imgs.some(a => /^image\//.test(a.tipo || '')) ? `<h4>Fotos e croquis</h4><div class="arqs">${imgs.filter(a => /^image\//.test(a.tipo || '')).map(a => `<span class="arq"><img data-zoom data-arq="${esc(a.caminho)}" alt="${esc(a.nome || 'imagem')}"></span>`).join('')}</div>` : ''}
@@ -504,7 +525,8 @@ function ficha(id, manter) {
     if (error) { b.disabled = false; msg('Não foi possível: ' + erroMsg(error)); return; } toast(edita() ? 'Ciência registrada.' : 'Obrigado! Ciência registrada.'); await recarregar(); });
   $('ovlB').querySelectorAll('[data-desf]').forEach(b => b.onclick = async () => { if (!confirm('Desfazer a ciência de ' + b.dataset.desf + '? A equipe vai precisar confirmar de novo.')) return;
     const { error } = await sb.rpc('pers_ciente_desfazer', { p_id: p.id, p_servico: b.dataset.desf }); if (error) { msg('Não foi possível: ' + erroMsg(error)); return; } await recarregar(); });
-  const mudar = async (st, txt) => { const { error } = await sb.from('personalizacoes').update({ status: st }).eq('id', p.id); if (error) { msg('Não foi possível: ' + erroMsg(error)); return; } toast(txt); await recarregar(); };
+  const mudar = async (st, txt) => { const { data, error } = await sb.from('personalizacoes').update({ status: st }).eq('id', p.id).eq('atualizado_em', p.atualizado_em).select('id'); if (error) { msg('Não foi possível: ' + erroMsg(error)); return; }
+    if (!data.length) { await recarregar(); toast('Outra pessoa mudou esta modificação antes de você. Confira como ficou e toque de novo.', 7000); return; } toast(txt); await recarregar(); };
   if ($('dProx')) $('dProx').onclick = () => mudar(prox[0], prox[0] === 'aprovada' ? 'Aprovada. As equipes dos serviços afetados foram avisadas.' : 'Situação atualizada.');
   if ($('dEd')) $('dEd').onclick = () => formPers(p.id);
   if ($('dDup')) $('dDup').onclick = () => duplicar(p.id);
@@ -521,7 +543,8 @@ function ficha(id, manter) {
    Mesmo "o que muda", cômodo, detalhes, serviços (com equipe e instrução) e arquivos (copiados). */
 function duplicar(id) {
   const p = PERS.find(x => x.id === id); if (!p) return;
-  const sel = new Set(); let pav = p.pavimento, aprovar = p.status !== 'solicitada', copiaSol = false;
+  const sel = new Set(), ids = new Map(); let pav = p.pavimento,   // ids: o de cada apartamento não muda ao tentar de novo
+     aprovar = p.status !== 'solicitada', copiaSol = false;
   const k = (pv, u) => pv + '|' + u;
   const desenhar = () => {
     const uns = unidadesDe(pav).map(String);
@@ -549,9 +572,9 @@ function duplicar(id) {
   $('uOk').onclick = async () => {
     const msg = t => { $('uMsg').className = 'msg err'; $('uMsg').textContent = t; };
     if (!sel.size) return msg('Marque ao menos um apartamento.');
-    $('uOk').disabled = true; let feitos = 0; const nums = [];
+    $('uOk').disabled = true; ENVIANDO = true; let feitos = 0; const total = sel.size; const nums = [];
     for (const s2 of sel) {
-      const [pv, u] = s2.split('|'), nid = uuid(); $('uMsg').className = 'msg'; $('uMsg').textContent = 'Criando ' + (feitos + 1) + ' de ' + sel.size + '…';
+      const [pv, u] = s2.split('|'), nid = ids.get(s2) || uuid(); ids.set(s2, nid); $('uMsg').className = 'msg'; $('uMsg').textContent = 'Criando ' + (feitos + 1) + ' de ' + total + '…';
       // arquivos: uma cópia para cada modificação (assim apagar uma não apaga as outras)
       const arquivos = [];
       for (const a of p.arquivos || []) { const ext = String(a.caminho).split('.').pop(), dest = 'personalizacoes/' + OBRA + '/' + nid + '/' + uuid() + '.' + ext;
@@ -560,9 +583,10 @@ function duplicar(id) {
       const row = { id: nid, obra: OBRA, status: aprovar ? 'aprovada' : 'solicitada', pavimento: pv, unidade: u, comodo: p.comodo, titulo: p.titulo, descricao: p.descricao,
         solicitante: copiaSol ? p.solicitante : null, itens: (p.itens || []).map(i => ({ servico: i.servico, oficio: i.oficio, instrucao: i.instrucao })), arquivos };
       const { error } = await sb.from('personalizacoes').insert(row);
-      if (error) { $('uOk').disabled = false; await recarregar(); return msg((feitos ? feitos + ' criada(s); parou no ' + u + ': ' : 'Não foi possível: ') + erroMsg(error)); }
-      feitos++; nums.push(u);
+      if (error && error.code !== '23505') { ENVIANDO = false; if (!$('uOk')) return toast('A cópia para o ' + u + ' não foi salva: ' + erroMsg(error), 7000); $('uOk').disabled = false; await recarregar(); desenhar(); return msg((feitos ? feitos + ' criada(s); parou no ' + u + ': ' : 'Não foi possível: ') + erroMsg(error)); }
+      sel.delete(s2); feitos++; nums.push(u);
     }
+    ENVIANDO = false;
     delete $('ovl').dataset.form; closeSheet(); await recarregar();
     toast('Duplicada para ' + feitos + ' apartamento(s): ' + nums.join(', ') + (aprovar ? '. As equipes foram avisadas.' : '. Aguardando aprovação.'), 6000);
   };
@@ -630,10 +654,14 @@ async function reduzir(arq) {
     const b = await new Promise(r => { try { cv.toBlob(r, 'image/jpeg', .82); } catch (e) { r(null); } }); cv.width = cv.height = 0; if (b) return b; }
   return arq;
 }
+const ROT_CAMPO = { titulo: 'o que muda', descricao: 'detalhes', pavimento: 'pavimento', unidade: 'apartamento', comodo: 'cômodos', solicitante: 'pedido de', itens: 'serviços afetados', arquivos: 'projeto e fotos', status: 'situação' };
+// para comparar um campo sem ligar para a ordem das chaves nem para vazio x nulo
+const canonP = (k, v) => k === 'itens' ? JSON.stringify((v || []).map(i => [i.servico || '', i.oficio || '', String(i.instrucao || '').trim()])) : k === 'arquivos' ? JSON.stringify((v || []).map(a => a.caminho)) : String(v == null ? '' : v).trim();
 function formPers(id, ini) {
   const ed = id ? PERS.find(x => x.id === id) : null;
   const f = ed ? JSON.parse(JSON.stringify(ed)) : { pavimento: (ini && ini.pavimento) || F.pav || '', unidade: (ini && ini.unidade) || '', comodo: '', titulo: '', descricao: '', solicitante: '', itens: [{ servico: '', oficio: '', instrucao: '' }], arquivos: [] };
   if (!f.itens || !f.itens.length) f.itens = [{ servico: '', oficio: '', instrucao: '' }];
+  const pid = ed ? ed.id : uuid();   // criado ao abrir: tentar de novo não cria outra
   let aprovar = !ed; const novos = [], tirar = [];
   // cômodos: pode marcar vários (gravados juntos, separados por vírgula) e digitar outro
   const coms = String(f.comodo || '').split(/\s*,\s*/).filter(Boolean); let comOutro = '';
@@ -688,48 +716,73 @@ function formPers(id, ini) {
     $('ovlB').querySelectorAll('[data-ii]').forEach(s => { f.itens[+s.dataset.ii].instrucao = s.value; }); };
   openSheet(ed ? 'Editar modificação #' + ed.numero : 'Nova modificação', '', `<span class="msg" id="pMsg"></span><button class="btn ghost" id="pC" type="button">Cancelar</button><button class="btn" id="pOk" type="button">${ed ? 'Salvar' : 'Registrar'}</button>`, true);
   desenhar();
-  $('pC').onclick = () => { if (ed) { delete $('ovl').dataset.form; ficha(ed.id); } else closeSheet(); };
+  $('pC').onclick = () => { if (ENVIANDO && !podeFechar()) return; if (ed) { delete $('ovl').dataset.form; ficha(ed.id); } else closeSheet(); };
   $('pOk').onclick = async () => {
-    ler(); const msg = t => { $('pMsg').className = 'msg err'; $('pMsg').textContent = t; };
+    ler(); const msg = t => { if (!$('pMsg')) return toast(t, 7000); $('pMsg').className = 'msg err'; $('pMsg').textContent = t; };
     const itens = f.itens.map(i => ({ servico: i.servico, oficio: i.oficio, instrucao: String(i.instrucao || '').trim() })).filter(i => i.servico || i.oficio || i.instrucao);
     const falta = []; if (!f.pavimento) falta.push('pavimento'); if (!String(f.unidade || '').trim()) falta.push('apartamento'); if (!String(f.titulo || '').trim()) falta.push('o que muda');
     if (!itens.length) falta.push('ao menos um serviço afetado'); else if (itens.some(i => !i.servico || !i.oficio)) falta.push('serviço e equipe de cada item');
     if (new Set(itens.map(i => i.servico)).size < itens.length) falta.push('o mesmo serviço aparece duas vezes');
     if (falta.length) { msg('Falta: ' + falta.join(', ') + '.'); return; }
-    $('pOk').disabled = true; $('pMsg').className = 'msg'; $('pMsg').textContent = 'Salvando…';
-    const pid = ed ? ed.id : uuid(); const arquivos = (f.arquivos || []).slice();
+    $('pOk').disabled = true; $('pMsg').className = 'msg'; $('pMsg').textContent = 'Salvando…'; ENVIANDO = true;
     try {
-      for (const a of novos) { if (a.tam) $('pMsg').textContent = 'Enviando ' + a.nome + '…'; const ext = a.tipo === 'application/pdf' ? 'pdf' : 'jpg'; const caminho = 'personalizacoes/' + OBRA + '/' + pid + '/' + uuid() + '.' + ext;
+      for (const a of novos) { if (a.caminho) continue; if (a.tam && $('pMsg')) $('pMsg').textContent = 'Enviando ' + a.nome + '…'; const ext = a.tipo === 'application/pdf' ? 'pdf' : 'jpg'; const caminho = 'personalizacoes/' + OBRA + '/' + pid + '/' + uuid() + '.' + ext;
         const { error } = await sb.storage.from('arquivos').upload(caminho, a.blob, { contentType: a.tipo, upsert: false }); if (error) throw error;
-        arquivos.push(Object.assign({ caminho, nome: a.nome, tipo: a.tipo }, a.tam ? { tam: a.tam } : {})); }
-      const row = { pavimento: f.pavimento, unidade: String(f.unidade).trim(), comodo: f.comodo || null, titulo: String(f.titulo).trim(), descricao: String(f.descricao || '').trim() || null, solicitante: String(f.solicitante || '').trim() || null, itens, arquivos };
-      const r = ed ? await sb.from('personalizacoes').update(row).eq('id', pid) : await sb.from('personalizacoes').insert(Object.assign({ id: pid, obra: OBRA, status: aprovar ? 'aprovada' : 'solicitada' }, row));
-      if (r.error) throw r.error;
+        a.caminho = caminho; }
+      const arqs = de => de.filter(a => !tirar.some(t => t.caminho === a.caminho)).concat(novos.filter(a => !de.some(d => d.caminho === a.caminho)).map(a => Object.assign({ caminho: a.caminho, nome: a.nome, tipo: a.tipo }, a.tam ? { tam: a.tam } : {})));
+      const row = { pavimento: f.pavimento, unidade: String(f.unidade).trim(), comodo: f.comodo || null, titulo: String(f.titulo).trim(), descricao: String(f.descricao || '').trim() || null, solicitante: String(f.solicitante || '').trim() || null, itens };
+      const T = () => sb.from('personalizacoes');
+      if (!ed) { const nova = Object.assign({ status: aprovar ? 'aprovada' : 'solicitada' }, row, { arquivos: arqs([]) });
+        let r = await T().insert(Object.assign({ id: pid, obra: OBRA }, nova));
+        if (r.error && r.error.code === '23505') r = await T().update(nova).eq('id', pid);   // a tentativa anterior chegou, só a resposta se perdeu
+        if (r.error) throw r.error; }
+      else { // envia só o que esta pessoa mudou, e só se ninguém mexeu desde que a tela abriu
+        for (const k of Object.keys(row)) if (canonP(k, row[k]) === canonP(k, ed[k])) delete row[k];
+        let atual = ed;
+        for (;;) {
+          const muda = Object.assign({}, row, novos.length || tirar.length ? { arquivos: arqs(atual.arquivos || []) } : {});
+          if (!Object.keys(muda).length) break;
+          const r = await T().update(muda).eq('id', pid).eq('atualizado_em', atual.atualizado_em).select('id'); if (r.error) throw r.error;
+          if (r.data.length) break;
+          const n = await T().select('*').eq('id', pid).maybeSingle(); if (n.error) throw n.error;
+          if (!n.data) throw new Error('outra pessoa excluiu ou juntou esta modificação enquanto você editava.');
+          const outros = Object.keys(ROT_CAMPO).filter(k => canonP(k, n.data[k]) !== canonP(k, atual[k])), bate = outros.filter(k => k in row);
+          if (!confirm(nomeDe(n.data.atualizado_por) + ' mudou esta modificação enquanto você editava' + (outros.length ? ': ' + lista(outros.map(k => ROT_CAMPO[k])) : '') + '.\n\n'
+            + (bate.length ? 'Se salvar, o seu texto fica no lugar do dela em: ' + lista(bate.map(k => ROT_CAMPO[k])) + '.' : 'As suas mudanças são em outros campos: as duas ficam.') + '\n\nSalvar a sua?')) throw new Error('nada foi salvo. Para ver como ficou, copie o que precisar e toque em Cancelar.');
+          atual = n.data;
+        } }
       const cam = tirar.map(a => a.caminho).filter(c => !emUso(c, pid)); if (cam.length) sb.storage.from('arquivos').remove(cam).catch(() => {});
       novos.forEach(a => a.url && URL.revokeObjectURL(a.url));
-      delete $('ovl').dataset.form; await carregar(); render(); ficha(pid);
+      ENVIANDO = false; const aberto = !!$('pOk'); delete $('ovl').dataset.form; await carregar(); render(); if (aberto) ficha(pid);
       toast(ed ? 'Modificação salva.' : aprovar ? 'Registrada e aprovada: as equipes foram avisadas.' : 'Registrada: aguardando aprovação.', 5000);
-    } catch (e) { console.error(e); $('pOk').disabled = false; msg('Não foi possível salvar: ' + erroMsg(e)); }
+    } catch (e) { console.error(e); ENVIANDO = false; if ($('pOk')) $('pOk').disabled = false; msg('Não foi possível salvar: ' + erroMsg(e)); }
   };
 }
 
 /* ---------------- uma frente: serviço × pavimento ---------------- */
 function fichaFrente(sv, pav) {
   const fr = frenteDe(sv, pav), ps = persDaFrente(sv, pav), fa = faltasFrente(sv, pav);
-  const lib = fr && fr.liberada_em;
+  const lib = fr && fr.liberada_em, mudou = mudouDepois(fr), pend = impedDe(sv, pav).filter(i => i.tipo === 'pendencia'), fora = (lib && fr.fora) || [];
+  const saem = [...new Set(impedDe(sv, pav).filter(i => i.tipo !== 'pendencia').map(i => i.unidade))].sort((a, b) => a.localeCompare(b, 'pt', { numeric: true }));
+  const relibera = NOVO && (fora.length || mudou.length);
+  const pedeJus = NOVO ? pend.length : fa.length;   // no banco novo, modificação sem ciência só tira aquele apartamento
   openSheet(sv + ' · ' + pav, `<div style="display:grid;gap:12px">
-    ${lib ? `<div class="alerta" style="background:var(--ok-soft);border-color:var(--ok)"><span class="ic" style="background:var(--ok)">✓</span><span><b>Frente liberada</b> em ${fmtDH(fr.liberada_em)} por ${esc(nomeDe(fr.liberada_por))}${fr.justificativa ? `<small>Liberada com ciência faltando. Justificativa: ${esc(fr.justificativa)}</small>` : ''}</span></div>`
+    ${lib ? `<div class="alerta" style="background:var(--ok-soft);border-color:var(--ok)"><span class="ic" style="background:var(--ok)">✓</span><span><b>Frente liberada</b> em ${fmtDH(fr.liberada_em)} por ${esc(nomeDe(fr.liberada_por))}${fr.justificativa ? `<small>Justificativa: ${esc(fr.justificativa)}</small>` : ''}</span></div>`
       : fa.length ? `<div class="alerta"><span class="ic">!</span><span><b>Falta a ciência da equipe em ${nPers(fa.length)}.</b><small>Confirme com a equipe antes de liberar a frente.</small></span></div>` : ''}
+    ${fora.length ? `<p style="margin:0"><b>Ficaram de fora desta liberação:</b> ${esc(lista([...new Set(fora.map(x => 'apto ' + x.unidade))]))}. Quando estiver tudo certo com eles, libere de novo.</p>` : ''}
+    ${mudou.length ? `<div class="alerta"><span class="ic">!</span><span><b>Liberada, mas mudou depois: ${esc(lista([...new Set(mudou.map(rotImped))]))}</b><small>${mudou.map(i => esc(i.titulo)).join('; ')}. Avise a equipe e libere de novo.</small></span></div>` : ''}
+    ${pend.length ? `<div class="alerta"><span class="ic">!</span><span><b>${pend.length > 1 ? 'Pendências que travam' : 'Pendência que trava'} este serviço</b><small>${pend.map(i => esc(rotImped(i) + ', ' + i.titulo)).join('; ')}</small></span></div>` : ''}
+    ${NOVO && edita() && saem.length ? `<p style="margin:0">Ao liberar ${lib ? 'de novo' : 'agora'}, ${saem.length > 1 ? 'ficam' : 'fica'} de fora: <b>${esc(lista(saem.map(u => 'apto ' + u)))}</b>, por modificação sem ciência ou ainda em aprovação.</p>` : ''}
     <div class="fld"><label for="frPrev">Data prevista para começar</label>${edita() && !lib ? `<input type="date" id="frPrev" value="${esc((fr && fr.previsto) || '')}">` : `<span>${fr && fr.previsto ? fmtD(fr.previsto) : '—'}</span>`}
       <span class="muted">O aviso aparece ${AVISO_DIAS} dias antes, enquanto houver ciência faltando.</span></div>
     <h4 style="margin:0;font:700 1rem var(--f-disp)">Modificações neste trecho (${ps.length})</h4>
     ${ps.length ? ps.sort((a, b) => String(a.unidade).localeCompare(String(b.unidade), 'pt', { numeric: true })).map(p => { const i = (p.itens || []).find(x => x.servico === sv) || {}, c = ciencia(p, sv);
       const k = p.status === 'aprovada' ? (c ? 'ok' : 'falta') : '';
       return `<button type="button" class="svc ${k}" data-p="${esc(p.id)}" style="text-align:left;background:none;color:inherit;width:100%"><span class="h"><b>Apto ${esc(p.unidade)} · ${esc(p.titulo)}</b><span class="st st-${p.status}">${ST[p.status]}</span></span>
-        ${i.instrucao ? `<span class="ins">${esc(i.instrucao)}</span>` : ''}<span class="ci ${k}">${c ? '✓ Ciente: ' + esc(nomeDe(c.por)) + ' · ' + fmtDH(c.em) : p.status === 'aprovada' ? 'Falta a ciência da equipe (' + esc(i.oficio || '') + ')' : p.status === 'solicitada' ? 'Ainda não aprovada' : ''}</span></button>`; }).join('')
+        ${i.instrucao ? `<span class="ins">${esc(i.instrucao)}</span>` : ''}<span class="ci ${k}">${c ? '✓ Ciente: ' + txtCientes(p, sv) : p.status === 'aprovada' ? 'Falta a ciência da equipe (' + esc(i.oficio || '') + ')' : p.status === 'solicitada' ? 'Ainda não aprovada' : ''}</span></button>`; }).join('')
       : '<p class="muted" style="margin:0">Nenhuma modificação afeta este serviço neste pavimento.</p>'}
-    ${edita() && !lib && fa.length ? `<div class="fld"><label for="frJus">Liberar mesmo assim (justificativa)</label><textarea id="frJus" placeholder="Ex.: equipe avisada por telefone pelo mestre João"></textarea></div>` : ''}</div>`,
-    edita() ? `<span class="msg" id="frMsg"></span>${lib ? '<button class="btn ghost danger" id="frDesf" type="button">Desfazer liberação</button>' : '<button class="btn ghost" id="frSalvar" type="button">Salvar data</button><button class="btn ok" id="frLib" type="button">Liberar a frente</button>'}` : '');
+    ${edita() && (!lib || relibera) && pedeJus ? `<div class="fld"><label for="frJus">Liberar mesmo assim (justificativa)</label><textarea id="frJus" placeholder="Ex.: equipe avisada por telefone pelo mestre João"></textarea></div>` : ''}</div>`,
+    edita() ? `<span class="msg" id="frMsg"></span>${lib ? '<button class="btn ghost danger" id="frDesf" type="button">Desfazer liberação</button>' + (relibera ? '<button class="btn ok" id="frLib" type="button">Liberar de novo</button>' : '') : '<button class="btn ghost" id="frSalvar" type="button">Salvar data</button><button class="btn ok" id="frLib" type="button">Liberar a frente</button>'}` : '');
   $('ovl').dataset.fr = JSON.stringify([sv, pav]);
   $('ovlB').querySelectorAll('[data-p]').forEach(b => b.onclick = () => ficha(b.dataset.p));
   const msg = (t, ok) => { $('frMsg').className = 'msg ' + (ok ? 'ok' : 'err'); $('frMsg').textContent = t; };
@@ -738,10 +791,10 @@ function fichaFrente(sv, pav) {
     if (error) { msg('Não foi possível: ' + erroMsg(error)); return; } toast('Data salva.'); await recarregar(); };
   if ($('frLib')) $('frLib').onclick = async () => {
     const jus = $('frJus') ? $('frJus').value.trim() : '';
-    if (fa.length && !jus) { msg('Falta a ciência da equipe. Para liberar mesmo assim, escreva a justificativa.'); $('frJus').focus(); return; }
+    if (pedeJus && !jus) { msg((pend.length ? 'Há pendência que trava este serviço.' : 'Falta a ciência da equipe.') + ' Para liberar mesmo assim, escreva a justificativa.'); $('frJus').focus(); return; }
     if ($('frPrev') && $('frPrev').value !== ((fr && fr.previsto) || '')) await sb.from('frentes').upsert({ obra: OBRA, servico: sv, pavimento: pav, previsto: $('frPrev').value || null }, { onConflict: 'obra,servico,pavimento' });
     const { error } = await sb.rpc('frente_liberar', { p_obra: OBRA, p_servico: sv, p_pavimento: pav, p_justificativa: jus || null });
-    if (error) { msg(erroMsg(error)); return; } toast('Frente liberada: ' + sv + ' · ' + pav + '.'); await recarregar(); };
+    if (error) { await recarregar(); msg(erroMsg(error)); return; } toast('Frente liberada: ' + sv + ' · ' + pav + '.'); await recarregar(); };
   if ($('frDesf')) $('frDesf').onclick = async () => { if (!confirm('Desfazer a liberação desta frente?')) return;
     const { error } = await sb.from('frentes').update({ liberada_em: null, liberada_por: null, justificativa: null }).eq('id', fr.id); if (error) { msg('Não foi possível: ' + erroMsg(error)); return; } await recarregar(); };
 }
@@ -755,14 +808,14 @@ function fichaFrente(sv, pav) {
   catch (e) {
     if (e.naoTem) { $('main').innerHTML = '<div class="vazio"><h3>Obra não encontrada</h3><a class="btn" href="index.html" style="text-decoration:none">Ver as obras</a></div>'; return; }
     if (e.banco) { $('main').innerHTML = '<div class="vazio"><h3>Falta preparar o banco</h3><p class="muted" style="margin:0">Rode o arquivo <b>banco.sql</b> no Supabase (SQL Editor) e recarregue a página.</p></div>'; return; }
-    $('main').innerHTML = `<div class="vazio"><h3>Não foi possível carregar</h3><p class="muted" style="margin:0">${esc(e.message || e)}</p><button class="btn" onclick="location.reload()">Recarregar</button></div>`; return;
+    $('main').innerHTML = `<div class="vazio"><h3>Não foi possível carregar</h3><p class="muted" style="margin:0">${esc(erroMsg(e).replace(/^./, c => c.toUpperCase()))}</p><button class="btn" onclick="location.reload()">Recarregar</button></div>`; return;
   }
   $('obraNome').textContent = OBRA_NOME; document.title = OBRA_NOME + ' · Modificações';
   $('fab').onclick = () => formPers(null);
   const q = new URLSearchParams(location.search);
   if (q.get('aba') === 'frentes') { location.replace('planejamento.html?obra=' + encodeURIComponent(OBRA) + '&aba=frentes'); return; }   // as frentes foram para o Planejamento
   render();
-  if (q.get('p')) { if (PERS.some(x => x.id === q.get('p'))) ficha(q.get('p')); history.replaceState(null, '', location.pathname + '?obra=' + encodeURIComponent(OBRA)); }
+  if (q.get('p')) { if (PERS.some(x => x.id === q.get('p'))) ficha(q.get('p')); else openSheet('Modificação não encontrada', '<p style="margin:0">' + (veTudo() ? 'Ela foi excluída ou juntada a outra do mesmo apartamento.' : 'Ela foi excluída, juntada a outra ou é de um serviço que não é o seu. Se tiver dúvida, pergunte à Engenharia.') + '</p>'); history.replaceState(null, '', location.pathname + '?obra=' + encodeURIComponent(OBRA)); }
   try { sb.channel('pers-' + OBRA).on('postgres_changes', { event: '*', schema: 'public', table: 'personalizacoes', filter: 'obra=eq.' + OBRA }, () => { clearTimeout(iniciar.t); iniciar.t = setTimeout(() => AppObra.quandoVisivel(recarregar), 500); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'pers_ciencias' }, () => { clearTimeout(iniciar.t); iniciar.t = setTimeout(() => AppObra.quandoVisivel(recarregar), 500); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'frentes', filter: 'obra=eq.' + OBRA }, () => { clearTimeout(iniciar.t); iniciar.t = setTimeout(() => AppObra.quandoVisivel(recarregar), 500); }).subscribe(); } catch (e) {}
