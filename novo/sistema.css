@@ -199,7 +199,7 @@ table.tab{width:100%;border-collapse:collapse}
 .mapa .lado nav{padding:4px 0} .mapa .lado nav hr{margin:4px 12px}
 .mapa .lado nav a,.mapa .lado .pe a{flex-direction:column;justify-content:center;gap:2px;min-height:58px;padding:0 2px;font-size:14px;letter-spacing:-.01em}
 .mapa .lado nav a em{display:none}
-.mapa .lado .pe{padding:2px 0}
+.mapa .lado .pe{padding:2px 0} .mapa .lado .pe button{flex-direction:column;justify-content:center;gap:2px;min-height:58px;padding:0 6px;font-size:14px;line-height:1.1;text-align:center}
 .mapa .miolo{padding:0 0 0 24px;max-width:none;display:flex;flex-direction:column;height:100vh}
 .mapa .topo{min-height:0;padding:10px 20px 10px 0}
 .barra-mapa{display:flex;gap:10px;align-items:center;padding:10px 20px 10px 24px;margin-left:-24px;border:solid var(--linha);border-width:1px 0;background:var(--recuo)}

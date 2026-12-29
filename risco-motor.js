@@ -285,7 +285,7 @@ function drawLabel(ctx,a,cx,cy,dpx,o){
   const rs=risksOf(a,o.filter); const cs=circlesOf(rs,dpx); const gap=dpx*.35;
   const rowW=cs.reduce((s,c)=>s+c.D,0)+gap*Math.max(0,cs.length-1); const rowH=cs.length?Math.max(...cs.map(c=>c.D)):0;
   const fs=dpx*.62; ctx.font='600 '+fs+'px "Source Sans 3","Segoe UI",Arial,sans-serif';
-  const lines=fs>=2.5?wrapText(ctx,a.titulo||'',Math.max(dpx*9,rowW)):[]; const lh=fs*1.12; const tH=lines.length*lh; const tW=lines.reduce((m,l)=>Math.max(m,ctx.measureText(l).width),0);
+  const lines=fs>=2.5?wrapText(ctx,a.titulo||'',Math.max(o.larg||dpx*9,rowW)):[]; const lh=fs*1.12; const tH=lines.length*lh; const tW=lines.reduce((m,l)=>Math.max(m,ctx.measureText(l).width),0);
   const sp=(cs.length&&lines.length)?dpx*.32:0; const H=rowH+sp+tH; const W=Math.max(rowW,tW,dpx);
   const top=cy-H/2; const above=S.cfg.tituloPos==='acima';
   const rowY=above?top+tH+sp+rowH/2:top+rowH/2, textY=above?top:top+rowH+sp;
@@ -320,9 +320,12 @@ function drawAreas(ctx,st,V,pal,o){
   for(const it of items){ const sel=o.selId===it.a.id; if(sel){ ctx.globalAlpha=.16; ctx.fillStyle=pal.area; ctx.fill(it.path,'evenodd'); ctx.globalAlpha=1 } ctx.strokeStyle=pal.area; ctx.lineWidth=(sel?o.lw*2.6:o.lw)*px; ctx.stroke(it.path) }
   ctx.restore();
   ctx.setTransform(1,0,0,1,0,0);
-  const dpx=symD()*V.s*V.D; const boxes=[]; if(dpx<1.2) return boxes;
+  const dpx=symD()*V.s*V.D, min=(o.min||0)*V.D; const boxes=[]; if(dpx<1.2&&!min) return boxes;
   for(const it of items){ const lp=(S.lblTmp&&S.lblTmp.id===it.a.id)?S.lblTmp.lp:it.lp; const X=V.D*(lp[0]*V.s+V.tx), Y=V.D*(-lp[1]*V.s+V.ty);
-    const b=drawLabel(ctx,it.a,X,Y,dpx,{filter:o.filter,title:pal.title,ring:pal.ring}); boxes.push({id:it.a.id,b:b.map(v=>v/V.D)}) }
+    // o.min (página nova): na tela, círculo e título nunca menores que isto, sem sair da área
+    const aw=(it.bb[2]-it.bb[0])*V.s*V.D, rs=risksOf(it.a,o.filter), un=Math.max(4.6,rs.reduce((s,r)=>s+INT[r.i].m+.35,.3)), d=min?Math.max(dpx,Math.min(min,aw/un,(it.bb[3]-it.bb[1])*V.s*V.D/4)):dpx;
+    const mx=d>dpx?V.D*((it.bb[0]+it.bb[2])/2*V.s+V.tx):0;
+    const b=drawLabel(ctx,it.a,d>dpx&&it.a.lx==null&&aw<d*9?mx:X,Y,d,{filter:o.filter,title:pal.title,ring:pal.ring,larg:d>dpx?aw*.94:0}); boxes.push({id:it.a.id,b:b.map(v=>v/V.D)}) }
   return boxes;
 }
 function screenPal(){ return {bg:css('--plan-bg'),slab:css('--slab'),mid:css('--beam'),solid:css('--col'),edge:css('--edge'),lw:P.dpr,area:css('--area'),title:css('--area-ink'),ring:css('--ring')} }
@@ -455,7 +458,7 @@ function drawPlan(){
   }
   ctx.setTransform(1,0,0,1,0,0);
   const V={s:P.s,tx:P.tx,ty:P.ty,D};
-  LBOX=st?drawAreas(ctx,st,V,screenPal(),{fill:'area',fillA:.07,lw:1.6*P.dpr,hlw:P.dpr,filter:true,selId:S.sel&&S.sel.k==='a'?S.sel.id:null}):[];
+  LBOX=st?drawAreas(ctx,st,V,screenPal(),{fill:'area',fillA:.07,lw:1.6*P.dpr,hlw:P.dpr,filter:true,min:window.MAPA_MIN,selId:S.sel&&S.sel.k==='a'?S.sel.id:null}):[];
   SBOX=st?drawSyms(ctx,st,V,css('--ink'),{selId:S.sel&&S.sel.k==='s'?S.sel.id:null,selC:css('--accent')}):[];
   if(st&&S.sel&&S.sel.k==='e'&&S.sel.el.st===st){ ctx.save(); ctx.setTransform(D*P.s,0,0,-D*P.s,D*P.tx,D*P.ty); ctx.strokeStyle=css('--accent'); ctx.lineWidth=3/P.s; ctx.stroke(geo2(S.sel.el).edge); ctx.restore() }
   drawOverlay(ctx);
@@ -687,6 +690,7 @@ function renderDetail(){
     $('dProps').addEventListener('toggle',()=>{ if(!$('dProps').open) return; let pr=[]; try{pr=S.res.props(e.eid)}catch(x){} $('propsBox').innerHTML=pr.length?'<table>'+pr.map(p=>`<tr><td>${esc(p.k)}</td><td>${esc(p.v)}</td></tr>`).join('')+'</table>':'<span class="muted">Sem propriedades no arquivo.</span>' });
   }
   $('dX').onclick=()=>select(null);
+  if(window.MAPA_FICHA) MAPA_FICHA(d,s);
   if(window.innerWidth<1000&&s) setTimeout(()=>{ try{ d.scrollIntoView({block:'nearest',behavior:'smooth'}) }catch(e){} },30);
 }
 
@@ -1466,6 +1470,9 @@ async function gerarPlantasSePreciso(forcar){
   if(novos.length) toast('Plantas prontas: '+novos.length+' pavimento(s) disponíveis para marcar o local das pendências.',5000);
 }
 
+// a página nova (novo/risco.js) usa estas partes para o cartaz, a placa e as pendências ligadas; a clássica não usa
+window.Mapa={S,Store,P,PAPER,GR,GBY,INT,IORD,esc,clone,toast,openSheet,closeSheet,confirmSheet,select,changePav,setView,startDraw,canEdit,areaOf,areaById,areasOfPav,areaItems,risksOf,predominant,lastRev,changedSince,fontsReady,renderStructure,drawAreas,drawSyms,planBB,m2abs,carregarSegPend,afterDataChange};
+
 /* ======================= início ======================= */
 (async function boot(){
   renderLegend(); renderChips(); setLoading(true,'Abrindo o painel','Conectando aos dados…',0.02);
@@ -1497,7 +1504,8 @@ async function gerarPlantasSePreciso(forcar){
   }catch(e){ console.warn(e) }
   if(!ok&&Store.kind!=='db'&&!S.cfg.semExemplo){ try{ ok=await openModel('Modelo de exemplo.ifc',await loadDemo(),true) }catch(e){ console.error(e); toast('Não foi possível abrir o modelo de exemplo neste navegador.') } }
   setLoading(false); if(!ok){ $('empty').hidden=false; setView('3d') }
-  else { carregarSegPend(); setTimeout(()=>gerarPlantasSePreciso().catch(e=>console.warn('plantas',e)),1500) }
+  else { const q=new URLSearchParams(location.search), ar=areaById(q.get('area')), pv=ar?ar.pav:q.get('pav'); if(pv&&S.stByName.get(pv)){ changePav(pv); if(ar) select({k:'a',id:ar.id}) }   // QR da placa e do cartaz
+    carregarSegPend(); setTimeout(()=>gerarPlantasSePreciso().catch(e=>console.warn('plantas',e)),1500) }
   for(const k of Object.keys(S.bgs)) loadBgImage(k);
   renderSide(); renderLegend();
   if(migrated) toast('O exemplo antigo guardado neste navegador foi trocado pela versão corrigida.',6000);

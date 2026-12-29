@@ -111,7 +111,8 @@ function topo(o) {
     <div class="acoes">${ordem.map(a => botao(a, todas.indexOf(a))).join('')}${sobraPc.length ? `<button type="button" class="bt" data-sobra>${icone('opcoes', 'p')}Outras opções</button>` : ''}</div>`;
   ligar(topoEl, todas); if (sobraPc.length) topoEl.querySelector('[data-sobra]').onclick = () => outras(sobraPc);
   // celular
-  const cel = ac.slice(0, 2), sobra = ac.slice(2);
+  // nos mapas o principal já está na barra do mapa: o resto vai para "Outras opções" e o desenho fica com a tela
+  const noMapa = corpo.classList.contains('mapa'), cel = noMapa ? [] : ac.slice(0, 2), sobra = noMapa ? ac.filter(a => !a.principal) : ac.slice(2);
   celEl.innerHTML = `${volta && !padrao ? (volta.href ? `<a href="${esc(volta.href)}" aria-label="Voltar para ${esc(volta.texto)}">` : `<button type="button" data-volta aria-label="Voltar para ${esc(volta.texto)}">`) + icone('voltar') + (volta.href ? '</a>' : '</button>') : ''}<div><b role="heading" aria-level="1">${o.cel ? esc(o.cel) : tit}</b><span>${esc(o.sub || (EU.obra || {}).nome || '')}</span></div>${sobra.length ? `<button type="button" data-sobra aria-label="Outras opções">${icone('opcoes')}</button>` : ''}${soAlmox() ? `<button type="button" data-opcoes aria-label="Avisos, tutorial, versão e sair">${icone('tudo')}</button>` : o.sino ? `<button type="button" data-sino aria-label="Avisos">${icone('sino')}</button>` : ''}`;
   if (volta && volta.onclick) D.querySelectorAll('button.volta,[data-volta]').forEach(b => b.onclick = volta.onclick);
   const q = s => celEl.querySelector(s); if (q('[data-sobra]')) q('[data-sobra]').onclick = () => outras(sobra); if (q('[data-opcoes]')) q('[data-opcoes]').onclick = opcoes; if (q('[data-sino]')) q('[data-sino]').onclick = avisos;
