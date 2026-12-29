@@ -50,7 +50,7 @@ let FECH_OK = false, FECH_FALHOU = false, FECH_ATE = null, N_FECH = null;
 let FUNC = [];        // funcionários da obra (Listas e regras → Funcionários)
 let PERSZ = [];       // modificações dos apartamentos (aviso na ficha e no cadastro)
 let TAB = 'lista';
-const F = { st: new Set(['avaliacao', 'aberta', 'em_correcao', 'corrigida']), pav: '', disc: '', resp: '', tipo: '', pri: '', blq: false, inc: false, venc: false, fila: false, minhas: false, paraMim: false, meu: false, ord: 'pri', q: '' };
+const F = { st: new Set(['avaliacao', 'aberta', 'em_correcao', 'corrigida']), pav: '', disc: '', resp: '', tipo: '', pri: '', blq: false, inc: false, venc: false, segur: false, fila: false, minhas: false, paraMim: false, meu: false, ord: 'pri', q: '' };
 const euEmail = () => String((NV && NV.usuario && NV.usuario.email) || '').toLowerCase();
 const minha = p => String(p.criado_por || '').toLowerCase() === euEmail();
 // funcionários que podem corrigir num cargo; e se a pendência foi escolhida para mim
@@ -672,12 +672,12 @@ const semAc = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, 
 function filtrar(its) {
   const q = semAc(F.q).split(/\s+/).filter(Boolean), texto = p => semAc([p.numero ? '#' + p.numero : '', p.descricao, p.local_tipo === 'Apartamento' ? 'apto' : '', p.unidade, p.comodo, p.tipo, p.disciplina, p.responsavel_nome, EQUIPE[p.equipe] || '', p.local_tipo, p.pavimento, p.observacoes].join(' '));
   return its.filter(p => F.st.has(p.status) && (!F.pav || p.pavimento === F.pav) && (!F.disc || p.disciplina === F.disc) && (!F.resp || (F.resp === '-' ? !p.responsavel_nome : p.responsavel_nome === F.resp)) && (!F.paraMim || paraMim(p)) && (!F.meu || doMeu(p)) && (!F.tipo || p.tipo === F.tipo) && (!F.pri || p.prioridade === F.pri)
-    && (!F.blq || (p.bloqueios || []).length) && (!F.inc || incompleta(p)) && (!F.venc || vencida(p)) && (!F.fila || p._fila) && (!F.minhas || minha(p))
+    && (!F.blq || (p.bloqueios || []).length) && (!F.inc || incompleta(p)) && (!F.venc || vencida(p)) && (!F.segur || p.seguranca) && (!F.fila || p._fila) && (!F.minhas || minha(p))
     && (!q.length || (t => q.every(x => t.includes(x)))(texto(p))))
     .sort(ORDEM[F.ord] || ORDEM.pri);
 }
 function opcoes(vals, sel, todos) { return `<option value="">${todos}</option>` + vals.map(v => `<option ${v === sel ? 'selected' : ''}>${esc(v)}</option>`).join(''); }
-const F_PADRAO = () => ({ st: new Set(ANDAMENTO), pav: '', disc: '', resp: '', tipo: '', pri: '', blq: false, inc: false, venc: false, fila: false, minhas: false, paraMim: false, meu: sugere(), ord: 'pri' });
+const F_PADRAO = () => ({ st: new Set(ANDAMENTO), pav: '', disc: '', resp: '', tipo: '', pri: '', blq: false, inc: false, venc: false, segur: false, fila: false, minhas: false, paraMim: false, meu: sugere(), ord: 'pri' });
 // o que está diferente do padrão (para "Limpar filtros" e "Filtros selecionados")
 function filtrosAtivos() {
   const a = [], sel = (k, rot) => { if (F[k]) a.push([k, rot + F[k]]); };
@@ -687,7 +687,7 @@ function filtrosAtivos() {
   sel('pav', ''); sel('disc', ''); if (F.resp) a.push(['resp', F.resp === '-' ? 'Sem funcionário' : F.resp]); sel('tipo', ''); if (F.pri) a.push(['pri', PRI[F.pri][0]]);
   return a;
 }
-const RAPIDOS = [['venc', 'Em atraso'], ['blq', 'Com bloqueios'], ['minhas', 'Registradas por mim'], ['inc', 'Incompletas'], ['meu', 'Só as minhas'], ['paraMim', 'Escolhidas para mim'], ['fila', 'Aguardando envio']];
+const RAPIDOS = [['venc', 'Em atraso'], ['segur', 'De segurança'], ['blq', 'Com bloqueios'], ['minhas', 'Registradas por mim'], ['inc', 'Incompletas'], ['meu', 'Só as minhas'], ['paraMim', 'Escolhidas para mim'], ['fila', 'Aguardando envio']];
 // os botões de filtro rápido (com a contagem)
 function rapidosHtml(its, so) {
   const n = f => its.filter(p => p.status !== 'fechada' && f(p)).length;
@@ -840,7 +840,7 @@ function renderResumo(its) {
     <div class="box"><h3>Frentes bloqueadas (pendências não fechadas)</h3>${blq.length ? `<div class="bl">${blq.sort((a, b) => String(a.b.servico).localeCompare(String(b.b.servico))).map(({ p, b }) => `<button data-p="${esc(p.id)}"><b>${esc(b.servico)}</b><span>${esc(b.local || rotLocal(p))}</span><small>${p.numero ? '#' + p.numero : 'nº pendente'}${SEP}${esc(p.tipo)}${SEP}${esc(rotResp(p))}${SEP}${stTxt(p)}${vencida(p) ? SEP + 'em atraso' : ''}</small></button>`).join('')}</div>` : '<p class="muted" style="margin:0">Nenhum serviço travado por pendência.</p>'}</div>`;
   $('tabBody').querySelectorAll('[data-p]').forEach(x => x.onclick = () => detalhe(x.dataset.p));
   $('tabBody').querySelectorAll('[data-res]').forEach(x => x.onclick = () => {
-    const r = x.dataset.res; Object.assign(F, { blq: false, inc: false, venc: false, fila: false, minhas: false, paraMim: false, meu: false, resp: '', pav: '', disc: '', tipo: '', pri: '', q: '' });
+    const r = x.dataset.res; Object.assign(F, { blq: false, inc: false, venc: false, segur: false, fila: false, minhas: false, paraMim: false, meu: false, resp: '', pav: '', disc: '', tipo: '', pri: '', q: '' });
     if (r.startsWith('st:')) F.st = new Set([r.slice(3)]); else { F.st = new Set(['avaliacao', 'aberta', 'em_correcao', 'corrigida']); F[r] = true; }
     TAB = 'lista'; render();
   });
@@ -910,7 +910,8 @@ async function voltarRasc() {
   // já registrada, fechada ou sem acesso: o rascunho não serve mais
   if (x.id ? !p || (x.cor ? !['aberta', 'em_correcao'].includes(p.status) : !editor(p) || p.status === 'fechada') : !podeCriar() || itens().some(q => q.id === x.novoId)) { rascLargar(k, novas); return false; }
   toast('Voltando ao registro que estava aberto…', 4000);
-  if (x.cor) formCorrigida(p, Object.assign(x, { novas })); else formPend(x.id, x.enc, Object.assign(x, { novas }));
+  if (TELA && x.rap) TELA.registrar(Object.assign(x, { novas }));
+  else if (x.cor) formCorrigida(p, Object.assign(x, { novas })); else formPend(x.id, x.enc, Object.assign(x, { novas }));
   return true;
 }
 
@@ -1770,7 +1771,7 @@ if (NOVA) TELA = window.PEND_NOVA({
   F, F_PADRAO, SIT, ANDAMENTO, ST, ST_ORD, PRI, PRI_ORD, A_DEFINIR, EQUIPE, COR_ST, FSTATUS, ORDENS, $, esc, toast, hoje, iso, somaDias, fmtD, fmtDH, uuid, semAc, euEmail, perfil, engenharia, podeCriar, sugere, editor, fecha, minha, doMeu, paraMim, nomeDe, funcsDe, obrig, prazoDe, ehSegTipo, ativos,
   itens, completar, pedirFech, buscarPor, nFechadas, avisoFech, enfileirar, sincronizar, idbPut, idbGet, idbDel, URLS, urlFoto, pintarFotos, fotoNova, geoDe, preparar, esperarFotos, fimPreparo, editarFoto,
   vencida, incompleta, stK, stTxt, rotLocal, rotQuemCorrige, rotResp, lugarDe, ordReinsp, ultReinsp, reinspHoje, podeReinsp, diaLocal, riLer, riGravar, iPav, aptoNum, locaisDe, comodosDe, opcoesDo, plantaDe, persDoApto, plantaBox, pintarPlantas,
-  filtrar, filtrosAtivos, sitAtual, abrirFiltros, ligarFiltros, rapidosHtml, selectsHtml, ordemHtml, renderPlanta, renderResumo, openSheet, closeSheet, detalhe, formPend, formRelatorio, formDuvida, formAvisos, modoPend, faltaPend, linhaPend, nomeDoFunc, rascGravar, rascK, rascFotos, gerarRelPadrao, lsLer, reabrirDetalhe
+  filtrar, filtrosAtivos, sitAtual, abrirFiltros, ligarFiltros, rapidosHtml, selectsHtml, ordemHtml, renderPlanta, renderResumo, openSheet, closeSheet, detalhe, formPend, formRelatorio, formDuvida, formAvisos, modoPend, faltaPend, linhaPend, nomeDoFunc, rascGravar, rascK, rascFotos, voltarRasc, LO, gerarRelPadrao, lsLer, reabrirDetalhe
 });
 
 /* ======================= início ======================= */
@@ -1802,10 +1803,11 @@ if (NOVA) TELA = window.PEND_NOVA({
   render();
   sincronizar();
   // a página recarregou no meio de uma reinspeção: volta para ela
-  { const ses = riLer(); if (ses && ses.i < ses.ids.length && (ses.pav || Date.now() - ses.em < 18e5) && itens().some(x => x.id === ses.ids[ses.i])) { toast('Voltando à reinspeção de onde parou…', 3000); formReinsp(ses.ids, ses.i); }
+  if (TELA && TELA.abriu()) ;   // veio de um botão (#rapido, #pavimento, #reinspecao): a tela já está aberta
+  else { const ses = riLer(); if (ses && ses.i < ses.ids.length && (ses.pav || Date.now() - ses.em < 18e5) && itens().some(x => x.id === ses.ids[ses.i])) { toast('Voltando à reinspeção de onde parou…', 3000); formReinsp(ses.ids, ses.i); }
     else if (!new URLSearchParams(location.search).get('p')) await voltarRasc(); }
   // atualização do app não recarrega a tela com uma janela aberta (reinspeção, formulário…)
-  window.paginaOcupada = () => !$('ovl').hidden || !!document.querySelector('.anot');
+  window.paginaOcupada = () => TELA && TELA.ocupada() || !$('ovl').hidden || !!document.querySelector('.anot');
   // veio de um aviso: abre a pendência direto
   const pAviso = new URLSearchParams(location.search).get('p');
   if (pAviso) { if (navigator.onLine && !itens().some(x => x.id === pAviso)) await buscarPor([pAviso]).catch(e => console.warn(e));   // pode já estar fechada
