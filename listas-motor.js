@@ -4,6 +4,7 @@ const $ = id => document.getElementById(id);
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function toast(t, ms) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms || 4000); }
 const LO = window.ListasObra;
+const CEL = window.Casca ? ' (tem login)' : ' 📱';
 const clone = o => JSON.parse(JSON.stringify(o));
 const CORES = ['#2f7fb8', '#d9701c', '#2f9a59', '#7b52b0', '#c23b2f', '#11a3a3', '#b54d86', '#8a9a1e', '#4d6a80', '#e39b1c'];
 const ROT = { problema: 'Tipos de problema', comodo: 'Cômodos', servico: 'Serviços (travados pelas pendências e afetados pelas modificações)', local: 'Tipos de local', disciplina: 'Ofícios (quem corrige)' };
@@ -364,8 +365,8 @@ function telaFunc() {
   const quadro = cargos.map(c => [c, todosDaObra.filter(f => f.ativo !== false && (f.cargos || []).includes(c))]).filter(x => x[1].length);
   $('corpo').innerHTML = `
     <div class="box"><h3>Quem corrige, por ofício · ${esc(OBRA_NOME)}</h3>
-      ${quadro.length ? `<div class="quadro">${quadro.map(([c, fs]) => `<div class="qrow"><b>${esc(c)}</b><span>${fs.map(f => `<span class="un">${esc(f.nome)}${f.equipe ? ' · ' + EQ[f.equipe] : ''}${f.email ? ' 📱' : ''}</span>`).join('')}</span></div>`).join('')}</div>
-        <p class="muted" style="margin:0">📱 = usa o sistema (perfil Campo) e recebe os avisos das pendências escolhidas para ele.</p>`
+      ${quadro.length ? `<div class="quadro">${quadro.map(([c, fs]) => `<div class="qrow"><b>${esc(c)}</b><span>${fs.map(f => `<span class="un">${esc(f.nome)}${f.equipe ? ' · ' + EQ[f.equipe] : ''}${f.email ? CEL : ''}</span>`).join('')}</span></div>`).join('')}</div>
+        <p class="muted" style="margin:0">${CEL.trim()} = usa o sistema (perfil Campo) e recebe os avisos das pendências escolhidas para ele.</p>`
         : '<p class="muted" style="margin:0">Nenhum funcionário cadastrado nesta obra ainda.</p>'}
     </div>
     ${comLogin.length ? `<div class="box"><h3>Com login no sistema (${comLogin.length})</h3>
