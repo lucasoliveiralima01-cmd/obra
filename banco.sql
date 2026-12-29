@@ -2301,6 +2301,32 @@ $$;
 revoke all on function public.eng_ou_prod(text) from public, anon;
 grant execute on function public.eng_ou_prod(text) to authenticated;
 
+create or replace function public.pend_ao_alterar() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare pf text := public.perfil_atual(); eu text := lower(auth.jwt() ->> 'email');
+begin
+  if new.status is distinct from old.status and coalesce(current_setting('app.mudanca_status', true), '') <> '1' then
+    raise exception 'Use os botões de status do painel para mudar o status.';
+  end if;
+  if new.excluida_em is distinct from old.excluida_em and pf is not null and not public.pend_decide(old.obra, old.seguranca)
+     and not (coalesce(current_setting('app.recusando', true), '') = '1' and public.pend_avalia(old.obra, old.seguranca)) then
+    raise exception 'Você não pode excluir esta pendência.' using errcode = '42501';
+  end if;
+  if new.seguranca is distinct from old.seguranca and pf not in ('admin', 'seguranca') then
+    if old.seguranca then raise exception 'Só a Segurança do Trabalho tira a marca de segurança.' using errcode = '42501'; end if;
+    if old.status = 'fechada' then raise exception 'Reabra a pendência antes de marcar como de segurança.'; end if;
+    -- virou de segurança: quem avalia passa a ser a Segurança (o evento gera o aviso)
+    if old.status <> 'avaliacao' then
+      new.status := 'avaliacao';
+      insert into public.pendencia_eventos (pendencia, por, acao, de, para, comentario)
+      values (old.id, eu, 'status', old.status, 'avaliacao', 'Marcada como de segurança');
+    end if;
+  end if;
+  new.numero := old.numero; new.obra := old.obra;
+  new.criado_por := old.criado_por; new.criado_em := old.criado_em;
+  new.atualizado_em := now(); new.atualizado_por := eu;
+  return new;
+end $$;
 create or replace function public.pendencia_mudar(p_id uuid, p_para text, p_comentario text default null)
 returns void
 language plpgsql security definer set search_path = public as $$
@@ -2327,7 +2353,9 @@ begin
       end if;
     elsif p_para = 'recusada' then
       if coalesce(trim(p_comentario), '') = '' then raise exception 'Escreva o motivo.'; end if;
+      perform set_config('app.recusando', '1', true);
       update public.pendencias set excluida_em = now(), excluida_por = eu where id = p_id;
+      perform set_config('app.recusando', '', true);
       insert into public.pendencia_eventos (pendencia, por, acao, de, para, comentario)
       values (p_id, eu, 'status', p.status, 'recusada', trim(p_comentario));
       return;
