@@ -28,7 +28,7 @@
 .sheet>header{display:flex;align-items:center;gap:6px;padding:18px 40px 12px;max-width:1240px;width:100%}
 .sheet>header h3{flex:1;font-size:30px;letter-spacing:-.01em;min-width:0;overflow-wrap:anywhere}
 .sheet>header .x{display:grid;place-items:center;min-width:44px;height:44px;border:1.5px solid var(--contorno);border-radius:var(--canto);background:none;font-size:24px;line-height:1;color:var(--acao)}
-.sheet>header #ovlX{order:-1;border:0;margin-left:-12px;font-size:0} .sheet>header #ovlX::before{content:"";width:11px;height:11px;border:solid var(--acao);border-width:0 0 2.5px 2.5px;transform:rotate(45deg)}
+.sheet>header #ovlX{order:-1;display:flex;align-items:center;justify-content:center;border:0;margin-left:-12px;font-size:0} .sheet>header #ovlX::before{content:"";width:11px;height:11px;border:solid var(--acao);border-width:0 0 2.5px 2.5px;transform:rotate(45deg)}
 .sheet>header .fi-volta{display:none}
 .sheet .body{overflow:auto;padding:10px 40px 28px;max-width:1240px;width:100%;display:grid;gap:22px;align-content:start}
 .sheet>footer{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;padding:12px 40px calc(14px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--linha);max-width:1240px;width:100%}
@@ -112,7 +112,7 @@ details.mais{border-top:1px solid var(--linha);padding-top:6px} details.mais sum
 .viewer .vx{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:12px;z-index:2;width:48px;height:48px;border-radius:50%;border:1px solid #ffffff70;background:#0b1822c9;color:#fff;font-size:28px;line-height:1}
 .viewer .vgeo{position:absolute;left:50%;transform:translateX(-50%);bottom:16px;z-index:2;max-width:calc(100vw - 24px);background:#0b1822e0;color:#fff;border-radius:6px;padding:8px 14px;text-align:center} .viewer .vgeo a{color:#8bcbea;font-weight:700;margin-left:8px}
 .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--tinta);color:var(--fundo);padding:12px 18px;border-radius:var(--canto);z-index:50;max-width:min(620px,calc(100% - 32px));font-weight:600}
-#relmodx,.relmod{display:flex;gap:16px;align-items:center;margin-top:6px} .relmod svg{width:74px;height:102px;border:1px solid var(--linha);flex:none;background:#fff}
+.relmod{display:flex;gap:16px;align-items:center;margin-top:6px} .relmod svg{width:74px;height:102px;border:1px solid var(--linha);flex:none;background:#fff}
 .prog{height:8px;border-radius:4px;background:var(--linha);overflow:hidden;margin-top:6px} .prog i{display:block;height:100%;width:0;background:var(--acao)}
 
 @media (max-width:760px){
