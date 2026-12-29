@@ -10,7 +10,7 @@ test('almoxarifado: "1.000" é mil, "2,5" é dois e meio', () => {
   for (const [t, v] of [['1.000', 1000], ['1.250,5', 1250.5], ['2,5', 2.5], ['2.5', 2.5], ['', null], ['abc', null], [7, 7]]) assert.strictEqual(num(t), v, String(t));
 });
 
-const conc = pag('concretagem.html'), AGES = ['7', '28', '63'];
+const conc = pag('concretagem-motor.js'), AGES = ['7', '28', '63'];
 test('concreto: sem fck nunca aprova', () => {
   const st = tirar(conc, 'function ageState(', 'function truckStatus(', 'ageState', { addDays: () => '2026-01-29', today: () => '2026-02-10' });
   const cam = (fck, r) => ({ data: '2026-01-01', fck, cps: { 28: { on: true, n: 2, r } } });
@@ -29,6 +29,6 @@ test('concreto: a planilha de volta não apaga o terceiro corpo de prova', () =>
 
 test('fachada: mudar a cura vale para as próximas aplicações', () => {
   const cam = { id: 'c', cura: 2, curas: [{ ate: '2026-11-10T00:00:00Z', cura: 21 }, { ate: '2026-12-01T00:00:00Z', cura: 14 }] };
-  const cura = tirar(pag('fachadas.html'), 'const curaDe =', '\nconst libera', 'curaApl', { camById: () => cam });
+  const cura = tirar(pag('fachadas-motor.js'), 'const curaDe =', '\nconst libera', 'curaApl', { camById: () => cam });
   assert.deepStrictEqual(['2026-11-01', '2026-11-20', '2026-12-05', undefined].map(criado => cura({ camada: 'c', criado })), [21, 14, 2, 21]);
 });
