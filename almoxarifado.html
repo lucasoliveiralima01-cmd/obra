@@ -370,7 +370,9 @@ function toast(t, ms) { const el = $('toast'); el.textContent = t; el.hidden = f
 const fmtD = s => { if (!s) return '—'; const d = new Date(s.length === 10 ? s + 'T12:00:00' : s); return d.toLocaleDateString('pt-BR'); };
 const fmtH = s => new Date(s).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const diaDe = s => { const d = new Date(s); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const num = v => { const x = parseFloat(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return isFinite(x) ? x : null; };
+// "1.000" e "1.250,5": ponto antes de três algarismos é de milhar; "2.5" continua dois e meio
+const num = v => { if (typeof v === 'number') return isFinite(v) ? v : null; let t = String(v ?? '').replace(/\s/g, ''); if (/^-?\d{1,3}(\.\d{3})+(,\d*)?$/.test(t)) t = t.replace(/\./g, ''); const x = parseFloat(t.replace(',', '.')); return isFinite(x) ? x : null; };
+const noCampo = v => typeof v === 'number' ? String(v).replace('.', ',') : v ?? '';   // número guardado -> como se escreve no campo
 const fq = v => (+v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
 const sem = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -384,13 +386,20 @@ let MAT = [], COD = [], MOV = [], PES = [], FUNC = [], PAVS = [];
 let SALDO = {};
 let TAB = 'estoque';
 const F = { busca: '', cat: '', so: '', tipo: '', quem: '', mbusca: '' };
-let ULT = null;   // última pessoa que recebeu (para entregar vários itens em sequência)
 
 /* ---------------- quem pode o quê (o banco confere de novo) ---------------- */
 const estoque = () => NV && ['admin', 'engenharia', 'almoxarifado'].includes(NV.perfil);
 const edita = () => NV && ['admin', 'engenharia'].includes(NV.perfil);
 const nomeDe = e => NV && NV.pessoas ? NV.pessoas.nome(e) : String(e || 'alguém').split('@')[0];
-const erroMsg = e => String((e && (e.message || e.error_description)) || e).replace(/^.*?:\s*(?=Saldo|O código|Informe|Diga|O ajuste)/, '');
+const erroMsg = e => String((e && (e.message || e.error_description)) || e).replace(/^.*?:\s*(?=Saldo|O código|Informe|Diga|O ajuste|Não dá|Só saíram|Este registro)/, '').replace(/^.*(Failed to fetch|NetworkError|Load failed).*$/i, 'sem internet. Tente de novo: não grava em dobro.');
+// grava uma vez só: o número (id) nasce com o formulário. Se a resposta se perdeu no caminho, confere se o registro
+// já entrou antes de dizer que falhou, e devolve o que está gravado
+async function gravarUma(tab, row) {
+  const { data, error } = await sb.from(tab).insert(row).select().single(); if (!error) return data;
+  const ja = await sb.from(tab).select('*').eq('id', row.id).maybeSingle(); if (ja.data) return ja.data;
+  throw error;
+}
+const JA_ENTROU = 'O registro anterior já tinha entrado, com ';   // a pessoa mudou a quantidade entre uma tentativa e outra
 
 /* ---------------- contas ---------------- */
 function contar() { SALDO = {}; for (const m of MOV) SALDO[m.material] = (SALDO[m.material] || 0) + (ENTRA(m.tipo) ? +m.qtd : -m.qtd); }
@@ -418,14 +427,15 @@ function recentes() { const vis = new Set(), r = []; for (const m of MOV) { if (
 async function carregar() {
   const [lo, lm, lc, lv, lp, lf, lpv] = await Promise.all([
     NV.obras.obter(OBRA),
-    sb.from('alm_materiais').select('*').eq('obra', OBRA).order('nome'),
-    sb.from('alm_codigos').select('*').eq('obra', OBRA),
-    sb.from('alm_movs').select('*').eq('obra', OBRA).order('em', { ascending: false }),
-    sb.from('alm_pessoas').select('*').eq('obra', OBRA).order('nome'),
-    sb.from('pend_funcionarios').select('id,obra,nome,cargos,equipe,ativo').order('nome'),
+    NV.todas(() => sb.from('alm_materiais').select('*').eq('obra', OBRA).order('nome').order('id')),
+    NV.todas(() => sb.from('alm_codigos').select('*').eq('obra', OBRA).order('id')),
+    NV.todas(() => sb.from('alm_movs').select('*').eq('obra', OBRA).order('em', { ascending: false }).order('id')),
+    NV.todas(() => sb.from('alm_pessoas').select('*').eq('obra', OBRA).order('nome').order('id')),
+    NV.todas(() => sb.from('pend_funcionarios').select('id,obra,nome,cargos,equipe,ativo').order('nome').order('id')),
     sb.from('pend_config').select('pavimentos').eq('obra', OBRA).maybeSingle()
   ]);
   if (lm.error) { const e = new Error(lm.error.message); e.banco = /alm_materiais|relation|schema cache/i.test(lm.error.message || ''); throw e; }
+  for (const r of [lc, lv, lp, lf]) if (r.error) throw r.error;   // leitura pela metade mostraria saldo errado
   if (!lo) { const e = new Error('obra não encontrada'); e.naoTem = true; throw e; }
   OBRA_NOME = lo.nome; MAT = lm.data || []; COD = lc.data || []; MOV = lv.data || []; PES = lp.data || [];
   FUNC = (lf.data || []).filter(f => f.ativo !== false && (!f.obra || f.obra === OBRA));
@@ -525,9 +535,10 @@ function movHtml(m, naFicha) {
 function ligarMovs(B) {
   B.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
     const m = MOV.find(x => x.id === b.dataset.del); if (!m) return; const mt = matDe(m.material);
+    if (mt && ENTRA(m.tipo) && saldo(mt) - m.qtd < 0) { toast('Não dá para desfazer: parte deste material já saiu e o saldo ficaria negativo. Desfaça antes as saídas, ou use Contagem para acertar.', 8000); return; }
     if (!confirm('Desfazer ' + TIPOS[m.tipo].toLowerCase() + ' de ' + qt(Math.abs(m.qtd), mt) + ' (' + (mt ? mt.nome : '') + ')? O saldo volta como estava.')) return;
     const { error, data } = await sb.from('alm_movs').delete().eq('id', m.id).select('id');
-    if (error || !(data || []).length) { toast('Não foi possível desfazer' + (error ? ': ' + erroMsg(error) : ' (só quem registrou, no mesmo dia, ou a Engenharia).'), 6000); return; }
+    if (error || !(data || []).length) { toast('Não foi possível desfazer' + (error ? ': ' + erroMsg(error) : ' (só quem registrou, no mesmo dia, ou a Engenharia).'), 6000); await recarregar(); return; }
     toast('Movimento desfeito.'); await recarregar(); });
   B.querySelectorAll('[data-foto]').forEach(b => b.onclick = async () => { try { $('viewerImg').src = await NV.blobUrl(b.dataset.foto); $('viewer').hidden = false; } catch (e) { toast('Não foi possível abrir a foto.'); } });
 }
@@ -576,7 +587,7 @@ function camposMaterial(p) {
   return `<div class="fld"><label for="maN">Material <span class="req">*</span></label><input id="maN" placeholder="Ex.: Caixa elétrica 4x2 amarela" value="${esc(p.nome || '')}"></div>
     <div class="g2"><div class="fld"><label for="maU">Unidade</label><input id="maU" list="maUl" value="${esc(p.unidade || 'un')}"><datalist id="maUl">${UNIDADES.map(u => `<option value="${esc(u)}">`).join('')}</datalist></div>
       <div class="fld"><label for="maC">Categoria</label><input id="maC" list="maCl" placeholder="Elétrica" value="${esc(p.categoria || '')}"><datalist id="maCl">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
-      <div class="fld"><label for="maM">Estoque mínimo</label><input id="maM" inputmode="decimal" placeholder="Avisa abaixo disso" value="${esc(p.minimo ?? '')}"></div>
+      <div class="fld"><label for="maM">Estoque mínimo</label><input id="maM" inputmode="decimal" placeholder="Avisa abaixo disso" value="${esc(noCampo(p.minimo))}"></div>
       <div class="fld"><label for="maP">Prateleira / posição</label><input id="maP" placeholder="Ex.: Estante 2, B3" value="${esc(p.posicao || '')}"></div></div>`;
 }
 const lerMaterial = () => ({ nome: $('maN').value.trim(), unidade: $('maU').value.trim() || 'un', categoria: $('maC').value.trim() || null, minimo: $('maM').value.trim() === '' ? null : num($('maM').value), posicao: $('maP').value.trim() || null });
@@ -597,7 +608,7 @@ function formMaterial(id) {
 function formReceber(matId, pre) {
   const f = Object.assign({ mat: matId || null, novo: false, np: {}, busca: '', barra: '', fator: 1, qtd: '', fornecedor: '', nf: '', lote: '', validade: '', obs: '' }, pre || {});
   if (!f.mat && f.barra && !acharCodigo(f.barra)) f.novo = true;
-  let foto = null;
+  let foto = null; const ids = { mat: uuid(), cod: uuid(), mov: uuid() };
   const desenhar = () => {
     const m = f.mat ? matDe(f.mat) : null;
     const lista = !m && !f.novo ? MAT.filter(x => x.ativo !== false && (!f.busca || sem(x.nome + ' ' + x.codigo + ' ' + (x.categoria || '')).includes(sem(f.busca)))).slice(0, 14) : [];
@@ -610,8 +621,8 @@ function formReceber(matId, pre) {
             <div class="opts" id="rOpts">${lista.map(x => `<button type="button" class="opt" data-pick="${esc(x.id)}">${esc(x.nome)}<small>${esc(x.codigo)}</small></button>`).join('')}</div>
             <button type="button" class="btn ghost" id="rNovo" style="justify-self:start">+ Material novo (primeira vez que chega)</button></div>`}
       <div class="fld"><label for="rBar">Código de barras da embalagem (se tiver)</label><div style="display:flex;gap:8px"><input id="rBar" inputmode="numeric" placeholder="Ex.: 7891234567895" value="${esc(f.barra)}"><button class="btn ghost" type="button" id="rLer">Ler</button></div>
-        ${f.barra && acharCodigo(f.barra) && (!m || acharCodigo(f.barra).m.id !== m.id) ? `<div class="aviso2 bad">Este código já está ligado a <b>${esc(acharCodigo(f.barra).m.nome)}</b>.</div>` : f.barra && !(m && acharCodigo(f.barra)) ? `<div class="g2"><div class="fld"><label for="rFat">Cada leitura deste código conta</label><input id="rFat" inputmode="decimal" value="${esc(f.fator)}"></div></div><span class="muted">1 se o código está na unidade; 50 se está na caixa fechada com 50.</span>` : '<span class="muted">Fica ligado ao material: depois, ler este código já abre a entrega. Sem código de barras, use o QR Code da etiqueta.</span>'}</div>
-      <div class="fld"><span class="l">Quantidade recebida <span class="req">*</span></span><div class="qtd"><button type="button" id="rMenos" aria-label="Menos">−</button><input id="rQ" inputmode="decimal" value="${esc(f.qtd)}" aria-label="Quantidade"><button type="button" id="rMais" aria-label="Mais">+</button><span>${esc(m ? m.unidade : (f.np.unidade || 'un'))}</span></div></div>
+        ${f.barra && acharCodigo(f.barra) && (!m || acharCodigo(f.barra).m.id !== m.id) ? `<div class="aviso2 bad">Este código já está ligado a <b>${esc(acharCodigo(f.barra).m.nome)}</b>.</div>` : f.barra && !(m && acharCodigo(f.barra)) ? `<div class="g2"><div class="fld"><label for="rFat">Cada leitura deste código conta</label><input id="rFat" inputmode="decimal" value="${esc(noCampo(f.fator))}"></div></div><span class="muted">1 se o código está na unidade; 50 se está na caixa fechada com 50.</span>` : '<span class="muted">Fica ligado ao material: depois, ler este código já abre a entrega. Sem código de barras, use o QR Code da etiqueta.</span>'}</div>
+      <div class="fld"><span class="l">Quantidade recebida <span class="req">*</span></span><div class="qtd"><button type="button" id="rMenos" aria-label="Menos">−</button><input id="rQ" inputmode="decimal" value="${esc(noCampo(f.qtd))}" aria-label="Quantidade"><button type="button" id="rMais" aria-label="Mais">+</button><span>${esc(m ? m.unidade : (f.np.unidade || 'un'))}</span></div></div>
       <div class="g2"><div class="fld"><label for="rFo">Fornecedor</label><input id="rFo" list="rFol" placeholder="${esc(ultForn)}" value="${esc(f.fornecedor)}"><datalist id="rFol">${forns.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
         <div class="fld"><label for="rNf">Nota fiscal</label><input id="rNf" inputmode="numeric" value="${esc(f.nf)}"></div></div>
       <details class="mais"${f.lote || f.validade || f.obs || foto ? ' open' : ''}><summary>Lote, validade, foto e observação</summary><div class="g2">
@@ -633,7 +644,7 @@ function formReceber(matId, pre) {
     $('rBar').onchange = () => { ler(); const a = acharCodigo(f.barra); if (a && !f.mat && !f.novo) f.mat = a.m.id; re(); };
     $('rMenos').onclick = () => { ler(); f.qtd = Math.max(0, (num(f.qtd) || 0) - 1); re(); };
     $('rMais').onclick = () => { ler(); f.qtd = (num(f.qtd) || 0) + 1; re(); };
-    $('rFoto').onchange = async ev => { const a = ev.target.files && ev.target.files[0]; if (!a) return; ler(); try { const b = await fotoGeoOu(a); if (foto) URL.revokeObjectURL(foto.url); foto = { blob: b, url: URL.createObjectURL(b) }; } catch (e) { toast('Não foi possível usar a foto.'); } re(); };
+    $('rFoto').onchange = async ev => { const a = ev.target.files && ev.target.files[0]; if (!a) return; ler(); try { const b = await fotoGeoOu(a); if (foto) URL.revokeObjectURL(foto.url); foto = { id: uuid(), blob: b, url: URL.createObjectURL(b) }; } catch (e) { toast('Não foi possível usar a foto.'); } re(); };
     $('rOk').onclick = salvar;
   };
   const ler = () => {
@@ -653,16 +664,15 @@ function formReceber(matId, pre) {
     $('rOk').disabled = true;
     try {
       let mid = f.mat, novoMat = null;
-      if (f.novo) { const r = await sb.from('alm_materiais').insert(Object.assign({ id: uuid(), obra: OBRA }, f.np)).select().single(); if (r.error) throw r.error; novoMat = r.data; mid = r.data.id; }
-      if (f.barra && !a) { const r = await sb.from('alm_codigos').insert({ id: uuid(), obra: OBRA, material: mid, codigo: f.barra, fator: f.fator || 1 }); if (r.error) throw r.error; }
-      let caminho = null; const id = uuid();
-      if (foto) { caminho = 'almoxarifado/' + OBRA + '/' + id + '.jpg'; const { error } = await sb.storage.from('arquivos').upload(caminho, foto.blob, { contentType: 'image/jpeg', upsert: false }); if (error) throw error; }
-      const r = await sb.from('alm_movs').insert({ id, obra: OBRA, material: mid, tipo: 'entrada', qtd: q, fornecedor: f.fornecedor || null, nf: f.nf || null, lote: f.lote || null, validade: f.validade || null, foto: caminho, obs: f.obs || null });
-      if (r.error) throw r.error;
+      if (f.novo) { novoMat = await gravarUma('alm_materiais', Object.assign({ id: ids.mat, obra: OBRA }, f.np)); mid = novoMat.id; }
+      if (f.barra && !a) await gravarUma('alm_codigos', { id: ids.cod, obra: OBRA, material: mid, codigo: f.barra, fator: f.fator || 1 });
+      let caminho = null; const id = ids.mov;
+      if (foto) { caminho = 'almoxarifado/' + OBRA + '/' + foto.id + '.jpg'; const { error } = await sb.storage.from('arquivos').upload(caminho, foto.blob, { contentType: 'image/jpeg', upsert: false }); if (error && !/exist|duplicate/i.test(error.message || '')) throw error; }
+      const salvo = await gravarUma('alm_movs', { id, obra: OBRA, material: mid, tipo: 'entrada', qtd: q, fornecedor: f.fornecedor || null, nf: f.nf || null, lote: f.lote || null, validade: f.validade || null, foto: caminho, obs: f.obs || null });
       if (foto) URL.revokeObjectURL(foto.url);
       delete $('ovl').dataset.form; await carregar(); render();
-      const m = matDe(mid);
-      openSheet('Recebido ✓', `<div class="palinfo"><b>${esc(m.codigo)} · ${esc(m.nome)}</b><span>Entrou: <b>${esc(qt(q, m))}</b> · saldo agora <b>${esc(qt(saldo(m), m))}</b></span></div>
+      const m = matDe(mid); if (+salvo.qtd !== q) toast(JA_ENTROU + qt(salvo.qtd, m) + '. Se mudou, desfaça e registre de novo.', 9000);
+      openSheet('Recebido ✓', `<div class="palinfo"><b>${esc(m.codigo)} · ${esc(m.nome)}</b><span>Entrou: <b>${esc(qt(salvo.qtd, m))}</b> · saldo agora <b>${esc(qt(saldo(m), m))}</b></span></div>
         <div class="qrbox"><div class="qr" id="okQr"></div><div style="display:grid;gap:4px"><span class="cod">${esc(m.codigo)}</span><span class="muted">${novoMat ? 'Material novo: imprima a etiqueta e cole na prateleira onde ele vai ficar.' : 'A etiqueta deste material já foi impressa antes? Se não, imprima agora.'}</span></div></div>`,
         `<button class="btn ghost" type="button" id="okOutro">Receber outro</button><button class="btn ghost" type="button" id="okFicha">Ver material</button><button class="btn" type="button" id="okEtq">Imprimir etiqueta</button>`);
       qrLib().then(qq => { if ($('okQr')) $('okQr').innerHTML = qrSvg(qq, linkDe(m)); }).catch(() => {});
@@ -697,16 +707,16 @@ function ligarQuem(f, re, ler) {
   ligarChips();
   if ($('qBusca')) $('qBusca').oninput = e => { f.qb = e.target.value; $('qOpts').innerHTML = chipsQuem(f.qb); ligarChips(); };
   if ($('qTroca')) $('qTroca').onclick = () => { ler(); f.quem = null; re(); };
-  if ($('qNova')) $('qNova').onclick = () => { ler(); f.nova = { nome: f.qb || '', empresa: '' }; re(); };
+  if ($('qNova')) $('qNova').onclick = () => { ler(); f.nova = { id: uuid(), nome: f.qb || '', empresa: '' }; re(); };
   if ($('qVolta')) $('qVolta').onclick = () => { ler(); f.nova = null; re(); };
 }
-function lerNova(f) { if (f.nova && $('qNome')) f.nova = { nome: $('qNome').value.trim(), empresa: $('qEmp').value.trim() }; }
+function lerNova(f) { if (f.nova && $('qNome')) f.nova = { id: f.nova.id, nome: $('qNome').value.trim(), empresa: $('qEmp').value.trim() }; }
 // grava a pessoa nova (se for o caso) e devolve os campos de quem do movimento
 async function quemDoMov(f) {
   if (f.nova && f.nova.nome) {
     const ja = PES.find(p => sem(p.nome) === sem(f.nova.nome) && sem(p.empresa) === sem(f.nova.empresa));
     if (ja) f.quem = 'p:' + ja.id;
-    else { const r = await sb.from('alm_pessoas').insert({ id: uuid(), obra: OBRA, nome: f.nova.nome, empresa: f.nova.empresa || null }).select().single(); if (r.error) throw r.error; PES.push(r.data); f.quem = 'p:' + r.data.id; }
+    else { const p = await gravarUma('alm_pessoas', { id: f.nova.id, obra: OBRA, nome: f.nova.nome, empresa: f.nova.empresa || null }); PES.push(p); f.quem = 'p:' + p.id; }
     f.nova = null;
   }
   if (!f.quem) return {};
@@ -716,7 +726,7 @@ async function quemDoMov(f) {
 }
 function formSaida(matId, pre) {
   const m = matDe(matId); if (!m) return;
-  const f = Object.assign({ quem: ULT, qb: '', nova: null, qtd: '', pav: '', local: '', obs: '' }, pre || {});
+  const f = Object.assign({ id: uuid(), quem: null, qb: '', nova: null, qtd: '', pav: '', local: '', obs: '' }, pre || {});
   if (f.qtd === '' || f.qtd == null) f.qtd = 1;
   const avisoQ = () => { const s = saldo(m), q = num(f.qtd);
     return q > s ? `<div class="aviso2 bad">Só há ${esc(qt(s, m))} em estoque.</div>` : q && m.minimo != null && s - q < +m.minimo ? `<span class="muted" style="color:var(--warn)">Depois desta entrega fica abaixo do mínimo (${esc(qt(s - q, m))}).</span>` : ''; };
@@ -725,7 +735,7 @@ function formSaida(matId, pre) {
     openSheet('Entregar', `
       <div class="palinfo"><b>${esc(m.codigo)} · ${esc(m.nome)}</b><span>Em estoque: <b>${esc(qt(s, m))}</b>${m.posicao ? ' · prateleira ' + esc(m.posicao) : ''}</span></div>
       ${seletorQuem(f, false)}
-      <div class="fld"><span class="l">Quantidade <span class="req">*</span></span><div class="qtd"><button type="button" id="sMenos" aria-label="Menos">−</button><input id="sQ" inputmode="decimal" value="${esc(f.qtd)}" aria-label="Quantidade"><button type="button" id="sMais" aria-label="Mais">+</button><span>${esc(m.unidade)}</span></div>
+      <div class="fld"><span class="l">Quantidade <span class="req">*</span></span><div class="qtd"><button type="button" id="sMenos" aria-label="Menos">−</button><input id="sQ" inputmode="decimal" value="${esc(noCampo(f.qtd))}" aria-label="Quantidade"><button type="button" id="sMais" aria-label="Mais">+</button><span>${esc(m.unidade)}</span></div>
         <div id="sAv">${avisoQ()}</div></div>
       <div class="fld"><span class="l">Para onde (opcional)</span>${PAVS.length ? `<div class="opts">${PAVS.map(p => `<button type="button" class="opt" data-pav="${esc(p)}" aria-pressed="${f.pav === p}">${esc(p)}</button>`).join('')}</div>` : ''}
         <input id="sLoc" placeholder="Apartamento, área ou serviço (ex.: 402, garagem)" value="${esc(f.local)}"></div>
@@ -746,14 +756,14 @@ function formSaida(matId, pre) {
       $('sOk').disabled = true;
       try {
         const quem = await quemDoMov(f);
-        const { error } = await sb.from('alm_movs').insert(Object.assign({ id: uuid(), obra: OBRA, material: m.id, tipo: 'saida', qtd: q2, pavimento: f.pav || null, local: f.local || null, obs: f.obs || null }, quem));
-        if (error) throw error;
-        ULT = f.quem; delete $('ovl').dataset.form; await carregar(); render();
-        const c = candDe(f.quem), nome = c ? c.nome : quem.pessoa_nome;
-        openSheet('Entregue ✓', `<div class="palinfo"><b>${esc(qt(q2, m))} · ${esc(m.nome)}</b><span>Para <b>${esc(nome)}</b>${c && c.info ? ' (' + esc(c.info) + ')' : ''}${f.pav || f.local ? ' · ' + esc([f.pav, f.local].filter(Boolean).join(' · ')) : ''}</span><span>Ficou em estoque: <b>${esc(qt(saldo(m), m))}</b></span></div>
+        const salvo = await gravarUma('alm_movs', Object.assign({ id: f.id, obra: OBRA, material: m.id, tipo: 'saida', qtd: q2, pavimento: f.pav || null, local: f.local || null, obs: f.obs || null }, quem));
+        if (+salvo.qtd !== q2) toast(JA_ENTROU + qt(salvo.qtd, m) + '. Se mudou, desfaça e registre de novo.', 9000);
+        delete $('ovl').dataset.form; await carregar(); render();
+        const c = candDe(f.quem), nome = salvo.pessoa_nome || (c && c.nome);
+        openSheet('Entregue ✓', `<div class="palinfo"><b>${esc(qt(salvo.qtd, m))} · ${esc(m.nome)}</b><span>Para <b>${esc(nome)}</b>${c && c.info ? ' (' + esc(c.info) + ')' : ''}${f.pav || f.local ? ' · ' + esc([f.pav, f.local].filter(Boolean).join(' · ')) : ''}</span><span>Ficou em estoque: <b>${esc(qt(saldo(m), m))}</b></span></div>
           ${baixo(m) ? `<div class="aviso2 bad"><b>${esc(m.nome)}</b> ficou abaixo do mínimo (${esc(qt(m.minimo, m))}). Avise a compra.</div>` : ''}`,
           `<button class="btn ghost" type="button" id="okFim">Concluir</button><button class="btn" type="button" id="okMais">Ler outro item para ${esc(String(nome).split(' ')[0])}</button>`);
-        $('okFim').onclick = () => { ULT = null; closeSheet(); };
+        $('okFim').onclick = closeSheet;
         $('okMais').onclick = () => { closeSheet(); lerEEntregar(f.quem); };
       } catch (e) { console.error(e); $('sOk').disabled = false; erro('Não foi possível: ' + erroMsg(e)); }
     };
@@ -765,9 +775,9 @@ function formSaida(matId, pre) {
 /* ---------------- Devolução, perda e contagem ---------------- */
 function formMov(matId, tipo) {
   const m = matDe(matId); if (!m) return;
-  const f = { quem: null, qb: '', nova: null, qtd: '', obs: '', cont: '' };
+  const f = { id: uuid(), quem: null, qb: '', nova: null, qtd: '', obs: '', cont: '' };
   const difTxt = () => { if (f.cont === '' || num(f.cont) == null) return ''; const dif = Math.round((num(f.cont) - saldo(m)) * 1000) / 1000;
-    return dif === 0 ? 'Bate com o sistema.' : '<b style="color:var(--warn)">Diferença: ' + (dif > 0 ? '+' : '−') + esc(qt(Math.abs(dif), m)) + '</b> (o saldo passa a ser ' + esc(qt(num(f.cont), m)) + ')'; };
+    return dif === 0 ? 'Bate com o sistema.' : '<b style="color:var(--warn)">Diferença: ' + (dif > 0 ? '+' : '−') + esc(qt(Math.abs(dif), m)) + '</b> (o saldo passa a ser ' + esc(qt(num(f.cont), m)) + '; se alguém entregar agora, a diferença é refeita ao salvar)'; };
   const titulo = { devolucao: 'Devolução ao estoque', perda: 'Registrar perda', ajuste: 'Contagem (inventário)' }[tipo];
   const desenhar = () => {
     const s = saldo(m);
@@ -776,7 +786,7 @@ function formMov(matId, tipo) {
       ${tipo === 'devolucao' ? seletorQuem(f, true) : ''}
       ${tipo === 'ajuste' ? `<div class="fld"><label for="cQ">Quanto tem na prateleira agora? <span class="req">*</span></label><div class="qtd"><input id="cQ" inputmode="decimal" value="${esc(f.cont)}"><span>${esc(m.unidade)}</span></div>
           <span class="muted" id="cDif">${difTxt()}</span></div>`
-        : `<div class="fld"><span class="l">Quantidade <span class="req">*</span></span><div class="qtd"><button type="button" id="mMenos" aria-label="Menos">−</button><input id="mQ" inputmode="decimal" value="${esc(f.qtd)}"><button type="button" id="mMais" aria-label="Mais">+</button><span>${esc(m.unidade)}</span></div></div>`}
+        : `<div class="fld"><span class="l">Quantidade <span class="req">*</span></span><div class="qtd"><button type="button" id="mMenos" aria-label="Menos">−</button><input id="mQ" inputmode="decimal" value="${esc(noCampo(f.qtd))}"><button type="button" id="mMais" aria-label="Mais">+</button><span>${esc(m.unidade)}</span></div></div>`}
       <div class="fld"><label for="mObs">${tipo === 'perda' ? 'O que aconteceu <span class="req">*</span>' : 'Observação (opcional)'}</label><input id="mObs" value="${esc(f.obs)}" placeholder="${tipo === 'perda' ? 'Ex.: caiu e quebrou; molhou na chuva' : tipo === 'ajuste' ? 'Ex.: inventário de novembro' : ''}"></div>`,
       `<span class="msg" id="mMsg"></span><button class="btn${tipo === 'perda' ? ' danger' : ''}" type="button" id="mOk">${{ devolucao: 'Registrar devolução', perda: 'Registrar perda', ajuste: 'Salvar contagem' }[tipo]}</button>`, true);
     const re = () => { const y = $('ovlB').scrollTop; desenhar(); $('ovlB').scrollTop = y; };
@@ -786,17 +796,20 @@ function formMov(matId, tipo) {
     $('mOk').onclick = async () => {
       ler(); const erro = t => { $('mMsg').className = 'msg err'; $('mMsg').textContent = t; };
       let q = num(f.qtd);
-      if (tipo === 'ajuste') { if (f.cont === '' || num(f.cont) == null || num(f.cont) < 0) return erro('Informe quanto tem na prateleira.'); q = Math.round((num(f.cont) - saldo(m)) * 1000) / 1000; if (!q) { closeSheet(); toast('Contagem confere com o sistema.'); return; } }
+      if (tipo === 'ajuste') { if (f.cont === '' || num(f.cont) == null || num(f.cont) < 0) return erro('Informe quanto tem na prateleira.'); q = num(f.cont); }
       else if (!q || q <= 0) return erro('Informe a quantidade.');
       if (tipo === 'perda' && !f.obs) return erro('Diga o que aconteceu.');
       if (tipo === 'perda' && q > saldo(m)) return erro('Só há ' + qt(saldo(m), m) + ' em estoque.');
       $('mOk').disabled = true;
       try {
         const quem = tipo === 'devolucao' ? await quemDoMov(f) : {};
-        const { error } = await sb.from('alm_movs').insert(Object.assign({ id: uuid(), obra: OBRA, material: m.id, tipo, qtd: q, obs: f.obs || null }, quem));
-        if (error) throw error;
-        delete $('ovl').dataset.form; await carregar(); render(); fichaMat(m.id);
-        toast(tipo === 'ajuste' ? 'Contagem salva: saldo ' + qt(saldo(m), m) + '.' : TIPOS[tipo] + ' registrada: ' + qt(q, m) + '.', 5000);
+        const row = Object.assign({ id: f.id, obra: OBRA, material: m.id, tipo, obs: f.obs || null }, quem); let salvo = null;
+        // contagem: vai o que foi contado; o banco calcula a diferença na hora (outro aparelho pode ter entregado) e não grava nada se bater
+        if (tipo === 'ajuste') { const { error } = await sb.from('alm_movs').insert(Object.assign(row, { contado: q })); if (error) throw error; }
+        else salvo = await gravarUma('alm_movs', Object.assign(row, { qtd: q }));
+        delete $('ovl').dataset.form; await carregar(); render(); fichaMat(m.id); const aj = MOV.find(x => x.id === f.id);
+        toast(tipo === 'ajuste' ? (aj ? 'Contagem salva: ' + (aj.qtd > 0 ? 'sobraram ' : 'faltavam ') + qt(Math.abs(aj.qtd), m) + '. Saldo ' + qt(saldo(m), m) + '.' : 'Contagem confere com o sistema.')
+          : +salvo.qtd !== q ? JA_ENTROU + qt(salvo.qtd, m) + '. Se mudou, desfaça e registre de novo.' : TIPOS[tipo] + ' registrada: ' + qt(q, m) + '.', 6000);
       } catch (e) { $('mOk').disabled = false; erro('Não foi possível: ' + erroMsg(e)); }
     };
   };
@@ -814,7 +827,7 @@ function listaPessoas() {
   if ($('pNova')) $('pNova').onclick = () => formPessoa(null);
 }
 function formPessoa(id) {
-  const p = id ? pesDe(id) : null;
+  const p = id ? pesDe(id) : null, novoId = uuid();
   openSheet(p ? 'Editar pessoa' : 'Pessoa nova', `<div class="g2"><div class="fld"><label for="peN">Nome <span class="req">*</span></label><input id="peN" value="${esc(p ? p.nome : '')}"></div>
     <div class="fld"><label for="peE">Empresa / empreiteira</label><input id="peE" list="peEl" value="${esc(p ? p.empresa || '' : '')}"><datalist id="peEl">${[...new Set(PES.map(x => x.empresa).filter(Boolean))].map(e => `<option value="${esc(e)}">`).join('')}</datalist></div>
     <div class="fld"><label for="peT">Telefone</label><input id="peT" inputmode="tel" value="${esc(p ? p.telefone || '' : '')}"></div></div>
@@ -822,8 +835,8 @@ function formPessoa(id) {
     '<span class="msg" id="peMsg"></span><button class="btn" type="button" id="peOk">Salvar</button>', true);
   $('peOk').onclick = async () => { const row = { nome: $('peN').value.trim(), empresa: $('peE').value.trim() || null, telefone: $('peT').value.trim() || null }; if ($('peA')) row.ativo = !$('peA').checked;
     if (!row.nome) { $('peMsg').className = 'msg err'; $('peMsg').textContent = 'Escreva o nome.'; return; }
-    const r = p ? await sb.from('alm_pessoas').update(row).eq('id', p.id) : await sb.from('alm_pessoas').insert(Object.assign({ id: uuid(), obra: OBRA }, row));
-    if (r.error) { $('peMsg').className = 'msg err'; $('peMsg').textContent = erroMsg(r.error); return; }
+    try { if (p) { const { error } = await sb.from('alm_pessoas').update(row).eq('id', p.id); if (error) throw error; } else await gravarUma('alm_pessoas', Object.assign({ id: novoId, obra: OBRA }, row)); }
+    catch (e) { $('peMsg').className = 'msg err'; $('peMsg').textContent = erroMsg(e); return; }
     delete $('ovl').dataset.form; await carregar(); listaPessoas(); };
 }
 
@@ -966,7 +979,7 @@ function resolver(t) {
 }
 // botão principal: lê e abre a entrega (ou o recebimento, se o código ainda não existe)
 async function lerEEntregar(quem) {
-  const c = await lerCodigo(); if (!c) { if (quem) ULT = quem; return; }
+  const c = await lerCodigo(); if (!c) return;
   abrirCodigo(c, quem);
 }
 function abrirCodigo(c, quem) {
@@ -977,7 +990,7 @@ function abrirCodigo(c, quem) {
     if (!estoque()) { fichaMat(r.m.id); return; }
     if (r.m.ativo === false) toast(r.m.nome + ' está marcado como "não uso mais".');
     if (saldo(r.m) <= 0) { toast(r.m.nome + ' está sem saldo. Registre o recebimento.', 6000); formReceber(r.m.id, {}); return; }
-    formSaida(r.m.id, { quem: quem || ULT, qtd: r.fator || 1 }); return;
+    formSaida(r.m.id, { quem: quem || null, qtd: r.fator || 1 }); return;
   }
   // código de barras que ainda não está ligado a nenhum material
   openSheet('Código não cadastrado', `<p style="margin:0">O código <b>${esc(r.desconhecido)}</b> ainda não está ligado a nenhum material.</p>

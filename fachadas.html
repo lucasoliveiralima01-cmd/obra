@@ -281,7 +281,9 @@ const aplById = id => S.apl.find(a => a.id === id) || null;
 const camsOrd = () => S.cam.slice().sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
 const proxima = c => { const L = camsOrd(); const i = L.findIndex(x => x.id === c.id); return i >= 0 ? L[i + 1] || null : null; };
 const curaDe = c => Math.max(0, +((c && c.cura) || 0));
-const libera = a => addDays(a.data, curaDe(camById(a.camada)));
+// a cura que valia quando a aplicação foi registrada: mudar o prazo da camada vale para as próximas (camada.curas guarda os prazos antigos e até quando valeram)
+function curaApl(a) { const c = camById(a.camada), h = ((c && c.curas) || []).find(x => x.ate > (a.criado || '')); return h ? Math.max(0, +h.cura || 0) : curaDe(c); }
+const libera = a => addDays(a.data, curaApl(a));
 function estado(a, ref) {
   ref = ref || S.ref; const lib = libera(a);
   if (a.data > ref) return { st: 'fut', lib };
@@ -351,9 +353,18 @@ const visiveis = fid => S.apl.filter(a => a.fachada === fid && a.data <= S.ref &
 /* ======================= dados (nuvem) ======================= */
 let VER = 0; let CACHE = {};
 function mudou() { VER++; CACHE = {}; }
+// leitura que falhou na abertura: só para ver, com aviso. Gravar por cima do que não foi lido apagaria os dados
+const FALTA = new Set();
+function travar() {
+  const f = FALTA.size > 0; if (f === !!S.semLer) return; if (f) S.leitor = S.ro; S.semLer = f; S.ro = f || S.leitor;
+  let b = $('semLer'); if (!b) { b = document.createElement('div'); b.id = 'semLer'; b.setAttribute('role', 'alert'); b.style.cssText = 'position:sticky;top:0;z-index:40;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center;padding:9px 12px;background:var(--warn-soft,#fdf3dc);border-bottom:2px solid var(--warn,#b7791f);color:var(--ink);font-size:.92rem;text-align:center'; document.body.prepend(b);
+    b.innerHTML = '<span><b>Os dados desta obra não carregaram por completo.</b> Não dá para editar até eles abrirem.</span><button class="btn sm" type="button">Tentar de novo</button>'; b.querySelector('button').onclick = () => location.reload(); }
+  b.style.display = f ? 'flex' : 'none'; aplicarRO();
+}
 function ouvir(col, fn) {
   return new Promise(res => { let first = true;
-    NV.db.collection(col).onSnapshot(snap => { fn(snap.docs.map(d => d.data())); mudou(); if (first) { first = false; res(); } else depoisDados(); },
+    FALTA.add(col);
+    NV.db.collection(col).onSnapshot(snap => { fn(snap.docs.map(d => d.data())); mudou(); if (FALTA.delete(col) && S.semLer) travar(); if (first) { first = false; res(); } else depoisDados(); },
       () => { if (first) { first = false; res(); } });
     setTimeout(() => { if (first) { first = false; res(); } }, 8000); });
 }
@@ -363,12 +374,35 @@ function erroGravar(e) {
   else toast('Não foi possível salvar agora. Confira a conexão e tente de novo.');
   console.warn(e);
 }
-async function gravar(path, obj) {
+// grava conferindo se outra pessoa salvou o mesmo item depois que ele foi aberto aqui (obj.atualizado é a versão aberta)
+async function gravar(path, obj, forcar) {
+  const [col, id] = path.split('/'); const existe = col === 'config' ? S.cfgAt !== null : (col === 'camadas' ? S.cam : S.apl).some(x => x.id === id);
+  const base = obj.atualizado || (existe ? undefined : null);
   obj = clone(obj); obj.atualizado = new Date().toISOString(); if (NV.usuario) obj.por = NV.usuario.email;
-  try { await NV.db.doc(path).set(obj); return obj; } catch (e) { erroGravar(e); return null; }
+  try { await NV.db.doc(path).set(obj, forcar ? { forcar: true } : { base }); return obj; }
+  catch (e) { if (e && e.code === 'conflito') conflito(path, obj, e); else erroGravar(e); return null; }
+}
+// põe na tela a versão que está no banco (ou tira, se foi excluída)
+function trocarLocal(path, o) {
+  const [col, id] = path.split('/');
+  if (col === 'config') { S.fach = (o && o.fachadas) || []; S.cfgAt = o ? o.atualizado : null; }
+  else { const l = col === 'camadas' ? S.cam : S.apl, i = l.findIndex(x => x.id === id); if (i >= 0) l.splice(i, 1); if (o) l.push(clone(o)); }
+  mudou();
+}
+function conflito(path, minha, e) {
+  const col = path.split('/')[0], n = e.por ? quem(e.por) : 'outra pessoa', hora = e.em ? new Date(e.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+  trocarLocal(path, e.atual); delete $('ovl').dataset.ocupado; if (S.draw && S.draw.aplId) encerrarDesenho(); depoisDados();
+  // a lista de fachadas é uma só: gravar a minha por cima tiraria da obra a fachada que a outra pessoa criou
+  const so = col === 'config';
+  openSheet('Alteração ao mesmo tempo', `<p style="margin-top:0">${{ aplicacoes: 'Esta aplicação', camadas: 'A camada ' + esc(minha.nome || ''), config: 'A lista de fachadas' }[col]} foi ${e.atual ? 'alterada' : 'excluída'} por <b>${esc(n)}</b>${hora ? ' às ' + hora : ''}, enquanto você editava.</p>
+    <p class="muted">A tela já mostra a versão de ${esc(n)}. ${so ? 'Confira e faça a sua mudança de novo.' : 'Você pode manter essa versão ou gravar a sua por cima dela.'}</p>`,
+    (so ? '' : '<button class="btn ghost" id="cfMinha">Gravar a minha por cima</button>') + `<button class="btn" id="cfDele">Manter a de ${esc(n)}</button>`);
+  $('cfDele').onclick = closeSheet;
+  if (!so) $('cfMinha').onclick = async () => { $('cfMinha').disabled = true; const s = await gravar(path, minha, true); if (!s) { const b = $('cfMinha'); if (b) b.disabled = false; return; }
+    closeSheet(); trocarLocal(path, s); depoisDados(); toast('Sua versão foi gravada.'); };
 }
 async function apagar(path) { try { await NV.db.doc(path).delete(); return true; } catch (e) { erroGravar(e); return false; } }
-async function salvarConfig() { return gravar('config/fachadas', { fachadas: S.fach }); }
+async function salvarConfig(lista) { const s = await gravar('config/fachadas', { fachadas: lista, atualizado: S.cfgAt || undefined }); if (s) { S.fach = lista; S.cfgAt = s.atualizado; } return s; }
 
 /* ======================= imagens das fachadas ======================= */
 async function carregarImg(f) {
@@ -892,7 +926,7 @@ function renderSide() { renderAvisos(); renderDetail(); renderLista(); renderRes
 function irPara(a) { if (S.fid !== a.fachada) { S.fid = a.fachada; $('selF').value = S.fid; const f = fachAtual(); if (f) carregarImg(f); fit(); } S.sel = a.id; renderSide(); req(); }
 function renderAvisos() {
   const Q = quebras().filter(q => q.B.data <= S.ref); const box = $('avCard');
-  const hj = S.apl.filter(a => camById(a.camada) && a.data <= S.ref && libera(a) === S.ref && curaDe(camById(a.camada)) > 0);
+  const hj = S.apl.filter(a => camById(a.camada) && a.data <= S.ref && libera(a) === S.ref && curaApl(a) > 0);
   const prox = S.apl.filter(a => { const e = estado(a); return e.st === 'cura' && e.faltam <= 7; }).sort((a, b) => libera(a) < libera(b) ? -1 : 1);
   const P = prontas();
   $('hQueb').hidden = !Q.length; $('hQueb').textContent = Q.length + ' quebra' + (Q.length > 1 ? 's' : '') + ' de cura';
@@ -922,7 +956,7 @@ function renderDetail() {
   const liq = a.area != null && a.areaBruta != null && Math.abs(a.area - a.areaBruta) > 0.05;
   box.hidden = false;
   box.innerHTML = `<div class="fhead"><span class="sw" style="background:${esc(corCam(c))}"></span><div><h3>${esc(c.nome)}</h3><small>${esc(f ? f.nome : '')} · aplicada em ${fmtD(a.data)}</small></div></div>
-    <dl class="kv"><dt>Material</dt><dd>${esc(c.material || '—')}</dd><dt>Tempo de cura</dt><dd>${nDias(curaDe(c))}</dd><dt>Liberação</dt><dd>${fmtD(e.lib)} ${pillDe(a)}</dd>
+    <dl class="kv"><dt>Material</dt><dd>${esc(c.material || '—')}</dd><dt>Tempo de cura</dt><dd>${nDias(curaApl(a))}</dd><dt>Liberação</dt><dd>${fmtD(e.lib)} ${pillDe(a)}</dd>
     <dt>Área</dt><dd class="mono">${f1(areaDe(a))} m²${liq ? ` <span class="muted">(desenhada ${f1(a.areaBruta)} m²; conta só a parede do pano, sem as aberturas)</span>` : ''}</dd>
     ${a.equipe ? `<dt>Equipe</dt><dd>${esc(a.equipe)}</dd>` : ''}${a.obs ? `<dt>Observação</dt><dd>${esc(a.obs)}</dd>` : ''}
     <dt>Registro</dt><dd class="muted">${esc(quem(a.por) || '—')}${a.atualizado ? ' · ' + new Date(a.atualizado).toLocaleDateString('pt-BR') : ''}</dd></dl>${nota}
@@ -964,16 +998,19 @@ function renderResumo() {
     return `<div><div class="l"><b><span class="sw" style="background:${esc(corCam(l.c))}"></span>${esc(l.c.nome)}</b><span>${l.apl ? f0(l.apl) + ' m²' + (tot ? ' · ' + Math.round(pa) + '%' : '') : '—'}${l.apl && l.lib < l.apl - 0.5 ? '<br>' + f0(l.lib) + ' m² liberados' : ''}</span></div>
       <div class="rb" title="Verde: liberado · amarelo: em cura"><i style="width:${pl}%;background:var(--ok)"></i><i style="width:${Math.max(0, pa - pl)}%;background:#e39b1c"></i></div></div>`; }).join('');
 }
+// o que cada cor quer dizer agora; a mesma lista vai para a tela e para a imagem exportada. tipo: '' cor cheia, 'h' riscado, 't' tracejado
+function itensLegenda(todas) {
+  const f = fachAtual(), vis = visiveis(f.id).filter(a => S.modo === 'sit' || a.camada === S.modo), qb = [CORES === 'cura' ? COR_QUEBRA : '#c23b2f', 'quebra de cura', 'h'], cu = ['#888888', 'em cura', 'h'];
+  if (CORES === 'cura') return [[COR_LIB, 'liberada', ''], [COR_CURA, 'em cura (ainda não liberada)', ''], qb];
+  if (CORES === 'data') { const ks = new Map(); vis.slice().sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0).forEach(a => ks.set(a.camada + '|' + a.data, a));
+    const it = [...ks.values()], n = todas ? it.length : 16;
+    return it.slice(0, n).map(a => [corData(a), (S.modo === 'sit' ? camById(a.camada).nome + ' ' : '') + fmtDs(a.data), '']).concat(it.length > n ? [[null, 'e mais ' + (it.length - n) + '…', '']] : it.length ? [] : [[null, 'Nenhuma aplicação', '']], [cu, qb]); }
+  if (S.modo === 'sit') return camsOrd().map(c => [corCam(c), c.nome, '']).concat([cu, qb]);
+  const c = camById(S.modo), nx = c && proxima(c); return [[corCam(c), c ? c.nome : '', ''], cu, [null, 'camadas seguintes' + (nx ? ' (' + nx.nome + '…)' : ''), 't'], qb];
+}
 function renderLegenda() {
   const L = $('legend'); const f = fachAtual(); if (!f || !S.cam.length) { L.hidden = true; return; } L.hidden = false;
-  const vis = visiveis(f.id).filter(a => S.modo === 'sit' || a.camada === S.modo);
-  const qb = `<span><i class="hach" style="background:${CORES === 'cura' ? COR_QUEBRA : '#c23b2f'}"></i>quebra de cura</span>`;
-  if (CORES === 'cura') L.innerHTML = `<span><i style="background:${COR_LIB}"></i>liberada</span><span><i style="background:${COR_CURA}"></i>em cura (ainda não liberada)</span>${qb}`;
-  else if (CORES === 'data') { const ks = new Map(); vis.slice().sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0).forEach(a => ks.set(a.camada + '|' + a.data, a));
-    const it = [...ks.values()]; L.innerHTML = (it.length ? it.slice(0, 16).map(a => `<span><i style="background:${corData(a)}"></i>${S.modo === 'sit' ? esc(camById(a.camada).nome) + ' ' : ''}${fmtDs(a.data)}</span>`).join('') + (it.length > 16 ? `<span>e mais ${it.length - 16}…</span>` : '') : '<span>Nenhuma aplicação</span>')
-      + '<span><i class="hach" style="background:#888"></i>em cura</span>' + qb; }
-  else if (S.modo === 'sit') L.innerHTML = camsOrd().map(c => `<span><i style="background:${esc(corCam(c))}"></i>${esc(c.nome)}</span>`).join('') + '<span><i class="hach" style="background:#888"></i>em cura</span>' + qb;
-  else { const c = camById(S.modo); const nx = c && proxima(c); L.innerHTML = `<span><i style="background:${esc(corCam(c))}"></i>${esc(c.nome)}</span><span><i class="hach" style="background:#888"></i>em cura</span><span><i style="background:none;border:1px dashed #555"></i>camadas seguintes${nx ? ' (' + esc(nx.nome) + '…)' : ''}</span>` + qb; }
+  L.innerHTML = itensLegenda().map(([cor, t, tipo]) => `<span>${tipo === 't' ? '<i style="background:none;border:1px dashed #555"></i>' : cor ? `<i ${tipo ? 'class="hach" ' : ''}style="background:${esc(cor)}"></i>` : ''}${esc(t)}</span>`).join('');
 }
 function renderSelects() {
   const sf = $('selF'); sf.innerHTML = S.fach.map(f => `<option value="${esc(f.id)}">${esc(f.nome)}</option>`).join(''); if (S.fid) sf.value = S.fid;
@@ -994,7 +1031,7 @@ function depoisDados() {
   const f = fachAtual(); if (f && !IMG.has(f.id)) carregarImg(f);
   renderSelects(); renderVazio(); renderSide(); if (f && fitted !== f.id) fit(); req();
 }
-function aplicarRO() { ['bCam', 'bGerar', 'bImgF', 'bFach', 'bNova'].forEach(id => { const b = $(id); if (b) b.hidden = S.ro; }); if (S.ro) encerrarDesenho(); $('modeChip').textContent = 'Online' + (S.ro ? ' · leitura' : ''); renderSide(); }
+function aplicarRO() { ['bCam', 'bGerar', 'bImgF', 'bFach', 'bNova'].forEach(id => { const b = $(id); if (b) b.hidden = S.ro; }); if (S.ro) encerrarDesenho(); $('modeChip').textContent = S.semLer ? 'Sem os dados' : 'Online' + (S.ro ? ' · leitura' : ''); renderSide(); }
 
 /* ======================= formulários ======================= */
 function formAplicacao(a) {
@@ -1010,7 +1047,7 @@ function formAplicacao(a) {
     <div class="fld full"><label for="aObs">Observação</label><textarea id="aObs" placeholder="Opcional">${esc(d.obs || '')}</textarea></div>
     ${novo ? `<p class="muted full" style="margin:0">Depois de continuar, desenhe a área aplicada sobre a fachada <b>${esc((fachAtual() || {}).nome || '')}</b>. Dá para desenhar várias áreas seguidas com os mesmos dados.</p>` : ''}</form>`,
     `<span class="msg" id="aMsg"></span><button class="btn ghost" id="aCan">Cancelar</button><button class="btn" id="aOk">${novo ? 'Desenhar na fachada' : 'Salvar'}</button>`);
-  const info = () => { const c = camById($('aCam').value); const dt = $('aData').value; $('aCamI').textContent = c && dt ? 'Cura de ' + nDias(curaDe(c)) + ': libera em ' + fmtD(addDays(dt, curaDe(c))) + '.' : ''; };
+  const info = () => { const c = camById($('aCam').value); const dt = $('aData').value, k = c && curaApl({ camada: c.id, criado: a ? a.criado : new Date().toISOString() }); $('aCamI').textContent = c && dt ? 'Cura de ' + nDias(k) + ': libera em ' + fmtD(addDays(dt, k)) + '.' : ''; };
   $('aCam').onchange = info; $('aData').oninput = info; info();
   $('aCan').onclick = closeSheet;
   $('aOk').onclick = async () => {
@@ -1020,7 +1057,7 @@ function formAplicacao(a) {
     if (novo) { closeSheet(); iniciarDesenho(v); return; }
     const antes = new Set(quebras().map(q => q.A.id + '>' + q.B.id));
     const n = Object.assign(clone(a), v); $('aOk').disabled = true;
-    const s = await gravar('aplicacoes/' + n.id, n); if (!s) { $('aOk').disabled = false; return; }
+    const s = await gravar('aplicacoes/' + n.id, n); if (!s) { const b = $('aOk'); if (b) b.disabled = false; return; }
     const i = S.apl.findIndex(x => x.id === n.id); if (i >= 0) S.apl[i] = s; mudou(); closeSheet(); depoisDados(); toast('Aplicação atualizada.');
     const novas = quebras().filter(q => !antes.has(q.A.id + '>' + q.B.id) && (q.A.id === n.id || q.B.id === n.id)); if (novas.length) avisarQuebras(novas);
   };
@@ -1036,6 +1073,7 @@ const PAL = ['#8a6d4b', '#c9a227', '#2f7fb8', '#2f9a59', '#7b52b0', '#d1453b', '
 function formCamadas() {
   if (S.ro) { toast('Acesso somente leitura.'); return; }
   let L = S.cam.length ? camsOrd().map(c => clone(c)) : SUGESTAO.map((s, i) => Object.assign({ id: uid('c-'), novo: true }, s));
+  const orig = new Map(L.filter(c => !c.novo).map(c => [c.id, clone(c)]));
   const uso = id => S.apl.filter(a => a.camada === id).length;
   const draw = () => {
     $('camT').innerHTML = L.map((c, i) => `<div class="camr" data-i="${i}">
@@ -1051,7 +1089,7 @@ function formCamadas() {
     $('camT').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const i = +b.closest('.camr').dataset.i; if (uso(L[i].id)) { toast('Esta camada tem aplicações registradas. Exclua as aplicações antes.'); return; } L.splice(i, 1); draw(); });
   };
   openSheet('Camadas da fachada', `<p class="muted" style="margin-top:0">A ordem da lista é a ordem de execução (de baixo para cima). A <b>cura</b> é o tempo mínimo, em dias, até a camada seguinte poder ser aplicada${S.cam.length ? '' : '. Os prazos abaixo são só uma sugestão inicial: confira com a especificação e o fabricante de cada material'}.</p>
-    <div class="camt" id="camT"></div><div class="acts"><button class="btn sm ghost" id="camAdd">+ Adicionar camada</button></div>`,
+    <div class="camt" id="camT"></div><div class="acts"><button class="btn sm ghost" id="camAdd">+ Adicionar camada</button></div>${S.apl.length ? '<p class="muted" style="margin:10px 0 4px">Mudar o tempo de cura vale para as próximas aplicações. O que já foi registrado mantém o prazo do dia.</p><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="camTudo">O prazo antigo estava errado: corrigir também o que já foi registrado</label>' : ''}`,
     `<span class="msg" id="camMsg"></span><button class="btn ghost" id="camCan">Cancelar</button><button class="btn" id="camOk">Salvar camadas</button>`, true);
   draw();
   $('camAdd').onclick = () => { L.push({ id: uid('c-'), novo: true, nome: '', material: '', cura: '', cor: PAL[L.length % PAL.length] }); draw(); const ins = $('camT').querySelectorAll('[data-k="nome"]'); ins[ins.length - 1].focus(); };
@@ -1068,13 +1106,15 @@ function formCamadas() {
     let ok = true;
     for (const [i, c] of L.entries()) {
       const o = { id: c.id, nome: c.nome, material: c.material, cura: Math.round(+c.cura), cor: c.cor || PAL[i % PAL.length], ordem: i + 1 };
-      const old = camById(c.id); if (old && old.nome === o.nome && old.material === o.material && +old.cura === o.cura && old.cor === o.cor && old.ordem === o.ordem) continue;
+      const old = orig.get(c.id); if (old && old.nome === o.nome && old.material === o.material && +old.cura === o.cura && old.cor === o.cor && old.ordem === o.ordem) continue;
+      if (old) { o.atualizado = old.atualizado; o.curas = old.curas || []; if (+old.cura !== o.cura) o.curas = $('camTudo') && $('camTudo').checked ? [] : o.curas.concat({ ate: new Date().toISOString(), cura: +old.cura || 0 }); }
       const s = await gravar('camadas/' + o.id, o); if (!s) { ok = false; break; }
+      orig.set(o.id, clone(s));
       const j = S.cam.findIndex(x => x.id === o.id); if (j >= 0) S.cam[j] = s; else S.cam.push(s);
     }
-    if (ok) for (const c of S.cam.slice()) if (!L.some(x => x.id === c.id)) { if (await apagar('camadas/' + c.id)) S.cam = S.cam.filter(x => x.id !== c.id); }
+    if (ok) for (const c of S.cam.slice()) if (orig.has(c.id) && !L.some(x => x.id === c.id)) { if (await apagar('camadas/' + c.id)) S.cam = S.cam.filter(x => x.id !== c.id); }
     delete $('ovl').dataset.ocupado;
-    if (!ok) { $('camOk').disabled = false; return; }
+    if (!ok) { mudou(); const b = $('camOk'); if (b) b.disabled = false; return; }
     mudou(); closeSheet(); depoisDados(); toast('Camadas salvas.');
     const novas = quebras().filter(q => !antes.has(q.A.id + '>' + q.B.id)); if (novas.length) avisarQuebras(novas);
   };
@@ -1086,7 +1126,7 @@ function avisarQuebras(L) {
   if (NV && NV.cliente) NV.cliente.rpc('aviso_fachada', { p_obra: NV.obraId, p_titulo: titulo, p_corpo: linhas.join('\n') }).then(() => {}, () => {});
   openSheet('Quebra de cura', `<p style="margin-top:0">${L.length > 1 ? 'Estas aplicações entraram' : 'Esta aplicação entrou'} antes do fim da cura da camada de baixo:</p>
     <ul style="margin:.2em 0 .8em;padding-left:1.2em;line-height:1.5">${linhas.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
-    <p class="muted">A área aparece em vermelho no mapa${NV && NV.cargo !== 'engenharia' ? ' e a Engenharia foi avisada' : ''}. Se a data estiver errada, edite a aplicação. Quer abrir uma pendência para acompanhar?</p>`,
+    <p class="muted">A área aparece riscada no mapa${NV && NV.cargo !== 'engenharia' ? ' e a Engenharia foi avisada' : ''}. Se a data estiver errada, edite a aplicação. Quer abrir uma pendência para acompanhar?</p>`,
     `<button class="btn ghost" id="qN">Agora não</button><button class="btn" id="qS">Abrir pendência</button>`);
   $('qN').onclick = closeSheet;
   $('qS').onclick = async () => { $('qS').disabled = true;
@@ -1100,8 +1140,8 @@ function avisarQuebras(L) {
 /* ---------- fachadas: gerar do IFC, imagem, renomear ---------- */
 async function enviarArquivo(blob) { const r = await NV.assets.upload(blob); return r.id; }
 async function gravarFachadas(novas, apagarAssets) {
-  for (const n of novas) { const i = S.fach.findIndex(f => f.id === n.id); if (i >= 0) S.fach[i] = n; else S.fach.push(n); IMG.delete(n.id); }
-  const s = await salvarConfig(); if (!s) return false;
+  const s = await salvarConfig(S.fach.map(f => novas.find(n => n.id === f.id) || f).concat(novas.filter(n => !S.fach.some(f => f.id === n.id)))); if (!s) return false;
+  for (const n of novas) IMG.delete(n.id);
   for (const id of apagarAssets || []) NV.assets.delete(id).catch(() => {});
   mudou(); return true;
 }
@@ -1185,17 +1225,18 @@ function formImagem() {
 function formFachadas() {
   if (S.ro) return; if (!S.fach.length) { toast('Nenhuma fachada cadastrada.'); return; }
   const n = id => S.apl.filter(a => a.fachada === id).length;
-  openSheet('Fachadas da obra', `<div class="camt">${S.fach.map((f, i) => `<div class="camr" style="grid-template-columns:minmax(0,1fr) auto"><div class="fld"><label>${f.fonte === 'imagem' ? 'Por imagem' : 'Do IFC' + (f.modelo ? ' · ' + esc(f.modelo) : '')}</label><input data-n="${i}" value="${esc(f.nome)}"></div>
+  const L = S.fach.slice();   // a lista pode mudar com o formulário aberto
+  openSheet('Fachadas da obra', `<div class="camt">${L.map((f, i) => `<div class="camr" style="grid-template-columns:minmax(0,1fr) auto"><div class="fld"><label>${f.fonte === 'imagem' ? 'Por imagem' : 'Do IFC' + (f.modelo ? ' · ' + esc(f.modelo) : '')}</label><input data-n="${i}" value="${esc(f.nome)}"></div>
       <div class="bt"><button type="button" data-x="${i}" title="Excluir" aria-label="Excluir ${esc(f.nome)}">✕</button></div><div class="n">${n(f.id)} aplicação(ões) · ${f0(f.W * f.px)} × ${f0(f.H * f.px)} m</div></div>`).join('')}</div>`,
     `<span class="msg" id="fMsg"></span><button class="btn ghost" id="fCan">Cancelar</button><button class="btn" id="fOk">Salvar nomes</button>`);
   $('fCan').onclick = closeSheet;
-  $('ovlB').querySelectorAll('[data-x]').forEach(b => b.onclick = () => { const f = S.fach[+b.dataset.x]; const k = n(f.id);
+  $('ovlB').querySelectorAll('[data-x]').forEach(b => b.onclick = () => { const f = L[+b.dataset.x]; const k = n(f.id);
     confirmSheet('Excluir a ' + f.nome + '?', k ? `As ${k} aplicação(ões) desenhadas nesta fachada também serão apagadas.` : 'A imagem da fachada será apagada.', 'Excluir', async () => {
-      for (const a of S.apl.filter(x => x.fachada === f.id)) { if (await apagar('aplicacoes/' + a.id)) S.apl = S.apl.filter(x => x.id !== a.id); }
-      S.fach = S.fach.filter(x => x.id !== f.id); if (await salvarConfig()) { for (const id of [f.img, f.mask]) if (id) NV.assets.delete(id).catch(() => {}); }
+      for (const a of S.apl.filter(x => x.fachada === f.id)) { if (!await apagar('aplicacoes/' + a.id)) { mudou(); depoisDados(); return; } S.apl = S.apl.filter(x => x.id !== a.id); }
+      if (!await salvarConfig(S.fach.filter(x => x.id !== f.id))) { mudou(); depoisDados(); return; } { for (const id of [f.img, f.mask]) if (id) NV.assets.delete(id).catch(() => {}); }
       IMG.delete(f.id); mudou(); depoisDados(); toast('Fachada excluída.'); }); });
-  $('fOk').onclick = async () => { $('ovlB').querySelectorAll('[data-n]').forEach(inp => { const v = inp.value.trim(); if (v) S.fach[+inp.dataset.n].nome = v; });
-    if (await salvarConfig()) { mudou(); closeSheet(); depoisDados(); toast('Nomes salvos.'); } };
+  $('fOk').onclick = async () => { const nome = new Map(); $('ovlB').querySelectorAll('[data-n]').forEach(inp => { const v = inp.value.trim(); if (v) nome.set(L[+inp.dataset.n].id, v); });
+    if (await salvarConfig(S.fach.map(f => Object.assign({}, f, { nome: nome.get(f.id) || f.nome })))) { mudou(); closeSheet(); depoisDados(); toast('Nomes salvos.'); } };
 }
 
 /* ---------- exportar ---------- */
@@ -1204,7 +1245,7 @@ async function exportarPng() {
   const I = IMG.get(f.id); if (!I || !I.img) { toast('A imagem da fachada ainda está carregando.'); return; }
   const k = Math.min(2, 3000 / Math.max(f.W, f.H)); const g = Math.max(1, Math.round(f.W * k) / 1200);   // g: escala das letras
   const ml = Math.round(130 * g); const W = Math.round(f.W * k) + ml + 20, Hd = Math.round(f.H * k);
-  const camsL = S.modo === 'sit' ? camsOrd() : [camById(S.modo)].filter(Boolean); const lh = Math.round(24 * g); const legH = Math.round(60 * g) + lh * camsL.length + Math.round(30 * g);
+  const itens = itensLegenda(true); const lh = Math.round(24 * g); const legH = Math.round(60 * g) + lh * itens.length + Math.round(30 * g);
   const c = document.createElement('canvas'); c.width = W; c.height = Hd + 40 + legH; const x = c.getContext('2d');
   // imagem a partir de x = ml (espaço para os nomes dos pavimentos) e y = 20
   const s = k / f.px; const v = { s, cu: f.u0 + (W / 2 - ml) / s, cz: f.z1 - (Hd / 2) / s };
@@ -1214,8 +1255,11 @@ async function exportarPng() {
   x.fillStyle = '#14222e'; x.font = '700 ' + Math.round(22 * g) + 'px "Titillium Web",sans-serif'; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
   x.fillText((S.obra ? S.obra.nome + ' · ' : '') + f.nome + ' · ' + (S.modo === 'sit' ? 'situação geral' : camById(S.modo).nome) + ' em ' + fmtD(S.ref), 20, y);
   y += Math.round(30 * g); x.font = '500 ' + Math.round(15 * g) + 'px "Source Sans 3",sans-serif';
-  camsL.forEach((cm, i) => { const cy = y + i * lh; const q = Math.round(14 * g); x.fillStyle = S.modo === 'sit' ? corCam(cm) : '#23804a'; x.fillRect(20, cy - q + 2, q, q); x.fillStyle = '#14222e'; x.fillText(cm.nome + ' (cura ' + nDias(curaDe(cm)) + ')' + (cm.material ? ' · ' + cm.material : ''), 20 + q + 8, cy + 1); });
-  x.fillStyle = '#5a6b78'; x.font = '400 ' + Math.round(13 * g) + 'px "Source Sans 3",sans-serif'; x.fillText('Hachurado: em cura · vermelho: quebra de cura · gerado em ' + new Date().toLocaleString('pt-BR'), 20, c.height - Math.round(12 * g));
+  itens.forEach(([cor, t, tipo], i) => { const cy = y + i * lh, q = Math.round(14 * g), y0 = cy - q + 2;
+    if (tipo === 't') { x.strokeStyle = '#555'; x.setLineDash([3 * g, 2 * g]); x.strokeRect(20, y0, q, q); x.setLineDash([]); }
+    else if (cor) { x.fillStyle = tipo ? hachura(x, cor) : cor; x.fillRect(20, y0, q, q); if (tipo) { x.strokeStyle = cor; x.strokeRect(20, y0, q, q); } }
+    x.fillStyle = '#14222e'; x.fillText(t, 20 + q + 8, cy + 1); });
+  x.fillStyle = '#5a6b78'; x.font = '400 ' + Math.round(13 * g) + 'px "Source Sans 3",sans-serif'; x.fillText('Gerado em ' + new Date().toLocaleString('pt-BR'), 20, c.height - Math.round(12 * g));
   const b = await new Promise(r => c.toBlob(r, 'image/png')); const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u;
   a.download = (f.nome + '_' + S.ref).replace(/[^\wÀ-ú-]+/g, '_') + '.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
 }
@@ -1224,7 +1268,7 @@ function exportarCsv() {
   const Q = quebras(); const rows = [['Fachada', 'Camada', 'Material', 'Data aplicação', 'Cura (dias)', 'Liberação', 'Situação em ' + fmtD(S.ref), 'Área (m²)', 'Área desenhada (m²)', 'Equipe', 'Observação', 'Quebra de cura', 'Registrado por']];
   for (const a of S.apl.slice().sort((p, q) => (fn(p.fachada) + p.data).localeCompare(fn(q.fachada) + q.data))) { const c = camById(a.camada); if (!c) continue; const e = estado(a);
     const qb = Q.filter(q => q.B.id === a.id).map(q => 'sobre ' + q.cA.nome + ' de ' + fmtD(q.A.data) + (q.tipo === 'ordem' ? ' (antes dela)' : ' (' + q.falta + ' d antes)')).join('; ');
-    rows.push([fn(a.fachada), c.nome, c.material || '', fmtD(a.data), curaDe(c), fmtD(e.lib), e.st === 'lib' ? 'Liberada' : e.st === 'cura' ? 'Em cura (faltam ' + e.faltam + ' d)' : 'Futura', f1(areaDe(a)), f1(a.areaBruta != null ? a.areaBruta : areaDe(a)), a.equipe || '', a.obs || '', qb, quem(a.por)]); }
+    rows.push([fn(a.fachada), c.nome, c.material || '', fmtD(a.data), curaApl(a), fmtD(e.lib), e.st === 'lib' ? 'Liberada' : e.st === 'cura' ? 'Em cura (faltam ' + e.faltam + ' d)' : 'Futura', f1(areaDe(a)), f1(a.areaBruta != null ? a.areaBruta : areaDe(a)), a.equipe || '', a.obs || '', qb, quem(a.por)]); }
   const csv = '﻿' + rows.map(r => r.map(v => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\r\n');
   const u = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); const l = document.createElement('a'); l.href = u; l.download = 'Fachadas_' + (S.obra ? S.obra.nome.replace(/[^\wÀ-ú]+/g, '_') + '_' : '') + S.ref + '.csv'; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
 }
@@ -1253,11 +1297,11 @@ $('hQueb').onclick = () => { const q = quebras().find(x => x.B.data <= S.ref); i
   S.ro = NV.papel === 'leitor';
   setLoading(true, 'Abrindo o painel', 'Lendo fachadas e aplicações…', 0.4);
   await Promise.all([
-    ouvir('config', docs => { const d = docs.find(x => x && Array.isArray(x.fachadas)); S.fach = d ? d.fachadas : []; for (const k of [...IMG.keys()]) if (!S.fach.some(f => f.id === k)) IMG.delete(k); }),
+    ouvir('config', docs => { const d = docs.find(x => x && Array.isArray(x.fachadas)); S.fach = d ? d.fachadas : []; S.cfgAt = d ? d.atualizado : null; for (const k of [...IMG.keys()]) if (!S.fach.some(f => f.id === k)) IMG.delete(k); }),
     ouvir('camadas', docs => { S.cam = docs.filter(d => d && d.id); }),
     ouvir('aplicacoes', docs => { S.apl = docs.filter(d => d && d.id && Array.isArray(d.pts) && d.pts.length >= 3); })
   ]);
-  setLoading(false); aplicarRO(); resize(); depoisDados();
+  setLoading(false); travar(); aplicarRO(); resize(); depoisDados();
   // as outras fachadas já vêm em seguida (para as áreas sem aberturas e o andamento)
   for (const f of S.fach) carregarImg(f);
 })();

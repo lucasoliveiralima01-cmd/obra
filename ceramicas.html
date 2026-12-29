@@ -343,14 +343,22 @@ const ETAPAS = { piso: 'Piso', parede: 'Parede', completo: 'Completo' };
 let NV = null, sb = null, OBRA = null, OBRA_NOME = '';
 let CFG = { pavimentos: [] }, PROD = [], EST = [], PAL = [], MOV = [], FUNC = [];
 let TAB = 'entregas';
-const ULT = { func: '', pav: '', etapa: 'piso' };   // última pessoa e pavimento escolhidos (entregas em sequência)
+const ULT = { pav: '', etapa: 'piso' };   // último pavimento e etapa (entregas em sequência). A pessoa é escolhida a cada entrega: ficar a anterior já gerou registro errado
 const F = { pav: '', func: '', tipo: '' };
 
 /* ---------------- quem pode o quê (o banco confere de novo) ---------------- */
 const estoque = () => NV && ['admin', 'engenharia', 'almoxarifado'].includes(NV.perfil);
 const edita = () => NV && ['admin', 'engenharia'].includes(NV.perfil);
 const nomeDe = e => NV && NV.pessoas ? NV.pessoas.nome(e) : String(e || 'alguém').split('@')[0];
-const erroMsg = e => String((e && (e.message || e.error_description)) || e).replace(/^.*?:\s*(?=O pallet|O .+ já recebeu|Informe|Produto)/, '');
+const erroMsg = e => String((e && (e.message || e.error_description)) || e).replace(/^.*?:\s*(?=O pallet|O .+ já recebeu|Informe|Produto|Não dá|Só saíram|Este registro|Este pallet|Já saíram|Passa de)/, '').replace(/^.*(Failed to fetch|NetworkError|Load failed).*$/i, 'sem internet. Tente de novo: não grava em dobro.');
+// grava uma vez só: os números (id) nascem com o formulário. Se a resposta se perdeu no caminho, confere se já entrou
+// antes de dizer que falhou, e devolve o que está gravado. campo: por onde conferir (id ou entrega)
+async function gravarUma(tab, rows, campo = 'id') {
+  const l = [].concat(rows), { data, error } = await sb.from(tab).insert(l).select(); if (!error && data.length === l.length) return data;
+  const ja = await sb.from(tab).select('*').eq(campo, l[0][campo]); if (ja.data && ja.data.length) return ja.data;
+  throw error || new Error('Nada foi gravado. Tente de novo.');
+}
+const JA_ENTROU = 'O registro anterior já tinha entrado, com ', REFAZ = '. Se mudou, desfaça e registre de novo.';   // a pessoa mudou algo entre uma tentativa e outra
 
 /* ---------------- contas ---------------- */
 const PROD0 = { nome: '?', larg_cm: 60, comp_cm: 60, pecas_cx: 6, cx_pallet: 40 };
@@ -423,13 +431,14 @@ async function carregar() {
   const [lc, lo, lp, le, lpl, lm, lf] = await Promise.all([
     sb.from('pend_config').select('pavimentos,regras').eq('obra', OBRA).maybeSingle(),
     NV.obras.obter(OBRA),
-    sb.from('cer_produtos').select('*').eq('obra', OBRA),
-    sb.from('cer_estimativas').select('*').eq('obra', OBRA).order('ordem'),
-    sb.from('cer_pallets').select('*').eq('obra', OBRA).order('recebido_em', { ascending: false }),
-    sb.from('cer_movs').select('*').eq('obra', OBRA).order('em', { ascending: false }),
-    sb.from('pend_funcionarios').select('id,obra,nome,cargos,ativo')
+    NV.todas(() => sb.from('cer_produtos').select('*').eq('obra', OBRA).order('criado_em').order('id')),
+    NV.todas(() => sb.from('cer_estimativas').select('*').eq('obra', OBRA).order('ordem').order('id')),
+    NV.todas(() => sb.from('cer_pallets').select('*').eq('obra', OBRA).order('recebido_em', { ascending: false }).order('id')),
+    NV.todas(() => sb.from('cer_movs').select('*').eq('obra', OBRA).order('em', { ascending: false }).order('id')),
+    NV.todas(() => sb.from('pend_funcionarios').select('id,obra,nome,cargos,ativo').order('nome').order('id'))
   ]);
   if (lp.error) { const e = new Error(lp.error.message); e.banco = /cer_produtos|relation|schema cache/i.test(lp.error.message || ''); throw e; }
+  for (const r of [le, lpl, lm, lf]) if (r.error) throw r.error;   // leitura pela metade mostraria saldo errado
   if (!lo) { const e = new Error('obra não encontrada'); e.naoTem = true; throw e; }
   let cfg = lc; if (cfg.error) cfg = await sb.from('pend_config').select('pavimentos').eq('obra', OBRA).maybeSingle();
   const c = cfg.data || {};
@@ -504,7 +513,7 @@ function renderEntregas() {
   const locTxt = m => m.locais.length > 1 ? m.locais.length + ' locais: ' + m.locais.map(x => (x.unidade || x.pavimento) + (x.unidade && ambientesDe(x.unidade).length > 1 ? ' ' + String(x.ambiente || '').replace(/^Banheiro\s*/i, '') : '')).join(', ') + ' · ' + [...new Set(m.locais.map(x => x.pavimento))].join(', ') : destTxt(m);
   const podeApagar = m => edita() || (estoque() && String(m.por || '').toLowerCase() === String(NV.usuario.email || '').toLowerCase() && Date.now() - new Date(m.em) < 864e5);
   B.innerHTML = `<div class="filtros">
-      <select class="fsel${F.tipo ? ' on' : ''}" id="fTipo" aria-label="Tipo"><option value="">Todos os movimentos</option>${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}" ${F.tipo === k ? 'selected' : ''}>${t}s</option>`).join('')}</select>
+      <select class="fsel${F.tipo ? ' on' : ''}" id="fTipo" aria-label="Tipo"><option value="">Todos os movimentos</option>${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}" ${F.tipo === k ? 'selected' : ''}>${k === 'devolucao' ? 'Devoluções' : t + 's'}</option>`).join('')}</select>
       <select class="fsel${F.pav ? ' on' : ''}" id="fPav" aria-label="Pavimento"><option value="">Todos os pavimentos</option>${pavs.map(n => `<option ${n === F.pav ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
       <select class="fsel${F.func ? ' on' : ''}" id="fFunc" aria-label="Pessoa"><option value="">Todas as pessoas</option>${pess.map(n => `<option ${n === F.func ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
     </div>
@@ -519,8 +528,10 @@ function renderEntregas() {
   $('fFunc').onchange = e => { F.func = e.target.value; renderEntregas(); };
   B.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
     const ent = !!b.dataset.ent, ms = MOV.filter(x => ent ? x.entrega === b.dataset.del : x.id === b.dataset.del), m = ms[0];
+    const pl = m && palDe(m.pallet), volta = ms.reduce((s, x) => s + (x.tipo === 'devolucao' || x.tipo === 'ajuste' ? x.pecas : 0), 0);
+    if (pl && volta > saldo(pl)) { toast('Não dá para desfazer: essas peças já saíram de novo do pallet e o saldo ficaria negativo. Desfaça antes a saída.', 8000); return; }
     if (!m || !confirm('Desfazer ' + (ms.length > 1 ? 'esta entrega (' + ms.length + ' locais, ' : 'este movimento (' + TIPOS[m.tipo].toLowerCase() + ' de ') + fmtQ(ms.reduce((a, x) => a + x.pecas, 0), pcx(palDe(m.pallet) || {})) + ')? O saldo do pallet volta como estava.')) return;
-    const { error } = await sb.from('cer_movs').delete().eq(ent ? 'entrega' : 'id', b.dataset.del); if (error) { toast('Não foi possível: ' + erroMsg(error)); return; } toast('Movimento desfeito.'); await recarregar(); });
+    const { error } = await sb.from('cer_movs').delete().eq(ent ? 'entrega' : 'id', b.dataset.del); if (error) { toast('Não foi possível: ' + erroMsg(error), 7000); await recarregar(); return; } toast('Movimento desfeito.'); await recarregar(); });
 }
 
 /* ---------------- Apartamentos: entregue × estimado ---------------- */
@@ -587,7 +598,7 @@ function corrigirEntrega(movId) {
   // distribuição atual (começa como está registrada)
   let L = orig.map(m => ({ pav: m.pavimento || '', un: m.unidade || '', amb: m.ambiente || '', etapa: m.etapa || 'completo', pc: m.pecas }));
   const A = { etapa: 'piso', pav: m1.pavimento || '', sel: [] };
-  let sobra = 'estoque';
+  let sobra = 'estoque'; const novos = [], novoGrupo = uuid();   // números das linhas incluídas: os mesmos se salvar de novo depois de uma falha
   const virt = lista => base.concat(lista.map(r => ({ tipo: 'entrega', pecas: r.pc, pavimento: r.pav, unidade: r.un || null, ambiente: r.amb, etapa: r.etapa === 'completo' ? null : r.etapa, pallet: p.id })));
   const precisa = (d, et, lista) => { const x = faltas(d.pav, d.un, d.amb, prod, virt(lista)); if (!x) return null; return et === 'completo' || !x.et ? x.total : x[et]; };
   const K = d => destK(d.pav, d.un, d.amb) + '|' + d.etapa;
@@ -636,7 +647,7 @@ function corrigirEntrega(movId) {
       if (resta2 > 0 && sobra === 'ultimo') fim[fim.length - 1].pc += resta2;
       const hoje = new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }), nota = 'Corrigido em ' + hoje + ' por ' + nomeDe(NV.usuario.email);
       const era = 'era ' + orig.map(m => (rotLocal(m.unidade, m.ambiente) || m.pavimento) + ' ' + (m.etapa ? ETAPAS[m.etapa].toLowerCase() : 'completo') + ' ' + m.pecas + ' pç').join(', ');
-      const grupo = fim.length > 1 ? (m1.entrega || uuid()) : (m1.entrega || null);
+      const grupo = fim.length > 1 ? (m1.entrega || novoGrupo) : (m1.entrega || null);
       const ops = [];
       // as linhas da entrega viram os locais novos; o que faltar de linha é incluído, o que sobrar sai
       orig.forEach((m, i) => { const r = fim[i];
@@ -644,9 +655,11 @@ function corrigirEntrega(movId) {
         const c = { pavimento: r.pav, unidade: r.un || null, ambiente: r.amb || null, etapa: r.etapa === 'completo' ? null : r.etapa, pecas: r.pc, obs: [m.obs, nota + ' (' + era + ')'].filter(Boolean).join(' · ') };
         if (grupo && m.entrega !== grupo) ops.push({ ord: 0.5, t: rotLocal(m.unidade, m.ambiente), f: () => sb.from('cer_movs').update({ entrega: grupo }).eq('id', m.id) });
         ops.push({ ord: r.pc > m.pecas ? 4 : 1, t: rotLocal(r.un, r.amb), f: () => sb.from('cer_movs').update(c).eq('id', m.id) }); });
-      fim.slice(orig.length).forEach(r => { const row = { id: uuid(), obra: OBRA, pallet: p.id, tipo: 'entrega', pecas: r.pc, pavimento: r.pav, unidade: r.un || null, ambiente: r.amb || null, entrega: grupo,
+      const extras = Math.max(0, fim.length - orig.length);
+      novos.slice(extras).forEach(id => ops.push({ ord: 0, t: 'linha de antes', f: () => sb.from('cer_movs').delete().eq('id', id) }));
+      fim.slice(orig.length).forEach((r, i) => { const row = { id: novos[i] || (novos[i] = uuid()), obra: OBRA, pallet: p.id, tipo: 'entrega', pecas: r.pc, pavimento: r.pav, unidade: r.un || null, ambiente: r.amb || null, entrega: grupo,
         etapa: r.etapa === 'completo' ? null : r.etapa, funcionario: m1.funcionario || null, funcionario_nome: m1.funcionario_nome || null, obs: nota + ' (incluído; ' + era + ')' };
-        ops.push({ ord: 3, t: rotLocal(r.un, r.amb), f: () => sb.from('cer_movs').insert(row) }); });
+        ops.push({ ord: 3, t: rotLocal(r.un, r.amb), f: async () => { const up = await sb.from('cer_movs').update(row).eq('id', row.id).select('id'); return up.error || up.data.length ? up : sb.from('cer_movs').insert(row); } }); });   // já entrou numa tentativa anterior: acerta em vez de repetir
       ops.sort((a, b) => a.ord - b.ord);   // primeiro o que libera peças do pallet, depois o que soma
       $('cOk').disabled = true; let feitas = 0;
       for (const o of ops) { const { error } = await o.f();
@@ -744,8 +757,8 @@ function formEst(id) {
       const partes = f.partes.filter(pt => pt.parte && (pt.medida || pt.pecas != null)).map(pt => { const o = { parte: pt.parte, tipo: pt.tipo, medida: pt.medida || 0 }; if (pt.tipo === 'linear') o.altura_cm = pt.altura_cm || 10; if (pt.pecas != null) o.pecas = pt.pecas; return o; });
       const row = { grupo: f.grupo || 'Outros', local: f.local, final: f.local === 'apto' ? f.final : null, ambiente: f.ambiente, qtd: f.qtd, perda: f.perda, produto: f.produto, obs: f.obs || null, partes };
       $('eOk').disabled = true;
-      const r = ed ? await sb.from('cer_estimativas').update(row).eq('id', ed.id) : await sb.from('cer_estimativas').insert(Object.assign({ id: uuid(), obra: OBRA, ordem: EST.reduce((m, e) => Math.max(m, e.ordem || 0), 0) + 1 }, row));
-      if (r.error) { $('eOk').disabled = false; msg('Não foi possível salvar: ' + erroMsg(r.error)); return; }
+      try { if (ed) { const { error } = await sb.from('cer_estimativas').update(row).eq('id', ed.id); if (error) throw error; } else await gravarUma('cer_estimativas', Object.assign({ id: f.novoId || (f.novoId = uuid()), obra: OBRA, ordem: EST.reduce((m, e) => Math.max(m, e.ordem || 0), 0) + 1 }, row)); }
+      catch (e) { $('eOk').disabled = false; msg('Não foi possível salvar: ' + erroMsg(e)); return; }
       delete $('ovl').dataset.form; closeSheet(); toast('Estimativa salva.'); await recarregar();
     };
   };
@@ -773,13 +786,13 @@ function lerProduto() {
 }
 function ligarFormato() { $('prN').addEventListener('change', () => { const fm = formatoDe($('prN').value); if (fm) { $('prL').value = fm[0]; $('prW').value = fm[1]; } }); }
 function formProduto(id) {
-  const ed = id ? PROD.find(p => p.id === id) : null;
+  const ed = id ? PROD.find(p => p.id === id) : null, novoId = uuid();
   openSheet(ed ? 'Produto' : 'Novo produto', camposProduto(ed || {}), `<span class="msg" id="prMsg"></span>${ed && edita() && !PAL.some(p => p.produto === ed.id) ? '<button class="btn danger" type="button" id="prDel">Excluir</button>' : ''}<button class="btn" type="button" id="prOk">Salvar</button>`, true);
   ligarFormato();
   if ($('prDel')) $('prDel').onclick = async () => { if (!confirm('Excluir este produto?')) return; const { error } = await sb.from('cer_produtos').delete().eq('id', ed.id); if (error) { $('prMsg').className = 'msg err'; $('prMsg').textContent = erroMsg(error); return; } delete $('ovl').dataset.form; await recarregar(); listaProdutos(); };
   $('prOk').onclick = async () => { const row = lerProduto(); if (!row.nome) { $('prMsg').className = 'msg err'; $('prMsg').textContent = 'Escreva a descrição.'; return; }
-    const r = ed ? await sb.from('cer_produtos').update(row).eq('id', ed.id) : await sb.from('cer_produtos').insert(Object.assign({ id: uuid(), obra: OBRA }, row));
-    if (r.error) { $('prMsg').className = 'msg err'; $('prMsg').textContent = erroMsg(r.error); return; } delete $('ovl').dataset.form; await recarregar(); listaProdutos(); };
+    try { if (ed) { const { error } = await sb.from('cer_produtos').update(row).eq('id', ed.id); if (error) throw error; } else await gravarUma('cer_produtos', Object.assign({ id: novoId, obra: OBRA }, row)); }
+    catch (e) { $('prMsg').className = 'msg err'; $('prMsg').textContent = erroMsg(e); return; } delete $('ovl').dataset.form; await recarregar(); listaProdutos(); };
 }
 
 /* ---------------- Pallet: ficha e recebimento ---------------- */
@@ -808,7 +821,7 @@ function formPallet(id, pre) {
   const ed = id ? palDe(id) : null;
   const f = Object.assign(ed ? JSON.parse(JSON.stringify(ed)) : { produto: (PAL[0] || {}).produto || (PROD[0] || {}).id || '', caixas: '' }, pre || {});
   let foto = null;   // { blob, url } nova foto da etiqueta
-  let novoProd = !PROD.length;
+  let novoProd = !PROD.length; const ids = { prod: uuid(), pal: uuid() };
   const ultimo = PAL.find(p => p.id !== (ed && ed.id));
   const desenhar = () => {
     const pr = prodDe(f.produto);
@@ -860,18 +873,17 @@ function formPallet(id, pre) {
     if (ed && cx * pcx(ed) < (SAI[ed.id] || 0)) { msg('Já saíram ' + fmtQ(SAI[ed.id], pcx(ed)) + ' deste pallet; as caixas não podem ser menos que isso.'); return; }
     $('fpOk').disabled = true;
     try {
-      if (novoProd) { const np = Object.assign({ id: uuid(), obra: OBRA }, f._np); const r = await sb.from('cer_produtos').insert(np); if (r.error) throw r.error; f.produto = np.id; }
-      const pid = ed ? ed.id : uuid();
+      if (novoProd) f.produto = (await gravarUma('cer_produtos', Object.assign({ id: ids.prod, obra: OBRA }, f._np)))[0].id;
+      const pid = ed ? ed.id : ids.pal;
       let caminho = f.foto || null;
-      if (foto) { caminho = 'ceramicas/' + OBRA + '/' + pid + '-' + Date.now().toString(36) + '.jpg'; const { error } = await sb.storage.from('arquivos').upload(caminho, foto.blob, { contentType: 'image/jpeg', upsert: false }); if (error) throw error;
-        if (f.foto) sb.storage.from('arquivos').remove([f.foto]).catch(() => {}); }
+      if (foto) { caminho = 'ceramicas/' + OBRA + '/' + pid + '-' + Date.now().toString(36) + '.jpg'; const { error } = await sb.storage.from('arquivos').upload(caminho, foto.blob, { contentType: 'image/jpeg', upsert: false }); if (error) throw error; }
       const row = { produto: f.produto, serie: f.serie || null, caixas: cx, posicao: f.posicao || null, nf: f.nf || null, obs: f.obs || null, foto: caminho, peso: num(f.peso) };
       [...CAMPOS_ETQ, ...CAMPOS_MAIS].forEach(([k]) => { if (k !== 'peso') row[k] = f[k] || null; });
-      const r = ed ? await sb.from('cer_pallets').update(row).eq('id', ed.id) : await sb.from('cer_pallets').insert(Object.assign({ id: pid, obra: OBRA }, row));
-      if (r.error) throw r.error;
-      if (foto) URL.revokeObjectURL(foto.url);
+      let salvo = row;
+      if (ed) { const { error } = await sb.from('cer_pallets').update(row).eq('id', ed.id); if (error) throw error; } else [salvo] = await gravarUma('cer_pallets', Object.assign({ id: pid, obra: OBRA }, row));
+      if (foto) { URL.revokeObjectURL(foto.url); if (f.foto) sb.storage.from('arquivos').remove([f.foto]).catch(() => {}); }
       delete $('ovl').dataset.form; await carregar(); render(); fichaPallet(pid);
-      toast(ed ? 'Pallet salvo.' : 'Pallet registrado: ' + cx + ' caixas · ' + partidaTxt(f) + '.', 5000);
+      toast(ed ? 'Pallet salvo.' : (salvo.caixas !== cx ? JA_ENTROU + salvo.caixas + ' caixas. Confira em Editar dados. ' : 'Pallet registrado: ' + cx + ' caixas · ') + partidaTxt(f) + '.', 5000);
     } catch (e) { console.error(e); $('fpOk').disabled = false; msg('Não foi possível salvar: ' + erroMsg(e)); }
   }
   desenhar();
@@ -892,7 +904,7 @@ function outrasPartidas(pav, p) {
 function formEntrega(palId) {
   const p = palDe(palId); if (!p) return;
   const pr = prodDe(p.produto), n = pcx(p);
-  const f = { func: ULT.func, pav: ULT.pav || '', etapa: ULT.etapa || 'piso', sel: [], cx: null, cxMao: false, pc: 0, obs: '', todos: false, exc: '' };
+  const f = { ent: uuid(), ids: [], func: '', pav: ULT.pav || '', etapa: ULT.etapa || 'piso', sel: [], cx: null, cxMao: false, pc: 0, obs: '', todos: false, exc: '' };
   const assenta = FUNC.filter(x => (x.cargos || []).some(c => ASSENTA.includes(String(c).toLowerCase())));
   const K = d => destK(d.pav, d.un, d.amb);
   // quanto um local ainda precisa (peças), pela estimativa; null = sem estimativa
@@ -970,16 +982,18 @@ function formEntrega(palId) {
       const pavsBloq = [...new Set(f.sel.map(d => d.pav))].filter(pv => bloq(pv).length);
       if (pavsBloq.length && !(edita() && f.exc.trim())) return erro('Outra partida já está em: ' + pavsBloq.join(', ') + '. Desmarque esses locais.');
       // reparte as peças: cada local recebe o que falta, e a sobra da última caixa fica no último
-      const q2 = (f.cx || 0) * n + (f.pc || 0); let resta = q2; const ent = uuid(), fu = FUNC.find(x => x.id === f.func);
+      const q2 = (f.cx || 0) * n + (f.pc || 0); let resta = q2; const ent = f.ent, fu = FUNC.find(x => x.id === f.func);
       const rows = f.sel.map((d, i) => { const dar = i === f.sel.length - 1 ? resta : Math.min(precisa(d) || 0, resta); resta -= dar;
         const x = faltas(d.pav, d.un, d.amb, p.produto), et = f.etapa !== 'completo' && x && x.et ? f.etapa : null;
-        return { id: uuid(), obra: OBRA, pallet: p.id, tipo: 'entrega', pecas: dar, pavimento: d.pav, unidade: d.un || null, ambiente: d.amb, entrega: ent, etapa: et,
+        return { id: f.ids[i] || (f.ids[i] = uuid()), obra: OBRA, pallet: p.id, tipo: 'entrega', pecas: dar, pavimento: d.pav, unidade: d.un || null, ambiente: d.amb, entrega: ent, etapa: et,
           funcionario: fu ? fu.id : null, funcionario_nome: fu ? fu.nome : null, obs: f.obs || null, excecao: pavsBloq.includes(d.pav) ? f.exc.trim() : null }; }).filter(r => r.pecas > 0);
       $('mOk').disabled = true;
-      const { error } = await sb.from('cer_movs').insert(rows);
-      if (error) { $('mOk').disabled = false; return erro(/etapa/i.test(error.message || '') ? 'Falta atualizar o banco: rode o banco.sql no Supabase (entrega por etapa).' : 'Não foi possível: ' + erroMsg(error)); }
-      ULT.func = f.func; ULT.pav = f.pav; ULT.etapa = f.etapa;
+      let salvo; try { salvo = await gravarUma('cer_movs', rows, 'entrega'); }
+      catch (error) { $('mOk').disabled = false; return erro(/etapa/i.test(error.message || '') ? 'Falta atualizar o banco: rode o banco.sql no Supabase (entrega por etapa).' : 'Não foi possível: ' + erroMsg(error)); }
+      ULT.pav = f.pav; ULT.etapa = f.etapa;
       delete $('ovl').dataset.form; closeSheet(); await recarregar();
+      const saiu = salvo.reduce((s, r) => s + r.pecas, 0), chave = l => l.map(r => destK(r.pavimento, r.unidade, r.ambiente) + r.pecas + (r.funcionario || '')).sort().join();
+      if (chave(salvo) !== chave(rows)) { toast(JA_ENTROU + fmtQ(saiu, n) + ' para ' + (salvo[0].funcionario_nome || '?') + REFAZ, 9000); return; }
       toast('Entregue (' + (f.etapa === 'completo' ? 'banheiro completo' : ETAPAS[f.etapa].toLowerCase()) + '): ' + fmtQ(q2, n) + ' para ' + (fu ? fu.nome : '') + ' · ' + rows.length + ' local(is): ' + rows.map(r => (r.unidade || r.pavimento) + (ambientesDe(r.unidade || null, p.produto).length > 1 ? ' ' + r.ambiente.replace(/^Banheiro\s*/i, '') : '')).join(', ') + '.', 6000);
     };
   };
@@ -991,7 +1005,7 @@ function formMov(palId, tipo) {
   if (tipo === 'entrega') return formEntrega(palId);
   const p = palDe(palId); if (!p) return;
   const pr = prodDe(p.produto), n = pcx(p);
-  const f = { func: tipo === 'entrega' ? ULT.func : '', pav: tipo !== 'quebra' ? ULT.pav : '', un: '', amb: '', cx: null, pc: 0, obs: '', todos: false, texto: '' };
+  const f = { id: uuid(), func: '', pav: '', un: '', amb: '', cx: null, pc: 0, obs: '', todos: false, texto: '' };
   const assenta = FUNC.filter(x => (x.cargos || []).some(c => ASSENTA.includes(String(c).toLowerCase())));
   const desenhar = () => {
     const s = saldo(p), uns = f.pav ? unidadesDe(f.pav) : [], ambs = f.pav ? ambientesDe(f.un || null, p.produto) : [];
@@ -1042,13 +1056,11 @@ function formMov(palId, tipo) {
       if (tipo !== 'devolucao' && q > saldo(p)) return erro('O pallet tem só ' + fmtQ(saldo(p), n) + '.');
       $('mOk').disabled = true;
       const fu = FUNC.find(x => x.id === f.func);
-      const row = { id: uuid(), obra: OBRA, pallet: p.id, tipo, pecas: q, pavimento: f.pav || null, unidade: f.un || null, ambiente: f.amb || null,
+      const row = { id: f.id, obra: OBRA, pallet: p.id, tipo, pecas: q, pavimento: f.pav || null, unidade: f.un || null, ambiente: f.amb || null,
         funcionario: fu ? fu.id : null, funcionario_nome: fu ? fu.nome : null, obs: f.obs || null };
-      const { error } = await sb.from('cer_movs').insert(row);
-      if (error) { $('mOk').disabled = false; return erro('Não foi possível: ' + erroMsg(error)); }
-      if (tipo === 'entrega') { ULT.func = f.func; ULT.pav = f.pav; }
+      let salvo; try { [salvo] = await gravarUma('cer_movs', row); } catch (error) { $('mOk').disabled = false; return erro('Não foi possível: ' + erroMsg(error)); }
       delete $('ovl').dataset.form; closeSheet(); await recarregar();
-      toast(tipo === 'entrega' ? 'Entregue: ' + fmtQ(q, n) + ' para ' + (fu ? fu.nome : '') + ' · ' + destTxt(row) + '.' : tipo === 'devolucao' ? 'Devolução registrada: ' + fmtQ(q, n) + ' voltaram ao pallet.' : 'Quebra registrada: ' + fmtQ(q, n) + '.', 5000);
+      toast(salvo.pecas !== q ? JA_ENTROU + fmtQ(salvo.pecas, n) + REFAZ : tipo === 'entrega' ? 'Entregue: ' + fmtQ(q, n) + ' para ' + (fu ? fu.nome : '') + ' · ' + destTxt(row) + '.' : tipo === 'devolucao' ? 'Devolução registrada: ' + fmtQ(q, n) + ' voltaram ao pallet.' : 'Quebra registrada: ' + fmtQ(q, n) + '.', 5000);
     };
   };
   desenhar();
