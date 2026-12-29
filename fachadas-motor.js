@@ -309,10 +309,14 @@ const toS = (u, z) => [(u - V.cu) * V.s + VW / 2, VH / 2 - (z - V.cz) * V.s];
 const toM = (x, y) => [(x - VW / 2) / V.s + V.cu, (VH / 2 - y) / V.s + V.cz];
 function resize() { const r = $('views').getBoundingClientRect(); DPR = Math.min(2, window.devicePixelRatio || 1); VW = r.width; VH = r.height; cv.width = Math.max(1, Math.round(VW * DPR)); cv.height = Math.max(1, Math.round(VH * DPR)); if (fitted !== S.fid) fit(); req(); }
 new ResizeObserver(resize).observe($('views')); window.addEventListener('resize', resize);
-function fit() { const f = fachAtual(); if (!f || !VW) return; const w = f.W * f.px, h = f.H * f.px; V.s = Math.min((VW - 30) / w, (VH - 30) / h); V.cu = f.u0 + w / 2; V.cz = f.z1 - h / 2; fitted = f.id; req(); }
+function fit() { const f = fachAtual(); if (!f || !VW) return; const w = f.W * f.px, h = f.H * f.px; const m = window.MAPA_MARGEM ? MAPA_MARGEM(f) : { e: 0, d: 0, t: 0, b: 0 };   // versão nova: o que fica por cima do desenho não tapa a fachada
+  V.s = Math.min((VW - 30 - m.e - m.d) / w, (VH - 30 - m.t - m.b) / h); V.cu = f.u0 + w / 2 + (m.d - m.e) / 2 / V.s; V.cz = f.z1 - h / 2 + (m.t - m.b) / 2 / V.s; fitted = f.id; FIT = Object.assign({}, V); req(); }
+let FIT = {};
+const reenquadrar = () => { if (V.s === FIT.s && V.cu === FIT.cu && V.cz === FIT.cz) fit(); };   // só se a pessoa ainda não mexeu no zoom
 let raf = 0; function req() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; desenhar(ctx, VW, VH, DPR, V, true); }); }
 const PATS = new Map();
-function hachura(c, cor) { const k = cor; if (PATS.has(k)) return PATS.get(k); const p = document.createElement('canvas'); p.width = p.height = 10; const x = p.getContext('2d'); x.strokeStyle = cor; x.globalAlpha = .9; x.lineWidth = 2.2; x.beginPath(); x.moveTo(-2, 12); x.lineTo(12, -2); x.moveTo(-2, 2); x.lineTo(2, -2); x.moveTo(8, 12); x.lineTo(12, 8); x.stroke(); const pt = c.createPattern(p, 'repeat'); PATS.set(k, pt); return pt; }
+function hachura(c, cor) { const h = risco(c, cor); h.setTransform(new DOMMatrix().scale(PAPEL ? FS : 1)); return h; }
+function risco(c, cor) { const k = cor; if (PATS.has(k)) return PATS.get(k); const p = document.createElement('canvas'); p.width = p.height = 10; const x = p.getContext('2d'); x.strokeStyle = cor; x.globalAlpha = .9; x.lineWidth = 2.2; x.beginPath(); x.moveTo(-2, 12); x.lineTo(12, -2); x.moveTo(-2, 2); x.lineTo(2, -2); x.moveTo(8, 12); x.lineTo(12, 8); x.stroke(); const pt = c.createPattern(p, 'repeat'); PATS.set(k, pt); return pt; }
 function caminho(c, T, pts) { pts.forEach((q, i) => { const [x, y] = T(q[0], q[1]); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.closePath(); }
 let ROTS = [];   // etiquetas desenhadas na tela: {id, x, y, w, h} (para arrastar)
 function rotulo(c, T, pts, txt, cor, ctr, id) {
@@ -399,7 +403,7 @@ function centroDe(a) {
   PIN.set(key, r); return r;
 }
 // desenha a fachada atual num contexto (tela ou exportação); FS = escala das letras (maior na exportação)
-let FS = 1;
+let FS = 1, PAPEL = false;   // PAPEL: relatório de fachada, só a camada de cima e sem as etiquetas (as datas vão na tabela)
 function rotDe(a, comCamada) {
   const cm = camById(a.camada), e = estado(a), pre = comCamada ? cm.nome + ' · ' : '';
   if (CORES === 'cura') return pre + (e.st === 'lib' ? 'Liberada' : 'Faltam ' + nDias(e.faltam));
@@ -430,11 +434,11 @@ function desenhar(c, W, H, dpr, v, tela) {
     const ord = vis.slice().sort((a, b) => ((camById(a.camada).ordem || 0) - (camById(b.camada).ordem || 0)) || (a.data < b.data ? -1 : a.data > b.data ? 1 : 0));
     porPlano(c, f, I, T, ord, planoDe, (c, L) => { for (const a of L) {
       const e = estado(a); const cor = corDe(a);
-      c.beginPath(); caminho(c, T, a.pts); c.globalAlpha = CORES === 'cura' ? 0.8 : e.st === 'lib' ? 0.62 : 0.4; c.fillStyle = cor; c.fill(); c.globalAlpha = 1;
+      c.beginPath(); caminho(c, T, a.pts); c.globalAlpha = PAPEL ? 0.9 : CORES === 'cura' ? 0.8 : e.st === 'lib' ? 0.62 : 0.4; c.fillStyle = cor; c.fill(); c.globalAlpha = 1;
       if (e.st === 'cura' && CORES !== 'cura') { c.fillStyle = hachura(c, cor); c.fill(); }
       c.lineWidth = 1.6; c.strokeStyle = cor; c.setLineDash(e.st === 'cura' && CORES !== 'cura' ? [5, 3] : []); c.stroke(); c.setLineDash([]);
     } });
-    for (const a of ord) rotulo(c, T, a.pts, rotDe(a, true), corDe(a), ctrTela(a, tela), tela && a.id);
+    if (!PAPEL) for (const a of ord) rotulo(c, T, a.pts, rotDe(a, true), corDe(a), ctrTela(a, tela), tela && a.id);
   } else {
     const cm = camById(S.modo); if (cm) {
       const seg = vis.filter(a => { const cb = camById(a.camada); return (cb.ordem || 0) > (cm.ordem || 0) && a.camada !== cm.id; });
@@ -818,7 +822,7 @@ function formAplicacao(a) {
   openSheet(novo ? 'Registrar aplicação' : 'Editar aplicação', `<form id="fA" class="fg" autocomplete="off">
     <div class="fld full"><label for="aCam">Camada</label><select id="aCam">${opt}</select><small id="aCamI"></small></div>
     <div class="fld"><label for="aData">Data da aplicação</label><input type="date" id="aData" value="${esc(d.data)}" max="${addDays(today(), 60)}"></div>
-    <div class="fld"><label for="aEq">Equipe / responsável</label><input id="aEq" value="${esc(d.equipe || '')}" placeholder="Ex.: Equipe do Joeli"></div>
+    <div class="fld"><label for="aEq">Equipe / responsável</label><input id="aEq" value="${esc(d.equipe || '')}" placeholder="Ex.: Equipe de reboco"></div>
     <div class="fld full"><label for="aObs">Observação</label><textarea id="aObs" placeholder="Opcional">${esc(d.obs || '')}</textarea></div>
     ${novo ? `<p class="muted full" style="margin:0">Depois de continuar, desenhe a área aplicada sobre a fachada <b>${esc((fachAtual() || {}).nome || '')}</b>. Dá para desenhar várias áreas seguidas com os mesmos dados.</p>` : ''}</form>`,
     `<span class="msg" id="aMsg"></span><button class="btn ghost" id="aCan">Cancelar</button><button class="btn" id="aOk">${novo ? 'Desenhar na fachada' : 'Salvar'}</button>`);
@@ -1065,14 +1069,15 @@ $('hQueb').onclick = () => { const q = quebras().find(x => x.B.data <= S.ref); i
 // a página nova (novo/fachadas.js) usa estas partes para o relatório final; a clássica não usa
 // a fachada inteira na cor das camadas, para o papel; devolve a tela como estava
 function imagemPapel(f, ref) {
-  const k = Math.min(2, 2200 / Math.max(f.W, f.H)), g = Math.max(1, Math.round(f.W * k) / 1100), ml = Math.round(130 * g), W = Math.round(f.W * k) + ml + 20, H = Math.round(f.H * k) + 40;
+  const k = Math.min(2, 2200 / Math.max(f.W, f.H)), nv = f.niveis || [], mm = Math.max(f.H * k / 96, f.W * k / 150);   // pontos do desenho em 1 mm do papel
+  const g = Math.max(1, Math.min(mm / 4, f.H * k / (17 * (nv.length || 1)))), ml = Math.round((Math.max(0, ...nv.map(n => n.nome.length)) * 6.4 + 14) * g), W = Math.round(f.W * k) + ml + 20, H = Math.round(f.H * k) + 40;
   const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), s = k / f.px, a = [S.fid, S.sel, S.modo, S.ref, S.niv, CORES];
-  S.fid = f.id; S.sel = null; S.modo = 'sit'; S.ref = ref; S.niv = true; CORES = 'camada'; FS = g; mudou();
-  try { desenhar(x, W, H, 1, { s, cu: f.u0 + (W / 2 - ml) / s, cz: f.z1 - (H / 2 - 20) / s }, false); } finally { FS = 1; [S.fid, S.sel, S.modo, S.ref, S.niv, CORES] = a; mudou(); req(); }
+  S.fid = f.id; S.sel = null; S.modo = 'sit'; S.ref = ref; S.niv = true; CORES = 'camada'; FS = g; PAPEL = true; mudou();
+  try { desenhar(x, W, H, 1, { s, cu: f.u0 + (W / 2 - ml) / s, cz: f.z1 - (H / 2 - 20) / s }, false); } finally { FS = 1; PAPEL = false; [S.fid, S.sel, S.modo, S.ref, S.niv, CORES] = a; mudou(); req(); }
   x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'destination-over'; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
   return c.toDataURL('image/jpeg', .9);
 }
-window.Mapa = { imagemPapel, mudou, depoisDados, corCam, curaDe, S, IMG, esc, toast, openSheet, closeSheet, camsOrd, camById, areaDe, areaUniao, quebras, visiveis, estado, libera, curaApl, desenhar, carregarImg, irPara, quem, fmtD, fachAtual, gravar, aplById };
+window.Mapa = { imagemPapel, reenquadrar, mudou, depoisDados, corCam, curaDe, S, IMG, esc, toast, openSheet, closeSheet, camsOrd, camById, areaDe, areaUniao, quebras, visiveis, estado, libera, curaApl, desenhar, carregarImg, irPara, quem, fmtD, fachAtual, gravar, aplById };
 
 (async function boot() {
   setLoading(true, 'Abrindo o painel', 'Conectando aos dados…', 0.05);
