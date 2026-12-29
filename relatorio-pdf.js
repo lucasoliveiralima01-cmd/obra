@@ -159,11 +159,21 @@
   const curta = d => String(d || '').slice(0, 5);   // 02/12
   const tituloReinsp = p => (p.nReinsp > 1 ? p.nReinsp + 'ª REINSPEÇÃO' : 'REINSPEÇÃO') + (p.dataReinsp ? ' · ' + curta(p.dataReinsp) : '');
   const temReinsp = p => !!(p.fotos.reinsp && p.fotos.reinsp.length);
-  function excedentes(p) {
+  // cabem: quantas de cada tipo a página mostrou (0 = o tipo não aparece neste modelo)
+  function excedentes(p, cabem) {
     const r = [];
-    for (const [k, rot] of [['antes', 'Antes'], ['reinsp', 'Reinspeção'], ['depois', 'Depois']]) (p.fotos[k] || []).slice(4).forEach((im, i) => r.push({ tipo: 'foto', rot: rot + ' ' + (i + 5) + ' de ' + p.fotos[k].length, im }));
+    for (const [k, rot] of [['antes', 'Antes'], ['reinsp', p.aceite ? 'Condição aceita' : 'Reinspeção'], ['depois', 'Depois']]) if (cabem[k]) (p.fotos[k] || []).slice(cabem[k]).forEach((im, i) => r.push({ tipo: 'foto', rot: rot + ' ' + (i + 1 + cabem[k]) + ' de ' + p.fotos[k].length, im }));
     return r;
   }
+  // o que a pendência tem de correção: aceita como está, corrigida, conferida na reinspeção ou ainda em aberto
+  function textoCorrecao(p) {
+    const q = p.ultReinsp;
+    if (p.aceite) return { tit: 'ACEITA SEM CORREÇÃO', txt: p.aceite.texto || 'Sem justificativa.' };
+    if (p.correcao) return { tit: 'CORREÇÃO', txt: p.correcao.texto || 'Sem descrição da correção.' };
+    if (p.conferida) return { tit: 'CORREÇÃO', txt: 'Conferida na reinspeção. ' + (p.conferida.texto || '') };
+    return { tit: 'CORREÇÃO', txt: q ? linhaReinsp(q) : 'Ainda não corrigida.' };
+  }
+  const linhaReinsp = q => 'Reinspecionada em ' + curta(q.em) + ' por ' + q.por + ': continua pendente.' + (q.texto ? ' ' + q.texto : '');
 
 
   /* ================= Consolidado: versões "Em aberto" e "Pós-correção" ================= */
@@ -224,11 +234,15 @@
     fonte(pdf, 'bold', 13, C2.navy); pdf.text(m.id, ix, y + 9.8);
     pill(pdf, p, ix + iw, y + 4.4);
     fonte(pdf, 'bold', m.tam, C2.tinta); m.ls.forEach((l, i) => pdf.text(l, ix + m.wid, y + 9.8 + i * 4.6));
-    if (anexos && (m.cortou || (p.descricao && p.descricao !== p.titulo))) anexos.push({ tipo: 'texto', rot: 'Descrição completa', txt: p.descricao || p.titulo });
     const ly = y + 15.8 + m.dy; alfinete(pdf, ix, ly, C2.navy);
     fonte(pdf, 'bold', 10, C2.navy); const loc = uma(pdf, p.localTxt || '—', iw - 4); pdf.text(loc, ix + 3.6, ly);
     if (o.extra) { const lw = pdf.getTextWidth(loc); fonte(pdf, 'normal', 9, C2.cinza); pdf.text(uma(pdf, '   ·   ' + o.extra, iw - 4 - lw), ix + 3.6 + lw, ly); }
-    return m.dy;
+    if (!anexos) return m.dy;
+    // descrição maior que o título: até 3 linhas no cartão (o que não couber vai inteiro para os anexos)
+    let dd = 0, cortou = m.cortou;
+    if (p.descricao && p.descricao !== p.titulo) { fonte(pdf, 'normal', 9, C2.tinta); const d = caber(pdf, p.descricao, iw, 3); pdf.text(d.ls, ix, ly + 5); dd = d.ls.length * 3.7 + 1.5; cortou = d.cortou; }
+    if (cortou) anexos.push({ tipo: 'texto', rot: 'Descrição completa', txt: p.descricao || p.titulo });
+    return m.dy + dd;
   }
   // faixa cinza com colunas (rótulo, valor e uma linha menor opcional)
   function faixa(pdf, x, y, w, h, cols, anexos) {
@@ -264,7 +278,7 @@
   const colsPend = p => [
     { rot: 'Serviço', val: p.servico, peso: 25 },
     { rot: 'Prioridade', val: [{ t: p.prioridadeTxt, cor: COR_PRI[p.prioridade] }, p.prazoTxt ? { t: '  ·  ' + p.prazoTxt, cor: p.atrasada ? [178, 46, 34] : C2.cinza } : null], peso: 28 },
-    { rot: 'Responsável', val: p.respOficio || p.responsavel, peso: 19 },
+    { rot: 'Responsável', val: p.responsavel, peso: 19 },
     { rot: 'Registro', val: [{ t: String(p.regEm || '').replace(/\/\d{2}(\d{2}) /, '/$1 ') }, p.regPor ? { t: '  ·  ' + p.regPor, cor: C2.cinza } : null], peso: 28 }];
   // foto inteira dentro da área (nada é cortado), centralizada; o fundo claro mostra a área
   function fotoCobre(pdf, im, x, y, w, h, semFundo) {
@@ -315,8 +329,11 @@
 
   function cardAberto(pdf, p, y, anexos) {
     const H = L2.cardH, ix = PG.M + 5.5, iw = PG.L - 11;
-    moldura(pdf, y, H); const dy = topoCard(pdf, p, y, ix, iw, anexos);
+    moldura(pdf, y, H); let dy = topoCard(pdf, p, y, ix, iw, anexos);
     faixa(pdf, ix, y + 19 + dy, iw, 12, colsPend(p), anexos);
+    if (p.ultReinsp && !p.correcao) {   // o que a reinspeção encontrou, com ou sem foto
+      const t = linhaReinsp(p.ultReinsp); fonte(pdf, 'normal', 9, VERM); const c = caber(pdf, t, iw, 2); pdf.text(c.ls, ix, y + 35.5 + dy); dy += c.ls.length * 3.7 + 1;
+      if (c.cortou) anexos.push({ tipo: 'texto', rot: 'Reinspeção', txt: t }); }
     if (temReinsp(p)) {   // reinspecionada: como estava × como está (ainda não conforme)
       const g = 5, w2 = (iw - g) / 2, fy = y + 33.5 + dy, fh = H - 37.5 - dy;
       painelFotos(pdf, '1ª INSPEÇÃO' + (p.dataAntes ? ' · ' + curta(p.dataAntes) : ''), p.fotos.antes, ix, fy, w2, fh, 'grade');
@@ -328,24 +345,13 @@
     const H = L2.cardH, ix = PG.M + 5.5, iw = PG.L - 11, g = 5, w2 = (iw - g) / 2;
     moldura(pdf, y, H); const dy = topoCard(pdf, p, y, ix, iw, anexos);
     painelFotos(pdf, 'ANTES', p.fotos.antes, ix, y + 19.5 + dy, w2, 54 - dy, 'grade');
-    painelFotos(pdf, 'DEPOIS', p.fotos.depois, ix + w2 + g, y + 19.5 + dy, w2, 54 - dy, 'grade');
+    if (p.aceite) painelFotos(pdf, 'CONDIÇÃO ACEITA' + (p.dataReinsp ? ' · ' + curta(p.dataReinsp) : ''), p.fotos.reinsp, ix + w2 + g, y + 19.5 + dy, w2, 54 - dy, 'grade');
+    else painelFotos(pdf, 'DEPOIS', p.fotos.depois, ix + w2 + g, y + 19.5 + dy, w2, 54 - dy, 'grade');
     faixa(pdf, ix, y + 76, iw, 12, [
       { rot: 'Serviço', val: p.servico, peso: 34 }, { rot: 'Prioridade', val: p.prioridadeTxt, cor: COR_PRI[p.prioridade], peso: 26 },
-      { rot: 'Responsável', val: p.respOficio || p.responsavel, peso: 40 }], anexos);
+      { rot: 'Responsável', val: p.responsavel, peso: 40 }], anexos);
     pdf.setDrawColor(...C2.borda); pdf.setLineWidth(0.3); pdf.line(ix, y + 90.5, ix + iw, y + 90.5);
-    // correção (texto) e linha do tempo
-    const by = y + 93, bh = 17.5, cw = 46;
-    fonte(pdf, 'bold', 9.6, C2.navy); pdf.text('CORREÇÃO', ix, by + 5);
-    const txt = p.correcao && p.correcao.texto ? p.correcao.texto : 'Sem descrição da correção.';
-    fonte(pdf, 'normal', 8.6, C2.tinta); const c = caber(pdf, txt, cw - 2, 3); pdf.text(c.ls, ix, by + 10);
-    if (c.cortou) anexos.push({ tipo: 'texto', rot: 'Correção informada (completa)', txt });
-    pdf.setDrawColor(...C2.borda); pdf.line(ix + cw + 1.5, by, ix + cw + 1.5, by + bh);
-    const x0 = ix + cw + 5, sw = 7.2, chw = (ix + iw - x0 - 2 * sw) / 3;
-    chip(pdf, 'reg', 'REGISTRADA', 'doc', p.regPor, p.regEm, x0, by, chw, bh);
-    seta(pdf, x0 + chw + 1.8, by + bh / 2);
-    chip(pdf, p.correcao ? 'cor' : 'nada', 'CORRIGIDA', 'chave', p.correcao && p.correcao.por, p.correcao ? p.correcao.em : 'Aguardando', x0 + chw + sw, by, chw, bh);
-    seta(pdf, x0 + 2 * chw + sw + 1.8, by + bh / 2);
-    chip(pdf, p.fechamento ? 'fec' : 'nada', 'FECHADA', 'ok', p.fechamento && p.fechamento.por, p.fechamento ? p.fechamento.em : 'Aguardando', x0 + 2 * (chw + sw), by, chw, bh);
+    linhaTempo(pdf, p, ix, iw, y + 93, 17.5, anexos, 46);
     return { y0: y, y1: y + H };
   }
   function gerarConsolidado(versao, pends, o) {
@@ -359,7 +365,7 @@
         const p = pends[i + k], y0 = L2.card1 + k * (L2.cardH + L2.gap), anexos = [];
         const r = versao === 'pos' ? cardPos(pdf, p, y0, anexos) : cardAberto(pdf, p, y0, anexos);
         layout.push({ pend: p.numeroTxt, pagina: pdf.getNumberOfPages(), y0: r.y0, y1: r.y1 });
-        const ex = versao === 'pos' ? excedentes(p) : p.fotos.antes.slice(4).map((im, j) => ({ tipo: 'foto', rot: 'Antes ' + (j + 5) + ' de ' + p.fotos.antes.length, im }));
+        const ex = excedentes(p, versao !== 'pos' || p.aceite ? { antes: 4, reinsp: 4 } : { antes: 4, depois: 4 });
         todos.push({ p, itens: anexos.concat(ex) });
       }
     }
@@ -371,19 +377,19 @@
 
 
   /* ================= Individual: uma pendência por página, no mesmo visual ================= */
-  function linhaTempo(pdf, p, ix, iw, by, bh, anexos) {
-    const cw = 50;
-    fonte(pdf, 'bold', 9.6, C2.navy); pdf.text('CORREÇÃO', ix, by + 5);
-    const txt = p.correcao && p.correcao.texto ? p.correcao.texto : (p.correcao ? 'Sem descrição da correção.' : 'Ainda não corrigida.');
+  // correção (texto) e linha do tempo
+  function linhaTempo(pdf, p, ix, iw, by, bh, anexos, cw = 50) {
+    const { tit, txt } = textoCorrecao(p), conf = !p.correcao && p.conferida;
+    fonte(pdf, 'bold', p.aceite ? 8.6 : 9.6, C2.navy); pdf.text(tit, ix, by + 5);
     fonte(pdf, 'normal', 8.6, C2.tinta); const c = caber(pdf, txt, cw - 2, 3); pdf.text(c.ls, ix, by + 10);
-    if (c.cortou) anexos.push({ tipo: 'texto', rot: 'Correção informada (completa)', txt });
+    if (c.cortou) anexos.push({ tipo: 'texto', rot: p.aceite ? 'Justificativa (completa)' : 'Correção informada (completa)', txt });
     pdf.setDrawColor(...C2.borda); pdf.setLineWidth(0.3); pdf.line(ix + cw + 1.5, by, ix + cw + 1.5, by + bh);
     const x0 = ix + cw + 5, sw = 7.2, chw = (ix + iw - x0 - 2 * sw) / 3;
     chip(pdf, 'reg', 'REGISTRADA', 'doc', p.regPor, p.regEm, x0, by, chw, bh);
     seta(pdf, x0 + chw + 1.8, by + bh / 2);
-    chip(pdf, p.correcao ? 'cor' : 'nada', 'CORRIGIDA', 'chave', p.correcao && p.correcao.por, p.correcao ? p.correcao.em : 'Aguardando', x0 + chw + sw, by, chw, bh);
+    chip(pdf, p.correcao || conf ? 'cor' : 'nada', conf ? 'CONFERIDA' : 'CORRIGIDA', 'chave', p.correcao ? p.correcao.por : conf && conf.por, p.correcao ? p.correcao.em : conf ? conf.em : p.aceite ? 'Não se aplica' : 'Aguardando', x0 + chw + sw, by, chw, bh);
     seta(pdf, x0 + 2 * chw + sw + 1.8, by + bh / 2);
-    chip(pdf, p.fechamento ? 'fec' : 'nada', 'FECHADA', 'ok', p.fechamento && p.fechamento.por, p.fechamento ? p.fechamento.em : 'Aguardando', x0 + 2 * (chw + sw), by, chw, bh);
+    chip(pdf, p.fechamento ? 'fec' : 'nada', p.aceite ? 'ACEITA' : 'FECHADA', 'ok', p.fechamento && p.fechamento.por, p.fechamento ? p.fechamento.em : 'Aguardando', x0 + 2 * (chw + sw), by, chw, bh);
   }
   function painelPlanta(pdf, pl, msg, x, y, w, h) {
     pdf.setFillColor(...C2.painel); pdf.setDrawColor(222, 229, 235); pdf.setLineWidth(0.3); pdf.roundedRect(x, y, w, h, 2.5, 2.5, 'FD');
@@ -400,12 +406,12 @@
     fonte(pdf, 'bold', 8.8, C2.navy); pdf.text('ANTES', x + 4, y + 5.6);
     const ax = x + 3, aw = w - 6, top = y + 8, lab = 5, g = 3, fh = (h - 8 - 3 - 2 * lab - g) / 2;
     const faixa2 = (rot, fotos, yy, cor) => {
-      fonte(pdf, 'bold', 7.4, cor || C2.rot); pdf.text(uma(pdf, rot, aw), ax + 1, yy + 3.6);
+      fonte(pdf, 'bold', 7.4, cor || C2.rot); pdf.text(uma(pdf, rot + (fotos.length > 3 ? '   +' + (fotos.length - 3) + ' nos anexos' : ''), aw), ax + 1, yy + 3.6);
       const L = fotos.slice(0, 3); if (!L.length) return semFotos(pdf, ax, yy + lab, aw, fh, 'Sem foto');
       fileira(pdf, L, ax, yy + lab, aw, fh, g); };
     faixa2('1ª INSPEÇÃO' + (p.dataAntes ? ' · ' + curta(p.dataAntes) : ''), p.fotos.antes, top);
     pdf.setDrawColor(...C2.borda); pdf.setLineWidth(0.25); pdf.line(ax, top + lab + fh + g / 2, ax + aw, top + lab + fh + g / 2);
-    faixa2(tituloReinsp(p) + ' · ainda não conforme', p.fotos.reinsp, top + lab + fh + g, VERM);
+    faixa2(p.aceite ? 'CONDIÇÃO ACEITA' + (p.dataReinsp ? ' · ' + curta(p.dataReinsp) : '') : tituloReinsp(p) + ' · ainda não conforme', p.fotos.reinsp, top + lab + fh + g, p.aceite ? null : VERM);
   }
   function paginaIndividual2(pdf, o, p, anexos) {
     const y = L2.card1, H = L2.rodLinha - 5 - y, ix = PG.M + 5.5, iw = PG.L - 11;
@@ -453,7 +459,7 @@
     for (const p of pends) {
       // grupos de fotos desta pendência
       const grupos = [{ rot: 'ANTES', fotos: p.fotos.antes }];
-      if (temReinsp(p)) grupos.push({ rot: tituloReinsp(p), fotos: p.fotos.reinsp, ri: true });
+      if (temReinsp(p)) grupos.push({ rot: p.aceite ? 'CONDIÇÃO ACEITA' : tituloReinsp(p), fotos: p.fotos.reinsp, ri: true });
       if (o.depois && p.fotos.depois.length) grupos.push({ rot: 'DEPOIS', fotos: p.fotos.depois });
       const linhas = []; grupos.forEach(gp => { linhas.push({ tipo: 'grupo', rot: gp.rot + '  (' + gp.fotos.length + ')', vazio: !gp.fotos.length });
         for (let k = 0; k < gp.fotos.length; k += F3.col) linhas.push({ tipo: 'fotos', fotos: gp.fotos.slice(k, k + F3.col), rot: gp.rot, ini: k }); });
@@ -476,7 +482,7 @@
           if (l.tipo === 'grupo') { fonte(pdf, 'bold', 9, C2.navy); pdf.text(l.rot, ix, cy + 5); pdf.setDrawColor(...C2.borda); pdf.setLineWidth(0.3); pdf.line(ix + pdf.getTextWidth(l.rot) + 3, cy + 4, ix + iw, cy + 4);
             if (l.vazio) { fonte(pdf, 'normal', 8.4, [150, 160, 170]); pdf.text('Sem registro fotográfico', ix, cy + 11.5); } }
           else if (l.tipo === 'fotos') { const fr = fileira(pdf, l.fotos, ix, cy, iw, F3.fotoH, F3.g); let fx = fr.x;
-            l.fotos.forEach((im, m) => { fonte(pdf, 'normal', 7.4, C2.cinza); pdf.text(p.numeroTxt + '  ·  ' + (l.rot === 'ANTES' ? 'Antes ' : l.rot === 'DEPOIS' ? 'Depois ' : 'Reinspeção ') + (l.ini + m + 1), fx + fr.ws[m] / 2, cy + F3.fotoH + 3.8, { align: 'center' }); fx += fr.ws[m] + F3.g; }); }
+            l.fotos.forEach((im, m) => { fonte(pdf, 'normal', 7.4, C2.cinza); pdf.text(p.numeroTxt + '  ·  ' + (l.rot === 'ANTES' ? 'Antes ' : l.rot === 'DEPOIS' ? 'Depois ' : p.aceite ? 'Condição aceita ' : 'Reinspeção ') + (l.ini + m + 1), fx + fr.ws[m] / 2, cy + F3.fotoH + 3.8, { align: 'center' }); fx += fr.ws[m] + F3.g; }); }
           else painelPlanta(pdf, p.planta, p.plantaMsg, ix, cy + 1, iw, 45);
           cy += alt(l); }
         layout.push({ pend: p.numeroTxt, pagina: pdf.getNumberOfPages(), y0, y1: y0 + h });
@@ -501,7 +507,7 @@
       cab2(pdf, o, vt + '  ·  ' + p.numeroTxt, null);
       const anexos = []; const r = paginaIndividual2(pdf, o, p, anexos);
       layout.push({ pend: p.numeroTxt, pagina: pdf.getNumberOfPages(), y0: r.y0, y1: r.y1 });
-      const itens = anexos.concat(excedentes(p)); if (itens.length) anexosPaginas(pdf, o, vt, [{ p, itens }]);
+      const n = temReinsp(p) ? 3 : 4, itens = anexos.concat(excedentes(p, { antes: n, reinsp: 3, depois: 4 })); if (itens.length) anexosPaginas(pdf, o, vt, [{ p, itens }]);
     });
     const tot = pdf.getNumberOfPages(); for (let k = 1; k <= tot; k++) { pdf.setPage(k); rod2(pdf, o, vt, k, tot); }
     return { pdf, layout };

@@ -1765,7 +1765,7 @@ async function formReinsp(ids, i) {
     // a foto vai para o aparelho na hora (não se perde se o navegador recarregar)
     const add = (files, origem) => preparar((async () => { ler(); if (files.length) toast('Preparando a foto (data e local)…', 4000);
       for (const a of files) { try { const { blob, geo } = await fotoNova(a, origem); const x = { fid: uuid(), blob, url: URL.createObjectURL(blob), geo }; await idbPut('blobs', x.fid, blob); novas.push(x); } catch (e) { toast('Não foi possível ler a foto.'); } }
-      fimPreparo(); rascunho(); desenhar(); })());
+      fimPreparo(); rascunho(); desenhar(); if ($('riMsg')) $('riMsg').textContent = ''; })());
     $('riCam').onchange = e => add([...e.target.files], 'camera'); $('riGal').onchange = e => add([...e.target.files], 'galeria');
     B.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { ler(); const x = novas.splice(+b.dataset.rm, 1)[0]; URL.revokeObjectURL(x.url); idbDel('blobs', x.fid).catch(() => {}); rascunho(); desenhar(); });
   };
@@ -1955,12 +1955,13 @@ async function prepararPend(p, comPlanta, contar) {
   const quando = f => f.tirada_em || f.em || '', dia = f => String(quando(f)).slice(0, 10);
   const ri = p.fotos.filter(f => f.tipo === 'reinspecao').sort((a, b) => String(quando(a)).localeCompare(String(quando(b))));
   const diaR = ri.length ? dia(ri[ri.length - 1]) : '', riUlt = ri.filter(f => dia(f) === diaR);
-  const nReinsp = (p.eventos || []).filter(e => e.acao === 'reinspecao').length;
   // o que vale é o que aconteceu depois da última reabertura ou reprovação
   const evs = (p.eventos || []).slice().sort(ord); let ini = 0;
   evs.forEach((e, i) => { if (e.acao === 'status' && e.para === 'aberta' && (e.de === 'corrigida' || e.de === 'fechada')) ini = i + 1; });
   const depoisDe = evs.slice(ini);
   const cor = depoisDe.filter(e => e.para === 'corrigida').pop(), fec = depoisDe.filter(e => e.para === 'fechada' || e.para === 'sem_correcao').pop();
+  const ur = ultReinsp(p), quem = e => ({ por: nomeDe(e.por), em: fmtDH(e.em), texto: String(e.comentario || '').trim() }), aceite = stK(p) === 'sem_correcao' && (ur && ur.para === 'sem_correcao' ? ur : fec);
+  const nReinsp = Math.max(1, evs.filter(e => e.acao === 'reinspecao' && (!diaR || String(e.em).slice(0, 10) <= diaR)).length);   // a das fotos mostradas
   const desc = String(p.descricao || '').trim(), descTitulo = desc && desc.length <= 90 && !desc.includes('\n');
   const planta = comPlanta ? await plantaInteira(p).catch(() => ({ erro: true })) : null; if (planta && planta.erro) contar();
   return {
@@ -1977,7 +1978,8 @@ async function prepararPend(p, comPlanta, contar) {
     dataAntes: antes.length && quando(antes[0]) ? fmtD(quando(antes[0])) : '', dataReinsp: diaR ? fmtD(diaR) : '', nReinsp, dataDepois: depois.length && depois[0].em ? fmtD(depois[0].em) : '',
     planta, plantaMsg: p.ponto ? 'Planta indisponível' : 'Local não marcado na planta',
     correcao: cor ? { texto: String(cor.comentario || '').trim(), por: nomeDe(cor.por), em: fmtDH(cor.em) } : null,
-    fechamento: fec ? { por: nomeDe(fec.por), em: fmtDH(fec.em) } : null
+    fechamento: fec ? { por: nomeDe(fec.por), em: fmtDH(fec.em) } : null,
+    aceite: aceite ? quem(aceite) : null, conferida: p.status === 'fechada' && ur && ur.para === 'resolvida' ? quem(ur) : null, ultReinsp: p.status !== 'fechada' && ur && ur.para === 'continua' ? quem(ur) : null
   };
 }
 async function gerarRelPadrao(modelo, arr, o, prog) {
@@ -2045,11 +2047,11 @@ async function gerarPdf(arr, g, stNome, comFotos, prog) {
     for (const p of lst) {
       n++; prog('Montando ' + n + ' de ' + arr.length + '…', n / arr.length);
       const info = [['Local', rotLocal(p)], ['Tipo', p.tipo], ['Corrige', rotResp(p)], ['Prioridade', PRI[p.prioridade][0] + (p.prazo ? ' · prazo ' + fmtD(p.prazo) + (vencida(p) ? ' (VENCIDA)' : '') : '')],
-        ['Descrição', p.descricao || '—'], ['Trava', (p.bloqueios || []).map(b => b.servico + (b.local ? ' (' + b.local + ')' : '')).join('; ') || '—'], ['Observações', p.observacoes || '']].filter(x => x[1]);
+        ['Descrição', p.descricao || '—'], ['Trava', (p.bloqueios || []).map(b => b.servico + (b.local ? ' (' + b.local + ')' : '')).join('; ') || '—'], ['Observações', p.observacoes || ''], ['Reinspeção', (u => u ? fmtD(u.em) + ' por ' + nomeDe(u.por) + ', ' + (RI_TXT[u.para] || u.para).replace(/^\S+ /, '') + (u.comentario ? '. ' + u.comentario : '') : '')(ultReinsp(p))]].filter(x => x[1]);
       const ls = info.map(([a, b]) => linhas(b, W - 2 * M - 30, 9));
       let fimgs = [];
       { const pl = await plantaParaPdf(p).catch(() => null); if (pl) fimgs.push(pl); }
-      if (comFotos) { const sel = p.fotos.filter(f => f.tipo === 'antes').slice(0, 3).concat(p.fotos.filter(f => f.tipo === 'depois').slice(0, 3));
+      if (comFotos) { const dep = p.fotos.filter(f => f.tipo === 'depois'), sel = p.fotos.filter(f => f.tipo === 'antes').slice(0, dep.length ? 3 : 2).concat(dep.length ? dep.slice(0, 3) : p.fotos.filter(f => f.tipo === 'reinspecao').slice(-1));
         for (const f of sel) { const im = await fotoParaPdf(f).catch(() => null); if (im) fimgs.push(Object.assign(im, { tipo: f.tipo })); } }
       const hTxt = 7 + ls.reduce((s, l) => s + l.length * 4, 0); const hFt = fimgs.length ? 46 : 0;
       precisa(Math.min(hTxt + hFt + 4, H - 40));
@@ -2057,7 +2059,7 @@ async function gerarPdf(arr, g, stNome, comFotos, prog) {
       pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5); pdf.setTextColor(90, 107, 120); pdf.text('Registrada em ' + fmtDH(p.criado_em) + ' por ' + nomeDe(p.criado_por), W - M, y, { align: 'right' }); pdf.setTextColor(20, 34, 46); y += 5.5;
       info.forEach(([a], i) => { precisa(ls[i].length * 4 + 1); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.text(a + ':', M, y); pdf.setFont('helvetica', 'normal'); pdf.text(ls[i], M + 30, y); y += ls[i].length * 4; });
       if (fimgs.length) { precisa(46); let x = M; const hh = 40;
-        for (const im of fimgs) { const r = im.w / im.h; let w = hh * r, h = hh; if (w > 54) { w = 54; h = 54 / r; } if (x + w > W - M) break; pdf.addImage(im.d, 'JPEG', x, y + 1, w, h); pdf.setFontSize(7.5); pdf.setTextColor(90, 107, 120); pdf.text(im.tipo === 'antes' ? 'Antes' : im.tipo === 'planta' ? 'Local (' + p.ponto.pav + ')' : 'Depois', x, y + hh + 4); pdf.setTextColor(20, 34, 46); x += w + 3; }
+        for (const im of fimgs) { const r = im.w / im.h; let w = hh * r, h = hh; if (w > 54) { w = 54; h = 54 / r; } if (x + w > W - M) break; pdf.addImage(im.d, 'JPEG', x, y + 1, w, h); pdf.setFontSize(7.5); pdf.setTextColor(90, 107, 120); pdf.text(im.tipo === 'antes' ? 'Antes' : im.tipo === 'planta' ? 'Local (' + p.ponto.pav + ')' : im.tipo === 'reinspecao' ? 'Reinspeção' : 'Depois', x, y + hh + 4); pdf.setTextColor(20, 34, 46); x += w + 3; }
         y += hh + 6; }
       pdf.setDrawColor(211, 220, 227); pdf.line(M, y, W - M, y); y += 5;
     }
