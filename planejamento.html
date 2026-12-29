@@ -358,7 +358,7 @@ const plural = (n, s, p) => n + ' ' + (n === 1 ? s : (p || s + 's'));
 
 let NV = null, sb = null, OBRA = null, OBRA_NOME = '';
 let L = { servico: [] }, CFG = { pavimentos: [] };
-let VERS = [], ATV = [], HIST = null, PCP = [], MAPA = { servico: {}, local: {}, aviso: {} }, FRENTES = [], PERS = [], TRAVAS = [], AVISO_LEITURA = [];
+let VERS = [], ATV = [], HIST = null, PCP = [], MAPA = { servico: {}, local: {}, aviso: {} }, FRENTES = [], PERS = [], IMP = [], AVISO_LEITURA = [];
 let TAB = 'semana', SEM = segunda(hoje()), COLS_EXTRA = [], FERIADOS = {}, FER_CACHE = {};
 const F = { q: '', grupo: '', pav: '', sit: '' };
 
@@ -391,19 +391,19 @@ async function carregar() {
   const semanas = new Map(); VERS.filter(v => v.tipo === 'pcp').forEach(v => { const s = segunda(v.referencia); if (!semanas.has(s)) semanas.set(s, v); });
   const ids = [...semanas.values()].slice(0, 8).map(v => v.id);
   const mp = ultimaMP();
-  const [lpc, lfr, lpe, lfe, lor, lpd] = await Promise.all([
+  const [lpc, lfr, lpe, lfe, lor, lim] = await Promise.all([
     ids.length ? NV.todas(() => sb.from('plan_pcp').select('*').in('versao', ids).order('ordem').order('id')) : Promise.resolve({ data: [] }),
     NV.todas(() => sb.from('frentes').select('*').eq('obra', OBRA).order('id')),
     NV.todas(() => sb.from('personalizacoes').select('*, pers_ciencias(*)').eq('obra', OBRA).order('id')),
     NV.todas(() => sb.from('feriados').select('data,nome').order('data')),
     mp ? NV.todas(() => sb.from('plan_hist').select('atividade').eq('versao', mp.id).order('id')) : Promise.resolve({ data: [] }),
-    NV.todas(() => sb.from('pendencias').select('id,numero,status,pavimento,unidade,descricao,bloqueios').eq('obra', OBRA).neq('status', 'fechada').neq('bloqueios', '[]').order('id'))
+    NV.todas(() => sb.rpc('frente_impedimentos', { p_obra: OBRA }).order('tipo').order('id').order('servico').order('pavimento'))
   ]);
   if (lpc.error) throw lpc.error;
   // na ordem do PDF: o histórico guarda as linhas na ordem em que foram lidas
   const pos = new Map(((lor && lor.data) || []).map((h, i) => [h.atividade, i])); ATV.sort((x, y) => (pos.has(x.id) ? pos.get(x.id) : 1e9) - (pos.has(y.id) ? pos.get(y.id) : 1e9));
-  AVISO_LEITURA = [[lfr, 'as frentes'], [lpe, 'as modificações'], [lpd, 'as pendências']].filter(x => x[0].error).map(x => x[1]);
-  TRAVAS = lpd.error ? [] : (lpd.data || []);
+  AVISO_LEITURA = [[lfr, 'as frentes'], [lpe, 'as modificações'], [lim, 'o que impede cada frente']].filter(x => x[0].error).map(x => x[1]);
+  IMP = lim.error ? [] : (lim.data || []);
   PCP = (lpc.data || []).map(i => Object.assign(i, { v: VERS.find(v => v.id === i.versao) }));
   FRENTES = lfr.error ? [] : (lfr.data || []); PERS = lpe.error ? [] : (lpe.data || []);
   FERIADOS = {}; ((lfe && !lfe.error && lfe.data) || []).forEach(f => { FERIADOS[f.data] = f.nome; }); FER_CACHE = {};
@@ -499,15 +499,29 @@ const avisosDe = chave => avisosAtuais().filter(x => x.chave === chave);
 const frenteDe = (sv, pav) => FRENTES.find(f => f.servico === sv && f.pavimento === pav) || null;
 const ciencia = (p, sv) => (p.pers_ciencias || []).find(c => c.servico === sv);
 const persDaFrente = (sv, pav) => PERS.filter(p => p.pavimento === pav && ['aprovada', 'executada', 'conferida', 'solicitada'].includes(p.status) && (p.itens || []).some(i => i.servico === sv));
-const faltasFrente = (sv, pav) => persDaFrente(sv, pav).filter(p => p.status === 'aprovada' && !ciencia(p, sv));
+// o que impede a frente (vem do banco): modificação sem ciência ou em aprovação e pendência que trava o serviço
+const impDe = (sv, pav, tipo) => IMP.filter(x => x.servico === sv && x.pavimento === pav && (!tipo || x.tipo === tipo));
+const listaE = l => { l = [...new Set(l)]; return l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : l[0] || ''; };
+const aptos = L2 => { const u = L2.map(x => x.unidade).filter(Boolean).sort((a, b) => String(a).localeCompare(String(b), 'pt', { numeric: true })); return listaE(u); };
+const noApto = L2 => { const n = new Set(L2.map(x => x.unidade).filter(Boolean)).size; return n ? (n > 1 ? 'aptos ' : 'apto ') + aptos(L2) : ''; };
+const travam = L2 => 'pendência' + (L2.length > 1 ? 's ' : ' ') + listaE(L2.map(x => '#' + x.numero)) + (L2.length > 1 ? ' travam' : ' trava');
+// situação de uma frente. Liberada volta a alertar quando algo muda depois da liberação; quem ficou de fora continua de fora
+function estadoFrente(sv, pav) {
+  const fr = frenteDe(sv, pav), lib = !!(fr && fr.liberada_em), imp = impDe(sv, pav), fora = lib ? fr.fora || [] : [];
+  const dep = lib ? imp.filter(x => new Date(x.desde) > new Date(fr.liberada_em)) : imp, de = t => dep.filter(x => x.tipo === t);
+  return { fr, lib, imp, fora, novos: lib ? dep : [], pend: de('pendencia'), cien: de('ciencia'), apr: de('aprovacao'), ps: persDaFrente(sv, pav) };
+}
 const atvsDaFrente = (sv, pav) => ATV.filter(a => a.ativa && a.servico === sv && (a.pavimentos || []).includes(pav)).sort((a, b) => String(a.inicio || a.termino || '9').localeCompare(String(b.inicio || b.termino || '9')));
 // o que trava ou pede atenção numa atividade (para "o que preparar")
 function bandeiras(a) {
   const f = [];
-  if (a.servico) for (const pav of a.pavimentos || []) { const fa = faltasFrente(a.servico, pav), fr = frenteDe(a.servico, pav);
-    if (fa.length) f.push(['bad', pav + ': falta ciência em ' + nPers(fa.length)]);
-    else if (persDaFrente(a.servico, pav).length && !(fr && fr.liberada_em)) f.push(['warn', pav + ': frente a liberar']);
-    else if (fr && fr.liberada_em) f.push(['ok', pav + ': frente liberada']); }
+  if (a.servico && !a.concluida) for (const pav of a.pavimentos || []) { const e = estadoFrente(a.servico, pav), p = pav + (e.lib ? ' (já liberada): ' : ': ');
+    if (e.pend.length) f.push(['bad', p + travam(e.pend)]);
+    if (e.cien.length) f.push(['bad', p + 'falta ciência no ' + noApto(e.cien)]);
+    if (e.apr.length) f.push(['warn', p + 'modificação em aprovação no ' + noApto(e.apr)]);
+    if (e.fora.length) f.push(['warn', pav + ': liberada menos o ' + noApto(e.fora)]);
+    const cientes = e.ps.filter(x => !e.novos.concat(e.lib ? e.fora : e.imp).some(i => i.id === x.id)); if (cientes.length) f.push(['info', pav + ': ' + noApto(cientes) + (cientes.length > 1 ? ' modificados' : ' modificado')]);
+    if (e.lib) { if (!e.novos.length && !e.fora.length) f.push(['ok', pav + ': frente liberada']); } else if (e.ps.length && !e.imp.length) f.push(['warn', pav + ': frente a liberar']); }
   const av = avisosDe(a.chave); if (av.some(x => x.nivel === 'erro')) f.push(['bad', 'erro no planejamento']); else if (av.length) f.push(['warn', 'conferir datas']);
   if (a.n_mudancas) f.push(['info', 'reprogramada ' + a.n_mudancas + '×']);
   if (!a.equipe) f.push(['warn', 'sem equipe']);
@@ -539,6 +553,7 @@ function render() {
     <div class="tabs"><div class="seg">${[['semana', 'Semana'], ['quadro', 'Quadro'], ['mp', 'Médio prazo'], ['frentes', 'Frentes'], ['revisar', 'Revisar', nErr + nAt], ['hist', 'Histórico']]
       .map(([k, t, n]) => `<button type="button" class="tab${k === 'revisar' && nErr ? ' erro' : ''}" data-tab="${k}" aria-pressed="${TAB === k}">${t}${n ? `<b>${n}</b>` : ''}</button>`).join('')}</div></div>
     ${v || edita() ? `<div class="topo">${v ? `<p class="muted" style="margin:0">Médio prazo da reunião de <b>${fmtD(v.referencia)}</b>${v.proxima ? ' · próxima em ' + fmtD(v.proxima) : ''} · importado ${fmtDH(v.criado_em)} por ${esc(nomeDe(v.criado_por))}</p>` : '<span></span>'}${edita() && VERS.length ? '<button class="btn sm" type="button" id="bImp">⇪ Importar PDF</button>' : ''}</div>` : ''}
+    ${AVISO_LEITURA.length ? `<div class="alerta"><span class="ic">!</span><span><b>Não deu para ler ${esc(listaE(AVISO_LEITURA))}</b><small>Os avisos desta tela podem estar incompletos. Recarregue antes de liberar qualquer frente.</small></span></div>` : ''}
     <div id="tabBody" style="display:grid;gap:14px"></div>`;
   m.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { TAB = b.dataset.tab; render(); });
   if ($('bImp')) $('bImp').onclick = () => $('arqPdf').click();
@@ -794,31 +809,38 @@ function renderFrentes() {
   const resto = ativos('servico').filter(s => !svs.includes(s));
   if (!svs.length) { $('tabBody').innerHTML = `<div class="vazio"><h3>Nenhuma frente ainda</h3><p class="muted" style="margin:0">As colunas aparecem com os serviços ligados às atividades do planejamento e às modificações. Ligue as atividades aos serviços na importação do médio prazo.</p></div>`; return; }
   const cel = (sv, pav) => {
-    const fr = frenteDe(sv, pav), ps = persDaFrente(sv, pav), fa = faltasFrente(sv, pav), as = atvsDaFrente(sv, pav).filter(a => !a.concluida);
+    const x = estadoFrente(sv, pav), { fr, ps } = x, as = atvsDaFrente(sv, pav).filter(a => !a.concluida);
     let s;
-    if (fr && fr.liberada_em) s = `<span class="s s-lib">Liberada${fr.justificativa ? ' ⚠' : ''}</span><span class="d">${fmtDs(fr.liberada_em)}</span>`;
-    else if (fa.length) s = `<span class="s s-falta">Falta ${fa.length} ciência${fa.length > 1 ? 's' : ''}</span>`;
-    else if (ps.some(p => p.status !== 'solicitada')) s = `<span class="s s-pronta">Pronta para liberar</span>`;
-    else if (ps.length) s = `<span class="s s-sol">Aguardando aprovação</span>`;
+    if (x.lib && x.novos.length) { const m = x.cien.concat(x.apr); s = `<span class="s s-falta">Liberada, mas ${esc([x.pend.length ? travam(x.pend) : '', m.length ? noApto(m) + (new Set(m.map(y => y.unidade)).size > 1 ? ' mudaram' : ' mudou') : ''].filter(Boolean).join(' e '))}</span>`; }
+    else if (x.lib && x.fora.length) s = `<span class="s s-sol">Liberada menos ${esc(noApto(x.fora))}${fr.justificativa ? ' ⚠' : ''}</span><span class="d">${fmtDs(fr.liberada_em)}</span>`;
+    else if (x.lib) s = `<span class="s s-lib">Liberada${fr.justificativa ? ' ⚠' : ''}</span><span class="d">${fmtDs(fr.liberada_em)}</span>`;
+    else if (x.pend.length) s = `<span class="s s-falta">${esc(travam(x.pend))}</span>`;
+    else if (x.cien.length) s = `<span class="s s-falta">Falta ciência: ${esc(noApto(x.cien))}</span>`;
+    else if (x.apr.length) s = `<span class="s s-sol">Em aprovação: ${esc(noApto(x.apr))}</span>`;
+    else if (ps.length) s = `<span class="s s-pronta">Pronta para liberar</span>`;
     else if (as.length) s = `<span class="s s-nada">${as.some(a => situacao(a)[0] === 'atr') ? '<b style="color:var(--bad)">atrasada</b>' : 'planejada'}</span>`;
     else s = `<span class="s s-nada">—</span>`;
     const a0 = as[0]; const prev = !(fr && fr.liberada_em) ? (a0 ? `<span class="d">${datas(a0)}</span>` : fr && fr.previsto ? `<span class="d">prev. ${fmtDs(fr.previsto)}</span>` : '') : '';
     return `<button type="button" class="fc" data-fr='${esc(JSON.stringify([sv, pav]))}'>${s}${prev}${ps.length ? `<span class="d">${nPers(ps.length)}</span>` : ''}</button>`;
   };
-  $('tabBody').innerHTML = `<p class="muted" style="margin:0">Cada célula é um serviço num pavimento. As datas vêm do <b>médio prazo</b> (a 1ª atividade ainda não concluída). A frente só é <b>liberada</b> com o “Estou ciente” de todas as modificações daquele trecho.</p>
+  $('tabBody').innerHTML = `<p class="muted" style="margin:0">Cada célula é um serviço num pavimento. As datas vêm do <b>médio prazo</b> (a 1ª atividade ainda não concluída). Apartamento com modificação sem o “Estou ciente”, ou ainda em aprovação, <b>fica de fora</b> da liberação. Pendência que trava o serviço pede justificativa.</p>
     <div class="fr-wrap"><table class="fr"><thead><tr><th>Pavimento</th>${svs.map(s => `<th>${esc(s)}</th>`).join('')}</tr></thead>
     <tbody>${pavs.map(pav => `<tr><td>${esc(pav)}</td>${svs.map(sv => `<td>${cel(sv, pav)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <div class="leg"><span><span class="s s-lib" style="padding:1px 7px;border-radius:10px">Liberada</span> pode começar</span><span><span class="s s-falta" style="padding:1px 7px;border-radius:10px">Falta ciência</span> equipe ainda não confirmou</span><span><span class="s s-pronta" style="padding:1px 7px;border-radius:10px">Pronta</span> tudo confirmado, falta liberar</span><span>⚠ liberada com justificativa</span>
+    <div class="leg"><span><span class="s s-lib" style="padding:1px 7px;border-radius:10px">Liberada</span> pode começar</span><span><span class="s s-falta" style="padding:1px 7px;border-radius:10px">Falta ciência</span> equipe ainda não confirmou</span><span><span class="s s-pronta" style="padding:1px 7px;border-radius:10px">Pronta</span> tudo confirmado, falta liberar</span><span><span class="s s-sol" style="padding:1px 7px;border-radius:10px">Liberada menos</span> estes apartamentos esperam</span><span>⚠ liberada com justificativa</span>
       ${edita() && resto.length ? `<select class="fsel" id="fAdd" style="margin-left:auto"><option value="">+ Acrescentar serviço…</option>${resto.map(s => `<option>${esc(s)}</option>`).join('')}</select>` : ''}</div>`;
   $('tabBody').querySelectorAll('[data-fr]').forEach(b => b.onclick = () => { const [s, p] = JSON.parse(b.dataset.fr); fichaFrente(s, p); });
   if ($('fAdd')) $('fAdd').onchange = e => { if (e.target.value) { COLS_EXTRA.push(e.target.value); renderFrentes(); } };
 }
 function fichaFrente(sv, pav) {
-  const fr = frenteDe(sv, pav), ps = persDaFrente(sv, pav), fa = faltasFrente(sv, pav), lib = fr && fr.liberada_em, as = atvsDaFrente(sv, pav);
+  const x = estadoFrente(sv, pav), { fr, ps, lib, fora, imp } = x, as = atvsDaFrente(sv, pav), trava = impDe(sv, pav, 'pendencia'), esperam = imp.filter(y => y.tipo !== 'pendencia'), deNovo = lib && (x.novos.length || fora.length);
   const ST = { solicitada: 'Aguardando aprovação', aprovada: 'Aprovada', executada: 'Executada', conferida: 'Conferida' };
   openSheet(sv + ' · ' + pav, `<div style="display:grid;gap:12px">
-    ${lib ? `<div class="alerta" style="background:var(--ok-soft);border-color:var(--ok)"><span class="ic" style="background:var(--ok)">✓</span><span><b>Frente liberada</b> em ${fmtDH(fr.liberada_em)} por ${esc(nomeDe(fr.liberada_por))}${fr.justificativa ? `<small>Liberada com ciência faltando. Justificativa: ${esc(fr.justificativa)}</small>` : ''}</span></div>`
-      : fa.length ? `<div class="alerta"><span class="ic">!</span><span><b>Falta a ciência da equipe em ${nPers(fa.length)}.</b><small>Confirme com a equipe antes de liberar a frente.</small></span></div>` : ''}
+    ${lib ? `<div class="alerta" style="background:var(--ok-soft);border-color:var(--ok)"><span class="ic" style="background:var(--ok)">✓</span><span><b>Frente liberada</b> em ${fmtDH(fr.liberada_em)} por ${esc(nomeDe(fr.liberada_por))}${fr.justificativa ? `<small>Justificativa: ${esc(fr.justificativa)}</small>` : ''}</span></div>`
+      : ''}
+    ${x.novos.length ? `<div class="alerta"><span class="ic">!</span><span><b>Mudou depois da liberação</b><small>${esc(x.novos.map(y => y.tipo === 'pendencia' ? 'Pendência #' + y.numero + ' trava este serviço' : 'Apto ' + y.unidade + ': ' + y.titulo + (y.tipo === 'ciencia' ? ', falta a ciência da equipe' : ', em aprovação')).join('. '))}.</small></span></div>` : ''}
+    ${fora.length ? `<div class="alerta info"><span class="ic">!</span><span><b>Ficou de fora: ${esc(noApto(fora))}</b><small>A equipe não pode começar ${new Set(fora.map(y => y.unidade)).size > 1 ? 'nesses apartamentos' : 'nesse apartamento'} até liberar de novo.</small></span></div>` : ''}
+    ${!lib && esperam.length ? `<div class="alerta"><span class="ic">!</span><span><b>Vai ficar de fora da liberação: ${esc(noApto(esperam))}</b><small>${esc([x.cien.length ? 'Falta a ciência da equipe: ' + noApto(x.cien) : '', x.apr.length ? 'Modificação em aprovação: ' + noApto(x.apr) : ''].filter(Boolean).join('. '))}.</small></span></div>` : ''}
+    ${trava.length ? `<h4 style="margin:0;font:700 1rem var(--f-disp)">Pendências que travam (${trava.length})</h4>${trava.map(y => `<a class="svc falta" href="pendencias.html?obra=${encodeURIComponent(OBRA)}&p=${encodeURIComponent(y.id)}" style="text-decoration:none;color:inherit"><span class="h"><b>#${esc(y.numero)}${y.unidade ? ' · Apto ' + esc(y.unidade) : ''}</b></span><span class="ins">${esc(y.titulo || '')}</span></a>`).join('')}` : ''}
     <h4 style="margin:0;font:700 1rem var(--f-disp)">No planejamento (${as.length})</h4>
     ${as.length ? as.map(a => { const [k, t] = situacao(a); return linhaAtv(a, `<span class="sit sit-${k}">${t}</span>`); }).join('') : `<div class="fld"><label for="frPrev">Data prevista para começar</label>${edita() && !lib ? `<input type="date" id="frPrev" value="${esc((fr && fr.previsto) || '')}">` : `<span>${fr && fr.previsto ? fmtD(fr.previsto) : '—'}</span>`}
       <span class="muted">Nenhuma atividade do médio prazo ligada a ${esc(sv)} neste pavimento. O aviso aparece ${AVISO_DIAS} dias antes, enquanto houver ciência faltando.</span></div>`}
@@ -828,8 +850,8 @@ function fichaFrente(sv, pav) {
       return `<a class="svc ${k}" href="personalizacoes.html?obra=${encodeURIComponent(OBRA)}&p=${encodeURIComponent(p.id)}" style="text-decoration:none;color:inherit"><span class="h"><b>Apto ${esc(p.unidade)} · ${esc(p.titulo)}</b><span class="st st-${p.status}">${ST[p.status] || p.status}</span></span>
         ${i.instrucao ? `<span class="ins">${esc(i.instrucao)}</span>` : ''}<span class="ci ${k}">${c ? '✓ Ciente: ' + esc(nomeDe(c.por)) + ' · ' + fmtDH(c.em) : p.status === 'aprovada' ? 'Falta a ciência da equipe (' + esc(i.oficio || '') + ')' : p.status === 'solicitada' ? 'Ainda não aprovada' : ''}</span></a>`; }).join('')
       : '<p class="muted" style="margin:0">Nenhuma modificação afeta este serviço neste pavimento.</p>'}
-    ${edita() && !lib && fa.length ? `<div class="fld"><label for="frJus">Liberar mesmo assim (justificativa)</label><textarea id="frJus" placeholder="Ex.: equipe avisada por telefone pelo mestre João"></textarea></div>` : ''}</div>`,
-    edita() ? `<span class="msg" id="frMsg"></span>${lib ? '<button class="btn ghost danger" id="frDesf" type="button">Desfazer liberação</button>' : (as.length ? '' : '<button class="btn ghost" id="frSalvar" type="button">Salvar data</button>') + '<button class="btn ok" id="frLib" type="button">Liberar a frente</button>'}` : '');
+    ${edita() && (!lib || deNovo) && trava.length ? `<div class="fld"><label for="frJus">Liberar mesmo com ${esc(travam(trava))} (justificativa) <span class="req">*</span></label><textarea id="frJus" placeholder="Ex.: a pendência é no hall e não atrapalha este serviço"></textarea></div>` : ''}</div>`,
+    edita() ? `<span class="msg" id="frMsg"></span>${lib ? '<button class="btn ghost danger" id="frDesf" type="button">Desfazer liberação</button>' + (deNovo ? `<button class="btn ok" id="frLib" type="button">Liberar de novo${esperam.length ? ' menos o ' + esc(noApto(esperam)) : ''}</button>` : '') : (as.length ? '' : '<button class="btn ghost" id="frSalvar" type="button">Salvar data</button>') + `<button class="btn ok" id="frLib" type="button">Liberar a frente${esperam.length ? ' menos o ' + esc(noApto(esperam)) : ''}</button>`}` : '');
   ligarCliques($('ovlB'));
   const msg = (t, ok) => { $('frMsg').className = 'msg ' + (ok ? 'ok' : 'err'); $('frMsg').textContent = t; };
   if ($('frSalvar')) $('frSalvar').onclick = async () => {
@@ -837,9 +859,9 @@ function fichaFrente(sv, pav) {
     if (error) { msg('Não foi possível: ' + erroMsg(error)); return; } toast('Data salva.'); closeSheet(); await recarregar(); };
   if ($('frLib')) $('frLib').onclick = async () => {
     const jus = $('frJus') ? $('frJus').value.trim() : '';
-    if (fa.length && !jus) { msg('Falta a ciência da equipe. Para liberar mesmo assim, escreva a justificativa.'); $('frJus').focus(); return; }
+    if (trava.length && !jus) { msg('Há pendência que trava este serviço. Para liberar mesmo assim, escreva a justificativa.'); $('frJus').focus(); return; }
     const { error } = await sb.rpc('frente_liberar', { p_obra: OBRA, p_servico: sv, p_pavimento: pav, p_justificativa: jus || null });
-    if (error) { msg(erroMsg(error)); return; } toast('Frente liberada: ' + sv + ' · ' + pav + '.'); closeSheet(); await recarregar(); };
+    if (error) { msg(erroMsg(error)); return; } closeSheet(); await recarregar(); const f2 = estadoFrente(sv, pav).fora; toast('Frente liberada: ' + sv + ', ' + pav + (f2.length ? ', menos o ' + noApto(f2) + '. Avise a equipe.' : '.'), 7000); };
   if ($('frDesf')) $('frDesf').onclick = async () => { if (!confirm('Desfazer a liberação desta frente?')) return;
     const { error } = await sb.from('frentes').update({ liberada_em: null, liberada_por: null, justificativa: null }).eq('id', fr.id); if (error) { msg('Não foi possível: ' + erroMsg(error)); return; } closeSheet(); await recarregar(); };
 }
@@ -929,13 +951,13 @@ async function fichaAtv(id) {
   const a = ATV.find(x => x.id === id); if (!a) return; const [k, t] = situacao(a); const av = avisosDe(a.chave);
   const v = ultimaMP(), ns = v ? (v.notas || []).filter(n => n.grupo === a.grupo) : [];
   const pcp = PCP.filter(i => { const l = ligacaoPCP(i); return l && l.a.id === a.id; });
-  const frentes = a.servico ? (a.pavimentos || []).map(p => ({ p, fa: faltasFrente(a.servico, p), ps: persDaFrente(a.servico, p), fr: frenteDe(a.servico, p) })) : [];
+  const frentes = a.servico ? (a.pavimentos || []).map(p => ({ p, fa: impDe(a.servico, p), ps: persDaFrente(a.servico, p), fr: frenteDe(a.servico, p) })) : [];
   openSheet(a.atividade, `<div style="display:grid;gap:12px">
     <p class="fi-loc" style="margin:0;font-weight:600;color:var(--accent)">${esc(a.grupo || '')}${a.local ? ' · ' + esc(a.local) : ''}</p>
     <dl class="kv"><dt>Situação</dt><dd><span class="sit sit-${k}">${t}</span></dd><dt>Início</dt><dd>${fmtD(a.inicio)}</dd><dt>Término</dt><dd>${fmtD(a.termino)}</dd><dt>Equipe</dt><dd>${esc(a.equipe || '—')}</dd>
       <dt>Serviço</dt><dd>${esc(a.servico || 'não ligado')}</dd><dt>Pavimentos</dt><dd>${esc((a.pavimentos || []).join(', ') || 'geral')}</dd>${a.concluida_app ? `<dt>Concluída</dt><dd>no app${a.concluida_em ? ' em ' + fmtDH(a.concluida_em) : ''}${a.concluida_por ? ' por ' + esc(nomeDe(a.concluida_por)) : ''}</dd>` : ''}${a.ajuste ? `<dt>Ajuste</dt><dd>${esc(a.ajuste)}</dd>` : ''}</dl>
     ${av.length ? av.map(x => avisoHtml(x)).join('') : ''}
-    ${frentes.length ? `<h4 style="margin:0;font:700 1rem var(--f-disp)">Frentes e modificações</h4>${frentes.map(x => `<button type="button" class="at" data-fr='${esc(JSON.stringify([a.servico, x.p]))}'><span></span><b>${esc(a.servico)} · ${esc(x.p)}</b><span class="tg">${x.fr && x.fr.liberada_em ? 'liberada' : ''}</span><small>${x.ps.length ? nPers(x.ps.length) + (x.fa.length ? ' · falta ciência em ' + x.fa.length : ' · ciência ok') : 'sem modificações'}</small></button>`).join('')}` : ''}
+    ${frentes.length ? `<h4 style="margin:0;font:700 1rem var(--f-disp)">Frentes e modificações</h4>${frentes.map(x => `<button type="button" class="at" data-fr='${esc(JSON.stringify([a.servico, x.p]))}'><span></span><b>${esc(a.servico)} · ${esc(x.p)}</b><span class="tg">${x.fr && x.fr.liberada_em ? 'liberada' : ''}</span><small>${esc([x.ps.length ? nPers(x.ps.length) + ': ' + noApto(x.ps) : 'sem modificações', x.fa.length ? x.fa.length + (x.fa.length > 1 ? ' impedimentos' : ' impedimento') : ''].filter(Boolean).join('. '))}</small></button>`).join('')}` : ''}
     ${pcp.length ? `<h4 style="margin:0;font:700 1rem var(--f-disp)">No PCP</h4>${pcp.map(pcpHtml).join('')}` : ''}
     ${ns.length ? `<details><summary class="muted" style="cursor:pointer;font-weight:600">Cuidados de ${esc(a.grupo)} (${ns.length})</summary><div class="notas" style="margin-top:6px">${ns.map(n => `<div class="nota">${esc(n.texto)}</div>`).join('')}</div></details>` : ''}
     <h4 style="margin:0;font:700 1rem var(--f-disp)">Histórico ${a.n_mudancas ? `<span class="fl info">reprogramada ${a.n_mudancas}×</span>` : ''}</h4><div id="aHist" class="muted">Carregando…</div></div>`,

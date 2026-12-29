@@ -391,7 +391,7 @@ const F = { busca: '', cat: '', so: '', tipo: '', quem: '', mbusca: '' };
 const estoque = () => NV && ['admin', 'engenharia', 'almoxarifado'].includes(NV.perfil);
 const edita = () => NV && ['admin', 'engenharia'].includes(NV.perfil);
 const nomeDe = e => NV && NV.pessoas ? NV.pessoas.nome(e) : String(e || 'alguém').split('@')[0];
-const erroMsg = e => String((e && (e.message || e.error_description)) || e).replace(/^.*?:\s*(?=Saldo|O código|Informe|Diga|O ajuste)/, '').replace(/^.*(Failed to fetch|NetworkError|Load failed).*$/i, 'sem internet. Tente de novo: não grava em dobro.');
+const erroMsg = e => String((e && (e.message || e.error_description)) || e).replace(/^.*?:\s*(?=Saldo|O código|Informe|Diga|O ajuste|Não dá|Só saíram|Este registro)/, '').replace(/^.*(Failed to fetch|NetworkError|Load failed).*$/i, 'sem internet. Tente de novo: não grava em dobro.');
 // grava uma vez só: o número (id) nasce com o formulário. Se a resposta se perdeu no caminho, confere se o registro
 // já entrou antes de dizer que falhou, e devolve o que está gravado
 async function gravarUma(tab, row) {
@@ -775,9 +775,9 @@ function formSaida(matId, pre) {
 /* ---------------- Devolução, perda e contagem ---------------- */
 function formMov(matId, tipo) {
   const m = matDe(matId); if (!m) return;
-  const f = { quem: null, qb: '', nova: null, qtd: '', obs: '', cont: '' };
+  const f = { id: uuid(), quem: null, qb: '', nova: null, qtd: '', obs: '', cont: '' };
   const difTxt = () => { if (f.cont === '' || num(f.cont) == null) return ''; const dif = Math.round((num(f.cont) - saldo(m)) * 1000) / 1000;
-    return dif === 0 ? 'Bate com o sistema.' : '<b style="color:var(--warn)">Diferença: ' + (dif > 0 ? '+' : '−') + esc(qt(Math.abs(dif), m)) + '</b> (o saldo passa a ser ' + esc(qt(num(f.cont), m)) + ')'; };
+    return dif === 0 ? 'Bate com o sistema.' : '<b style="color:var(--warn)">Diferença: ' + (dif > 0 ? '+' : '−') + esc(qt(Math.abs(dif), m)) + '</b> (o saldo passa a ser ' + esc(qt(num(f.cont), m)) + '; se alguém entregar agora, a diferença é refeita ao salvar)'; };
   const titulo = { devolucao: 'Devolução ao estoque', perda: 'Registrar perda', ajuste: 'Contagem (inventário)' }[tipo];
   const desenhar = () => {
     const s = saldo(m);
@@ -796,17 +796,20 @@ function formMov(matId, tipo) {
     $('mOk').onclick = async () => {
       ler(); const erro = t => { $('mMsg').className = 'msg err'; $('mMsg').textContent = t; };
       let q = num(f.qtd);
-      if (tipo === 'ajuste') { if (f.cont === '' || num(f.cont) == null || num(f.cont) < 0) return erro('Informe quanto tem na prateleira.'); q = Math.round((num(f.cont) - saldo(m)) * 1000) / 1000; if (!q) { closeSheet(); toast('Contagem confere com o sistema.'); return; } }
+      if (tipo === 'ajuste') { if (f.cont === '' || num(f.cont) == null || num(f.cont) < 0) return erro('Informe quanto tem na prateleira.'); q = num(f.cont); }
       else if (!q || q <= 0) return erro('Informe a quantidade.');
       if (tipo === 'perda' && !f.obs) return erro('Diga o que aconteceu.');
       if (tipo === 'perda' && q > saldo(m)) return erro('Só há ' + qt(saldo(m), m) + ' em estoque.');
       $('mOk').disabled = true;
       try {
         const quem = tipo === 'devolucao' ? await quemDoMov(f) : {};
-        const { error } = await sb.from('alm_movs').insert(Object.assign({ id: uuid(), obra: OBRA, material: m.id, tipo, qtd: q, obs: f.obs || null }, quem));
-        if (error) throw error;
-        delete $('ovl').dataset.form; await carregar(); render(); fichaMat(m.id);
-        toast(tipo === 'ajuste' ? 'Contagem salva: saldo ' + qt(saldo(m), m) + '.' : TIPOS[tipo] + ' registrada: ' + qt(q, m) + '.', 5000);
+        const row = Object.assign({ id: f.id, obra: OBRA, material: m.id, tipo, obs: f.obs || null }, quem); let salvo = null;
+        // contagem: vai o que foi contado; o banco calcula a diferença na hora (outro aparelho pode ter entregado) e não grava nada se bater
+        if (tipo === 'ajuste') { const { error } = await sb.from('alm_movs').insert(Object.assign(row, { contado: q })); if (error) throw error; }
+        else salvo = await gravarUma('alm_movs', Object.assign(row, { qtd: q }));
+        delete $('ovl').dataset.form; await carregar(); render(); fichaMat(m.id); const aj = MOV.find(x => x.id === f.id);
+        toast(tipo === 'ajuste' ? (aj ? 'Contagem salva: ' + (aj.qtd > 0 ? 'sobraram ' : 'faltavam ') + qt(Math.abs(aj.qtd), m) + '. Saldo ' + qt(saldo(m), m) + '.' : 'Contagem confere com o sistema.')
+          : +salvo.qtd !== q ? JA_ENTROU + qt(salvo.qtd, m) + '. Se mudou, desfaça e registre de novo.' : TIPOS[tipo] + ' registrada: ' + qt(q, m) + '.', 6000);
       } catch (e) { $('mOk').disabled = false; erro('Não foi possível: ' + erroMsg(e)); }
     };
   };
