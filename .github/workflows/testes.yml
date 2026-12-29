@@ -43,3 +43,6 @@ jobs:
       - name: Cargo Produção, Administração e Ver como
         if: always() && matrix.parte == 3
         run: node testes/cargos-ui.js
+      - name: Os três mapas nas duas versões
+        if: always() && matrix.parte == 2
+        run: node testes/mapas-ui.js
