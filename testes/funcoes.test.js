@@ -19,7 +19,7 @@ function ligar(nome, M) {
   const env = { AVISO_SEGREDO: 's', VAPID_PUBLIC: 'x', VAPID_PRIVATE: 'x' }; let atende;
   const src = stripTypeScriptTypes(fs.readFileSync(path.join(__dirname, '../supabase/functions', nome, 'index.ts'), 'utf8')).replace(/^import .*$/gm, '');
   new Function('Deno', 'createClient', 'webpush', 'fetch', 'console', src)({ env: { get: k => env[k] }, serve: f => { atende = f; } }, () => ({ from: t => consulta(M, t), storage: { from: () => pasta }, rpc: async n => ({ data: (M.rpc || {})[n] || [], error: null }) }),
-    { setVapidDetails() {}, sendNotification: async (s, t) => { M.enviados.push({ para: s.endpoint, ...JSON.parse(t) }); } }, async (u, o) => { M.chamadas.push([u, JSON.parse(o.body)]); }, { ...console, error() {}, warn() {} });
+    { setVapidDetails() {}, sendNotification: async (s, t) => { M.enviados.push({ para: s.endpoint, ...JSON.parse(t) }); } }, async (u, o) => { M.chamadas.push([u, o.body && JSON.parse(o.body)]); return { status: M.siteAntigo ? 404 : 200 }; }, { ...console, error() {}, warn() {} });
   return async corpo => { const r = await atende(new Request('http://x', { method: 'POST', headers: { 'x-aviso-segredo': 's' }, body: JSON.stringify(corpo) })); return { status: r.status, ...(await r.json()) }; };
 }
 const pessoa = (email, perfil, disciplinas = [], obras = ['m']) => ({ email, perfil, disciplinas, obras });
@@ -61,6 +61,7 @@ test('frente, cerâmica, quem assume e serviços do dia: cada aviso para a pesso
   await caso({ tipo: 'cer_pedido', p, caixas: 2 }, 'adm eng', /2 caixas a mais.*Apto 504, Banheiro\nRecorte\|http:\/\/s\/almoxarifado\.html\?aba=ceramicas&ver=pedidos&obra=m/s); await caso({ tipo: 'cer_pedido', p: { ...p, situacao: 'autorizado' }, caixas: 1 }, 'alm', /autorizada: 1 caixa\|/);
   await caso({ tipo: 'cer_excesso', por: 'eng', locais: [{ local: '504', ambiente: 'Banheiro', motivo: 'Recorte' }] }, 'adm', /504, Banheiro: Recorte/);
   await caso({ tipo: 'servicos_dia' }, 'adm eng mes', /Faltam 3: 9º, 8º e 7º pavimento\.\|.*aba=hoje/, { plan_dia_faltam: [{ obra: 'm', faltam: 3, pavimentos: ['9º pavimento', '8º pavimento', '7º pavimento'] }, { obra: 'outra', faltam: 0, pavimentos: [] }] });
+  { const M = obra(); M.siteAntigo = true; M.rpc = { plan_dia_faltam: [{ obra: 'm', faltam: 3, pavimentos: [] }] }; await ligar('notificar', M)({ tipo: 'servicos_dia', site: 'http://s/' }); assert.strictEqual(foi(M), '', 'cobrou serviço do dia com o site antigo no ar'); }
   // 14h: só quem pediu hoje, nesta obra, ainda com acesso, e só se faltar serviço
   const HJ = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()), lembra = async (pede, faltam) => { const M = obra(); M.tabelas.membros.push(pessoa('mes', 'producao')); M.tabelas.push_inscricoes = Object.entries({ mes: {}, eng: {}, ped: {}, saiu: {}, ...pede }).map(([email, o]) => ({ endpoint: email, email, ...o })); M.rpc = { plan_dia_faltam: [{ obra: 'm', faltam, pavimentos: [] }] };
     await ligar('notificar', M)({ tipo: 'servicos_lembrar' }); assert.ok(M.enviados.every(e => !e.lembrar)); return foi(M); }, quer = (lembrar_dia, ...lembrar_obras) => ({ lembrar_dia, lembrar_obras });
