@@ -181,5 +181,5 @@ function ligar(nv, sozinha) {
   const tenta = () => enviar(); tenta(); addEventListener('online', tenta); document.addEventListener('visibilitychange', () => { if (!document.hidden) tenta(); });
   setInterval(async () => { if ((await minhas()).some(o => !o.erro)) tenta(); }, 20000);   // com sinal fraco o aparelho não avisa que o sinal voltou
 }
-window.PendFila = { ligar, enfileirar, minhas, enviar, semRede, comPrazo, idbPut, idbGet, idbDel, idbAll, URLS, SAIU, canon, JUNTOS };
+window.PendFila = { ligar, enfileirar, minhas, enviar, semRede, comPrazo, idbPut, idbGet, idbDel, idbAll, URLS, SAIU, canon, JUNTOS, CAMPO };
 })();

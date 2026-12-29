@@ -20,7 +20,7 @@ const somaDias = (s, n) => { const [y, m, d] = s.split('-').map(Number); const x
 const fmtD = s => { if (!s) return '—'; const [y, m, d] = String(s).slice(0, 10).split('-'); return d + '/' + m + '/' + y; };
 const fmtDH = s => { if (!s) return '—'; const d = new Date(s); return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
-const { semRede, idbPut, idbGet, idbDel, idbAll, URLS, SAIU, canon, JUNTOS } = window.PendFila;   // a fila e o envio: pendencias-fila.js
+const { semRede, idbPut, idbGet, idbDel, idbAll, URLS, SAIU, canon, JUNTOS, CAMPO } = window.PendFila;   // a fila e o envio: pendencias-fila.js
 const clone = o => JSON.parse(JSON.stringify(o));
 
 const ST = { avaliacao: 'Em avaliação', aberta: 'Aberta', em_correcao: 'Em correção', corrigida: 'Corrigida', fechada: 'Fechada', sem_correcao: 'Fechada sem correção' };

@@ -13,6 +13,8 @@ jobs:
         with: { node-version: 22 }
       - name: Testes de cálculo
         run: node --test testes/*.test.js
+      - name: Nome usado sem existir
+        run: npm install --no-save --no-package-lock eslint@9 globals@15 && npx eslint -c testes/nomes.config.js "*.js" "novo/*.js"
       - name: Banco (instalação e atualização num Postgres vazio)
         run: testes/banco.sh
       - name: Navegador para os testes de tela
