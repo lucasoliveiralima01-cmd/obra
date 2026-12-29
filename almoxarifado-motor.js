@@ -134,7 +134,7 @@ function renderEstoque() {
       <div class="kpi"><b>${entHoje}</b><span>entregas hoje</span></div></div>
     ${baixos.length || venc.size ? `<div class="alertas">${baixos.length ? `<button type="button" class="alerta" data-so="baixo"><span class="ic">!</span><span><b>${baixos.length} ${baixos.length > 1 ? 'materiais' : 'material'} abaixo do mínimo</b><small>${esc(baixos.slice(0, 4).map(m => m.nome + ' (' + qt(saldo(m), m) + ')').join(' · '))}${baixos.length > 4 ? '…' : ''}</small></span></button>` : ''}
       ${venc.size ? `<button type="button" class="alerta info" data-so="venc"><span class="ic">!</span><span><b>${venc.size} ${venc.size > 1 ? 'materiais' : 'material'} com validade vencendo em até 30 dias</b><small>${esc([...venc.entries()].slice(0, 4).map(([id, d]) => matDe(id).nome + ' (' + fmtD(d) + ')').join(' · '))}</small></span></button>` : ''}</div>` : ''}
-    ${estoque() ? `<div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn" type="button" id="bReceber">+ Receber material</button><button class="btn ghost" type="button" id="bEtq2">Imprimir etiquetas</button></div>` : ''}
+    ${estoque() && !NOVA ? `<div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn" type="button" id="bReceber">+ Receber material</button><button class="btn ghost" type="button" id="bEtq2">Imprimir etiquetas</button></div>` : ''}
     <div class="filtros"><label class="busca"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="fBusca" placeholder="Buscar material, código ou prateleira" value="${esc(F.busca)}"></label>
       <select class="fsel${F.cat ? ' on' : ''}" id="fCat" aria-label="Categoria"><option value="">Todas as categorias</option>${cats.map(c => `<option ${c === F.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
       <select class="fsel${F.so ? ' on' : ''}" id="fSo" aria-label="Mostrar"><option value="">Todos</option><option value="saldo" ${F.so === 'saldo' ? 'selected' : ''}>Com saldo</option><option value="baixo" ${F.so === 'baixo' ? 'selected' : ''}>Abaixo do mínimo</option><option value="venc" ${F.so === 'venc' ? 'selected' : ''}>Validade próxima</option></select></div>
@@ -382,7 +382,7 @@ async function quemDoMov(f) {
   const p = pesDe(id); return { pessoa: id, pessoa_nome: p ? p.nome : null, empresa: p ? p.empresa : null };
 }
 function formSaida(matId, pre) {
-  const m = matDe(matId); if (!m) return;
+  const m = matDe(matId); if (!m) return; if (NOVA) return NOVA.levar(m, pre && num(pre.qtd));
   const f = Object.assign({ id: uuid(), quem: null, qb: '', nova: null, qtd: '', pav: '', local: '', obs: '' }, pre || {});
   if (f.qtd === '' || f.qtd == null) f.qtd = 1;
   const avisoQ = () => { const s = saldo(m), q = num(f.qtd);
@@ -547,7 +547,7 @@ async function imprimir(mats, copias, tam) {
     while (cel.length < porFolha) cel.push('<div></div>');
     html += `<div class="folha ${tam}" style="grid-template-columns:repeat(${L.c},1fr);grid-template-rows:repeat(${L.r},1fr)">${cel.join('')}</div>`;
   }
-  if (NOVA) return window.Casca.imprimir(html, { folha: 'A4', margem: '8mm' });
+  if (NOVA) return window.Casca.imprimir(html, { folha: 'A4', margem: '0' });
   $('imp').innerHTML = html;
   await new Promise(r => setTimeout(r, 120));
   window.print();

@@ -158,7 +158,7 @@ function renderEstoque() {
       <div class="kpi"><b>${PAL.filter(p => saldo(p) > 0).length}</b><span>pallets com saldo</span></div>
       <div class="kpi"><b>${Math.round(entregue).toLocaleString('pt-BR')}</b><span>caixas entregues</span></div>
     </div>
-    ${estoque() ? `<div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn" type="button" id="bReceber">+ Receber pallet</button>${edita() ? '<button class="btn ghost" type="button" id="bProd">Produtos</button>' : ''}</div>` : ''}
+    ${estoque() && !NOVA ? `<div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn" type="button" id="bReceber">+ Receber pallet</button>${edita() ? '<button class="btn ghost" type="button" id="bProd">Produtos</button>' : ''}</div>` : ''}
     ${prods.length ? prods.map(prodHtml).join('') : `<div class="vazio"><h3>Nenhum pallet recebido</h3><p class="muted" style="margin:0">${estoque() ? 'Quando chegar material, toque em <b>Ler etiqueta</b> ou em <b>+ Receber pallet</b> e preencha os dados da etiqueta (tonalidade, tamanho e lote). Depois, cada entrega é só ler o código do pallet.' : 'Os pallets recebidos aparecem aqui.'}</p></div>`}`;
   if ($('bReceber')) $('bReceber').onclick = () => formPallet(null, {});
   if ($('bProd')) $('bProd').onclick = listaProdutos;
@@ -821,6 +821,7 @@ function lerCodigo(dica) {
 }
 // botão principal: lê a etiqueta e abre a entrega (ou o recebimento, se o pallet ainda não existe)
 async function lerEtiqueta() {
+  if (NOVA) return NOVA.ler();
   const c = await lerCodigo(); if (!c) return;
   const p = PAL.find(x => x.serie === c || (x.serie && c.includes(x.serie)));
   if (!p) {
