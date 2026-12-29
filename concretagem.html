@@ -1013,8 +1013,23 @@ const S={
 
 /* ======================= armazenamento ======================= */
 const LSK='pavei_concretagem_v1';
+const roMsg=()=>toast(S.semLer?'Os dados não carregaram por completo. Recarregue a página para editar.':'Acesso somente leitura.');
 const Store={
   kind:'local', db:null, assets:null, downloads:null, unsub:null,
+  // leitura que falhou na abertura: a tela fica só para ver, com aviso. Gravar por cima do que não foi lido apagaria os dados
+  falta:new Set(),
+  leu(q){ this.falta.delete(q); if(this.pronto) this.travar() },
+  travar(){ const f=this.falta.size>0; if(f===!!S.semLer) return; S.semLer=f; if(f){ S.leitor=S.roBase||S.readOnly&&!S.rev; S.readOnly=S.roBase=true } else { S.roBase=S.leitor; if(!S.rev) S.readOnly=S.roBase }
+    let b=$('semLer'); if(!b){ b=document.createElement('div'); b.id='semLer'; b.setAttribute('role','alert'); b.style.cssText='position:sticky;top:0;z-index:40;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center;padding:9px 12px;background:var(--warn-soft);border-bottom:2px solid var(--warn);color:var(--ink);font-size:.92rem;text-align:center'; document.body.prepend(b);
+      b.innerHTML='<span><b>Os dados desta obra não carregaram por completo.</b> Não dá para editar até eles abrirem.</span><button class="btn sm" type="button">Tentar de novo</button>'; b.querySelector('button').onclick=()=>location.reload() }
+    b.hidden=!f; b.style.display=f?'flex':'none';
+    ['bNewC','bBg','bRev'].forEach(id=>{ const e=$(id); if(e) e.hidden=f||S.leitor }) },
+  // troca um conjunto por outro de uma vez: grava tudo num envio só (ou entra tudo, ou nada muda) e só depois tira o que sobrou
+  async trocar(linhas,sobras){
+    const t=()=>Nuvem.cliente.from('registros'), em=new Date().toISOString(), por=(Nuvem.usuario&&Nuvem.usuario.email)||null;
+    if(linhas.length){ const {error}=await t().upsert(linhas.map(([colecao,o])=>({painel:Nuvem.painel,colecao,id:o.id,dados:o,atualizado_em:em,atualizado_por:por}))); if(error){ console.warn(error); return 'nada' } }
+    for(const [col,ids] of sobras) for(let i=0;i<ids.length;i+=80){ const {error}=await t().delete().eq('painel',Nuvem.painel).eq('colecao',col).in('id',ids.slice(i,i+80)); if(error){ console.warn(error); return 'sobrou' } }
+    return 'ok' },
   async init(){
     let db=null;
     const nv=window.Nuvem||null; if(nv) db=nv.db;
@@ -1025,26 +1040,29 @@ const Store={
       // a obra (nome e modelo IFC) vem do cadastro de obras, comum a todas as ferramentas
       try{ S.obra=await nv.obras.obter(nv.obraId) }catch(e){ console.error(e); S.obra=undefined }
       if(!S.obra) return false;
-      try{ const c=await db.doc('config/obra').get(); if(c.exists) Object.assign(S.cfg,c.data()) }catch(e){}
+      this.falta=new Set(['config','fundos','concretagens','revisoes']);
+      try{ const c=await db.doc('config/obra').get(); if(c.exists) Object.assign(S.cfg,c.data()); this.falta.delete('config') }catch(e){ console.warn('config',e) }
       S.cfg.obra=S.obra.nome;
-      try{ const q=await db.collection('fundos').get(); q.docs.forEach(d=>S.bgs[d.id]=d.data()) }catch(e){}
+      try{ const q=await db.collection('fundos').get(); q.docs.forEach(d=>S.bgs[d.id]=d.data()); this.falta.delete('fundos') }catch(e){ console.warn('fundos',e) }
       await new Promise(res=>{let first=true;
         this.unsub=db.collection('concretagens').onSnapshot(snap=>{
           const novo=snap.docs.map(d=>clone(d.data()));
           // vendo uma revisão: guarda a versão atual e continua mostrando a revisão
           if(S.rev){ S.concLive=novo; aplicarRev() } else S.conc=novo;
+          if(this.falta.has('concretagens')) this.leu('concretagens');
           if(first){first=false; res()} else { invalidateData(); invalidateVol(); afterDataChange(false) }
         },err=>{ toast('A conexão com os dados compartilhados caiu. Recarregue a página.'); if(first){first=false; res()} });
         setTimeout(()=>{ if(first){first=false; res()} },8000);
       });
       await new Promise(res=>{let first=true;
         db.collection('revisoes').onSnapshot(snap=>{
-          S.revs=snap.docs.map(d=>clone(d.data()));
+          S.revs=snap.docs.map(d=>clone(d.data())); if(this.falta.has('revisoes')) this.leu('revisoes');
           if(S.rev&&!curRev()){ S.rev=null; aplicarRev(); invalidateData(); invalidateVol() }
           if(first){first=false; res()} else afterDataChange(false)
         },()=>{ if(first){first=false; res()} });
         setTimeout(()=>{ if(first){first=false; res()} },8000);
       });
+      this.pronto=true; this.travar();
     } else {
       this.kind='local';
       try{ const j=JSON.parse(localStorage.getItem(LSK)||'null'); if(j){ S.conc=j.conc||[]; S.revs=j.revs||[]; Object.assign(S.cfg,j.cfg||{}); S.bgs=j.bgs||{} } }catch(e){}
@@ -1067,6 +1085,7 @@ const Store={
   saveConc(c,forcar){ const k=c.id; const p=(this.fila[k]||Promise.resolve()).then(()=>this._saveConc(c,forcar));
     this.fila[k]=p.catch(()=>{}); return p },
   async _saveConc(c,forcar){
+    if(S.rev){ toast('Você está vendo uma revisão. Volte à versão atual para editar.',5000); return false }
     c=JSON.parse(JSON.stringify(c,(k,v)=>k&&k[0]==='_'?undefined:v));
     const i=S.conc.findIndex(x=>x.id===c.id);
     // versão que a pessoa abriu: null = nova; undefined = antiga sem data (grava sem conferir)
@@ -1079,7 +1098,7 @@ const Store={
         const m=this.minhas[c.id]||(this.minhas[c.id]={velhas:new Set(),ultima:null}); if(base) m.velhas.add(base); if(m.ultima) m.velhas.add(m.ultima); m.ultima=c.atualizado;
         try{ avisarReprovados(antes,c) }catch(e){ console.warn('reprovados',e) } }
       catch(e){
-        if(e&&e.code==='conflito'){ this.conflito(c,e); return false }
+        if(e&&e.code==='conflito'){ this.conflito(c,e); return null }   // null: a tela de conflito já abriu
         const j=S.conc.findIndex(x=>x.id===c.id); if(j>=0){ if(antes) S.conc[j]=antes; else S.conc.splice(j,1) }
         this.writeErr(e); afterDataChange(false); return false }
     } else this.persistLocal();
@@ -1108,18 +1127,18 @@ const Store={
     else this.persistLocal();
     return true },
   async removeConc(id){
-    S.conc=S.conc.filter(x=>x.id!==id); delete this.minhas[id];
+    if(S.rev){ toast('Você está vendo uma revisão. Volte à versão atual para editar.',5000); return false }
     if(this.kind==='db'){ try{ await this.db.doc('concretagens/'+id).delete() }catch(e){ this.writeErr(e); return false } }
-    else this.persistLocal();
+    S.conc=S.conc.filter(x=>x.id!==id); delete this.minhas[id]; if(this.kind!=='db') this.persistLocal();
     return true;
   },
-  async saveCfg(){ if(this.kind==='db'){ try{ await this.db.doc('config/obra').set(clone(S.cfg)) }catch(e){ this.writeErr(e) } } else this.persistLocal() },
-  async saveBg(key){ const v=S.bgs[key]; if(this.kind==='db'){ try{ if(v) await this.db.doc('fundos/'+key).set(clone(v)); else await this.db.doc('fundos/'+key).delete() }catch(e){ this.writeErr(e) } } else this.persistLocal() },
+  async saveCfg(){ if(S.semLer){ roMsg(); return } if(this.kind==='db'){ try{ await this.db.doc('config/obra').set(clone(S.cfg)) }catch(e){ this.writeErr(e) } } else this.persistLocal() },
+  async saveBg(key){ if(S.semLer){ roMsg(); return } const v=S.bgs[key]; if(this.kind==='db'){ try{ if(v) await this.db.doc('fundos/'+key).set(clone(v)); else await this.db.doc('fundos/'+key).delete() }catch(e){ this.writeErr(e) } } else this.persistLocal() },
   writeErr(e){
     const c=e&&e.code;
     if(c==='invalid_argument'||c==='permission_denied'){ S.readOnly=S.roBase=true; toast('Você só tem acesso de leitura a este painel. Peça acesso de edição ao responsável.') }
     else if(c==='quota_exceeded') toast('O espaço de dados do painel acabou. Exporte o Excel e remova concretagens antigas.');
-    else toast('Não foi possível salvar agora. Tente de novo em instantes.');
+    else toast('Não foi possível salvar. Confira a internet e tente de novo.',6000);
   },
   async saveFile(name,data,mime){
     if(this.downloads){
@@ -1165,7 +1184,7 @@ function ageState(c,t,a){
   const cp=t.cps&&t.cps[a]; if(!cp||!cp.on) return null;
   const r=(cp.r||[]).filter(x=>x!=null&&!isNaN(x));
   const due=addDays(t.data||c.data,+a);
-  if(r.length){ const mx=Math.max(...r); return {a,due,r,mx,st:mx>=(+t.fck||0)?'ok':'bad'} }
+  if(r.length){ const mx=Math.max(...r); return {a,due,r,mx,st:!(+t.fck>0)?'semfck':mx>=+t.fck?'ok':'bad'} }
   return {a,due,r,mx:null,st:today()>=due?'pend':'wait'};
 }
 function truckStatus(c,t){
@@ -1177,6 +1196,7 @@ function truckStatus(c,t){
   let st,label;
   if(ctrl.st==='ok'){st='ok';label='Aprovado'}
   else if(ctrl.st==='bad'){ const l=later.find(x=>x.st==='ok'); if(l){st='ok';label='Aprovado aos '+l.a+' d'} else if(later.some(x=>x.st==='wait'||x.st==='pend')){st='bad';label='Abaixo do fck aos '+ctrl.a+' d'} else {st='bad';label='Reprovado'} }
+  else if(ctrl.st==='semfck'){st='pend';label='Falta o fck para avaliar'}
   else if(ctrl.st==='pend'){st='pend';label='Falta resultado'}
   else { st=pend?'pend':'wait'; label=pend?'Falta resultado':'Aguardando '+ctrl.a+' d' }
   if(pend&&st!=='pend') label+=' · falta resultado';
@@ -1593,11 +1613,11 @@ $('bPFit').onclick=fitPlan;
 $('demoChip').onclick=()=>$('bIfc').click();
 
 /* ======================= modos: desenhar área / marcar pilares ======================= */
-function startDraw(cid,tid){ const c=concById(cid); const t=c&&truckById(c,tid); if(!t) return; if(S.readOnly){toast('Acesso somente leitura.');return}
+function startDraw(cid,tid){ const c=concById(cid); const t=c&&truckById(c,tid); if(!t) return; if(S.readOnly){roMsg();return}
   if(!S.stByName.get(c.pav)){ toast('O pavimento "'+c.pav+'" não existe no modelo carregado. Edite a concretagem e escolha um pavimento.'); return }
   S.pav=c.pav; $('selPav').value=S.pav; applyCut(); renderTower(); S.mode={k:'draw',cid,tid,tool:'pts',pts:[]};
   setView('plan'); fitPlan(); P.fitted=S.pav; select({k:'t',cid,tid},true); renderDrawbar() }
-function startPil(cid,tid){ const c=concById(cid); const t=c&&truckById(c,tid); if(!t) return; if(S.readOnly){toast('Acesso somente leitura.');return}
+function startPil(cid,tid){ const c=concById(cid); const t=c&&truckById(c,tid); if(!t) return; if(S.readOnly){roMsg();return}
   const pav=S.stByName.get(c.pav)?c.pav:S.pav; S.pav=pav; $('selPav').value=pav; applyCut(); renderTower(); S.mode={k:'pil',cid,tid}; if(S.view==='plan'){fitPlan(); P.fitted=S.pav} select({k:'t',cid,tid},true); renderDrawbar() }
 function endMode(){ S.mode=null; cplan.style.cursor=''; $('drawbar').hidden=true; $('legend').hidden=false; $('tip').hidden=true; reqPlan(); req3D(); renderLegend() }
 function renderDrawbar(){ const b=$('drawbar'); const m=S.mode; if(!m||m.k==='bg'){b.hidden=true;return}
@@ -1662,26 +1682,28 @@ function clipNewArea(st,ptsM,pav,holesM){
 async function finishArea(ptsM){
   const m=S.mode; if(!m) return; const c=concById(m.cid); const t=c&&truckById(c,m.tid); if(!t) return;
   const st=S.stByName.get(c.pav); const parts=clipNewArea(st,ptsM,c.pav);
-  m.pts=[]; m.hover=null; renderDrawbar(); reqPlan();
+  const feito=m.pts; m.pts=[]; m.hover=null; renderDrawbar(); reqPlan();
   if(!parts.length){ toast('A área ficou vazia: ela cai toda sobre áreas já registradas.',4500); return }
   const nc=clone(c); const nt=truckById(nc,t.id); nt.areas=nt.areas||[];
   for(const q of parts) nt.areas.push(Object.assign({pav:c.pav,pts:q.pts.map(m2abs)},q.holes.length?{holes:q.holes.map(h=>h.map(m2abs))}:{}));
   toast(parts.cut?'Salvando… a parte que ficava sobre uma área já registrada foi recortada.':'Salvando a área…',2500);
-  await Store.saveConc(nc); invalidateVol(); afterDataChange(true); renderDrawbar();
+  const ok=await Store.saveConc(nc);
+  if(!ok){ if(ok===false&&S.mode===m){ if(!m.pts.length) m.pts=feito.length?feito:ptsM; renderDrawbar(); reqPlan(); toast('A área não foi salva e continua na tela. Quando a internet voltar, feche a área de novo.',7000) } return }
+  invalidateVol(); afterDataChange(true); renderDrawbar();
   setTimeout(()=>{ const c2=concById(nc.id), t2=c2&&truckById(c2,nt.id); if(!t2) return; const v=truckVolume(c2,t2); toast('Área salva. Volume estimado do '+truckLabel(t2)+': '+f2(v)+' m³'+(t2.vol?' (NF: '+f1(t2.vol)+' m³)':'')+'.'); renderDetail() },30);
 }
 async function togglePil(e){ const m=S.mode; const c=concById(m.cid); const t=c&&truckById(c,m.tid); if(!t) return; if(!e.per){ toast(e.label+' é '+tname(e.type).toLowerCase()+': desenhe a área na planta.'); return }
   const nc=clone(c); const nt=truckById(nc,t.id); nt.pilares=nt.pilares||[];
   const i=nt.pilares.findIndex(p=>pilEl(p)===e);
   if(i>=0) nt.pilares.splice(i,1); else nt.pilares.push({nome:e.label,pav:e.st.name,gid:e.gid});
-  await Store.saveConc(nc); invalidateVol(); afterDataChange(true); renderDrawbar(); toast((i>=0?'Desmarcado: ':'Marcado: ')+e.label,1600) }
+  if(!await Store.saveConc(nc)) return; invalidateVol(); afterDataChange(true); renderDrawbar(); toast((i>=0?'Desmarcado: ':'Marcado: ')+e.label,1600) }
 
 /* ======================= seleção e ficha ======================= */
 function select(s,keepMode){ S.sel=s; if(!keepMode&&S.mode&&S.mode.k!=='bg'&&s&&s.k==='t'&&(s.tid!==S.mode.tid)) endMode(); renderDetail(); renderList(); highlight3D(); reqPlan() }
 function cpBoxes(c,t){
   return '<div class="cpg">'+AGES.map(a=>{ const s=ageState(c,t,a); if(!s) return '';
-    const v=s.r.length?s.r.map(f1).join(' · '):'—'; const lab={ok:'Atingiu o fck',bad:'Abaixo do fck',pend:'Venceu em '+fmtDs(s.due),wait:'Rompe em '+fmtDs(s.due)}[s.st];
-    return `<div class="cpb ${s.st}"><span class="ag">${a} dias</span><span class="v">${v}</span><span class="s" style="color:var(--${s.st==='ok'?'ok':s.st==='bad'?'bad':s.st==='pend'?'warn':'muted'})">${lab}</span></div>` }).join('')+'</div>' }
+    const v=s.r.length?s.r.map(f1).join(' · '):'—'; const lab={ok:'Atingiu o fck',bad:'Abaixo do fck',pend:'Venceu em '+fmtDs(s.due),wait:'Rompe em '+fmtDs(s.due),semfck:'Sem fck: não dá para avaliar'}[s.st];
+    return `<div class="cpb ${s.st==='semfck'?'pend':s.st}"><span class="ag">${a} dias</span><span class="v">${v}</span><span class="s" style="color:var(--${s.st==='ok'?'ok':s.st==='bad'?'bad':s.st==='pend'||s.st==='semfck'?'warn':'muted'})">${lab}</span></div>` }).join('')+'</div>' }
 function renderDetail(){
   const d=$('detail'); const s=S.sel; if(!s){ d.hidden=true; d.innerHTML=''; return } d.hidden=false;
   if(s.k==='t'){ const c=concById(s.cid), t=c&&truckById(c,s.tid); if(!t){S.sel=null; d.hidden=true; return}
@@ -1699,8 +1721,8 @@ function renderDetail(){
       <dt>Pilares</dt><dd>${pils?esc(pils):'—'}</dd>${t.pecas?`<dt>Peças (planilha)</dt><dd>${esc(t.pecas)}</dd>`:''}${t.obs?`<dt>Observações</dt><dd>${esc(t.obs)}</dd>`:''}</dl>
       <p class="muted" style="margin:.6em 0 0;font-size:.78rem">Na planta, toque de novo na área para ver a laje ou viga e todos os caminhões que a concretaram. Áreas novas não podem sobrepor as já registradas.</p>
       ${(t.pilares||[]).some(p=>p._ok===false)?'<p class="muted" style="margin:.5em 0 0">? = pilar não encontrado no modelo carregado.</p>':''}
-      <div class="acts"><button class="btn sm" id="dEd">Editar dados</button><button class="btn sm ghost" id="dDraw">Desenhar área</button><button class="btn sm ghost" id="dPil">Marcar pilares</button>${(t.areas||[]).length?'<button class="btn sm danger" id="dDelA">Apagar áreas</button>':''}</div>`;
-    $('dEd').onclick=()=>truckForm(c.id,t.id); $('dDraw').onclick=()=>startDraw(c.id,t.id); $('dPil').onclick=()=>startPil(c.id,t.id);
+      ${S.readOnly?'':`<div class="acts"><button class="btn sm" id="dEd">Editar dados</button><button class="btn sm ghost" id="dDraw">Desenhar área</button><button class="btn sm ghost" id="dPil">Marcar pilares</button>${(t.areas||[]).length?'<button class="btn sm danger" id="dDelA">Apagar áreas</button>':''}</div>`}`;
+    if($('dEd')){ $('dEd').onclick=()=>truckForm(c.id,t.id); $('dDraw').onclick=()=>startDraw(c.id,t.id); $('dPil').onclick=()=>startPil(c.id,t.id) }
     if($('dDelA')) $('dDelA').onclick=()=>confirmSheet('Apagar as áreas do '+truckLabel(t)+'?','As '+t.areas.length+' área(s) desenhada(s) deste caminhão saem do mapa. Os dados do caminhão continuam.','Apagar áreas',async()=>{ const nc=clone(c); truckById(nc,t.id).areas=[]; await Store.saveConc(nc); invalidateVol(); afterDataChange(true) });
   } else if(s.k==='e'){ const e=s.el; const own=e.per?colOwner(e):null; const cov=e.per?null:coverage(e);
     let tc='';
@@ -1782,7 +1804,7 @@ document.addEventListener('keydown',ev=>{ if(ev.key==='Escape'){ if(!$('ovl').hi
 function confirmSheet(title,text,okTxt,fn){ openSheet(title,`<p style="margin:0">${esc(text)}</p>`,`<button class="btn ghost" id="cNo">Cancelar</button><button class="btn danger" id="cOk">${esc(okTxt)}</button>`); $('cNo').onclick=closeSheet; $('cOk').onclick=async()=>{ closeSheet(); await fn() } }
 const pavOptions=sel=>S.storeys.slice().reverse().map(s=>`<option ${s.name===sel?'selected':''}>${esc(s.name)}</option>`).join('')+(sel&&!S.stByName.get(sel)?`<option selected>${esc(sel)}</option>`:'');
 function concForm(cid){
-  if(S.readOnly){toast('Acesso somente leitura.');return}
+  if(S.readOnly){roMsg();return}
   const c=cid?concById(cid):{id:uid('c-'),data:today(),pav:S.pav,descricao:'',fornecedor:S.cfg.fornecedor||'',obs:'',caminhoes:[]};
   openSheet(cid?'Editar concretagem':'Nova concretagem',`<form id="fC" class="fg" autocomplete="off">
     <div class="fld"><label for="cData">Data</label><input type="date" id="cData" value="${esc(c.data)}" required></div>
@@ -1795,11 +1817,13 @@ function concForm(cid){
   $('cSave').onclick=async()=>{ const n=clone(c); delete n._open; n.data=$('cData').value||today(); n.pav=$('cPav').value; n.descricao=$('cDesc').value.trim(); n.fornecedor=$('cForn').value.trim(); n.obs=$('cObs').value.trim();
     if(n.fornecedor&&n.fornecedor!==S.cfg.fornecedor){S.cfg.fornecedor=n.fornecedor; Store.saveCfg()}
     for(const t of n.caminhoes||[]){ t.data=n.data; for(const a of t.areas||[]) if(c.pav!==n.pav&&a.pav===c.pav) a.pav=n.pav }
-    closeSheet(); if(await Store.saveConc(n)){ S.open.add(n.id); afterDataChange(true); if(!cid) truckForm(n.id,null) } };
-  if($('cDel')) $('cDel').onclick=()=>confirmSheet('Excluir a concretagem de '+fmtD(c.data)+'?','Os '+(c.caminhoes||[]).length+' caminhões, as áreas desenhadas e os resultados de rompimento desta concretagem serão apagados. Exporte o Excel antes se quiser guardar uma cópia.','Excluir',async()=>{ if(S.sel&&S.sel.cid===c.id) S.sel=null; await Store.removeConc(c.id); afterDataChange(true) });
+    $('cSave').disabled=true; const ok=await Store.saveConc(n);
+    if(ok===false){ $('cSave').disabled=false; toast('Não foi salvo. O que você preencheu continua aqui: confira a internet e salve de novo.',7000); return }
+    if(ok){ closeSheet(); S.open.add(n.id); afterDataChange(true); if(!cid) truckForm(n.id,null) } };
+  if($('cDel')) $('cDel').onclick=()=>confirmSheet('Excluir a concretagem de '+fmtD(c.data)+'?','Os '+(c.caminhoes||[]).length+' caminhões, as áreas desenhadas e os resultados de rompimento desta concretagem serão apagados. Exporte o Excel antes se quiser guardar uma cópia.','Excluir',async()=>{ if(!await Store.removeConc(c.id)) return; if(S.sel&&S.sel.cid===c.id) S.sel=null; afterDataChange(true) });
 }
 function truckForm(cid,tid,focusRes){
-  if(S.readOnly){toast('Acesso somente leitura.');return}
+  if(S.readOnly){roMsg();return}
   const c=concById(cid); if(!c) return; const ts=c.caminhoes||[];
   const t=tid?truckById(c,tid):{id:uid('t-'),ordem:(ts.reduce((m,x)=>Math.max(m,x.ordem||0),0)+1),nf:'',vol:8,fck:(ts[ts.length-1]||{}).fck||30,traco:(ts[ts.length-1]||{}).traco||'',slump:null,hChegada:'',hInicio:'',hFim:'',pecas:'',obs:'',cps:{'7':{on:true,n:2,r:[]},'28':{on:true,n:2,r:[]},'63':{on:false,n:2,r:[]}},areas:[],pilares:[]};
   const cps=clone(t.cps||{}); AGES.forEach(a=>{ cps[a]=cps[a]||{on:false,n:2,r:[]} });
@@ -1845,7 +1869,9 @@ function truckForm(cid,tid,focusRes){
     nt.hChegada=$('tH1').value; nt.hInicio=$('tH2').value; nt.hFim=$('tH3').value; nt.pecas=$('tPec').value.trim(); nt.obs=$('tObs').value.trim(); nt.cps=cps; nt.data=nc.data; if(cor) nt.cor=cor; else delete nt.cor;
     if(nc.caminhoes.some(x=>x!==nt&&x.ordem===nt.ordem)){ $('tMsg').textContent='Já existe o C'+nt.ordem+' nesta concretagem.'; $('tMsg').className='msg err'; return }
     if(nt.nf&&S.conc.some(cc=>(cc.caminhoes||[]).some(x=>x.nf===nt.nf&&x.id!==nt.id))){ $('tMsg').textContent='Esta nota fiscal já está em outro caminhão.'; $('tMsg').className='msg err'; return }
-    closeSheet(); if(await Store.saveConc(nc)){ S.open.add(nc.id); invalidateVol(); afterDataChange(true); select({k:'t',cid:nc.id,tid:nt.id}); if(thenDraw) startDraw(nc.id,nt.id) } };
+    const trava=v=>{ $('tSave').disabled=v; if($('tSaveDraw')) $('tSaveDraw').disabled=v }; trava(true); $('tMsg').textContent='Salvando…'; $('tMsg').className='msg'; const ok=await Store.saveConc(nc);
+    if(ok===false){ trava(false); $('tMsg').textContent='Não foi salvo. O que você preencheu continua aqui: confira a internet e salve de novo.'; $('tMsg').className='msg err'; return }
+    if(ok){ if(!$('ovlT').textContent.startsWith('Concreto abaixo')) closeSheet(); S.open.add(nc.id); invalidateVol(); afterDataChange(true); select({k:'t',cid:nc.id,tid:nt.id}); if(thenDraw) startDraw(nc.id,nt.id) } };
   $('tSave').onclick=()=>save(false); if($('tSaveDraw')) $('tSaveDraw').onclick=()=>save(true);
   if($('tDel')) $('tDel').onclick=()=>confirmSheet('Excluir o '+truckLabel(t)+' (NF '+(t.nf||'—')+')?','O caminhão, suas áreas desenhadas e os resultados de rompimento serão apagados.','Excluir',async()=>{ const nc=clone(c); nc.caminhoes=nc.caminhoes.filter(x=>x.id!==t.id); if(S.sel&&S.sel.tid===t.id) S.sel=null; await Store.saveConc(nc); afterDataChange(true) });
 }
@@ -1926,10 +1952,11 @@ function revForm(){
     const dt=$('rDat').value||today(), desc=$('rDesc').value.trim(); closeSheet(); if(await emitRev(pav,n,dt,desc)) toast('Revisão R'+n+' emitida.') } }
 function restoreRev(id){ const r=S.revs.find(x=>x.id===id); if(!r||S.roBase) return; const nc=(r.conc||[]).length;
   confirmSheet('Restaurar a R'+r.rev+'?','As concretagens do '+r.pav+' voltam a ser as da R'+r.rev+' ('+nc+' concretage'+(nc===1?'m':'ns')+'), inclusive as áreas que elas tenham em outros pavimentos. As revisões emitidas continuam guardadas; se quiser manter o estado atual, emita uma revisão dele antes.','Restaurar',async()=>{
-    S.rev=null; aplicarRev(); const ids=new Set((r.conc||[]).map(c=>c.id));
-    for(const c of concOfPav(r.pav)) if(!ids.has(c.id)) await Store.removeConc(c.id);
-    for(const c of r.conc||[]) await Store.saveConc(clone(c),true);
-    S.sel=null; invalidateData(); invalidateVol(); afterDataChange(true); toast('R'+r.rev+' restaurada como versão atual.') }) }
+    const em=new Date().toISOString(), N=(r.conc||[]).map(c=>Object.assign(clone(c),{atualizado:em})), ids=new Set(N.map(c=>c.id)); const X=concOfPav(r.pav).filter(c=>!ids.has(c.id)).map(c=>c.id);
+    toast('Restaurando…',20000); const res=Store.kind==='db'?await Store.trocar(N.map(c=>['concretagens',c]),[['concretagens',X]]):'ok';
+    if(res==='nada'){ toast('A R'+r.rev+' não foi restaurada: o mapa atual continua como estava. Confira a internet e tente de novo.',8000); return }
+    S.rev=null; aplicarRev(); if(res==='ok') X.forEach(id=>ids.add(id)); S.conc=S.conc.filter(c=>!ids.has(c.id)).concat(N); if(Store.kind!=='db') Store.persistLocal();
+    S.sel=null; invalidateData(); invalidateVol(); afterDataChange(true); toast(res==='ok'?'R'+r.rev+' restaurada como versão atual.':'As concretagens da R'+r.rev+' voltaram, mas a internet caiu antes de tirar as que não estavam nela. Restaure de novo para terminar.',res==='ok'?4000:9000) }) }
 function deleteRev(id){ const r=S.revs.find(x=>x.id===id); if(!r||S.roBase) return;
   confirmSheet('Excluir a R'+r.rev+'?','A cópia guardada desta revisão do '+r.pav+' é apagada. O mapa atual não muda.','Excluir',async()=>{ if(S.rev===id){ S.rev=null; aplicarRev(); invalidateData(); invalidateVol() } await Store.removeRev(id); afterDataChange(true) }) }
 $('bRev').onclick=revForm;
@@ -2185,22 +2212,29 @@ $('eIfc').onclick=()=>$('fIfc').click(); $('eDemoM').onclick=openDemo;
 $('fIfc').onchange=ev=>{ const f=ev.target.files[0]; ev.target.value=''; if(f) importIfcFile(f) };
 views.addEventListener('dragover',ev=>{ if([...ev.dataTransfer.items].some(i=>i.kind==='file')){ev.preventDefault(); views.classList.add('drop')} });
 views.addEventListener('dragleave',()=>views.classList.remove('drop'));
-views.addEventListener('drop',async ev=>{ ev.preventDefault(); views.classList.remove('drop'); const f=[...ev.dataTransfer.files][0]; if(!f) return; if(/\.ifc$/i.test(f.name)){ if(S.readOnly){toast('Acesso somente leitura.');return} importIfcFile(f) } else if(/\.xlsx?$/i.test(f.name)) importExcel(f); else toast('Arraste um arquivo .ifc ou .xlsx.') });
+views.addEventListener('drop',async ev=>{ ev.preventDefault(); views.classList.remove('drop'); const f=[...ev.dataTransfer.files][0]; if(!f) return; if(/\.ifc$/i.test(f.name)){ if(S.readOnly){roMsg();return} importIfcFile(f) } else if(/\.xlsx?$/i.test(f.name)) importExcel(f); else toast('Arraste um arquivo .ifc ou .xlsx.') });
 
 /* ======================= Excel ======================= */
 const XCOLS=['Data','Número da nota fiscal','Série','Vol. (m3)','Local de aplicação','Peças concretadas','FcK de projeto','Qtd. CPs moldados',
   'FcK aos 7 dias (1)','FcK aos 7 dias (2)','Status após 7 dias','FcK aos 28 dias (1)','FcK aos 28 dias (2)','Status após 28 dias','FcK aos 63 dias (1)','FcK aos 63 dias (2)','Status após 63 dias',
-  'Pavimento (modelo)','Traço','Slump (cm)','Chegada','Início descarga','Fim descarga','Vol. estimado modelo (m3)','Áreas desenhadas (m²)','Pilares marcados','Observações','ID concretagem','ID caminhão'];
+  'Pavimento (modelo)','Traço','Slump (cm)','Chegada','Início descarga','Fim descarga','Vol. estimado modelo (m3)','Áreas desenhadas (m²)','Pilares marcados','Outros resultados','Observações','ID concretagem','ID caminhão'];
+// terceiro resultado em diante de cada idade: a planilha tem só duas colunas por idade
+const outrosRes=t=>AGES.map(a=>{ const r=t.cps&&t.cps[a]&&t.cps[a].on?(t.cps[a].r||[]).slice(2):[]; return r.length?a+' dias: '+r.map(v=>String(v).replace('.',',')).join(' / '):'' }).filter(Boolean).join('; ');
+const lerOutros=s=>{ const o={}; for(const m of String(s||'').matchAll(/(\d+) dias: ([\d.,/ ]+)/g)) o[m[1]]=m[2].split('/').map(numBR).filter(v=>v!=null); return o };
+// importar nunca troca uma lista maior de resultados por uma menor
+function juntarCps(velho,novo){ if(!velho) return novo; const out={}; const soma=c=>AGES.reduce((s,a)=>s+(c[a]&&c[a].on?+c[a].n||0:0),0), igual=soma(velho)===soma(novo);
+  for(const a of AGES){ const v=velho[a], n=novo[a]||{on:false,n:2,r:[]}; if(!v){ out[a]=n; continue } const vr=v.r||[], r=n.r.concat(vr.slice(n.r.length));
+    out[a]={on:n.on||r.length>0,n:Math.max(igual&&v.on?+v.n||1:n.n,r.length),r} } return out }
 async function exportExcelBasic(){
   if(typeof XLSX==='undefined') await libOk('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
   if(typeof XLSX==='undefined'){ toast('A biblioteca de Excel não carregou. Verifique a conexão.'); return }
   const rows=[['Obra:',S.cfg.obra||''],['Fornecedor:',S.cfg.fornecedor||''],['Gerado em:',fmtD(today())+' pelo Mapa de Concretagem'],[],XCOLS];
   const cs=S.conc.slice().sort((a,b)=>a.data<b.data?-1:1); const draw=[['ID caminhão','Pavimento','Tipo','Dados (JSON)']];
   for(const c of cs) for(const t of (c.caminhoes||[]).slice().sort((a,b)=>a.ordem-b.ordem)){
-    const ag=a=>{ const s=ageState(c,t,a); const cp=t.cps&&t.cps[a]; return [cp&&cp.on?(cp.r[0]??''):'',cp&&cp.on?(cp.r[1]??''):'',s?{ok:'Aprovado',bad:'Reprovado',pend:'Pendente',wait:'Aguardando'}[s.st]:''] };
+    const ag=a=>{ const s=ageState(c,t,a); const cp=t.cps&&t.cps[a]; return [cp&&cp.on?(cp.r[0]??''):'',cp&&cp.on?(cp.r[1]??''):'',s?{ok:'Aprovado',bad:'Reprovado',pend:'Pendente',wait:'Aguardando',semfck:'Sem fck'}[s.st]:''] };
     const ncp=AGES.reduce((s,a)=>s+(t.cps&&t.cps[a]&&t.cps[a].on?(+t.cps[a].n||0):0),0); const v=truckVolume(c,t);
     const pec=t.pecas||[(t.areas||[]).length?'Conforme mapeamento':'',(t.pilares||[]).map(p=>p.nome).join(' - ')].filter(Boolean).join(' - ');
-    rows.push([parseD(c.data),t.nf&&/^\d+$/.test(t.nf)?+t.nf:t.nf,'C'+t.ordem,t.vol??'',c.descricao||'',pec,t.fck??'',ncp||'',...ag('7'),...ag('28'),...ag('63'),c.pav||'',t.traco||'',t.slump??'',t.hChegada||'',t.hInicio||'',t.hFim||'',v==null?'':+v.toFixed(2),(t.areas||[]).length?+(t.areas.reduce((s,a)=>s+areaOf(a),0)).toFixed(2):'',(t.pilares||[]).map(p=>p.nome).join(', '),[t.obs,c.obs].filter(Boolean).join(' | '),c.id,t.id]);
+    rows.push([parseD(c.data),t.nf&&/^\d+$/.test(t.nf)?+t.nf:t.nf,'C'+t.ordem,t.vol??'',c.descricao||'',pec,t.fck??'',ncp||'',...ag('7'),...ag('28'),...ag('63'),c.pav||'',t.traco||'',t.slump??'',t.hChegada||'',t.hInicio||'',t.hFim||'',v==null?'':+v.toFixed(2),(t.areas||[]).length?+(t.areas.reduce((s,a)=>s+areaOf(a),0)).toFixed(2):'',(t.pilares||[]).map(p=>p.nome).join(', '),outrosRes(t),[t.obs,c.obs].filter(Boolean).join(' | '),c.id,t.id]);
     for(const a of t.areas||[]) draw.push([t.id,a.pav,'área',JSON.stringify(a.holes&&a.holes.length?{pts:a.pts,holes:a.holes}:a.pts)]);
     for(const p of t.pilares||[]) draw.push([t.id,p.pav,'pilar',JSON.stringify({nome:p.nome,gid:p.gid||''})]);
   }
@@ -2228,7 +2262,7 @@ async function exportExcel(){
     const zip=await JSZip.loadAsync(T.zip,{base64:true});
     const STY={ first:[39,40,40,41,74,74,40,40,62,62,94,111,46,47], mid:[2,3,3,4,64,64,3,3,56,56,38,97,6,7], last:[48,60,60,87,88,88,60,60,89,89,55,98,90,91], single:[81,82,82,83,84,84,82,82,85,85,86,141,142,143] };
     const TXT={first:74,mid:64,last:88,single:84}, NUM={first:41,mid:4,last:87,single:83};
-    const EXTRA=[['Pavimento (modelo)',16,'t'],['Traço',30,'t'],['Slump (cm)',10,'n'],['Chegada',10,'t'],['Início descarga',11,'t'],['Fim descarga',11,'t'],['Vol. estimado modelo (m3)',13,'n'],['Áreas desenhadas (m²)',13,'n'],['Pilares marcados',40,'t'],['Cor no mapa',11,'t'],['Observações',40,'t'],['ID concretagem',22,'t'],['ID caminhão',22,'t']];
+    const EXTRA=[['Pavimento (modelo)',16,'t'],['Traço',30,'t'],['Slump (cm)',10,'n'],['Chegada',10,'t'],['Início descarga',11,'t'],['Fim descarga',11,'t'],['Vol. estimado modelo (m3)',13,'n'],['Áreas desenhadas (m²)',13,'n'],['Pilares marcados',40,'t'],['Outros resultados',22,'t'],['Cor no mapa',11,'t'],['Observações',40,'t'],['ID concretagem',22,'t'],['ID caminhão',22,'t']];
     const X0=18; // coluna S (A=0): R fica como espaço, como na original
     const rows=[], merges=['B2:E5','G3:L3','G4:L4'];
     const cell=(ref,s,v,kind)=>{ if(v==null||v===''){ return `<c r="${ref}" s="${s}"/>` }
@@ -2261,14 +2295,15 @@ async function exportExcel(){
       const firstOf=!prev||prev.c.id!==it.c.id||(prev.a1+'|'+prev.a2)!==pair, lastOf=!next||next.c.id!==it.c.id||(next.a1+'|'+next.a2)!==pair;
       const k=firstOf&&lastOf?'single':firstOf?'first':lastOf?'last':'mid'; const sy=STY[k];
       const {c,t}=it; const res=a=>a?((t.cps[a].r)||[]):[]; const r1=res(it.a1), r2=res(it.a2);
-      const stat=(rr,a)=>{ if(!a) return '-'; const v=rr.filter(x=>x!=null); if(!v.length) return '-'; return Math.max(...v)>=(+t.fck||0)?'Aprovado':'Reprovado' };
+      const stat=(rr,a)=>{ if(!a) return '-'; const v=rr.filter(x=>x!=null); if(!v.length) return '-'; if(!(+t.fck>0)) return 'Sem fck'; return Math.max(...v)>=+t.fck?'Aprovado':'Reprovado' };
+      const form=(par,rr)=>`IF(COUNT(${par})=0,"-",IF(N(H${r})<=0,"Sem fck",IF(MAX(${[par,...rr.slice(2)].join(',')})>=H${r},"Aprovado","Reprovado")))`;
       const ncp=AGES.reduce((s2,a)=>s2+(t.cps&&t.cps[a]&&t.cps[a].on?(+t.cps[a].n||0):0),0);
       const pec=t.pecas||[(t.areas||[]).length?'Conforme mapeamento':'',(t.pilares||[]).map(p=>p.nome).join(' - ')].filter(Boolean).join(' - ');
       const B=xlSerial(t.data||c.data); const v=truckVolume(c,t);
-      const ex=[c.pav||'',t.traco||'',t.slump??'',t.hChegada||'',t.hInicio||'',t.hFim||'',v==null?'':+v.toFixed(2),(t.areas||[]).length?+(t.areas.reduce((s2,a)=>s2+areaOf(a),0)).toFixed(2):'',(t.pilares||[]).map(p=>p.nome).join(', '),t.cor||'',[t.obs,c.obs].filter(Boolean).join(' | '),c.id,t.id];
+      const ex=[c.pav||'',t.traco||'',t.slump??'',t.hChegada||'',t.hInicio||'',t.hFim||'',v==null?'':+v.toFixed(2),(t.areas||[]).length?+(t.areas.reduce((s2,a)=>s2+areaOf(a),0)).toFixed(2):'',(t.pilares||[]).map(p=>p.nome).join(', '),outrosRes(t),t.cor||'',[t.obs,c.obs].filter(Boolean).join(' | '),c.id,t.id];
       rowX(r,[cell('B'+r,sy[0],B),cell('C'+r,sy[1],t.nf&&/^\d+$/.test(t.nf)?+t.nf:(t.nf||'')),cell('D'+r,sy[2],'C'+(t.ordem||'')),cell('E'+r,sy[3],t.vol??''),cell('F'+r,sy[4],t.local||c.descricao||''),cell('G'+r,sy[5],pec),cell('H'+r,sy[6],t.fck??''),cell('I'+r,sy[7],ncp||''),
-        cell('J'+r,sy[8],r1[0]??''),cell('K'+r,sy[9],r1[1]??''),cell('L'+r,sy[10],{f:`IFERROR(IF(LARGE(J${r}:K${r},1)>=H${r},"Aprovado","Reprovado"),"-")`,v:stat(r1,it.a1)},'f'),
-        cell('M'+r,sy[11],r2[0]??''),cell('N'+r,sy[12],r2[1]??''),cell('O'+r,sy[13],it.a2?{f:`IFERROR(IF(LARGE(M${r}:N${r},1)>=H${r},"Aprovado","Reprovado"),"-")`,v:stat(r2,it.a2)}:'',it.a2?'f':undefined),
+        cell('J'+r,sy[8],r1[0]??''),cell('K'+r,sy[9],r1[1]??''),cell('L'+r,sy[10],{f:form(`J${r}:K${r}`,r1),v:stat(r1,it.a1)},'f'),
+        cell('M'+r,sy[11],r2[0]??''),cell('N'+r,sy[12],r2[1]??''),cell('O'+r,sy[13],it.a2?{f:form(`M${r}:N${r}`,r2),v:stat(r2,it.a2)}:'',it.a2?'f':undefined),
         cell('P'+r,29,it.a1?{f:`B${r}+${it.a1}`,v:B+(+it.a1)}:'',it.a1?'fn':undefined),cell('Q'+r,29,it.a2?{f:`B${r}+${it.a2}`,v:B+(+it.a2)}:'',it.a2?'fn':undefined),
         ...EXTRA.map((x,j)=>cell(colL(X0+j)+r,(x[2]==='n'?NUM:TXT)[k],ex[j]))],lastOf);
       if(it.a1&&+t.cps[it.a1].n===1&&r1.length<2) merges.push('J'+r+':K'+r); if(it.a2&&+t.cps[it.a2].n===1&&r2.length<2) merges.push('M'+r+':N'+r);
@@ -2318,6 +2353,7 @@ function mapAreasFor(data,ordem){ const M=window.MAP_AREAS; if(!M||!S.res||!orde
       if(q[0]<b[0]-tol||q[0]>b[2]+tol||q[1]<b[1]-tol||q[1]>b[3]+tol) continue; out.push({pav:m.pav,pts:a.pts,holes:a.holes||[]}) } }
   return out.length?out:null }
 async function importExcel(file){
+  if(S.readOnly){ if(S.rev) toast('Você está vendo uma revisão. Volte à versão atual para importar.'); else roMsg(); return }
   if(typeof XLSX==='undefined') await libOk('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
   if(typeof XLSX==='undefined'){ toast('A biblioteca de Excel não carregou.'); return }
   let wb; try{ wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true}) }catch(e){ toast('Não foi possível ler '+file.name+'.'); return }
@@ -2328,8 +2364,9 @@ async function importExcel(file){
     for(let r=0;r<A.length;r++){ const row=A[r]||[];
       if(row.some(v=>/fornecedor/i.test(String(v||'')))){ const i=row.findIndex(v=>/fornecedor/i.test(String(v||''))); const v=row.slice(i+1).find(x=>x); if(v) forn=String(v).trim() }
       const nrow=row.map(v=>norm(v));
-      if(nrow.includes('data')&&nrow.some(v=>v.includes('nota fiscal'))){ H={}; ages=[]; nrow.forEach((v,i)=>{ if(v==='data')H.data=i; else if(v.includes('nota fiscal'))H.nf=i; else if(v==='serie')H.serie=i; else if(v.startsWith('vol m3')||v==='vol m3')H.vol=i; else if(v.includes('local de aplicacao'))H.local=i; else if(v.includes('pecas concretadas'))H.pecas=i; else if(v.includes('fck de projeto'))H.fck=i; else if(v.includes('qtd cps'))H.ncp=i;
-          else if(v.startsWith('pavimento modelo'))H.pav=i; else if(v==='traco')H.traco=i; else if(v.startsWith('slump'))H.slump=i; else if(v==='chegada')H.h1=i; else if(v==='inicio descarga')H.h2=i; else if(v==='fim descarga')H.h3=i; else if(v==='observacoes')H.obs=i; else if(v==='cor no mapa')H.cor=i; else if(v==='id concretagem')H.cid=i; else if(v==='id caminhao')H.tid=i;
+      if(nrow.includes('data')&&nrow.some(v=>v.includes('nota fiscal'))){ H={}; ages=[]; nrow.forEach((v,i)=>{ if(v==='data')H.data=i; else if(v.includes('nota fiscal'))H.nf=i; else if(v==='serie')H.serie=i; else if(/^vol m3?$/.test(v))H.vol=i;   // "m³" vira "m" na comparação
+          else if(v.includes('local de aplicacao'))H.local=i; else if(v.includes('pecas concretadas'))H.pecas=i; else if(v.includes('fck de projeto'))H.fck=i; else if(v.includes('qtd cps'))H.ncp=i;
+          else if(v.startsWith('pavimento modelo'))H.pav=i; else if(v==='traco')H.traco=i; else if(v.startsWith('slump'))H.slump=i; else if(v==='chegada')H.h1=i; else if(v==='inicio descarga')H.h2=i; else if(v==='fim descarga')H.h3=i; else if(v==='outros resultados')H.outros=i; else if(v==='observacoes')H.obs=i; else if(v==='cor no mapa')H.cor=i; else if(v==='id concretagem')H.cid=i; else if(v==='id caminhao')H.tid=i;
           const m=v.match(/^fck aos (\d+) dias/); if(m&&!ages.some(a=>a.i===i)){ const a=m[1]; const prev=ages.filter(x=>x.a===a); if(prev.length&&prev[0].i2==null&&i===prev[0].i+1) prev[0].i2=i; else if(!prev.length) ages.push({a,i,i2:(nrow[i+1]===''||nrow[i+1]==null||/fck aos/.test(nrow[i+1]))&&!(nrow[i+1]||'').match(/^fck aos (\d+)/)?i+1:null}) } });
         continue }
       if(!H) continue;
@@ -2339,6 +2376,7 @@ async function importExcel(file){
       const dI=iso(new Date(d.getTime()+12*36e5));
       const cps={'7':{on:false,n:2,r:[]},'28':{on:false,n:2,r:[]},'63':{on:false,n:2,r:[]}};
       for(const a of ages){ if(!cps[a.a]) continue; const r=[numBR(row[a.i]),a.i2!=null?numBR(row[a.i2]):null].filter(v=>v!=null); cps[a.a]={on:true,n:2,r} }
+      { const o=lerOutros(g('outros')); for(const a in o) if(cps[a]&&cps[a].r.length===2) cps[a].r.push(...o[a]) }
       { const tot=numBR(g('ncp')); const on=AGES.filter(a=>cps[a].on); if(tot&&on.length===2){ const n2=Math.floor(tot/2); cps[on[0]].n=Math.max(1,tot-n2); cps[on[1]].n=Math.max(1,n2) } else if(tot&&on.length===1) cps[on[0]].n=Math.max(1,tot) }
       // planilha exportada traz as três idades: liga só as que têm valor ou status
       if(H.tid!=null){ for(const a of AGES){ const ag=ages.find(x=>x.a===a); if(!ag) continue; const st=row[ag.i2!=null?ag.i2+1:ag.i+2]; if(!cps[a].r.length&&!st) cps[a].on=false } }
@@ -2363,8 +2401,8 @@ async function importExcel(file){
     delete c._open; let nNew=0,nUpd=0;
     g.recs.forEach((r,i)=>{ let t=(r.tid&&truckById(c,r.tid))||(r.nf&&(c.caminhoes||[]).find(x=>x.nf===r.nf));
       const isNew=!t; if(!t){ t={id:r.tid||('t-'+(r.nf||uid(''))),areas:[],pilares:[]}; c.caminhoes.push(t) }
-      Object.assign(t,{ordem:r.ordem||t.ordem||i+1,nf:r.nf,vol:r.vol,fck:r.fck??t.fck??30,pecas:r.pecas,cps:r.cps,data:c.data,traco:r.traco||t.traco||'',slump:r.slump??t.slump??null,hChegada:r.h1||t.hChegada||'',hInicio:r.h2||t.hInicio||'',hFim:r.h3||t.hFim||'',obs:r.obs||t.obs||'',local:r.local}); if(r.cor) t.cor=r.cor;
-      const dd=dr.get(t.id); if(dd){ t.areas=dd.areas; t.pilares=dd.pilares }
+      Object.assign(t,{ordem:r.ordem||t.ordem||i+1,nf:r.nf||t.nf||'',vol:r.vol??t.vol??null,fck:r.fck??t.fck??null,pecas:r.pecas||t.pecas||'',cps:juntarCps(t.cps,r.cps),data:c.data,traco:r.traco||t.traco||'',slump:r.slump??t.slump??null,hChegada:r.h1||t.hChegada||'',hInicio:r.h2||t.hInicio||'',hFim:r.h3||t.hFim||'',obs:r.obs||t.obs||'',local:r.local}); if(r.cor) t.cor=r.cor;
+      const dd=dr.get(t.id); if(dd){ if(dd.areas.length||!(t.areas||[]).length) t.areas=dd.areas; if(dd.pilares.length||!(t.pilares||[]).length) t.pilares=dd.pilares }   // planilha de antes do desenho não apaga o desenho
       else if(isNew){ const pp=(r.pecas.match(/\bP\d+\b/g)||[]); const lp=guessPav((r.local.match(/pilares[^,]*/i)||[''])[0])||c.pav; t.pilares=[...new Set(pp)].map(n=>({nome:n,pav:lp,gid:''}));
         // blocos e estacas citados (B116, E28A): por elemento, se existirem no modelo
         for(const n of new Set(r.pecas.match(/\b[BE]\d+[A-Z]?\b/g)||[])){ const e=pilEl({nome:n,pav:c.pav}); if(e&&!t.pilares.some(q=>pilEl(q)===e)) t.pilares.push({nome:e.label,pav:e.st.name,gid:e.gid}) }
@@ -2425,7 +2463,7 @@ async function exportHTML(){
 
 /* ======================= nome da obra, painel vazio e reset ======================= */
 function renderObra(){ const b=$('obraNome'); b.textContent=S.cfg.obra||'Definir nome da obra'; b.style.opacity=S.cfg.obra?'':'.75' }
-$('obraNome').onclick=()=>{ if(S.readOnly){toast('Acesso somente leitura.');return}
+$('obraNome').onclick=()=>{ if(S.readOnly){roMsg();return}
   openSheet('Obra',`<form class="fg" id="fO" autocomplete="off"><div class="fld full"><label for="oNome">Nome da obra</label><input id="oNome" value="${esc(S.cfg.obra||'')}" placeholder="Ex.: Residencial X · Rua Y, 100"></div>
     <div class="fld full"><label for="oForn">Concreteira padrão</label><input id="oForn" value="${esc(S.cfg.fornecedor||'')}" placeholder="Preenche o fornecedor das novas concretagens"></div></form>`,
     `<button class="btn ghost" id="oC">Cancelar</button><button class="btn" id="oOk">Salvar</button>`);
@@ -2443,7 +2481,7 @@ function clearModel(){
   fillPavSelect(); invalidateData(); invalidateVol(); baseKey=''; req3D(); reqPlan();
 }
 $('bReset').onclick=()=>{
-  if(S.readOnly){toast('Acesso somente leitura.');return}
+  if(S.readOnly){roMsg();return}
   const nC=S.conc.length, nT=S.conc.reduce((s,c)=>s+(c.caminhoes||[]).length,0), nB=Object.keys(S.bgs).length;
   const db=Store.kind==='db';
   openSheet('Resetar o painel',`<p style="margin-top:0">Isto apaga <b>tudo</b> do Mapa de Concretagem${db?' desta obra para todas as pessoas que o usam':' neste navegador'}:</p>
@@ -2484,7 +2522,7 @@ new MutationObserver(themeChanged).observe(document.documentElement,{attributes:
 if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>{ baseKey=''; reqPlan() });
 
 /* ======================= exemplo ======================= */
-async function loadExample(){ if(S.readOnly){toast('Acesso somente leitura.');return}
+async function loadExample(){ if(S.readOnly){roMsg();return}
   if(!S.res||!S.isDemo){ if(!S.res){ toast('O exemplo usa o modelo de exemplo. Abrindo o modelo…'); await openDemo(); if(!S.res) return } } if(!window.EXAMPLE_DATA) await libOk('start-concretagem.js'); const ex=clone(window.EXAMPLE_DATA||[]); const d0=addDays(today(),-9);
   for(const c of ex){ if(c.teste){ c.data=d0; c.caminhoes.forEach(t=>t.data=d0) } if(await Store.saveConc(c)===false) break; if(Store.kind==='db') await sleep(60) }
   const c10=S.conc.find(c=>c.pav==='Pavimento 04'&&(c.caminhoes||[]).some(t=>(t.areas||[]).length))||S.conc.find(c=>c.pav&&c.caminhoes&&c.caminhoes.some(t=>(t.areas||[]).length)); if(c10){ S.pav=c10.pav; $('selPav').value=S.pav; applyCut(); S.open.add(c10.id) }
@@ -2511,7 +2549,7 @@ async function loadExample(){ if(S.readOnly){toast('Acesso somente leitura.');re
   loadLogo();
   if(Store.kind==='db'){ document.title=S.obra.nome+' · Mapa de Concretagem'; $('eDemoM').hidden=true }
   else { $('bObras').href='index.html'; $('bObras').textContent='← Início' }
-  $('modeChip').textContent=Store.kind==='db'?('Online'+(S.readOnly?' · leitura':'')):'Dados neste navegador';
+  $('modeChip').textContent=Store.kind==='db'?(S.semLer?'Sem os dados':'Online'+(S.readOnly?' · leitura':'')):'Dados neste navegador';
   $('modeChip').title=Store.kind==='db'?(S.readOnly?'Você pode ver o painel, mas não pode alterar.':'Tudo que você registra fica salvo online e aparece para quem entrar nesta obra.'):'Os registros ficam neste navegador. Exporte o Excel para guardar uma cópia ou levar para outro computador.';
   renderObra();
   renderList(); renderPend(); setupTimeline();

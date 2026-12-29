@@ -296,6 +296,7 @@ const f2=v=>v==null||isNaN(v)?'—':(+v).toLocaleString('pt-BR',{minimumFraction
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const clone=o=>JSON.parse(JSON.stringify(o));
 const TAU=Math.PI*2;
+const roMsg=()=>toast(S.semLer?'Os dados não carregaram por completo. Recarregue a página para editar.':'Acesso somente leitura.');
 const lsGet=(k,d)=>{ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v) }catch(e){ return d } };
 const lsSet=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)) }catch(e){} };
 
@@ -349,6 +350,20 @@ const COLK={areas:'areas',simbolos:'syms',revisoes:'revs'};
 const LSK='mapa_risco_v1';
 const Store={
   kind:'local', db:null, assets:null, downloads:null, unsub:null,
+  // leitura que falhou na abertura: a tela fica só para ver, com aviso. Gravar por cima do que não foi lido apagaria os dados
+  falta:new Set(),
+  leu(q){ this.falta.delete(q); if(this.pronto) this.travar() },
+  travar(){ const f=this.falta.size>0; if(f===!!S.semLer) return; S.semLer=f; if(f){ S.leitor=S.readOnly; S.readOnly=true } else S.readOnly=S.leitor
+    let b=$('semLer'); if(!b){ b=document.createElement('div'); b.id='semLer'; b.setAttribute('role','alert'); b.style.cssText='position:sticky;top:0;z-index:40;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center;padding:9px 12px;background:var(--warn-soft);border-bottom:2px solid var(--warn);color:var(--ink);font-size:.92rem;text-align:center'; document.body.prepend(b);
+      b.innerHTML='<span><b>Os dados desta obra não carregaram por completo.</b> Não dá para editar até eles abrirem.</span><button class="btn sm" type="button">Tentar de novo</button>'; b.querySelector('button').onclick=()=>location.reload() }
+    b.hidden=!f; b.style.display=f?'flex':'none';
+    ['bNew','bNewP','bSym','bSug','bBg','bBgM','bRev'].forEach(id=>{ const e=$(id); if(e) e.hidden=f||S.leitor }) },
+  // troca um conjunto por outro de uma vez: grava tudo num envio só (ou entra tudo, ou nada muda) e só depois tira o que sobrou
+  async trocar(linhas,sobras){
+    const t=()=>Nuvem.cliente.from('registros'), em=new Date().toISOString(), por=(Nuvem.usuario&&Nuvem.usuario.email)||null;
+    if(linhas.length){ const {error}=await t().upsert(linhas.map(([colecao,o])=>({painel:Nuvem.painel,colecao,id:o.id,dados:o,atualizado_em:em,atualizado_por:por}))); if(error){ console.warn(error); return 'nada' } }
+    for(const [col,ids] of sobras) for(let i=0;i<ids.length;i+=80){ const {error}=await t().delete().eq('painel',Nuvem.painel).eq('colecao',col).in('id',ids.slice(i,i+80)); if(error){ console.warn(error); return 'sobrou' } }
+    return 'ok' },
   async init(){
     let db=null;
     const nv=window.Nuvem||null; if(nv) db=nv.db;
@@ -359,16 +374,18 @@ const Store={
       // a obra (nome e modelo IFC) vem do cadastro de obras, comum a todas as ferramentas
       try{ S.obra=await nv.obras.obter(nv.obraId) }catch(e){ console.error(e); S.obra=undefined }
       if(!S.obra) return false;
-      try{ const c=await db.doc('config/obra').get(); if(c.exists) Object.assign(S.cfg,c.data()) }catch(e){}
+      this.falta=new Set(['config','fundos',...Object.keys(COLK)]);
+      try{ const c=await db.doc('config/obra').get(); if(c.exists) Object.assign(S.cfg,c.data()); this.falta.delete('config') }catch(e){ console.warn('config',e) }
       S.cfg.obra=S.obra.nome;
-      try{ const q=await db.collection('fundos').get(); q.docs.forEach(d=>S.bgs[d.id]=d.data()) }catch(e){}
+      try{ const q=await db.collection('fundos').get(); q.docs.forEach(d=>S.bgs[d.id]=d.data()); this.falta.delete('fundos') }catch(e){ console.warn('fundos',e) }
       await Promise.all(Object.entries(COLK).map(([col,key])=>new Promise(res=>{let first=true;
         db.collection(col).onSnapshot(snap=>{
-          S[key]=snap.docs.map(d=>clone(d.data()));
+          S[key]=snap.docs.map(d=>clone(d.data())); if(this.falta.has(col)) this.leu(col);
           if(first){first=false; res()} else afterDataChange();
         },err=>{ toast('A conexão com os dados compartilhados caiu. Recarregue a página.'); if(first){first=false; res()} });
         setTimeout(()=>{ if(first){first=false; res()} },8000);
       })));
+      this.pronto=true; this.travar();
     } else {
       this.kind='local';
       try{ const j=JSON.parse(localStorage.getItem(LSK)||'null'); if(j){ S.areas=j.areas||[]; S.syms=j.syms||[]; S.revs=j.revs||[]; Object.assign(S.cfg,j.cfg||{}); S.bgs=j.bgs||{} } }catch(e){}
@@ -397,7 +414,7 @@ const Store={
     const gravou=()=>{ const m=this.minhas[k]||(this.minhas[k]={velhas:new Set(),ultima:null}); if(base) m.velhas.add(base); if(m.ultima) m.velhas.add(m.ultima); m.ultima=o.atualizado };
     if(this.kind==='db'){ try{ await this.db.doc(col+'/'+o.id).set(o,forcar?{forcar:true}:{base}); gravou() }
       catch(e){
-        if(e&&e.code==='conflito'){ this.conflito(col,o,e); return false }
+        if(e&&e.code==='conflito'){ this.conflito(col,o,e); return null }   // null: a tela de conflito já abriu
         // desfaz a mudança local que não foi salva
         const j=S[key].findIndex(x=>x.id===o.id); if(j>=0){ if(antes) S[key][j]=antes; else S[key].splice(j,1) }
         this.writeErr(e); afterDataChange(); return false } }
@@ -417,21 +434,21 @@ const Store={
     $('cfDele').onclick=()=>{ closeSheet(); toast('Mantida a versão de '+quem+'.') };
     $('cfMinha').onclick=async()=>{ closeSheet(); const o=clone(minha); if(await Store.put(col,o,true)){ afterDataChange(); toast('Sua versão foi gravada.') } };
   },
-  async del(col,id){ const key=COLK[col];
-    S[key]=S[key].filter(x=>x.id!==id); delete this.minhas[col+'/'+id];
-    if(this.kind==='db'){ try{ await this.db.doc(col+'/'+id).delete() }catch(e){ this.writeErr(e); return false } }
+  async del(col,id){ const key=COLK[col]; const era=S[key].find(x=>x.id===id);
+    S[key]=S[key].filter(x=>x.id!==id);
+    if(this.kind==='db'){ try{ await this.db.doc(col+'/'+id).delete() }catch(e){ if(era&&!S[key].some(x=>x.id===id)) S[key].push(era); this.writeErr(e); return false } }
     else this.persistLocal();
-    return true;
+    delete this.minhas[col+'/'+id]; return true;
   },
   saveArea(a){ return this.put('areas',a) },
   removeArea(id){ return this.del('areas',id) },
-  async saveCfg(){ if(this.kind==='db'){ try{ await this.db.doc('config/obra').set(clone(S.cfg)) }catch(e){ this.writeErr(e) } } else this.persistLocal() },
-  async saveBg(key){ const v=S.bgs[key]; if(this.kind==='db'){ try{ if(v) await this.db.doc('fundos/'+key).set(clone(v)); else await this.db.doc('fundos/'+key).delete() }catch(e){ this.writeErr(e) } } else this.persistLocal() },
+  async saveCfg(){ if(S.semLer){ roMsg(); return } if(this.kind==='db'){ try{ await this.db.doc('config/obra').set(clone(S.cfg)) }catch(e){ this.writeErr(e) } } else this.persistLocal() },
+  async saveBg(key){ if(S.semLer){ roMsg(); return } const v=S.bgs[key]; if(this.kind==='db'){ try{ if(v) await this.db.doc('fundos/'+key).set(clone(v)); else await this.db.doc('fundos/'+key).delete() }catch(e){ this.writeErr(e) } } else this.persistLocal() },
   writeErr(e){
     const c=e&&e.code;
     if(c==='invalid_argument'||c==='permission_denied'||c==='not_granted'){ S.readOnly=true; toast('Você só tem acesso de leitura a este painel. Peça acesso de edição ao responsável.') }
     else if(c==='quota_exceeded') toast('O espaço de dados do painel acabou. Remova áreas ou imagens antigas.');
-    else toast('Não foi possível salvar agora. Tente de novo em instantes.');
+    else toast('Não foi possível salvar. Confira a internet e tente de novo.',6000);
   },
   async saveFile(name,data,mime){
     if(this.downloads){
@@ -908,12 +925,12 @@ function clipNewArea(pav,ptsM,except){
 }
 async function finishArea(ptsM){
   const m=S.mode; if(!m) return; const pav=S.pav; const parts=clipNewArea(pav,ptsM,m.aid);
-  const aid=m.aid; endMode();
+  const aid=m.aid; if(!aid||!parts.length) endMode();
   if(!parts.length){ toast('A área ficou vazia: ela cai toda sobre áreas já registradas.',4500); return }
   if(parts.length>1) toast('A área ficou dividida em '+parts.length+' partes pelas áreas vizinhas; ficou só a maior.',5000);
   else if(parts.cut) toast('A parte que ficava sobre outra área foi recortada.',4000);
   const q=parts[0]; const geo={pav,pts:q.pts.map(m2abs)}; if(q.holes.length) geo.holes=q.holes.map(h=>h.map(m2abs));
-  if(aid){ const a=areaById(aid); if(!a) return; const na=Object.assign(clone(a),geo); if(!q.holes.length) delete na.holes; if(na.lx!=null&&!inPoly(q.pts,...abs2m([na.lx,na.ly]))){ delete na.lx; delete na.ly } await Store.saveArea(na); afterDataChange(); select({k:'a',id:aid}); toast('Contorno atualizado.'); return }
+  if(aid){ const a=areaById(aid); if(!a){ endMode(); return } const na=Object.assign(clone(a),geo); if(!q.holes.length) delete na.holes; if(na.lx!=null&&!inPoly(q.pts,...abs2m([na.lx,na.ly]))){ delete na.lx; delete na.ly } const ok=await Store.saveArea(na); if(ok===false){ toast('O contorno não foi salvo e continua na tela. Quando a internet voltar, feche a área de novo.',7000); return } endMode(); afterDataChange(); if(ok){ select({k:'a',id:aid}); toast('Contorno atualizado.') } return }
   areaForm(null,geo);
 }
 
@@ -1057,7 +1074,9 @@ function areaForm(aid,geo){
   $('aCan').onclick=closeSheet;
   $('aSave').onclick=async()=>{ readRs(); const t=$('aTit').value.trim(); if(!t){ $('aMsg').textContent='Dê um título para a área.'; $('aMsg').className='msg err'; $('aTit').focus(); return }
     const na=Object.assign(clone(a),geo||{}); na.titulo=t; na.riscos=rs.map(r=>({g:r.g,i:r.i,ag:r.ag||''})); na.trab=$('aTrab').value.trim(); na.obs=$('aObs').value.trim(); if(!na.criado) na.criado=new Date().toISOString(); if(h.p) na.hach={p:h.p,c:h.c||'risco',e:+h.e||.5,ang:+(h.ang??0),op:+(h.op??.85)}; else delete na.hach;
-    closeSheet(); if(await Store.saveArea(na)){ afterDataChange(); select({k:'a',id:na.id}); toast(aid?'Área salva.':'Área criada. Arraste o título na planta se quiser mudar a posição do rótulo.') } };
+    $('aSave').disabled=true; $('aMsg').textContent='Salvando…'; $('aMsg').className='msg'; const ok=await Store.saveArea(na);
+    if(ok===false){ $('aSave').disabled=false; $('aMsg').textContent='Não foi salvo. O que você preencheu continua aqui: confira a internet e salve de novo.'; $('aMsg').className='msg err'; return }
+    if(ok){ closeSheet(); afterDataChange(); select({k:'a',id:na.id}); toast(aid?'Área salva.':'Área criada. Arraste o título na planta se quiser mudar a posição do rótulo.') } };
 }
 function copyForm(aid){
   if(!canEdit()) return;
@@ -1262,7 +1281,7 @@ const byId=(x,y)=>x.id<y.id?-1:1;
 const sigOf=(areas,syms)=>stable({a:areas.slice().sort(byId),s:syms.slice().sort(byId)});
 function changedSince(pav){ const r=lastRev(pav); if(!r) return true; const l=liveOf(pav); return sigOf(l.areas,l.syms)!==sigOf(r.areas||[],r.syms||[]) }
 const curRev=()=>S.rev?S.revs.find(r=>r.id===S.rev)||null:null;
-function canEdit(){ if(S.readOnly){ toast('Acesso somente leitura.'); return false } if(S.rev){ const r=curRev(); toast('Você está vendo a revisão R'+(r?r.rev:'')+'. Volte à versão atual para editar.'); return false } return true }
+function canEdit(){ if(S.readOnly){ roMsg(); return false } if(S.rev){ const r=curRev(); toast('Você está vendo a revisão R'+(r?r.rev:'')+'. Volte à versão atual para editar.'); return false } return true }
 function renderRevs(){ const C=$('revList'); const pav=S.pav; $('revTtl').textContent='Revisões'+(pav?' · '+pav:''); if(!pav||!S.res){ C.innerHTML='<span class="muted">Carregue um modelo IFC.</span>'; $('bRev').disabled=true; renderRevBar(); return }
   const l=revsOf(pav).slice().reverse(); const lr=lastRev(pav); const ch=changedSince(pav);
   C.innerHTML=`<button class="rv" data-r="" aria-current="${!S.rev}"><b>Atual</b><span class="pill ${lr&&!ch?'ok':'warn'}">${lr?(ch?'alterada desde a R'+esc(lr.rev):'igual à R'+esc(lr.rev)):'nenhuma revisão emitida'}</span></button>`+
@@ -1288,9 +1307,12 @@ function revForm(){ if(!canEdit()) return; const pav=S.pav; if(!pav) return; con
     const dt=$('rDat').value||today(), desc=$('rDesc').value.trim(); closeSheet(); if(await emitRev(pav,n,dt,desc)) toast('Revisão R'+n+' emitida.') } }
 function restoreRev(id){ const r=S.revs.find(x=>x.id===id); if(!r||S.readOnly) return;
   confirmSheet('Restaurar a R'+r.rev+'?','O mapa atual do '+r.pav+' é substituído pelo da R'+r.rev+' ('+(r.areas||[]).length+' áreas e '+(r.syms||[]).length+' símbolos). As revisões emitidas continuam guardadas; se quiser manter o estado atual, emita uma revisão dele antes.','Restaurar',async()=>{
-    const l=liveOf(r.pav); for(const a of l.areas) await Store.del('areas',a.id); for(const s of l.syms) await Store.del('simbolos',s.id);
-    for(const a of r.areas||[]) await Store.put('areas',a); for(const s of r.syms||[]) await Store.put('simbolos',s);
-    S.rev=null; S.sel=null; afterDataChange(); toast('R'+r.rev+' restaurada como versão atual.') }) }
+    const l=liveOf(r.pav), em=new Date().toISOString(), nova=o=>Object.assign(clone(o),{atualizado:em}); const A=(r.areas||[]).map(nova), Y=(r.syms||[]).map(nova);
+    const fora=(l,n)=>{ const ids=new Set(n.map(x=>x.id)); return l.filter(x=>!ids.has(x.id)).map(x=>x.id) }; const xA=fora(l.areas,A), xY=fora(l.syms,Y);
+    toast('Restaurando…',20000); const res=Store.kind==='db'?await Store.trocar([...A.map(a=>['areas',a]),...Y.map(y=>['simbolos',y])],[['areas',xA],['simbolos',xY]]):'ok';
+    if(res==='nada'){ toast('A R'+r.rev+' não foi restaurada: o mapa atual continua como estava. Confira a internet e tente de novo.',8000); return }
+    const juntar=(l,n,x)=>{ const ids=new Set([...n.map(o=>o.id),...(res==='ok'?x:[])]); return l.filter(o=>!ids.has(o.id)).concat(n) }; S.areas=juntar(S.areas,A,xA); S.syms=juntar(S.syms,Y,xY); if(Store.kind!=='db') Store.persistLocal();
+    S.rev=null; S.sel=null; afterDataChange(); toast(res==='ok'?'R'+r.rev+' restaurada como versão atual.':'As áreas da R'+r.rev+' voltaram, mas a internet caiu antes de tirar as que não estavam nela. Restaure de novo para terminar.',res==='ok'?4000:9000) }) }
 function deleteRev(id){ const r=S.revs.find(x=>x.id===id); if(!r||S.readOnly) return; confirmSheet('Excluir a R'+r.rev+'?','A cópia guardada desta revisão do '+r.pav+' é apagada. O mapa atual não muda.','Excluir',async()=>{ if(S.rev===id) S.rev=null; await Store.del('revisoes',id); afterDataChange() }) }
 $('bRev').onclick=revForm;
 
@@ -1595,11 +1617,11 @@ $('eIfc').onclick=()=>$('fIfc').click(); $('eDemoM').onclick=openDemo;
 $('fIfc').onchange=ev=>{ const f=ev.target.files[0]; ev.target.value=''; if(f) importIfcFile(f) };
 views.addEventListener('dragover',ev=>{ if([...ev.dataTransfer.items].some(i=>i.kind==='file')){ev.preventDefault(); views.classList.add('drop')} });
 views.addEventListener('dragleave',()=>views.classList.remove('drop'));
-views.addEventListener('drop',async ev=>{ ev.preventDefault(); views.classList.remove('drop'); const f=[...ev.dataTransfer.files][0]; if(!f) return; if(/\.ifc$/i.test(f.name)){ if(S.readOnly){toast('Acesso somente leitura.');return} importIfcFile(f) } else toast('Arraste um arquivo .ifc.') });
+views.addEventListener('drop',async ev=>{ ev.preventDefault(); views.classList.remove('drop'); const f=[...ev.dataTransfer.files][0]; if(!f) return; if(/\.ifc$/i.test(f.name)){ if(S.readOnly){roMsg();return} importIfcFile(f) } else toast('Arraste um arquivo .ifc.') });
 
 /* ======================= nome da obra, reset ======================= */
 function renderObra(){ const b=$('obraNome'); b.textContent=S.cfg.obra||'Definir nome da obra'; b.style.opacity=S.cfg.obra?'':'.75' }
-$('obraNome').onclick=()=>{ if(S.readOnly){toast('Acesso somente leitura.');return}
+$('obraNome').onclick=()=>{ if(S.readOnly){roMsg();return}
   openSheet('Obra',`<form class="fg" id="fO" autocomplete="off"><div class="fld full"><label for="oNome">Nome da obra</label><input id="oNome" value="${esc(S.cfg.obra||'')}" placeholder="Ex.: Residencial X"></div></form>`,
     `<button class="btn ghost" id="oC">Cancelar</button><button class="btn" id="oOk">Salvar</button>`);
   $('oC').onclick=closeSheet; $('oOk').onclick=async()=>{ const nome=$('oNome').value.trim();
@@ -1614,7 +1636,7 @@ function clearModel(){
   fillPavSelect(); invalidateData(); baseKey=''; req3D(); reqPlan();
 }
 $('bReset').onclick=()=>{
-  if(S.readOnly){toast('Acesso somente leitura.');return}
+  if(S.readOnly){roMsg();return}
   const nA=S.areas.length, nR=S.areas.reduce((s,a)=>s+(a.riscos||[]).length,0), nB=Object.keys(S.bgs).length;
   const db=Store.kind==='db';
   openSheet('Resetar o painel',`<p style="margin-top:0">Isto apaga <b>tudo</b> do Mapa de Risco${db?' desta obra para todas as pessoas que o usam':' neste navegador'}:</p>
@@ -1656,7 +1678,7 @@ new MutationObserver(themeChanged).observe(document.documentElement,{attributes:
 if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>{ baseKey=''; build3DLabels(); reqPlan() });
 
 /* ======================= exemplo ======================= */
-async function loadExample(){ if(S.readOnly){toast('Acesso somente leitura.');return}
+async function loadExample(){ if(S.readOnly){roMsg();return}
   if(!S.res||!S.isDemo){ if(!S.res){ toast('O exemplo usa o modelo de exemplo. Abrindo o modelo…'); await openDemo(); if(!S.res) return } else { toast('O exemplo foi desenhado sobre o modelo de exemplo; abra-o em “Modelo IFC” para usar.'); return } }
   if(await putExample()===false) return; const ex=window.EXAMPLE_AREAS||[];
   S.pav=(ex[0]||{}).pav||S.pav; $('selPav').value=S.pav; applyCut(); afterDataChange(); setView('plan'); fitPlan();
@@ -1740,7 +1762,7 @@ async function gerarPlantasSePreciso(forcar){
   }
   if(Store.kind==='db'){ document.title=S.obra.nome+' · Mapa de Risco'; $('eDemoM').hidden=true }
   else { $('bObras').href='index.html'; $('bObras').textContent='← Início'; }
-  $('modeChip').textContent=Store.kind==='db'?('Online'+(S.readOnly?' · leitura':'')):'Dados neste navegador';
+  $('modeChip').textContent=Store.kind==='db'?(S.semLer?'Sem os dados':'Online'+(S.readOnly?' · leitura':'')):'Dados neste navegador';
   $('modeChip').title=Store.kind==='db'?(S.readOnly?'Você pode ver o painel, mas não pode alterar.':'Tudo que você registra fica salvo online e aparece para quem entrar nesta obra.'):'Modo local: os registros ficam só neste navegador.';
   renderObra(); loadLogo();
   let migrated=false; try{ migrated=await migrateExample() }catch(e){ console.warn('exemplo',e) }
