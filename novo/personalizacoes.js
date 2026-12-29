@@ -300,14 +300,15 @@ window.PERS_NOVA = function (M) {
     const cx = document.createElement('div'); cx.id = 'medir'; document.body.append(cx);
     try { for (let i = 0; i < xs.length; i += 4) { const s = document.createElement('section'); s.className = 'folha-papel fl'; if (cor) s.style.setProperty('--am', '#ffd12b'); s.innerHTML = (await Promise.all(xs.slice(i, i + 4).map(umaPlaca))).join(''); cx.append(s); s.querySelectorAll('.pl4').forEach(encaixar); } return cx.innerHTML; } finally { cx.remove(); }
   }
-  function folhaPlacas(so) {
-    const l = [...APTOS.values()].filter(x => placaDe(x) && (!so || so.includes(x.un))).sort((a, b) => M.ordPav(b.pav) - M.ordPav(a.pav) || natural(a.un, b.un)), R = { colar: 'Falta colar', trocar: 'Trocar: a pendurada é antiga', certa: 'Placa certa', tirar: 'Tirar a placa', pronta: 'Já executado' }, imp = l.filter(x => ['colar', 'trocar', 'certa'].includes(placaDe(x)));
-    if (!imp.length) return Casca.aviso('Nenhum apartamento com modificação aprovada para imprimir.');
+  function folhaPlacas(so, pav) {
+    const l = [...APTOS.values()].filter(x => placaDe(x) && (!so || so.includes(x.un)) && (!pav || x.pav === pav)).sort((a, b) => M.ordPav(b.pav) - M.ordPav(a.pav) || natural(a.un, b.un)), R = { colar: 'Falta colar', trocar: 'Trocar: a pendurada é antiga', certa: 'Placa certa', tirar: 'Tirar a placa', pronta: 'Já executado' }, imp = l.filter(x => ['colar', 'trocar', 'certa'].includes(placaDe(x)));
+    if (!imp.length && !(pav && l.length)) return Casca.aviso(pav ? 'O ' + pav + ' não tem modificação aprovada.' : 'Nenhum apartamento com modificação aprovada para imprimir.');
     const tirar = so ? [] : l.filter(x => placaDe(x) === 'tirar');
-    const f = Casca.folha({ titulo: so ? 'Placa do ' + so[0] : 'Placas dos modificados', html: `<p>10,5 x 14,8 cm, quatro por folha A4. Plastifique, fure no círculo e pendure na entrada.</p>${tirar.length ? `<p class="pare"><b>Tirar a placa:</b> ${esc(junta(tirar.map(x => x.un)))}, sem modificação valendo.</p>` : ''}
+    const f = Casca.folha({ titulo: so ? 'Placa do ' + so[0] : pav ? 'Placas do ' + pav : 'Placas dos modificados', html: `<p>10,5 x 14,8 cm, quatro por folha A4. Plastifique, fure no círculo e pendure na entrada.</p>${tirar.length ? `<p class="pare"><b>Tirar a placa:</b> ${esc(junta(tirar.map(x => x.un)))}, sem modificação valendo.</p>` : ''}
       <ul class="pls">${imp.map(x => `<li><label><input type="checkbox" value="${esc(x.un)}" ${so || placaDe(x) !== 'certa' ? 'checked' : ''}><b class="ap">${esc(x.un)}</b><span>${R[placaDe(x)]}, versão ${x.versao}</span></label></li>`).join('')}</ul>
       <div class="fld" style="margin-top:16px"><span class="l">Papel</span><div class="opts"><button type="button" class="opt" data-cor="" aria-pressed="true">Preto no branco</button><button type="button" class="opt" data-cor="1" aria-pressed="false">Amarelo</button></div></div>
-      <div class="acts" style="margin-top:18px"><button type="button" class="bt principal" id="plI">${IC('imprimir')}Imprimir</button><button type="button" class="bt" id="plC">Já colei as marcadas</button></div>` });
+      <div class="acts" style="margin-top:18px"><button type="button" class="bt principal" id="plI">${IC('imprimir')}Imprimir</button><button type="button" class="bt" id="plC">Já colei as marcadas</button>${pav ? '<button type="button" class="bt" id="plR">Resumo do andar</button>' : ''}</div>` });
+    if (pav) f.el.querySelector('#plR').onclick = () => resumo(pav);
     const r = f.el, sel = () => [...r.querySelectorAll('.pls input:checked')].map(i => APTOS.get(i.value)); let cor = '';
     r.querySelectorAll('[data-cor]').forEach(b => b.onclick = () => { cor = b.dataset.cor; r.querySelectorAll('[data-cor]').forEach(z => z.setAttribute('aria-pressed', z === b)); });
     r.querySelector('#plI').onclick = async ev => { const xs = sel(), b = ev.currentTarget; if (!xs.length) return Casca.aviso('Marque ao menos um apartamento.'); b.disabled = true; try { await Casca.imprimir(await folhasPlacas(xs, cor), { folha: 'A4', margem: '0', nome: 'Placas_modificados' }); } catch (e) { console.error(e); Casca.aviso('Não deu para montar as placas. O código QR precisa de internet na primeira vez.', { erro: true }); } b.disabled = false; };
@@ -348,7 +349,7 @@ window.PERS_NOVA = function (M) {
       if (!APTOS.size) { pg.innerHTML = `<div class="vazio"><h2>Não deu para carregar</h2><p>${esc(M.erroMsg(e).replace(/^./, c => c.toUpperCase()))}</p><button type="button" class="bt" onclick="location.reload()">Tentar de novo</button></div>`; addEventListener('online', () => location.reload(), { once: true }); return; } }
     if (q.get('p')) { const p = regDe(q.get('p')), de = p ? String(p.unidade) : ([...APTOS.values()].find(x => x.sv.some(s => s.id === q.get('p'))) || {}).un; if (de) AP = de; else Casca.aviso('Esta modificação foi excluída ou juntada a outra do mesmo apartamento.'); }
     history.replaceState(AP ? { ap: AP } : {}, '', AP ? link(AP) : obraQ() + (F.aba === 'ap' ? '' : '#' + F.aba)); if (AP) await extras().catch(() => {});
-    render(); M.assinar(); addEventListener('popstate', () => { const o = $('ovl'); if (!o.hidden && !o.dataset.form) M.closeSheet(); peloEndereco(); if (!location.hash) F.aba = 'ap'; render(); });
+    render(); M.assinar(); if (q.get('ver') === 'placas' && produz() && !SEM) folhaPlacas(null, q.get('pav')); addEventListener('popstate', () => { const o = $('ovl'); if (!o.hidden && !o.dataset.form) M.closeSheet(); peloEndereco(); if (!location.hash) F.aba = 'ap'; render(); });
     if (SEM) addEventListener('online', () => location.reload(), { once: true });
     Casca.guardar(async () => M.enviando ? false : $('ovl').hidden || !$('ovl').dataset.form ? true : Casca.pergunta({ titulo: 'Sair sem salvar?', texto: 'O que você escreveu nesta modificação ainda não foi salvo.', sim: 'Sair sem salvar', nao: 'Continuar escrevendo', perigo: true }));
   })();

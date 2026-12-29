@@ -176,7 +176,7 @@ window.PEND_NOVA = function (M) {
 
   /* ---------------- registro rápido e conferência do pavimento ----------------
      A mesma tela. Rápido: uma pendência e pronto. Conferência: o andar fica marcado e vem uma atrás da outra. */
-  let R = null, FIM = null;   // FIM: tela de encerramento aberta (redesenha quando o que foi registrado volta do banco)
+  let R = null, FIM = null, APTO = '';   // FIM: tela de encerramento aberta (redesenha quando o que foi registrado volta do banco)
   const CK = () => 'conf:' + M.OBRA + ':' + M.euEmail(), PK = () => 'pend_pav:' + M.OBRA;
   const lerConf = () => { try { const x = JSON.parse(localStorage.getItem(CK()) || 'null'); return x && Date.now() - x.em < 864e5 ? x : null; } catch (e) { return null; } };
   const gravaConf = x => { try { if (x) localStorage.setItem(CK(), JSON.stringify(Object.assign(x, { em: Date.now() }))); else localStorage.removeItem(CK()); } catch (e) {} };
@@ -187,6 +187,7 @@ window.PEND_NOVA = function (M) {
     const f = vazia(), its = M.itens(); let u = null; try { u = localStorage.getItem(PK()); } catch (e) {}
     const minhas = its.filter(M.minha).sort((a, b) => String(b.criado_em).localeCompare(String(a.criado_em)));
     const pavs = M.CFG.pavimentos.map(x => x.nome); f.pavimento = conf ? conf.pav : [u, (minhas[0] || {}).pavimento, pavs.find(n => aptosDe(n).length)].find(n => n && pavs.includes(n)) || pavs[0] || '';
+    if (APTO && !conf) { f.pavimento = pavs.find(n => aptosDe(n).includes(APTO)) || f.pavimento; f.unidade = aptosDe(f.pavimento).includes(APTO) ? APTO : ''; APTO = ''; }   // veio da ficha do apartamento
     if (antes) Object.assign(f, { local_tipo: antes.local_tipo, unidade: antes.unidade, comodo: antes.comodo });
     else if (!M.locaisDe(f.pavimento).includes('Apartamento')) f.local_tipo = '';
     R = { conf, f, novas: [], novoId: M.uuid(), manual: false, fixo: {}, muda: false, foto: 0, ant: antes ? R && R.ult : null };
@@ -247,7 +248,7 @@ window.PEND_NOVA = function (M) {
       <label class="campo"><span>Prazo</span><input type="date" class="entra" id="mPrazo" value="${esc(f.prazo || '')}"></label>
       <div class="campo"><span>Prioridade</span>${seg('Prioridade', M.PRI_ORD, f.prioridade, 'prioridade', v => M.PRI[v][0])}</div>
       ${m || !f.disciplina || (funcAt()[f.responsavel] || {}).equipe ? '' : `<div class="campo"><span>Equipe</span>${seg('Equipe', ['proprio', 'terceiro'], f.equipe, 'equipe', v => M.EQUIPE[v])}</div>`}
-      ${M.engenharia() ? `<label class="chk"><input type="checkbox" id="mSeg" ${f.seg ? 'checked' : ''}> É de segurança do trabalho</label>` : ''}
+      ${M.registraObra() ? `<label class="chk"><input type="checkbox" id="mSeg" ${f.seg ? 'checked' : ''}> É de segurança do trabalho</label>` : ''}
       <button type="button" class="bt" id="mTudo">Mais campos: planta, serviço travado, observações</button></div>`; };
   const soVai = () => { const t = $('rTxt'), a = t.selectionStart, foco = document.activeElement === t; desenharR(); if (foco) { $('rTxt').focus(); $('rTxt').setSelectionRange(a, a); } };
   function ligarR() {
@@ -485,10 +486,12 @@ window.PEND_NOVA = function (M) {
   async function pronta() {
     EU = await Casca.pronta || {}; if (location.hash === '#painel') return location.replace(Casca.link('painel.html' + obraQ));
     // o Início manda já filtrado (?ver=) ou com o andar da conferência (?pav=)
-    const q = new URLSearchParams(location.search), ver = q.get('ver'), pav = q.get('pav');
+    const q = new URLSearchParams(location.search), ver = q.get('ver'), pav = q.get('pav'), ap = q.get('ap');
     if (ver === 'vencidas') F.venc = true; if (ver === 'avaliar') F.st = new Set(['avaliacao']); if (ver === 'minhas') F.meu = true;
     if (pav && M.CFG.pavimentos.some(x => x.nome === pav)) { PAV = pav; if (location.hash === '#pavimento' && (lerConf() || {}).pav !== pav) gravaConf({ pav, feitas: [] }); }
-    if (ver || pav) { q.delete('ver'); q.delete('pav'); history.replaceState(null, '', location.pathname + '?' + q + location.hash); }
+    if (pav && M.CFG.pavimentos.some(x => x.nome === pav) && location.hash === '#rapido') { try { localStorage.setItem(PK(), pav); } catch (e) {} }
+    if (ap) { if (location.hash === '#rapido') APTO = ap; else F.q = ap; }
+    if (ver || pav || ap) { q.delete('ap'); q.delete('ver'); q.delete('pav'); history.replaceState(null, '', location.pathname + '?' + q + location.hash); }
     VISTA = VISTAS[location.hash] || 'lista'; if (!['registro', 'reinsp'].includes(VISTA)) topoLista();
     Casca.modificados(M.OBRA).then(m => { MODS = m || MODS; if (VISTA === 'registro' && R) { if ($('rTxt')) soVai(); } else if (VISTA === 'reinsp' && S) telaReinsp(); else render(); }).catch(e => console.warn(e));
     addEventListener('hashchange', abrirVista); window.itemAberto = () => $('ovl').hidden ? '' : $('ovl').dataset.det || '';

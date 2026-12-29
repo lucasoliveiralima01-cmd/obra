@@ -14,6 +14,7 @@
     'andar',
     'almoxarifado',
     'ceramicas',
+    'pendencias',
     'painel',
     'personalizacoes',
     'listas',
