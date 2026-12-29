@@ -70,9 +70,10 @@
   let comoQuem = null; try { comoQuem = sessionStorage.getItem('obra-ver-como'); } catch (e) {}
   const A_PARTE = ' (ver como)';
   if (comoQuem) { const abrir = indexedDB.open.bind(indexedDB); IDBFactory.prototype.open = (n, v) => { try { const l = JSON.parse(sessionStorage.getItem('obra-ver-como-bd') || '[]'); if (!l.includes(n + A_PARTE)) sessionStorage.setItem('obra-ver-como-bd', JSON.stringify([...l, n + A_PARTE])); } catch (e) {} return v ? abrir(n + A_PARTE, v) : abrir(n + A_PARTE); }; }
+  const naoGrava = () => new Response('{"message":"Você está vendo como outra pessoa: nada é gravado.","code":"42501","statusCode":"403"}', { status: 403, headers: { 'content-type': 'application/json' } });
   const soLeitura = (url, o) => { const u = String(url.url || url), m = String((o && o.method) || url.method || 'GET').toUpperCase();
     return m !== 'GET' && m !== 'HEAD' && (/\/functions\/v1\//.test(u) || /\/auth\/v1\/user/.test(u) || /\/storage\/v1\/object\/(?!sign|list|info)/.test(u))
-      ? Promise.resolve(new Response('{"message":"Você está vendo como outra pessoa: nada é gravado.","statusCode":"403"}', { status: 403, headers: { 'content-type': 'application/json' } })) : rede(url, o); };
+      ? Promise.resolve(naoGrava()) : rede(url, o).then(async r => r.status >= 400 && (await r.clone().text()).includes('25006') ? naoGrava() : r); };   // 25006: o banco travou a gravação
   const rede = window.fetch.bind(window); if (comoQuem) window.fetch = soLeitura;   // vale também para quem chama a função direto
   const verComo = async e => { if (await naoEnviadas()) { alert('Há registros seus ainda não enviados. Espere enviar antes de ver como outra pessoa.'); return; }
     sessionStorage.setItem('obra-ver-como', String(e).trim().toLowerCase()); location.href = RAIZ + 'index.html'; };
