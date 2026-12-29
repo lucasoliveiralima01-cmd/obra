@@ -35,7 +35,7 @@ async function planilha(nome, abas) {
   const X = window.XLSX, wb = X.utils.book_new();
   for (const a of abas) { const ws = X.utils.aoa_to_sheet(a.linhas, { cellDates: true, dateNF: 'dd/mm/yyyy' }); ws['!cols'] = a.larg.map(wch => ({ wch })); if (a.linhas.length > 1) ws['!autofilter'] = { ref: ws['!ref'] }; X.utils.book_append_sheet(wb, ws, a.nome.slice(0, 31)); }
   const u = URL.createObjectURL(new Blob([X.write(wb, { bookType: 'xlsx', type: 'array', cellDates: true })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-  const l = D.createElement('a'); l.href = u; l.download = nome.replace(/[\\/:*?"<>|]/g, '-') + '.xlsx'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+  const l = D.createElement('a'); l.href = u; l.download = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\\/:*?"<>|]/g, '-') + '.xlsx'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 60000);
 }
 // abas da página, com o endereço acompanhando (trocar de versão, voltar e recarregar caem no mesmo lugar)
 const abasHtml = (l, atual, nome) => `<nav class="abas" aria-label="${esc(nome)}">${l.map(([k, t, n]) => `<a href="${esc(endereco({ aba: k }))}" data-aba="${k}"${k === atual ? ' aria-current="page"' : ''}>${esc(t)}${n ? `<b class="num">${n}</b>` : ''}</a>`).join('')}</nav>`;

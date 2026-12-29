@@ -59,8 +59,8 @@ function desenhar() {
   const s = subs(); if (s.length && VER !== 'medidas' && !s.some(x => x[0] === VER)) VER = s[0][0]; if (!s.length) VER = '';
   irPara({ aba: ABA, ver: VER });
   const quant = VER === 'quantitativos' || VER === 'medidas';
-  Casca.topo({ titulo: 'Almoxarifado', acoes: acoes() });
-  $('main').innerHTML = abasHtml(lista(), ABA, 'Partes do almoxarifado')
+  Casca.topo({ titulo: 'Almoxarifado', voltar: EU.perfil === 'almoxarifado' ? false : undefined, acoes: acoes() });
+  $('main').innerHTML = abasHtml(lista().map(([k, t]) => [k, t, k === 'ceramicas' ? PED.filter(p => p.situacao === (K.edita() ? 'aberto' : 'autorizado')).length : 0]), ABA, 'Partes do almoxarifado')
     + (s.length ? `<div class="conta sub" role="group" aria-label="Ver">${s.map(([k, t, n]) => `<button type="button" data-ver="${k}" aria-pressed="${VER === k || (quant && k === 'quantitativos')}">${t}${n ? `<b class="num">${n}</b>` : ''}</button>`).join('')}</div>` : '') + '<div id="tabBody"></div>';
   $('main').querySelectorAll('[data-aba]').forEach(b => b.onclick = ev => { if (ev.ctrlKey || ev.metaKey) return; ev.preventDefault(); ir(b.dataset.aba); });
   $('main').querySelectorAll('[data-ver]').forEach(b => b.onclick = () => ir(ABA, b.dataset.ver));
@@ -332,7 +332,7 @@ function quantitativos() {
   ligarLinhas(T);
 }
 const depois = () => { quantitativos(); botaoSalvar(); };
-function botaoSalvar() { Casca.topo({ titulo: 'Almoxarifado', acoes: acoes() }); }
+function botaoSalvar() { Casca.topo({ titulo: 'Almoxarifado', voltar: EU.perfil === 'almoxarifado' ? false : undefined, acoes: acoes() }); }
 const op = (l, v) => l.map(([k, t]) => `<option value="${esc(k)}"${String(k) === String(v) ? ' selected' : ''}>${esc(t)}</option>`).join('');
 const prods = () => K.PROD.map(p => [p.id, p.nome]);
 function linhasApto({ pav, un }, ed) {
