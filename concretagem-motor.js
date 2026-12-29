@@ -1576,7 +1576,7 @@ function encerrada(){ const f=!!S.enc; if(f===!!S.encTravou) return; S.encTravou
   if(b){ b.hidden=!f; if(f) b.innerHTML='<b>Concretagem encerrada em '+new Date(S.enc.em).toLocaleDateString('pt-BR')+'</b>, por '+esc(window.Nuvem&&Nuvem.pessoas?Nuvem.pessoas.nome(S.enc.por):'')+'. O mapa está só para consulta.' }
   if(Store.pronto) afterDataChange(false) }
 // a página nova (novo/concretagem.js) usa estas partes para encerrar e montar a pasta; a clássica não usa
-window.Mapa={S,Store,P,AGES,esc,clone,toast,openSheet,closeSheet,select,setView,fitPlan,startDraw,truckForm,concById,truckById,truckLabel,truckStatus,truckColor,ageState,pendings,coverage,colOwner,elVolume,areaOf,tname,sortedConc,tocaPav,trucksOfPav,legendItems,sheetDefaults,buildSheet,buildQuadro,revsOf,lastRev,changedSince,nextRevNum,mudarPav(n){ $('selPav').value=n; $('selPav').onchange() },loadScript,libOk,fmtD,afterDataChange};
+window.Mapa={S,Store,P,AGES,semFiltro(f){ const u=S.until,k=S.color; S.until=null; S.color='truck'; DI=null; try{ return f() }finally{ S.until=u; S.color=k; DI=null } },concForm,invalidateVol,fontsReady,esc,clone,toast,openSheet,closeSheet,select,setView,fitPlan,startDraw,truckForm,concById,truckById,truckLabel,truckStatus,truckColor,ageState,pendings,coverage,colOwner,elVolume,areaOf,tname,sortedConc,tocaPav,trucksOfPav,legendItems,sheetDefaults,buildSheet,buildQuadro,revsOf,lastRev,changedSince,nextRevNum,mudarPav(n){ $('selPav').value=n; $('selPav').onchange() },loadScript,libOk,fmtD,afterDataChange};
 
 /* ======================= início ======================= */
 (async function boot(){
