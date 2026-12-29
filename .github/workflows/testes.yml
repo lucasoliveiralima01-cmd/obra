@@ -19,3 +19,20 @@ jobs:
         run: npm install --no-save --no-package-lock playwright && npx playwright install --with-deps chromium
       - name: Testes de tela (site de teste, sem banco)
         run: testes/montar-teste.sh && node testes/painel2-ui.js && node testes/nuvem2-ui.js && node testes/medir-ui.js && node testes/sinal-ui.js && node testes/versao-ui.js
+  # à parte, ao mesmo tempo que os outros: todas as páginas com cada cargo e os casos de perda de dados, com um banco de verdade
+  # criado na hora (testes/lab, só dados inventados; não usa nenhum segredo)
+  telas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Navegador
+        run: npm install --no-save --no-package-lock playwright && npx playwright install --with-deps chromium
+      - name: Todas as páginas com cada cargo
+        run: node testes/telas-ui.js
+      - name: Casos de perda de dados
+        if: always()
+        run: node testes/perda-ui.js

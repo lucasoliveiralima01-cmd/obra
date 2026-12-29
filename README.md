@@ -72,6 +72,7 @@ Se o `config.js` ficar vazio, o site abre sem login, no **modo local**. Nesse ca
 | `banco-instalacao.sql` | Base do banco (passos 1 a 21: tabelas, regras de acesso e pasta de arquivos). Só para banco novo |
 | `admin.html`, `listas.html` | Administração (pessoas, perfis, obras, dados) e Listas e regras (ofícios, problemas, locais…) |
 | `supabase/functions/` | Funções `notificar` (avisos) e `usuarios` (convites, backup e limpeza da lixeira) |
+| `testes/` | Testes (rodam sozinhos a cada envio). `testes/lab/` monta o site com um banco de mentira no próprio computador: `node testes/lab/lab.js 1` abre em http://localhost:4410 (senha de todos: `teste`) |
 
 ## Atualizar o banco (quem já usa o sistema)
 

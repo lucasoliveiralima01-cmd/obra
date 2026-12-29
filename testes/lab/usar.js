@@ -15,5 +15,6 @@ exports.ligar = async n => {
     const c = await nav.newContext({ ...base, storageState: quem ? await (sessoes[quem] ||= entrar()) : undefined }); c.setDefaultTimeout(10000); return c; };
   const digitar = async (p, quem) => { await p.fill('#lEmail', quem + '@t.com'); await p.fill('#lSenha', 'teste'); await p.click('#lOk'); };
   const desligar = async () => { await nav.close(); lab.removeAllListeners('exit'); await new Promise(ok => { lab.on('exit', ok); lab.kill(); }); };
-  return { url, sql, contexto, digitar, desligar };
+  const fecharTudo = () => Promise.all(nav.contexts().map(c => c.close()));
+  return { url, sql, contexto, digitar, fecharTudo, desligar };
 };
