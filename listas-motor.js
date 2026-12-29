@@ -456,7 +456,7 @@ window.addEventListener('beforeunload', e => { if (SUJO) { e.preventDefault(); e
   sb = NV.cliente;
   if (OBRA) { $('bVolta').href = 'pendencias.html?obra=' + encodeURIComponent(OBRA); }
   else { $('bVolta').href = 'admin.html'; $('bVolta').textContent = '← Administração'; }
-  try { await carregar(); } catch (e) { $('main').innerHTML = '<div class="aviso">Não foi possível carregar: ' + esc(e.message || e) + '</div>'; return; }
+  try { await carregar(); } catch (e) { $('main').innerHTML = window.Casca && !navigator.onLine ? '<div class="aviso">Sem sinal. As listas e regras só abrem com internet.</div>' : '<div class="aviso">Não foi possível carregar: ' + esc(e.message || e) + '</div>'; return; }
   $('obraNome').textContent = OBRA ? OBRA_NOME : 'Padrão da empresa';
   document.title = 'Listas e regras · ' + (OBRA ? OBRA_NOME : 'Padrão');
   render();
