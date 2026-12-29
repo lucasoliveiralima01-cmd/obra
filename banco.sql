@@ -3228,7 +3228,7 @@ revoke all on function public.quem_sou() from public, anon;
 grant execute on function public.quem_sou() to authenticated;
 do $v$ begin
   if exists (select 1 from pg_roles where rolname = 'authenticator') then
-    alter role authenticator set pgrst.db_pre_request = 'public.antes_do_pedido';
+    execute format('alter role authenticator in database %I set pgrst.db_pre_request = ''public.antes_do_pedido''', current_database());   -- só neste banco
     notify pgrst, 'reload config';
   end if;
 exception when insufficient_privilege then raise notice 'O "Ver como" ficou desligado: este banco não deixa configurar o antes_do_pedido.';
