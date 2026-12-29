@@ -662,6 +662,12 @@
     q.onupgradeneeded = () => q.transaction.abort(); q.onerror = () => ok(0);   // nunca usou Pendências aqui
     q.onsuccess = () => { const d = q.result, g = d.transaction('fila').objectStore('fila').getAll(); g.onerror = () => ok(0);
       g.onsuccess = () => { d.close(); ok(new Set(g.result.filter(o => !o.por || o.por === eu).map(o => o.id)).size); }; }; });
+  // pendências registradas sem sinal saem de qualquer página, não só de Pendências (que já traz a fila)
+  const enviarPendencias = async () => {
+    if (comoQuem || !await pendNaoEnviadas()) return;
+    const ir = () => { if (window.PendFila) return; const s = document.createElement('script'); s.src = RAIZ + 'pendencias-fila.js'; s.onload = () => window.PendFila.ligar(window.Nuvem, true); document.head.append(s); };
+    if (document.readyState === 'complete') ir(); else addEventListener('load', ir);
+  };
   // os avisos são do aparelho: sem desligar aqui, quem saiu (ou quem usar depois) continua recebendo os desta pessoa
   const desligarAvisos = async () => {
     const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration(), sub = reg && reg.pushManager && await reg.pushManager.getSubscription(); if (!sub) return;
@@ -802,7 +808,7 @@
       admin, cargo, disciplinas,
       administracao, usuario, sair, todas, naoEnviadas, verComo, vendoComo: comoQuem, mudarNome: () => tNome(false), cliente: sb };
     mostrarQuem(); ligarAoVivo(); if (comoQuem) faixaVerComo();
-    pronto(window.Nuvem);
+    pronto(window.Nuvem); enviarPendencias();
   }
 
   sb.auth.onAuthStateChange((ev, sessao) => {

@@ -55,6 +55,9 @@ body:has(.conv) .recado{top:76px;bottom:auto}
   .atual{position:sticky;bottom:0;background:var(--fundo);border:solid var(--tinta);border-width:2px 0 0;padding:12px 0 calc(12px + env(safe-area-inset-bottom));overflow:visible;z-index:2}
   .itens li{grid-template-columns:minmax(0,1fr)}.itens p{grid-column:1}
 }
+/* tela baixa: a câmera encolhe para os botões e o campo de digitar caberem */
+@media (max-width:760px) and (max-height:739px){.conv:has(.cam){gap:8px}.conv:has(.cam) .chat{flex-basis:56px}.atual:has(.cam){gap:8px}.atual:has(.cam) .q{font-size:18px}
+  .cam{height:22dvh;aspect-ratio:auto}.atual:has(.cam) .bts .bt{min-height:48px;font-size:16px}.fts{flex-wrap:nowrap;overflow-x:auto}.fts img{width:44px;height:44px;flex:none}.fts:empty{display:none}}
 @media (prefers-reduced-motion:reduce){.mic.ouv .d{animation:none}}
 </style></head>
 <body data-ferramenta="conferencia">
@@ -70,5 +73,6 @@ body:has(.conv) .recado{top:76px;bottom:auto}
 <script src="../foto-geo.js"></script>
 <script src="casca.js"></script>
 <script src="conferencia.js"></script>
+<script src="../pendencias-fila.js"></script>
 <script src="../conferencia-motor.js"></script>
 </body></html>

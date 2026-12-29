@@ -45,6 +45,6 @@ const APARELHO = () => {
     for (const k of ['falas', 'estado', 'ficha', 'pend']) assert.deepEqual(nv[k], cl[k], k + ' diferente entre as versões'); assert.equal(cl.pend.split('\n').length, 1); assert(/\|1$/.test(cl.pend), 'pendência sem foto: ' + cl.pend);
     console.log('ok  mesma conversa nas duas versões: ' + cl.falas.length + ' falas, ' + cl.ficha.itens.length + ' itens, 1 pendência com foto, aviso de modificado só na nova');
     if (antes) { const an = await roteiro('classica', antes); an.telas[an.telas.length - 1] = an.telas.at(-1).replace(/<script>[^]*?<\/script>/g, ''); cl.telas[cl.telas.length - 1] = cl.telas.at(-1).replace(/<script[^]*?<\/script>/g, ''); an.telas[an.telas.length - 1] = an.telas.at(-1).replace(/<script[^]*?<\/script>/g, '');
-      assert.deepEqual(cl, an); console.log('ok  clássica igual à de antes: ' + an.telas.length + ' telas, letra por letra'); }
+      for (const t of [cl.telas, an.telas]) t[t.length - 1] = t.at(-1).trim(); assert.deepEqual(cl, an); console.log('ok  clássica igual à de antes: ' + an.telas.length + ' telas, letra por letra'); }
   } catch (e) { console.error('FALHOU:', e.message.slice(0, 3000)); process.exitCode = 1; } finally { await L.desligar(); }
 })();

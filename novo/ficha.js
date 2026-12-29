@@ -8,6 +8,7 @@
   function situacao(s) {
     if (s.situacao === 'a_aprovar') return ['atencao', 'relogio', 'Falta aprovar'];
     if (s.situacao === 'pronta' || s.conferido_em) return ['certo', 'ok', 'Feito e conferido'];
+    if (!s.servico) return ['atencao', '', 'Sem serviço marcado'];
     if (s.ciente) return ['fraco', '', 'Equipe avisada' + (s.ciente_em ? ' em ' + dia(local(s.ciente_em)) : '')];
     return ['pare', 'avisar', s.mudou ? 'Mudou, avisar de novo' : 'Falta avisar a equipe'];
   }
