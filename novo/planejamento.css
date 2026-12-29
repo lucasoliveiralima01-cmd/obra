@@ -72,6 +72,7 @@ dl.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px}.kv dt{
 .par{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 0 52px;max-width:480px}.par .bt{min-height:48px}
 .dodia .ja{margin:4px 0 -8px 44px}
 .res2{margin:8px 0 0 52px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 12px}.res2 .mt{display:block;color:var(--tinta2)}.res2 .bt{min-height:48px}
+.espera{display:flex;gap:10px;align-items:flex-start;margin-top:-8px}.espera .i,.falta .i{flex:none;margin-top:3px}.falta{display:flex;gap:8px;font-weight:600;color:var(--atencao)}
 .dodia li.ok .cab .t{font-weight:600}
 .motivos{display:grid;gap:0}.motivos h3{margin:18px 0 2px}.motivos p+p{margin-top:10px}
 .motivos button{display:flex;width:100%;align-items:center;gap:12px;min-height:48px;padding:6px 0;border:0;border-bottom:1px solid var(--linha);background:none;text-align:left;font-size:18px;color:inherit}.motivos button span{flex:1}.motivos button em{font-style:normal;color:var(--tinta2);font-size:16px}.motivos button:hover{background:var(--recuo)}

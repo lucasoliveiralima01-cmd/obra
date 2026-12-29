@@ -18,7 +18,7 @@ const maiusc = t => t.charAt(0).toUpperCase() + t.slice(1), hora = s => { const 
 const juntar = l => { l = [...new Set(l)]; return l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : l[0] || ''; };
 const semanaTxt = si => { const sf = S.somaDias(si, 4); return +si.slice(8) + (mes(si) === mes(sf) ? '' : ' de ' + mes(si)) + ' a ' + +sf.slice(8) + ' de ' + mes(sf); };
 
-let M = null, EU = null, sb = null, OBRA = '', MARCAS = [], LISTA = [], FALHOU = '', pronto = false, pendente = false, tabMotor = '';
+let M = null, EU = null, sb = null, OBRA = '', MARCAS = [], LISTA = [], COPIA = '', FALHOU = '', pronto = false, pendente = false, tabMotor = '';
 const q0 = new URLSearchParams(location.search), DO_MOTOR = { semana: ['semana', 'dias'], quadro: ['semana', 'quadro'], mp: ['mp', 'atividades'], frentes: ['frentes', ''], revisar: ['mp', 'revisar'], hist: ['mp', 'historico'] };
 let [ABA, VER] = !q0.get('ver') && q0.get('aba') !== 'semana' && DO_MOTOR[q0.get('aba')] || [q0.get('aba') || 'hoje', q0.get('ver') || ''];   // os links da clássica também servem
 let DIA = null, SI = null, SR = null, EQ = q0.get('eq') || '';
@@ -26,15 +26,62 @@ const enge = () => M.edita(), marca = () => M.edita() || EU.perfil === 'producao
 
 /* ---------------- ligação com o motor ---------------- */
 let chegou; const espera = new Promise(ok => { chegou = ok; });
-window.PLAN_NOVA = { aviso: (t, ms, acao) => acao ? Casca.aviso(Material.limpo(String(t)), { desfazer: acao[1] }) : aviso(t, ms), perguntar: Material.perguntar, render: () => render(), carregou: extras, pronta: m => { M = m; chegou(m); return Casca.pronta; } };
+window.PLAN_NOVA = { aviso: (t, ms, acao) => acao ? Casca.aviso(Material.limpo(String(t)), { desfazer: acao[1] }) : aviso(t, ms), perguntar: Material.perguntar, render: () => render(), carregou: () => { COPIA = ''; return extras(); }, copia: lerCopia, pronta: m => { M = m; chegou(m); return Casca.pronta; } };
 Promise.all([espera, Casca.pronta]).then(async ([m, c]) => { if (!c || !m) return; EU = c; sb = c.sb; OBRA = c.obra.id;
   DIA = M.hoje(); SI = S.segunda(DIA); SR = S.somaDias(SI, 7); tabMotor = M.TAB;
-  await extras(); pronto = true; desenhar();
+  await extras(); pronto = true; desenhar(); sincronizar();
+  // sem sinal fraco não chega o aviso de "voltou": enquanto houver o que enviar, tenta de novo
+  addEventListener('online', voltou); addEventListener('offline', () => render()); document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); }); setInterval(sincronizar, 20000);
   for (const t of ['plan_dia', 'plan_lista']) try { sb.channel('novo-' + t + '-' + OBRA).on('postgres_changes', { event: '*', schema: 'public', table: t, filter: 'obra=eq.' + OBRA }, () => { clearTimeout(extras.t); extras.t = setTimeout(() => AppObra.quandoVisivel(async () => { await extras(); render(); }), 600); }).subscribe(); } catch (e) {}
 }).catch(e => { console.error(e); $('main').innerHTML = `<div class="vazio"><h2>Não foi possível abrir o planejamento</h2><p>${esc(e.message || e)}</p><button class="bt principal" type="button" onclick="location.reload()">Tentar de novo</button></div>`; });
 // as marcas do dia e a lista da reunião das últimas semanas (o motor chama de novo sempre que recarrega)
 async function extras() { if (!sb) return; const de = S.somaDias(S.segunda(M.hoje()), -63), ler = t => EU.nv.todas(() => sb.from(t).select('*').eq('obra', OBRA).gte('semana', de).order('semana').order('id'));
-  const [a, b] = await Promise.all([ler('plan_dia'), ler('plan_lista')]); FALHOU = a.error || b.error ? M.erroMsg(a.error || b.error) : ''; if (!a.error) MARCAS = a.data; if (!b.error) LISTA = b.data; }
+  const [a, b] = COPIA && !navigator.onLine ? [{ error: Error('fetch') }, { error: Error('fetch') }] : await Promise.all([ler('plan_dia'), ler('plan_lista')]), e = a.error || b.error;
+  FALHOU = e && !(COPIA && semRede(e)) ? M.erroMsg(e) : ''; if (!a.error) MARCAS = a.data; if (!b.error) LISTA = b.data;
+  if (!e && !COPIA) guardarCopia(); }
+
+/* ---------------- sem sinal: a última lista e as marcas que faltam enviar ---------------- */
+const semRede = e => !navigator.onLine || /fetch|network|load failed|demorou/i.test(String((e && e.message) || e));
+const comPrazo = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(Error('demorou demais')), ms))]);
+// a última lista desta pessoa nesta obra fica junto das cópias de arquivos (nuvem.js apaga ao sair)
+const lugarCopia = (nv, obra) => location.origin + '/__planejamento/' + encodeURIComponent(nv.usuario.email.toLowerCase() + '/' + obra);
+async function guardarCopia() { try { const d = JSON.stringify({ em: new Date().toISOString(), motor: M.copia, MARCAS, LISTA }); await (await caches.open('obra-arquivos')).put(lugarCopia(EU.nv, OBRA), new Response(d)); } catch (e) { console.warn('cópia', e); } }
+async function lerCopia(nv) { try { const r = await (await caches.open('obra-arquivos')).match(lugarCopia(nv, nv.obraId)); if (!r) return null; const c = await r.json(); COPIA = c.em; MARCAS = c.MARCAS; LISTA = c.LISTA; return c.motor; } catch (e) { console.warn('cópia', e); return null; } }
+async function voltou() { await sincronizar(); await M.recarregar(); }
+
+// A fila guarda uma marca por serviço e dia, com a obra e a pessoa. É a última que vale, então mandar duas vezes não repete nada.
+const FILA = 'plan-fila', eu = () => EU.nv.usuario.email.toLowerCase(), chaveFila = (c, dia) => [eu(), OBRA, c, dia].join('|');
+const lerFila = () => { try { return JSON.parse(localStorage.getItem(FILA)) || {}; } catch (e) { return {}; } };
+const gravarFila = f => { try { localStorage.setItem(FILA, JSON.stringify(f)); return true; } catch (e) { return false; } };
+const minhaFila = () => Object.values(lerFila()).filter(o => o.por === eu() && o.obra === OBRA);
+// o que veio do banco com o que ainda está neste aparelho por cima
+function marcas() { const f = minhaFila(); if (!f.length) return MARCAS;
+  const m = new Map(MARCAS.map(x => [x.chave + '|' + x.dia, x]));
+  for (const o of f) { const k = o.row.chave + '|' + o.row.dia, ja = m.get(k), igual = ja && ja.estado === o.row.estado && (ja.motivo || '') === (o.row.motivo || ''); if (o.apagar) m.delete(k); else m.set(k, Object.assign({}, ja, o.row, { confirmado: o.row.estado === 'terminou' && (enge() || !!(igual && ja.confirmado)), por: igual ? ja.por : o.por, em: igual ? ja.em : o.em })); }
+  return [...m.values()]; }
+let envio = null;   // um envio por vez; quem marca durante um envio espera o mesmo
+const sincronizar = () => envio = envio || enviar().finally(() => { envio = null; });
+async function enviar() {
+  if (!navigator.onLine || !minhaFila().some(o => !o.erro)) return; let mudou = false;
+  const tudo = async () => { const { data } = await comPrazo(sb.auth.getSession(), 15000); if (!data.session || data.session.user.email.toLowerCase() !== eu()) return;   // outra pessoa entrou por outra aba
+    for (const feito = new Set(); ;) { const o = minhaFila().find(x => !x.erro && !feito.has(x.k + x.seq)); if (!o) break; feito.add(o.k + o.seq); let erro = '';
+      try { const r = await comPrazo(o.apagar ? enviarApagar(o) : enviarMarca(o), 20000); MARCAS = MARCAS.filter(m => !(m.chave === o.row.chave && m.dia === o.row.dia)).concat(r || []); mudou = true; }
+      catch (e) { if (semRede(e)) { const f = lerFila(); if (f[o.k]) { f[o.k].tentou = true; gravarFila(f); } break; } erro = M.erroMsg(e); mudou = true; }
+      const f = lerFila(); if (f[o.k] && f[o.k].seq === o.seq) { if (erro) f[o.k].erro = erro; else delete f[o.k]; gravarFila(f); } } };   // marcada de novo durante o envio: a mais nova continua na fila
+  try { if (navigator.locks) await navigator.locks.request('plan-envio', { ifAvailable: true }, l => l && tudo()); else await tudo(); } catch (e) { console.warn('envio', e); }
+  if (mudou && COPIA === '') guardarCopia(); render();
+}
+const linhaNoBanco = async o => { const { data, error } = await sb.from('plan_dia').select('*').eq('obra', o.obra).eq('chave', o.row.chave).eq('dia', o.row.dia).maybeSingle(); if (error) throw error; return data; };
+async function enviarMarca(o) {
+  // ficou esperando: se outra pessoa marcou diferente depois, quem decide é quem está olhando
+  if (o.tentou && !o.forcar) { const at = await linhaNoBanco(o); if (at && at.por !== o.por && Date.parse(at.em) > Date.parse(o.em) && (at.estado !== o.row.estado || (at.motivo || '') !== (o.row.motivo || ''))) throw Error(M.nomeDe(at.por) + ' marcou "' + DITO[at.estado] + '" depois de você.'); }
+  const { data, error } = await sb.from('plan_dia').upsert(Object.assign({ em: o.em }, o.row), { onConflict: 'obra,semana,chave,dia' }).select(); if (error) throw error;
+  return data[0] || await linhaNoBanco(o);
+}
+async function enviarApagar(o) {
+  const { data, error } = await sb.from('plan_dia').delete().eq('obra', o.obra).eq('chave', o.row.chave).eq('dia', o.row.dia).select('id'); if (error) throw error;
+  if (!data.length && await linhaNoBanco(o)) throw Error('Não dá mais para desfazer. Peça à Engenharia.'); return null;
+}
 
 /* ---------------- abas ---------------- */
 const abas = () => [['hoje', 'Hoje'], ['semana', 'Semana'], ...(marca() ? [['reuniao', 'Reunião de sexta']] : []), ['mp', 'Médio prazo'], ['frentes', 'Frentes']];
@@ -74,7 +121,7 @@ function acoes() {
 }
 
 /* ---------------- o serviço do PCP: pavimento, modificados e bloqueados ---------------- */
-const itensDa = si => M.PCP.filter(i => i.v && S.segunda(i.v.referencia) === si), marcasDa = si => MARCAS.filter(m => m.semana === si);
+const itensDa = si => M.PCP.filter(i => i.v && S.segunda(i.v.referencia) === si), marcasDa = si => marcas().filter(m => m.semana === si);
 // nome da equipe como se escreve; a chave e o que vai para o sistema da empresa continuam como no PCP
 const eqTxt = e => e.split(' ').map(w => w !== w.toUpperCase() || !/[AEIOUÀ-Ý]/.test(w) || w.length < 3 ? /^(DE|DO|DA|E)$/.test(w) ? w.toLowerCase() : w : w.charAt(0) + w.slice(1).toLowerCase()).join(' ');
 const curto = p => p.replace(/\s*(º|°)?\s*pavimento\s*/i, (x, o) => o ? 'º' : ' ').trim(), nPav = p => { const n = /\d+/.exec(p); return n ? +n[0] : 99; };
@@ -106,24 +153,26 @@ const recados = t => [...t.bloq.map(b => `<p class="md"><b class="nao">${esc(b.u
 const ate = (i, dia) => { const u = Math.max(-1, ...(i.dias || [])), k = kDe(dia); return PP.diasAMais(i.texto) ? 'continua na outra semana' : u < 0 ? '' : u < k ? 'era até ' + DIAG[u] : u === k ? 'termina hoje' : 'até ' + DIAG[u]; };
 
 /* =======================  HOJE  ======================= */
-const ocupado = new Set();
-async function gravarMarca(i, dia, estado, mais) {
-  const c = S.chave(i), k = c + dia, ja = MARCAS.find(m => m.chave === c && m.dia === dia), antes = ja ? Object.assign({}, ja) : null; if (ocupado.has(k)) return false; ocupado.add(k);
-  const row = Object.assign({ id: ja ? ja.id : uuid(), obra: OBRA, semana: S.segunda(dia), chave: c, equipe: i.frente || '', texto: i.texto, dia, estado, motivo: null, obs: null }, mais);
-  try { const { data, error } = await sb.from('plan_dia').upsert(row, { onConflict: 'obra,semana,chave,dia' }).select(); if (error) throw error;
-    MARCAS = MARCAS.filter(m => !(m.chave === c && m.dia === dia)); if (data[0]) MARCAS.push(data[0]); else await extras(); desenhar(); return { antes, agora: data[0] }; }
-  catch (e) { Casca.aviso(/fetch|network/i.test(e.message || '') ? 'Sem sinal: não foi salvo. Tente de novo.' : M.erroMsg(e), { erro: true }); await extras(); desenhar(); return false; }
-  finally { ocupado.delete(k); }
+let SEQ = Date.now();
+// guarda no aparelho, mostra na hora e envia; devolve { antes, agora, fila: ainda não foi }, ou false se foi recusada
+async function guardarMarca(i, dia, mud) {
+  if (sessionStorage.getItem('obra-ver-como')) { aviso('Vendo como outra pessoa: nada é gravado.'); return false; }
+  const c = S.chave(i), k = chaveFila(c, dia), ja = marcas().find(m => m.chave === c && m.dia === dia), f = lerFila(), seq = ++SEQ;
+  f[k] = Object.assign({ k, seq, obra: OBRA, por: eu(), em: new Date().toISOString() }, mud, { row: Object.assign({ id: ja ? ja.id : uuid(), obra: OBRA, semana: S.segunda(dia), chave: c, equipe: i.frente || '', texto: i.texto, dia }, mud.row) }); if (!navigator.onLine) f[k].tentou = true;
+  if (!gravarFila(f)) { Casca.aviso('Este aparelho não deixou guardar. Libere espaço e tente de novo.', { erro: true }); return false; }
+  desenhar(); await Promise.race([sincronizar().then(() => (lerFila()[k] || {}).seq === seq && !lerFila()[k].tentou ? sincronizar() : 0), new Promise(ok => setTimeout(ok, 5000))]);
+  const o = lerFila()[k];
+  if (o && o.seq === seq && o.erro) { soltar(k); Casca.aviso(o.erro, { erro: true }); await extras(); desenhar(); return false; }   // recusada na hora: a pessoa está vendo
+  if (o && o.seq === seq) { const g = lerFila(); g[k].tentou = true; gravarFila(g); desenhar(); }
+  return { antes: ja ? Object.assign({}, ja) : null, agora: marcas().find(m => m.chave === c && m.dia === dia), fila: !!o };
 }
-async function desfazerMarca(i, dia, antes) {
-  if (antes) return gravarMarca(i, dia, antes.estado, { motivo: antes.motivo, obs: antes.obs, confirmado: antes.confirmado });
-  const { data, error } = await sb.from('plan_dia').delete().eq('obra', OBRA).eq('semana', S.segunda(dia)).eq('chave', S.chave(i)).eq('dia', dia).select('id');
-  if (error || !data.length) Casca.aviso(error ? M.erroMsg(error) : 'Não dá mais para desfazer. Peça à Engenharia.', { erro: true }); await extras(); desenhar();
-}
-const DITO = { andou: 'Feito', terminou: 'Terminado', parou: 'Não feito' };
+const soltar = k => { const f = lerFila(); delete f[k]; gravarFila(f); };
+const gravarMarca = (i, dia, estado, mais) => guardarMarca(i, dia, { row: Object.assign({ estado, motivo: null, obs: null }, mais) });
+const desfazerMarca = (i, dia, antes) => antes ? gravarMarca(i, dia, antes.estado, { motivo: antes.motivo, obs: antes.obs, confirmado: antes.confirmado }) : guardarMarca(i, dia, { apagar: true, row: {} });
+const DITO = { andou: 'Feito', terminou: 'Terminado', parou: 'Não feito' }, GUARDADO = 'Guardado neste aparelho, vai quando o sinal voltar.';
 async function marcar(i, dia, estado, mais) { const r = await gravarMarca(i, dia, estado, mais); if (!r) return false;
-  Casca.aviso(estado === 'terminou' && !enge() ? 'Marcado que terminou. A Engenharia confirma.' : DITO[estado] + '. Salvo.', { desfazer: () => desfazerMarca(i, dia, r.antes) });
-  if (estado === 'terminou' && enge()) await oferecerConcluir(i); return true; }
+  Casca.aviso(r.fila ? DITO[estado] + '. ' + GUARDADO : estado === 'terminou' && !enge() ? 'Marcado que terminou. A Engenharia confirma.' : DITO[estado] + '. Salvo.', { desfazer: () => desfazerMarca(i, dia, r.antes) });
+  if (estado === 'terminou' && enge() && !r.fila) await oferecerConcluir(i); return true; }
 // a Engenharia confirmou no PCP: a atividade do médio prazo também pode fechar
 async function oferecerConcluir(i) { const a = ligada(i, true); if (!a || a.concluida || PP.diasAMais(i.texto)) return;
   if (await Casca.pergunta({ titulo: 'Concluir também no médio prazo?', texto: M.rotAtv(a).replace(' · ', ', ') + ', ' + M.datas(a).split(' · ')[0] + '.', sim: 'Concluir', nao: 'Só no PCP' })) await M.concluir(a.id, true); }
@@ -134,26 +183,34 @@ function hoje() {
   const passo = `<div class="passa"><button type="button" class="bt" id="dAnt" aria-label="Dia anterior">${ic('voltar', 'p')}</button>${DIA !== h ? '<button type="button" class="bt" id="dHoje">Hoje</button>' : ''}<button type="button" class="bt" id="dSeg" aria-label="Dia seguinte" ${DIA >= h ? 'disabled' : ''}>${ic('avancar', 'p')}</button></div>`;
   const alto = `<div class="prz"><b role="status">${!L.length ? 'Nenhum serviço' : falta ? 'Faltam ' + falta + ' de ' + D.length : conf && enge() ? plural(conf, 'serviço para confirmar', 'serviços para confirmar') : 'Tudo marcado'}</b>${DIA === h && falta ? '<span>Atualizar até 13h15</span>' : ''}${passo}</div>
     ${eqs.length > 1 ? `<label class="campo eqs"><span class="so-leitor">Equipe</span><select class="entra" id="dEq"><option value="">Todas as equipes</option>${eqs.sort((a, b) => a.localeCompare(b, 'pt-BR')).map(e => `<option${e === EQ ? ' selected' : ''} value="${esc(e)}">${esc(eqTxt(e))}</option>`).join('')}</select></label>` : ''}`;
-  T.innerHTML = alto + (L.length ? [D, L.filter(x => x.atrasou)].map((l, k) => l.length ? (k ? `<h2 class="antes">Era para antes<small>${plural(l.length, 'serviço', 'serviços')}</small></h2>` : '') + `<ul class="dodia">${l.map(x => linhaDia(x, L.indexOf(x))).join('')}</ul>` : '').join('') : `<div class="vazio"><h2>${!itens.length ? 'Sem PCP desta semana' : !M.util(DIA) ? 'Dia sem trabalho' : 'Nada marcado para este dia'}</h2><p>${!itens.length ? (enge() ? 'Importe o PDF do PCP que saiu do sistema da empresa. Os serviços de cada dia aparecem aqui.' : 'Quando a Engenharia importar o PCP da semana, os serviços de hoje aparecem aqui.') : 'Veja a semana inteira na aba Semana.'}</p></div>`);
+  const espera = minhaFila().filter(o => o.tentou || o.erro).length;
+  const nota = [COPIA ? `Lista guardada ${iso10(COPIA) === h ? 'hoje' : 'em ' + ddmm(COPIA)} às ${hora(COPIA)}.` : '', espera ? (espera === 1 ? '1 marca falta enviar.' : espera + ' marcas faltam enviar.') + (navigator.onLine ? '' : ' Vai quando o sinal voltar.') : ''].filter(Boolean).join(' ');
+  T.innerHTML = alto + (nota ? `<p class="espera" role="status">${ic(espera ? 'enviar' : 'alerta', 'p')}<span>${nota}</span></p>` : '') + (L.length ? [D, L.filter(x => x.atrasou)].map((l, k) => l.length ? (k ? `<h2 class="antes">Era para antes<small>${plural(l.length, 'serviço', 'serviços')}</small></h2>` : '') + `<ul class="dodia">${l.map(x => linhaDia(x, L.indexOf(x))).join('')}</ul>` : '').join('') : `<div class="vazio"><h2>${!itens.length ? 'Sem PCP desta semana' : !M.util(DIA) ? 'Dia sem trabalho' : 'Nada marcado para este dia'}</h2><p>${!itens.length ? (enge() ? 'Importe o PDF do PCP que saiu do sistema da empresa. Os serviços de cada dia aparecem aqui.' : 'Quando a Engenharia importar o PCP da semana, os serviços de hoje aparecem aqui.') : 'Veja a semana inteira na aba Semana.'}</p></div>`);
   $('dAnt').onclick = () => { do DIA = S.somaDias(DIA, -1); while (kDe(DIA) === 6); desenhar(); }; $('dSeg').onclick = () => { do DIA = S.somaDias(DIA, 1); while (kDe(DIA) === 6 && DIA < h); desenhar(); };
   if ($('dHoje')) $('dHoje').onclick = () => { DIA = h; desenhar(); }; if ($('dEq')) $('dEq').onchange = ev => { EQ = ev.target.value; ev.target.blur(); desenhar(); };
   const liga = (s, fn) => T.querySelectorAll(s).forEach(b => b.onclick = async () => { b.disabled = true; await fn(L[+b.closest('li').dataset.n], b); if (b.isConnected) b.disabled = false; });
   liga('[data-e]', (x, b) => marcar(x.item, DIA, b.dataset.e)); liga('[data-nao]', x => porQue(x.item, DIA)); liga('[data-de]', x => desfazerMarca(x.item, DIA, null)); liga('[data-item]', x => M.fichaPCP(x.item.id));
-  liga('[data-conf]', async x => { const m = x.f.fim, r = await gravarMarca(x.item, m.dia, 'terminou', { confirmado: true, obs: m.obs }); if (r) { Casca.aviso('Confirmado. Serviço concluído.'); await oferecerConcluir(x.item); } });
+  const naFila = (x, fn) => { const k = T_FILA(x); const f = lerFila(); if (f[k]) { fn(f, k); gravarFila(f); } };
+  liga('[data-mandar]', async x => { naFila(x, (f, k) => { delete f[k].erro; f[k].forcar = true; }); await sincronizar(); desenhar(); }); liga('[data-largar]', async x => { naFila(x, (f, k) => { delete f[k]; }); await extras(); desenhar(); });
+  liga('[data-conf]', async x => { const m = x.f.fim, r = await gravarMarca(x.item, m.dia, 'terminou', { confirmado: true, obs: m.obs }); if (r) { Casca.aviso(r.fila ? 'Confirmado. ' + GUARDADO : 'Confirmado. Serviço concluído.'); if (!r.fila) await oferecerConcluir(x.item); } });
   liga('[data-ainda]', async x => { const m = x.f.fim, r = await gravarMarca(x.item, m.dia, 'andou', {}); if (r) Casca.aviso('O serviço continua aberto.'); });
 }
+const iso10 = s => { const d = new Date(s); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); }, ddmm = s => iso10(s).split('-').reverse().slice(0, 2).join('/');
+// a marca deste serviço que está na fila: a de hoje, ou a do dia em que terminou
+const T_FILA = x => { const f = lerFila(), c = S.chave(x.item); return [DIA, x.f.fim && x.f.fim.dia].filter(Boolean).map(d => chaveFila(c, d)).find(k => f[k]) || ''; };
 function linhaDia(x, n) {
+  const o = lerFila()[T_FILA(x)], vai = !o ? '' : o.erro ? `<p class="md"><b class="pare">Não foi enviado.</b> ${esc(o.erro)}</p><div class="par"><button type="button" class="bt" data-mandar>Enviar assim mesmo</button><button type="button" class="bt" data-largar>Descartar a minha</button></div>` : o.tentou || !navigator.onLine ? `<p class="md falta">${ic('enviar', 'p')}Falta enviar</p>` : '';
   const i = x.item, m = x.hoje, pode = marca() && DIA <= M.hoje(), fim = x.f.fim; let corpo;
   if (x.f.confirmar) corpo = `<p class="md">${esc(M.nomeDe(fim.por))} marcou que terminou${fim.dia === DIA ? '' : ' na ' + DIAG[kDe(fim.dia)]}.</p>${enge() ? '<div class="par"><button type="button" class="bt principal" data-conf>Confirmar</button><button type="button" class="bt" data-ainda>Ainda não</button></div>' : `<div class="res2"><span class="fraco">Falta a Engenharia confirmar.</span>${m ? '<button type="button" class="bt limpo" data-de>Desfazer</button>' : ''}</div>`}`;
   else if (m) corpo = `<div class="res2"><span><b class="${m.estado === 'parou' ? 'pare' : 'certo'}">${DITO[m.estado]}</b> às ${hora(m.em)}, ${esc(M.nomeDe(m.por))}${m.motivo ? `<span class="mt">${esc(m.motivo + ' ' + PP.motivoTxt(m.motivo))}</span>` : ''}</span>${pode ? `<span>${m.estado === 'parou' ? '<button type="button" class="bt limpo" data-nao>Mudar o motivo</button>' : ''}<button type="button" class="bt limpo" data-de>Desfazer</button></span>` : ''}</div>`;
   else if (x.f.oficial) corpo = `<p class="md">No PCP fechado: ${estado(x.f).replace('</b><span class="fraco">', ',</b> <span class="fraco">')}</p>`;
   else corpo = !pode ? '<p class="md fraco">Ainda não foi marcado.</p>' : x.fim ? `<div class="par"><button type="button" class="bt" data-e="terminou">${ic('ok', 'p')}Terminou</button><button type="button" class="bt" data-nao>Não terminou</button></div>`
     : `<div class="par"><button type="button" class="bt" data-e="andou">${ic('ok', 'p')}Feito</button><button type="button" class="bt" data-nao>Não feito</button></div><button type="button" class="bt limpo ja" data-e="terminou">O serviço já terminou</button>`;
-  return `<li data-n="${n}"${m || (fim && !x.f.confirmar) ? ' class="ok"' : ''}><button type="button" class="ab" data-item aria-label="Ver o serviço">${cabeca(i, x.t, ate(i, DIA))}</button>${recados(x.t)}${corpo}</li>`;
+  return `<li data-n="${n}"${m || (fim && !x.f.confirmar) ? ' class="ok"' : ''}><button type="button" class="ab" data-item aria-label="Ver o serviço">${cabeca(i, x.t, ate(i, DIA))}</button>${recados(x.t)}${corpo}${vai}</li>`;
 }
 const GRUPOS = { 1: 'Mão de obra', 2: 'Materiais', 3: 'Equipamentos', 4: 'Projeto', 5: 'Planejamento', 6: 'Segurança', 7: 'Inspeção, tempo e liberações' };
 // os motivos mais usados nesta obra, no PCP fechado e nas marcas do dia
-function maisUsados(n) { const c = new Map(); [...M.PCP.map(i => i.motivo), ...MARCAS.map(m => m.motivo)].forEach(t => (String(t || '').match(/\b\d\.\d\b/g) || []).forEach(k => PP.MOTIVOS[k] && c.set(k, (c.get(k) || 0) + 1)));
+function maisUsados(n) { const c = new Map(); [...M.PCP.map(i => i.motivo), ...marcas().map(m => m.motivo)].forEach(t => (String(t || '').match(/\b\d\.\d\b/g) || []).forEach(k => PP.MOTIVOS[k] && c.set(k, (c.get(k) || 0) + 1)));
   return [...new Set([...[...c].sort((a, b) => b[1] - a[1]).map(x => x[0]), '1.1', '2.2', '5.3', '7.2', '1.7', '2.4'])].filter(k => PP.MOTIVOS[k]).slice(0, n); }
 // um toque salva; devolve o código escolhido (ou grava a marca do dia, se veio o dia)
 function porQue(i, dia, usar) { return new Promise(ok => { let feito = null, abre = null; const t = trecho(i), us = maisUsados(4);
@@ -194,7 +251,7 @@ function fechar() {
   let dia = S.somaDias(si, 4); while (!M.util(dia) && dia > si) dia = S.somaDias(dia, -1); if (dia > M.hoje()) dia = M.hoje() < si ? si : M.hoje();
   T.querySelectorAll('.fecha').forEach(d => { const x = F[+d.dataset.n];
     d.querySelector('input').onchange = ev => { ev.target.checked ? ps.add(S.chave(x.i)) : ps.delete(S.chave(x.i)); try { localStorage.setItem(CH_PASSEI(si), JSON.stringify([...ps])); } catch (e) {} d.classList.toggle('passou', ev.target.checked); };
-    d.querySelector('[data-ok]').onclick = async () => { if (x.f.confirmar) { if (await gravarMarca(x.i, x.f.fim.dia, 'terminou', { confirmado: true })) await oferecerConcluir(x.i); } else await marcar(x.i, dia, 'terminou'); };
+    d.querySelector('[data-ok]').onclick = async () => { if (x.f.confirmar) { const r = await gravarMarca(x.i, x.f.fim.dia, 'terminou', { confirmado: true }); if (r && !r.fila) await oferecerConcluir(x.i); } else await marcar(x.i, dia, 'terminou'); };
     d.querySelector('[data-no]').onclick = () => porQue(x.i, dia); });
 }
 /* ---- 2. a lista da semana que vem: sobrou, continua e começa ---- */

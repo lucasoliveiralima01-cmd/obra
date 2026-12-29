@@ -95,7 +95,17 @@ async function carregar() {
   HIST = null; AV_CACHE = null;
   if (NOVA) await NOVA.carregou();
 }
-async function recarregar() { try { await carregar(); render(); } catch (e) { toast('Não foi possível atualizar: ' + (e.message || e)); } }
+// versão nova: a última lista lida, para abrir sem sinal (o nome do comprador não vai para o aparelho)
+const tirarCopia = () => ({ L, CFG, OBRA_NOME, VERS, ATV, MAPA, PCP: PCP.map(i => Object.assign({}, i, { v: undefined })), IMP, FRENTES, PERS: PERS.map(p => Object.assign({}, p, { solicitante: undefined })), FERIADOS });
+function usarCopia(c) { ({ L, CFG, OBRA_NOME, VERS, ATV, MAPA, IMP, FRENTES, PERS, FERIADOS } = c); PCP = c.PCP.map(i => Object.assign(i, { v: VERS.find(v => v.id === i.versao) })); FER_CACHE = {}; HIST = null; AV_CACHE = null; }
+// sem sinal, ou com sinal ruim por mais de 10 segundos, vale a cópia; se a leitura chegar depois, a tela troca sozinha
+async function carregarNova() {
+  const lendo = carregar(); let prazo;
+  try { await Promise.race([lendo, new Promise((_, nao) => { prazo = setTimeout(() => nao(new Error('fetch: demorou demais')), 10000); })]); }
+  catch (e) { const c = (!navigator.onLine || /fetch|network|load failed/i.test(String(e.message || e))) && await NOVA.copia(NV); if (!c) return lendo; usarCopia(c); lendo.then(() => render(), () => {}); }
+  finally { clearTimeout(prazo); }
+}
+async function recarregar() { if (NOVA && !navigator.onLine) return; try { await carregar(); render(); } catch (e) { toast('Não foi possível atualizar: ' + (e.message || e)); } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && NV && $('ovl').hidden) recarregar(); });
 
 /* ---------------- situação de uma atividade (sempre em relação a hoje) ---------------- */
@@ -944,13 +954,13 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !NOVA &&
   if (!NV) { $('main').innerHTML = '<div class="vazio"><h3>Precisa do banco online</h3><p class="muted" style="margin:0">O planejamento é compartilhado pela equipe e precisa do Supabase configurado no config.js.</p></div>'; return; }
   if (NOVA && !NV.podeVer('planejamento')) return NOVA.pronta(null);
   sb = NV.cliente; OBRA = NV.obraId;
-  try { await carregar(); }
+  try { await (NOVA ? carregarNova() : carregar()); }
   catch (e) {
     if (e.naoTem) { $('main').innerHTML = '<div class="vazio"><h3>Obra não encontrada</h3><a class="btn" href="index.html" style="text-decoration:none">Ver as obras</a></div>'; return; }
     if (e.banco) { $('main').innerHTML = '<div class="vazio"><h3>Falta preparar o banco</h3><p class="muted" style="margin:0">Rode o arquivo <b>banco.sql</b> no Supabase (SQL Editor) e recarregue a página.</p></div>'; return; }
     $('main').innerHTML = `<div class="vazio"><h3>Não foi possível carregar</h3><p class="muted" style="margin:0">${esc(e.message || e)}</p><button class="btn" onclick="location.reload()">Recarregar</button></div>`; return;
   }
-  if (NOVA) await NOVA.pronta({ get VERS() { return VERS; }, get ATV() { return ATV; }, get PCP() { return PCP; }, get PERS() { return PERS; }, get PAVS() { return pavNomes(); }, get pavimentos() { return CFG.pavimentos; }, get TAB() { return TAB; }, get SEM() { return SEM; }, get AVISO_LEITURA() { return AVISO_LEITURA; },
+  if (NOVA) await NOVA.pronta({ get VERS() { return VERS; }, get ATV() { return ATV; }, get PCP() { return PCP; }, get PERS() { return PERS; }, get PAVS() { return pavNomes(); }, get pavimentos() { return CFG.pavimentos; }, get copia() { return tirarCopia(); }, get TAB() { return TAB; }, get SEM() { return SEM; }, get AVISO_LEITURA() { return AVISO_LEITURA; },
     hoje, segunda, fmtD, edita, nomeDe, erroMsg, ultimaMP, avisosAtuais, situacao, rotAtv, datas, periodo, util, estadoFrente, ligacaoPCP, get servicos() { return ativos('servico'); }, concluir, recarregar, ligacoes, desfazerImportacao, zerar, fichaPCP,
     renderSemana, renderQuadro, renderMP, renderFrentes, renderRevisar, renderHist });
   else { $('obraNome').textContent = OBRA_NOME; document.title = OBRA_NOME + ' · Planejamento'; }
