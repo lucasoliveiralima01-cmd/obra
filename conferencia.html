@@ -476,8 +476,8 @@ const DEFEITO = '(trincas?|trincad[oa]s?|fissuras?|rachaduras?|rachad[oa]s?|defe
 function contraditoria(txt) {
   const t = V.norm(txt).replace(new RegExp('\\b(sem|nao tem|nao ha|nao vi|nenhuma?|nada de)( (nenhuma?|mais|uma?))? ' + DEFEITO + '\\b', 'g'), ' ').replace(/\bnao (falta|faltou) nada\b/g, ' ');
   const partes = t.split(/\b(?:so que|porem|exceto|menos|tirando|so)\b/).flatMap(x => V.pedacos(x)).map(p => ({ p: p.trim(), e: V.entender(p) }));
-  const bom = V.entender(t).pol === 'sim' || partes.some(x => x.e.pol === 'sim' || x.e.num);
-  return bom && (new RegExp('\\b' + DEFEITO + '\\b').test(t) || partes.some(x => x.e.pol === 'nao' && !/^(nao ?)+$/.test(x.p)));
+  const bom = V.entender(V.norm(txt).replace(new RegExp('\\b' + DEFEITO + '\\b', 'g'), ' ')).pol === 'sim' || V.entender(txt).pol === 'sim' || partes.some(x => x.e.pol === 'sim' || x.e.num);
+  return bom && (/\b(so que|porem)\b/.test(t) || new RegExp('\\b' + DEFEITO + '\\b').test(t) || partes.some(x => x.e.pol === 'nao' && !/^(nao ?)+$/.test(x.p)));
 }
 // resposta ao item atual (e a outros citados na mesma frase)
 function emPergunta(e, txt) {
@@ -570,7 +570,8 @@ function descricaoDe(txt) {
   let t = String(txt || '').trim();
   const n = V.norm(t);
   if (!n || PALAVRAS_SO_NAO.test(n.replace(/[.,]/g, '').trim())) return '';
-  t = t.replace(/^\s*(n[aã]o( conforme| est[aá] conforme)?|negativo)[\s,.:-]*/i, '').replace(/\b(abre|abrir) a c[aâ]mera\b.*$/i, '').trim();
+  // o "não" só sai quando é a resposta ("não, tá torto"); em "não fecha a porta" ele faz parte do problema
+  t = t.replace(/^\s*(n[aã]o( est[aá]| t[aá])? conforme\b|negativo\b|n[aã]o(?=\s*[,.:;-]|\s+n[aã]o\s|\s+((t[aá]|est[aá]|ficou|tem)\s+)?(uma?\s+)?(tort|errad|quebrad|solt|trinc|rachad|manchad|empenad|amassad|desnivelad|desalinhad|faltando|falta\s|danificad|suj|frou|ruim)))[\s,.:;-]*/i, '').replace(/\b(abre|abrir) a c[aâ]mera\b.*$/i, '').trim();
   return t.split(/\s+/).length >= 2 ? t.charAt(0).toUpperCase() + t.slice(1) : '';
 }
 function iniciarNC(it, txt, resto) {

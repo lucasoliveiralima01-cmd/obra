@@ -59,7 +59,9 @@
   const POSITIVO_FORTE = /\b(tudo (certo|ok|okay|bem|beleza|tranquilo|conforme)|sem problemas?|nao tem (nenhum )?problema|nenhum problema|nao tem nada errado|ta (tudo )?(certo|ok|okay|bom|bem|beleza|perfeito|conforme)|esta (tudo )?(certo|ok|conforme)|pode passar|confere|conforme)\b/;
   const NEGATIVO_FORTE = /\b(nao (esta |ta |ficou |e )?(conforme|confere|ok|okay|certo|bom|legal|aprovad[oa]|liberad[oa]|no lugar|nivelad[oa]|alinhad[oa]|fixad[oa])|(ta|esta) (tudo )?(errad[oa]|tort[oa]|ruim)|reprovad[oa])\b/;
   const POSITIVO = /\b(sim|s|ok|okay|oquei|certo|certinho|beleza|blz|positivo|aham|uhum|isso|correto|perfeito|show|feito|pronto|fixad[oa]s?|instalad[oa]s?|no lugar|tranquilo|de boa|bom|bem|top|joia|claro|com certeza|exato|tudo|ta|esta|sim senhor|aprovad[oa]|liberad[oa])\b/;
-  const NEGATIVO = /\b(nao conforme|nao confere|nao esta|nao ta|nao foi|nao tem|nao|errad[oa]s?|problemas?|tort[oa]s?|faltando|falta|faltou|quebrad[oa]s?|solt[oa]s?|fora|ruim|negativo|trincad[oa]s?|rachad[oa]s?|manchad[oa]s?|desnivelad[oa]s?|desalinhad[oa]s?|empenad[oa]s?|aberto|aberta|frouxo|frouxa|sujo|suja|danificad[oa]s?|amassad[oa]s?|reprovad[oa]|irregular)\b/;
+  const NEGATIVO = /\b(nao conforme|nao confere|nao esta|nao ta|nao foi|nao tem|nao|errad[oa]s?|problemas?|tort[oa]s?|faltando|falta|faltou|quebrad[oa]s?|solt[oa]s?|fora|ruim|negativo|trincad[oa]s?|rachad[oa]s?|manchad[oa]s?|desnivelad[oa]s?|desalinhad[oa]s?|empenad[oa]s?|aberto|aberta|frouxo|frouxa|sujo|suja|danificad[oa]s?|amassad[oa]s?|reprovad[oa]|irregular|trincas?|fissuras?|rachaduras?|defeitos?|manchas?|vazamentos?|vazando|infiltra\w*)\b/;
+  // defeito negado ("sem trinca", "não tem rachadura") é boa notícia. Furo e risco ficam de fora: "não tem furo" pode ser o que falta
+  const SEM_DEFEITO = /\b(sem|nao tem|nao ha|nao vi|nenhuma?)( (nenhuma?|mais|uma?))? (trincas?|fissuras?|rachaduras?|defeitos?|manchas?|vazamentos?|infiltra\w*)\b|\bnao (vaza|trincou|rachou|manchou)\b/g;
   const COMANDOS = [
     ['repetir', /\b(repete|repita|repetir|como (e|que e)|o que|oi|hein|nao entendi|fala de novo|de novo|nao ouvi|pode repetir)\b/],
     ['voltar', /\b(volta|voltar|anterior|o de antes|corrige o ultimo|corrigir o ultimo|errei|me enganei|desfaz|desfazer)\b/],
@@ -84,7 +86,7 @@
     if (cmds.includes('semfoto')) { const i = cmds.indexOf('foto'); if (i >= 0) cmds.splice(i, 1); }
     if (cmds.includes('camera') && cmds.includes('foto') && !/\b(tira|bate|clica)\b/.test(t)) cmds.splice(cmds.indexOf('foto'), 1);
     let pol = null;
-    const semNa = t.replace(/\bnao se aplica\b|\bnao aplica\b/g, ' ');
+    const semNa = t.replace(/\bnao se aplica\b|\bnao aplica\b/g, ' ').replace(SEM_DEFEITO, ' sem problema ');
     if (NEGATIVO_FORTE.test(semNa)) pol = 'nao';
     else if (POSITIVO_FORTE.test(semNa)) pol = 'sim';
     else if (NEGATIVO.test(semNa)) pol = 'nao';
