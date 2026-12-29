@@ -15,6 +15,8 @@
     'pendencias',
     'almoxarifado',
     'ceramicas',
+    'pendencias',
+    'painel',
     'planejamento',
     'admin',
   ];
