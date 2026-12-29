@@ -50,7 +50,7 @@ const S={
 
 /* ======================= armazenamento ======================= */
 const LSK='pavei_concretagem_v1';
-const roMsg=()=>toast(S.semLer?'Os dados não carregaram por completo. Recarregue a página para editar.':'Acesso somente leitura.');
+const roMsg=()=>toast(S.enc?'A concretagem desta obra foi encerrada. Um administrador pode reabrir.':S.semLer?'Os dados não carregaram por completo. Recarregue a página para editar.':'Acesso somente leitura.');
 const Store={
   kind:'local', db:null, assets:null, downloads:null, unsub:null,
   // leitura que falhou na abertura: a tela fica só para ver, com aviso. Gravar por cima do que não foi lido apagaria os dados
@@ -99,6 +99,8 @@ const Store={
         },()=>{ if(first){first=false; res()} });
         setTimeout(()=>{ if(first){first=false; res()} },8000);
       });
+      await new Promise(res=>{ let first=true; const fim=()=>{ if(first){ first=false; res() } };
+        db.collection('config').onSnapshot(snap=>{ const e=snap.docs.find(d=>d.id==='encerramento'), v=e?e.data():null; S.enc=v&&v.em&&!v.reaberta?v:null; S.encDoc=v; encerrada(); fim() },fim); setTimeout(fim,8000) });
       this.pronto=true; this.travar();
     } else {
       this.kind='local';
@@ -775,6 +777,7 @@ function renderDetail(){
     d.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const [cid,tid]=b.dataset.go.split('|'); select({k:'t',cid,tid})});
   }
   $('dX').onclick=()=>{ if(S.mode) endMode(); select(null) };
+  if(window.MAPA_FICHA) MAPA_FICHA(d,s);
   if(window.innerWidth<1000&&s) setTimeout(()=>{ try{ d.scrollIntoView({block:'nearest',behavior:'smooth'}) }catch(e){} },30);
 }
 function covBtn(c,t,txt){ const st=truckStatus(c,t); return `<button data-go="${esc(c.id)}|${esc(t.id)}"><span class="num" style="background:${truckColor(c,t)}">${t.ordem||'?'}</span><span>${fmtDs(c.data)} · NF <span class="mono">${esc(t.nf||'—')}</span><br><small class="muted">${esc(txt)}</small></span><span class="pill ${st.st}">${esc(st.label)}</span></button>` }
@@ -1565,6 +1568,16 @@ async function loadExample(){ if(S.readOnly){roMsg();return}
   const c10=S.conc.find(c=>c.pav==='Pavimento 04'&&(c.caminhoes||[]).some(t=>(t.areas||[]).length))||S.conc.find(c=>c.pav&&c.caminhoes&&c.caminhoes.some(t=>(t.areas||[]).length)); if(c10){ S.pav=c10.pav; $('selPav').value=S.pav; applyCut(); S.open.add(c10.id) }
   invalidateVol(); afterDataChange(true); if(S.view==='plan'){fitPlan(); P.fitted=S.pav} toast('Exemplo carregado: 20 concretagens reais da planilha com as áreas dos mapas digitalizados + uma concretagem fictícia (TESTE) para mostrar as pendências.',7000) }
 
+// concretagem encerrada: nas duas versões o mapa fica só para ver, até um administrador reabrir
+function encerrada(){ const f=!!S.enc; if(f===!!S.encTravou) return; S.encTravou=f;
+  if(f){ S.encLeitor=S.roBase||S.readOnly&&!S.rev; S.roBase=true; if(S.mode) endMode() } else S.roBase=S.semLer||S.encLeitor; if(!S.rev) S.readOnly=S.roBase; if(S.semLer) S.leitor=f||S.encLeitor;
+  ['bNewC','bBg','bRev'].forEach(id=>{ const e=$(id); if(e) e.hidden=S.roBase });
+  let b=$('encFaixa'); if(!b&&f){ b=document.createElement('div'); b.id='encFaixa'; b.setAttribute('role','status'); b.style.cssText='padding:9px 12px;background:var(--ok-soft);color:var(--ink);font-size:.95rem;text-align:center'; $('views').before(b) }
+  if(b){ b.hidden=!f; if(f) b.innerHTML='<b>Concretagem encerrada em '+new Date(S.enc.em).toLocaleDateString('pt-BR')+'</b>, por '+esc(window.Nuvem&&Nuvem.pessoas?Nuvem.pessoas.nome(S.enc.por):'')+'. O mapa está só para consulta.' }
+  if(Store.pronto) afterDataChange(false) }
+// a página nova (novo/concretagem.js) usa estas partes para encerrar e montar a pasta; a clássica não usa
+window.Mapa={S,Store,P,AGES,semFiltro(f){ const u=S.until,k=S.color; S.until=null; S.color='truck'; DI=null; try{ return f() }finally{ S.until=u; S.color=k; DI=null } },concForm,invalidateVol,fontsReady,esc,clone,toast,openSheet,closeSheet,select,setView,fitPlan,startDraw,truckForm,concById,truckById,truckLabel,truckStatus,truckColor,ageState,pendings,coverage,colOwner,elVolume,areaOf,tname,sortedConc,tocaPav,trucksOfPav,legendItems,sheetDefaults,buildSheet,buildQuadro,revsOf,lastRev,changedSince,nextRevNum,mudarPav(n){ $('selPav').value=n; $('selPav').onchange() },loadScript,libOk,fmtD,afterDataChange};
+
 /* ======================= início ======================= */
 (async function boot(){
   renderLegend(); setLoading(true,'Abrindo o painel','Conectando aos dados…',0.02);
@@ -1582,7 +1595,7 @@ async function loadExample(){ if(S.readOnly){roMsg();return}
       '<button class="btn ghost" onclick="location.reload()">Recarregar</button><a class="btn" href="index.html?ferramenta=concretagem" style="text-decoration:none">Ver as obras</a>');
     return;
   }
-  S.roBase=S.readOnly; S.cfg.carimbo=S.cfg.carimbo||{}; S.cfg.pranchas=S.cfg.pranchas||{}; S.cfg.exp=S.cfg.exp||{};
+  if(!S.semLer&&!S.enc) S.roBase=S.readOnly; S.cfg.carimbo=S.cfg.carimbo||{}; S.cfg.pranchas=S.cfg.pranchas||{}; S.cfg.exp=S.cfg.exp||{};
   loadLogo();
   if(Store.kind==='db'){ document.title=S.obra.nome+' · Mapa de Concretagem'; $('eDemoM').hidden=true }
   else { $('bObras').href='index.html'; $('bObras').textContent='← Início' }
@@ -1598,7 +1611,7 @@ async function loadExample(){ if(S.readOnly){roMsg();return}
     if(!ok&&Store.kind!=='db'){ const c=await idbGet('ifc').catch(()=>null); if(c&&c.buf) ok=await openModel(c.name,c.buf,false) }
   }catch(e){ console.warn(e) }
   if(!ok&&Store.kind!=='db'&&!S.cfg.semExemplo){ try{ ok=await openModel('Modelo de exemplo.ifc',await loadDemo(),true) }catch(e){ console.error(e); toast('Não foi possível abrir o modelo de exemplo neste navegador.') } }
-  setLoading(false); if(!ok) showEmpty();
+  setLoading(false); if(!ok) showEmpty(); else { const pv=new URLSearchParams(location.search).get('pav'); if(pv&&S.stByName.get(pv)) Mapa.mudarPav(pv) }
   for(const k of Object.keys(S.bgs)) loadBgImage(k);
   renderTower(); renderLegend();
 })();

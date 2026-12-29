@@ -938,7 +938,7 @@ function formGerar() {
     try {
       await pr('Preparando…', 0.01);
       await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js');
-      await carregarScript('ifc-leitor.js'); await carregarScript('fachada-gerar.js');
+      const raiz = window.Versao ? Versao.raiz : ''; await carregarScript(raiz + 'ifc-leitor.js'); await carregarScript(raiz + 'fachada-gerar.js');
       const buf = await file.arrayBuffer(); let text; try { text = new TextDecoder('utf-8').decode(buf); } catch (e) { text = new TextDecoder('latin1').decode(buf); }
       if (!/ISO-10303-21/.test(text.slice(0, 300))) throw new Error('o arquivo não parece ser um IFC');
       const res = await IFCReader.readIFC(text, { onProgress: (t, p) => pr(t + '…', p * 0.45) }); text = null;
@@ -1061,6 +1061,9 @@ $('bCam').onclick = formCamadas; $('bGerar').onclick = formGerar; $('bImgF').onc
 $('bPng').onclick = exportarPng; $('bCsv').onclick = exportarCsv;
 $('hQueb').onclick = () => { const q = quebras().find(x => x.B.data <= S.ref); if (q) irPara(q.B); $('avCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
 
+// a página nova (novo/fachadas.js) usa estas partes para o relatório final; a clássica não usa
+window.Mapa = { S, IMG, esc, toast, openSheet, closeSheet, camsOrd, camById, areaDe, areaUniao, quebras, visiveis, estado, libera, curaApl, desenhar, carregarImg, irPara, quem, fmtD, fachAtual, gravar, aplById };
+
 (async function boot() {
   setLoading(true, 'Abrindo o painel', 'Conectando aos dados…', 0.05);
   NV = await (window.NUVEM_PRONTA || Promise.resolve(null));
@@ -1075,6 +1078,7 @@ $('hQueb').onclick = () => { const q = quebras().find(x => x.B.data <= S.ref); i
     ouvir('camadas', docs => { S.cam = docs.filter(d => d && d.id); }),
     ouvir('aplicacoes', docs => { S.apl = docs.filter(d => d && d.id && Array.isArray(d.pts) && d.pts.length >= 3); })
   ]);
+  { const q = new URLSearchParams(location.search).get('fachada'); if (q && S.fach.some(f => f.id === q)) S.fid = q; }
   setLoading(false); travar(); aplicarRO(); resize(); depoisDados();
   // as outras fachadas já vêm em seguida (para as áreas sem aberturas e o andamento)
   for (const f of S.fach) carregarImg(f);
