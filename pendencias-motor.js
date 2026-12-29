@@ -50,7 +50,7 @@ let FECH_OK = false, FECH_FALHOU = false, FECH_ATE = null, N_FECH = null;
 let FUNC = [];        // funcionários da obra (Listas e regras → Funcionários)
 let PERSZ = [];       // modificações dos apartamentos (aviso na ficha e no cadastro)
 let TAB = 'lista';
-const F = { st: new Set(['avaliacao', 'aberta', 'em_correcao', 'corrigida']), pav: '', disc: '', resp: '', tipo: '', pri: '', blq: false, inc: false, venc: false, segur: false, fila: false, minhas: false, paraMim: false, meu: false, ord: 'pri', q: '' };
+const F = { st: new Set(NOVA ? ['aberta', 'em_correcao', 'corrigida'] : ['avaliacao', 'aberta', 'em_correcao', 'corrigida']), pav: '', disc: '', resp: '', tipo: '', pri: '', blq: false, inc: false, venc: false, segur: false, fila: false, minhas: false, paraMim: false, meu: false, ord: 'pri', q: '' };
 const euEmail = () => String((NV && NV.usuario && NV.usuario.email) || '').toLowerCase();
 const minha = p => String(p.criado_por || '').toLowerCase() === euEmail();
 // funcionários que podem corrigir num cargo; e se a pendência foi escolhida para mim
@@ -655,8 +655,9 @@ async function formDuvida() {
 }
 
 // situação: um grupo por vez ("Em andamento" = tudo que não foi fechado)
-const ANDAMENTO = ['avaliacao', 'aberta', 'em_correcao', 'corrigida'];
-const SIT = [['andamento', 'Em andamento', ANDAMENTO], ['aberta', 'Abertas', ['aberta']], ['em_correcao', 'Em correção', ['em_correcao']], ['avaliacao', 'Em avaliação', ['avaliacao']], ['corrigida', 'Corrigidas', ['corrigida']], ['fechada', 'Fechadas', ['fechada']], ['todas', 'Todas', ST_ORD]];
+// na nova, sugestão para avaliar não conta como aberta
+const ANDAMENTO = NOVA ? ['aberta', 'em_correcao', 'corrigida'] : ['avaliacao', 'aberta', 'em_correcao', 'corrigida'];
+const SIT = [['andamento', NOVA ? 'Abertas' : 'Em andamento', ANDAMENTO], ['aberta', NOVA ? 'Não começadas' : 'Abertas', ['aberta']], ['em_correcao', 'Em correção', ['em_correcao']], ['avaliacao', 'Em avaliação', ['avaliacao']], ['corrigida', 'Corrigidas', ['corrigida']], ['fechada', 'Fechadas', ['fechada']], ['todas', 'Todas', ST_ORD]];
 const SIT_TXT = { andamento: 'em andamento', aberta: 'abertas', em_correcao: 'em correção', avaliacao: 'em avaliação', corrigida: 'corrigidas', fechada: 'fechadas', todas: '' };
 const sitAtual = () => { const k = SIT.find(s => s[2].length === F.st.size && s[2].every(x => F.st.has(x))); return k ? k[0] : ''; };
 const ORDENS = { pri: 'Prioridade', prazo: 'Prazo', recentes: 'Recentes', apto: 'Apartamento' };
@@ -675,7 +676,9 @@ const ORDEM = {
 const semAc = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 function filtrar(its) {
   const q = semAc(F.q).split(/\s+/).filter(Boolean), texto = p => semAc([p.numero ? '#' + p.numero : '', p.descricao, p.local_tipo === 'Apartamento' ? 'apto' : '', p.unidade, p.comodo, p.tipo, p.disciplina, p.responsavel_nome, EQUIPE[p.equipe] || '', p.local_tipo, p.pavimento, p.observacoes].join(' '));
-  return its.filter(p => F.st.has(p.status) && (!F.pav || p.pavimento === F.pav) && (!F.disc || p.disciplina === F.disc) && (!F.resp || (F.resp === '-' ? !p.responsavel_nome : p.responsavel_nome === F.resp)) && (!F.paraMim || paraMim(p)) && (!F.meu || doMeu(p)) && (!F.tipo || p.tipo === F.tipo) && (!F.pri || p.prioridade === F.pri)
+  // quem sugeriu acha a própria sugestão, mesmo fora das abertas
+  const mostraSug = (F.fila || F.minhas) && sitAtual() === 'andamento';
+  return its.filter(p => (F.st.has(p.status) || mostraSug && p.status === 'avaliacao') && (!F.pav || p.pavimento === F.pav) && (!F.disc || p.disciplina === F.disc) && (!F.resp || (F.resp === '-' ? !p.responsavel_nome : p.responsavel_nome === F.resp)) && (!F.paraMim || paraMim(p)) && (!F.meu || doMeu(p)) && (!F.tipo || p.tipo === F.tipo) && (!F.pri || p.prioridade === F.pri)
     && (!F.blq || (p.bloqueios || []).length) && (!F.inc || incompleta(p)) && (!F.venc || vencida(p)) && (!F.segur || p.seguranca) && (!F.fila || p._fila) && (!F.minhas || minha(p))
     && (!q.length || (t => q.every(x => t.includes(x)))(texto(p))))
     .sort(ORDEM[F.ord] || ORDEM.pri);
@@ -694,7 +697,7 @@ function filtrosAtivos() {
 const RAPIDOS = [['venc', 'Em atraso'], ['segur', 'De segurança'], ['blq', 'Com bloqueios'], ['minhas', 'Registradas por mim'], ['inc', 'Incompletas'], ['meu', 'Só as minhas'], ['paraMim', 'Escolhidas para mim'], ['fila', 'Aguardando envio']];
 // os botões de filtro rápido (com a contagem)
 function rapidosHtml(its, so) {
-  const n = f => its.filter(p => p.status !== 'fechada' && f(p)).length;
+  const n = f => its.filter(p => (ANDAMENTO.includes(p.status) || f === minha && p.status === 'avaliacao') && f(p)).length;
   const r = [];
   r.push(['venc', 'Em atraso', its.filter(vencida).length]);
   r.push(['blq', 'Com bloqueios', n(p => (p.bloqueios || []).length)]);
@@ -1448,7 +1451,8 @@ function formComentario(p, titulo, rotulo, botao, para) {
 
 /* ---------------- relatório em PDF ---------------- */
 const GRUPOS = { disciplina: 'Ofício de quem corrige', tipo: 'Tipo de problema', pavimento: 'Pavimento' };
-const FSTATUS = { naberto: ['Abertas, em correção e em avaliação', p => ['aberta', 'em_correcao', 'avaliacao'].includes(p.status)], corfec: ['Corrigidas e fechadas', p => p.status === 'corrigida' || p.status === 'fechada'], nfechadas: ['Não fechadas', p => p.status !== 'fechada'], avaliacao: ['Em avaliação', p => p.status === 'avaliacao'], abertas: ['Abertas e em correção', p => p.status === 'aberta' || p.status === 'em_correcao'], corrigidas: ['Corrigidas (aguardando aprovação)', p => p.status === 'corrigida'], fechadas: ['Fechadas', p => p.status === 'fechada'], semcor: ['Fechadas sem correção', p => p.status === 'fechada' && p.sem_correcao], todas: ['Todas', () => true] };
+const FSTATUS_N = NOVA ? { abertas: 'Falta corrigir', naberto: 'Falta corrigir e para avaliar' } : {};
+const FSTATUS = { naberto: [FSTATUS_N.naberto || 'Abertas, em correção e em avaliação', p => ['aberta', 'em_correcao', 'avaliacao'].includes(p.status)], corfec: ['Corrigidas e fechadas', p => p.status === 'corrigida' || p.status === 'fechada'], nfechadas: [NOVA ? 'Abertas' : 'Não fechadas', p => ANDAMENTO.includes(p.status)], avaliacao: ['Em avaliação', p => p.status === 'avaliacao'], abertas: [FSTATUS_N.abertas || 'Abertas e em correção', p => p.status === 'aberta' || p.status === 'em_correcao'], corrigidas: ['Corrigidas (aguardando aprovação)', p => p.status === 'corrigida'], fechadas: ['Fechadas', p => p.status === 'fechada'], semcor: ['Fechadas sem correção', p => p.status === 'fechada' && p.sem_correcao], todas: ['Todas', () => true] };
 // opções do relatório fotográfico guardadas neste aparelho (logo da empresa e endereço de cada obra)
 const lsLer = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
 const lsGravar = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); return true; } catch (e) { return false; } };
@@ -1493,7 +1497,7 @@ async function formRelatorio() {
   let mod = lsLer('pend_rel_mod2') || 'consolidado';
   let ver = lsLer('pend_rel_ver') || 'aberto';
   // status de cada versão do consolidado
-  const SV = { aberto: [['abertas', 'Abertas e em correção'], ['avaliacao', 'Em avaliação'], ['naberto', 'Abertas, em correção e em avaliação']], pos: [['corfec', 'Corrigidas e fechadas'], ['corrigidas', 'Só corrigidas (aguardando aprovação)'], ['fechadas', 'Só fechadas'], ['semcor', 'Só fechadas sem correção']] };
+  const SV = { aberto: [['abertas', FSTATUS.abertas[0]], ['avaliacao', 'Em avaliação'], ['naberto', FSTATUS.naberto[0]]], pos: [['corfec', 'Corrigidas e fechadas'], ['corrigidas', 'Só corrigidas (aguardando aprovação)'], ['fechadas', 'Só fechadas'], ['semcor', 'Só fechadas sem correção']] };
   const encherStatus = () => { const sel = $('rgS'), at = sel.value;
     const L3 = mod === 'consolidado' ? SV[ver] : Object.entries(FSTATUS).filter(([k]) => !['naberto', 'corfec'].includes(k)).map(([k, v]) => [k, v[0]]);
     sel.innerHTML = L3.map(([k, n]) => `<option value="${k}">${n}</option>`).join(''); if (L3.some(x => x[0] === at)) sel.value = at; };
@@ -1548,7 +1552,7 @@ async function formRelatorio() {
       if (mod === 'consolidado' || mod === 'individual') {
         const end = $('rgEnd2').value.trim(), emp = $('rgEmp').value.trim(); lsGravar('pend_end_' + OBRA, end); lsGravar('pend_empresa', emp);
         if (mod === 'consolidado') lsGravar('pend_rel_ver', ver);
-        const r = await gerarRelPadrao(mod === 'consolidado' ? ver : mod, arr, { endereco: end, empresa: emp, logo, resumo: FSTATUS[s][0] + ($('rgL').checked ? ' · com os filtros da lista' : '') }, prog);
+        const r = await gerarRelPadrao(mod === 'consolidado' ? ver : mod, arr, { endereco: end, empresa: emp, logo, resumo: FSTATUS[s][0] + ($('rgL').checked ? SEP + 'com os filtros da lista' : '') }, prog);
         if (r.falhas) { $('rgM').className = 'msg err'; $('rgM').textContent = 'PDF gerado, mas ' + r.falhas + ' imagem(ns) não carregaram (aparecem como "Foto não carregada"). Confira a conexão e gere de novo.'; $('rgOk').disabled = false; return; }
       } else if (mod === 'foto') {
         const end = $('rgEnd').value.trim(), tit = $('rgTit').value.trim() || 'RELATÓRIO DE NÃO CONFORMIDADE';
@@ -1604,7 +1608,7 @@ async function prepararPend(p, comPlanta, contar) {
     status: stK(p), statusTxt: stTxt(p), prioridade: p.prioridade, prioridadeTxt: (PRI[p.prioridade] || ['—'])[0],
     servico: p.tipo, responsavel: [p.disciplina && p.disciplina !== A_DEFINIR ? p.disciplina : '', p.responsavel_nome || (p.equipe ? EQUIPE[p.equipe] : '')].filter(Boolean).join(' · ') || 'A definir',
     bloqueia: (p.bloqueios || []).map(b => b.servico + (b.local ? ' (' + b.local + ')' : '')).join('; '),
-    registrada: fmtDH(p.criado_em) + ' · ' + nomeDe(p.criado_por), regEm: fmtDH(p.criado_em), regPor: nomeDe(p.criado_por),
+    registrada: fmtDH(p.criado_em) + SEP + nomeDe(p.criado_por), regEm: fmtDH(p.criado_em), regPor: nomeDe(p.criado_por),
     prazoTxt: p.prazo ? 'Prazo ' + fmtD(p.prazo).slice(0, 5) : '',
     respOficio: p.disciplina && p.disciplina !== A_DEFINIR ? p.disciplina : 'A definir', respNome: p.responsavel_nome || (p.equipe ? EQUIPE[p.equipe] : ''),
     atrasada: !!(p.prazo && p.status !== 'fechada' && p.status !== 'corrigida' && p.prazo < hoje()),
@@ -1681,7 +1685,7 @@ async function gerarPdf(arr, g, stNome, comFotos, prog) {
     precisa(14); pdf.setFillColor(220, 235, 242); pdf.rect(M, y - 5, W - 2 * M, 8, 'F'); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11.5); pdf.text(k + ' (' + lst.length + ')', M + 2, y + 0.5); y += 8;
     for (const p of lst) {
       n++; prog('Montando ' + n + ' de ' + arr.length + '…', n / arr.length);
-      const info = [['Local', rotLocal(p)], ['Tipo', p.tipo], ['Corrige', rotResp(p)], ['Prioridade', PRI[p.prioridade][0] + (p.prazo ? ' · prazo ' + fmtD(p.prazo) + (vencida(p) ? ' (VENCIDA)' : '') : '')],
+      const info = [['Local', rotLocal(p)], ['Tipo', p.tipo], ['Corrige', rotResp(p)], ['Prioridade', PRI[p.prioridade][0] + (p.prazo ? SEP + 'prazo ' + fmtD(p.prazo) + (vencida(p) ? ' (VENCIDA)' : '') : '')],
         ['Descrição', p.descricao || '—'], ['Trava', (p.bloqueios || []).map(b => b.servico + (b.local ? ' (' + b.local + ')' : '')).join('; ') || '—'], ['Observações', p.observacoes || ''], ['Reinspeção', (u => u ? fmtD(u.em) + ' por ' + nomeDe(u.por) + ', ' + (RI_TXT[u.para] || u.para).replace(/^[✓✗⊘] /, '') + (u.comentario ? '. ' + u.comentario : '') : '')(ultReinsp(p))]].filter(x => x[1]);
       const ls = info.map(([a, b]) => linhas(b, W - 2 * M - 30, 9));
       let fimgs = [];

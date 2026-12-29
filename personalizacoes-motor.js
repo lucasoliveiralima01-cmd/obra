@@ -26,6 +26,7 @@ const fmtDH = s => { if (!s) return '—'; const d = new Date(s); return d.toLoc
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
 const LO = window.ListasObra;
 const NOVA = !!window.PERS_NOVA; let TELA = null;
+const SEP = NOVA ? ', ' : ' · ';
 const AVISO_DIAS = 7;   // frentes previstas para os próximos dias entram nos avisos
 const nPers = n => n + ' modifica' + (n > 1 ? 'ções' : 'ção');
 
@@ -55,7 +56,7 @@ const estouCiente = (p, sv) => NOVO ? cientes(p, sv).some(c => c.por === String(
 const podeCiente = (p, i) => p.status === 'aprovada' && (registraCiencia() ? !ciencia(p, i.servico) : meusOficios().includes(i.oficio) && !estouCiente(p, i.servico));
 const minhaFalta = p => !registraCiencia() && (p.itens || []).some(i => podeCiente(p, i));
 const veTudo = () => registraCiencia() || NV.perfil === 'consulta';   // os outros só leem as modificações do próprio serviço
-const txtCientes = (p, sv) => cientes(p, sv).map(c => `${esc(nomeDe(c.por))} · ${fmtDH(c.em)}${c.obs ? ' · ' + esc(c.obs) : ''}`).join('; ');
+const txtCientes = (p, sv) => cientes(p, sv).map(c => `${esc(nomeDe(c.por))}${SEP}${fmtDH(c.em)}${c.obs ? SEP + esc(c.obs) : ''}`).join('; ');
 const ehPdf = a => /pdf/i.test(a.tipo || '') || /\.pdf$/i.test(a.nome || a.caminho || '');
 const tamTxt = n => !n ? '' : n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
 // PDF: abre por link assinado (no celular abre no leitor de PDF; o blob não abre)
@@ -81,7 +82,7 @@ function textoBlocos(txt, p) {
   if (!grupos.some(x => x.c) && grupos.length === 1 && grupos[0].it.length === 1) return `<p class="tx-p">${esc(grupos[0].it[0])}</p>`;
   return `<div class="tx">${grupos.map(x => `<div class="tx-b">${x.c ? `<span class="tx-c">${esc(x.c)}</span>` : ''}${x.it.length > 1 ? `<ul>${x.it.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : `<p>${esc(x.it[0] || '')}</p>`}</div>`).join('')}</div>`;
 }
-const rotLocal = p => [p.pavimento, 'Apto ' + p.unidade, p.comodo].filter(Boolean).join(' · ');
+const rotLocal = p => [p.pavimento, 'Apto ' + p.unidade, p.comodo].filter(Boolean).join(SEP);
 const ordPav = n => { const i = CFG.pavimentos.findIndex(x => x.nome === n); return i < 0 ? 999 : i; };
 const unidadesDe = pav => ((CFG.pavimentos.find(x => x.nome === pav) || {}).unidades) || [];
 const comodosDe = u => { const r = u ? LO.tipologiaDe(CFG.regras || {}, u) : null; return r ? r.comodos.slice() : ativos('comodo'); };
@@ -215,7 +216,7 @@ function renderPainel() {
 }
 function fichaApto(pav, un) {
   const s2 = sitApto(pav, un);
-  openSheet('Apto ' + un + ' · ' + pav, `<div style="display:grid;gap:10px">${s2.k === 'sem' && !veTudo() ? '' : `<div class="pleg"><span><i style="background:${PSIT[s2.k][1]}"></i>${PSIT[s2.k][0]}</span></div>`}
+  openSheet('Apto ' + un + SEP + pav, `<div style="display:grid;gap:10px">${s2.k === 'sem' && !veTudo() ? '' : `<div class="pleg"><span><i style="background:${PSIT[s2.k][1]}"></i>${PSIT[s2.k][0]}</span></div>`}
     ${s2.ms.length ? `<div class="lista">${s2.ms.map(cardHtml).join('')}</div>` : `<p class="muted" style="margin:0">${veTudo() ? 'Este apartamento não tem modificação.' : 'Nenhuma modificação do seu serviço neste apartamento.' + (s2.outros.length ? '' : ' Pode haver mudança já confirmada por outra equipe: na dúvida, pergunte à Engenharia.')}</p>`}
     ${s2.outros.length ? `<div class="alerta" style="cursor:default"><span class="ic">!</span><span><b>Há mudança em outro serviço deste apartamento</b>${s2.outros.map(i => `<small>${esc(i.servico)}: ${esc(i.titulo)}${i.tipo === 'aprovacao' ? ' (ainda não aprovada)' : ''}</small>`).join('')}</span></div>` : ''}</div>`,
     edita() ? `<button class="btn" type="button" id="aNova">+ Nova modificação neste apartamento</button>` : '');
@@ -234,7 +235,7 @@ async function pdfPainel() {
     const cab = (titulo, sub) => { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(17); pdf.setTextColor(16, 52, 84); pdf.text(titulo, M, M + 6);
       pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(90, 104, 118); pdf.text(sub, M, M + 12);
       pdf.text('Emitido em ' + new Date().toLocaleDateString('pt-BR'), W - M, M + 6, { align: 'right' }); pdf.setDrawColor(16, 52, 84); pdf.setLineWidth(0.6); pdf.line(M, M + 15, W - M, M + 15); };
-    cab('Modificações dos apartamentos · ' + OBRA_NOME, 'Situação de cada apartamento, andar por andar');
+    cab('Modificações dos apartamentos' + SEP + OBRA_NOME, 'Situação de cada apartamento, andar por andar');
     // legenda
     let lx = M; const ly = M + 22; pdf.setFontSize(9.5);
     Object.entries(PSIT).forEach(([k, v]) => { pdf.setFillColor(...cor(v[1])); pdf.roundedRect(lx, ly - 3.6, 5, 5, 1, 1, 'F'); pdf.setTextColor(40, 50, 60); const t = v[0] + ' (' + cont[k] + ')'; pdf.text(t, lx + 7, ly); lx += 12 + pdf.getTextWidth(t); });
@@ -250,14 +251,14 @@ async function pdfPainel() {
     // lista dos modificados (o que muda em cada um)
     const mods = []; pavs.slice().reverse().forEach(pv => unsPainel(pv).forEach(u => { const s2 = sitApto(pv.nome, u); if (s2.ms.length) mods.push([pv.nome, u, s2]); }));
     if (mods.length) {
-      pdf.addPage(); cab('Apartamentos modificados · ' + OBRA_NOME, mods.length + ' apartamentos com modificação (sem as canceladas)');
+      pdf.addPage(); cab('Apartamentos modificados' + SEP + OBRA_NOME, mods.length + ' apartamentos com modificação (sem as canceladas)');
       let y = M + 23; const col = (W - 2 * M - 8) / 2; let cx = M;
-      const nova = () => { if (cx === M) { cx = M + col + 8; y = M + 23; } else { pdf.addPage(); cab('Apartamentos modificados · ' + OBRA_NOME, '(continuação)'); cx = M; y = M + 23; } };
+      const nova = () => { if (cx === M) { cx = M + col + 8; y = M + 23; } else { pdf.addPage(); cab('Apartamentos modificados' + SEP + OBRA_NOME, '(continuação)'); cx = M; y = M + 23; } };
       for (const [pv, u, s2] of mods) {
         const linhas = s2.ms.map(m => { pdf.setFontSize(8.6); return { m, ls: pdf.splitTextToSize('#' + (m.numero || '—') + ' ' + m.titulo + (m.comodo ? ' (' + m.comodo + ')' : '') + ' — ' + ST[m.status], col - 6) }; });
         const h = 7 + linhas.reduce((a, l) => a + l.ls.length * 3.7, 0) + 2; if (y + h > H - M) nova();
         const c = PSIT[s2.k]; pdf.setFillColor(...cor(c[1])); pdf.roundedRect(cx, y, 3, h - 2, 1, 1, 'F');
-        pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(16, 52, 84); pdf.text('Apto ' + u + '  ·  ' + pv, cx + 5, y + 4.5);
+        pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(16, 52, 84); pdf.text('Apto ' + u + SEP + pv, cx + 5, y + 4.5);
         let yy = y + 9; pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.6); pdf.setTextColor(40, 50, 60);
         linhas.forEach(l => { pdf.text(l.ls, cx + 5, yy); yy += l.ls.length * 3.7; }); y += h + 2;
       }
@@ -309,7 +310,7 @@ function ficha(id, manter) {
         ${i.instrucao ? `<div class="ins">${textoBlocos(i.instrucao, p)}</div>` : ''}
         <div class="ci ${k}">${c ? `✓ Ciente: ${txtCientes(p, i.servico)}${podeCiente(p, i) ? ` <button type="button" class="btn sm ok" data-ci="${esc(i.servico)}">Estou ciente</button>` : ''}${edita() ? ` <button type="button" class="lnk" data-desf="${esc(i.servico)}">desfazer</button>` : ''}`
           : p.status === 'aprovada' ? `Falta a ciência da equipe${podeCiente(p, i) ? ` <button type="button" class="btn sm ${registraCiencia() ? 'ghost' : 'ok'}" data-ci="${esc(i.servico)}">${registraCiencia() ? 'Registrar que a equipe foi avisada' : 'Estou ciente'}</button>` : ''}` : '<span>A ciência é pedida depois da aprovação.</span>'}</div></div>`; }).join('')}
-    ${imgs.some(a => !/^image\//.test(a.tipo || '')) ? `<h4>Projetos</h4><div class="projs">${imgs.filter(a => !/^image\//.test(a.tipo || '')).map(a => `<button type="button" class="proj" data-abrir="${esc(a.caminho)}" data-nome="${esc(a.nome || '')}"><i>${ehPdf(a) ? 'PDF' : 'ARQ'}</i><span>${esc(a.nome || 'arquivo')}<small>${[tamTxt(a.tam), 'toque para abrir'].filter(Boolean).join(' · ')}</small></span><b>Abrir ›</b></button>`).join('')}</div>` : ''}
+    ${imgs.some(a => !/^image\//.test(a.tipo || '')) ? `<h4>Projetos</h4><div class="projs">${imgs.filter(a => !/^image\//.test(a.tipo || '')).map(a => `<button type="button" class="proj" data-abrir="${esc(a.caminho)}" data-nome="${esc(a.nome || '')}"><i>${ehPdf(a) ? 'PDF' : 'ARQ'}</i><span>${esc(a.nome || 'arquivo')}<small>${[tamTxt(a.tam), 'toque para abrir'].filter(Boolean).join(SEP)}</small></span><b>Abrir ›</b></button>`).join('')}</div>` : ''}
     ${imgs.some(a => /^image\//.test(a.tipo || '')) ? `<h4>Fotos e croquis</h4><div class="arqs">${imgs.filter(a => /^image\//.test(a.tipo || '')).map(a => `<span class="arq"><img data-zoom data-arq="${esc(a.caminho)}" alt="${esc(a.nome || 'imagem')}"></span>`).join('')}</div>` : ''}
     <p class="muted" style="margin:0">Alterada em ${fmtDH(p.atualizado_em)} por ${esc(nomeDe(p.atualizado_por))}</p></div>`,
     edita() ? `<span class="msg" id="dMsg"></span>${p.status !== 'cancelada' && p.status !== 'conferida' ? '<button class="btn ghost danger" id="dCanc" type="button">Cancelar</button>' : ''}${['solicitada', 'cancelada'].includes(p.status) ? '<button class="btn ghost danger" id="dDel" type="button">Excluir</button>' : ''}${p.status === 'cancelada' ? '<button class="btn ghost" id="dReat" type="button">Reativar</button>' : ''}${irmas(p).length ? `<button class="btn ghost" id="dUni" type="button">Unificar (${irmas(p).length})</button>` : ''}<button class="btn ghost" id="dDup" type="button">Duplicar</button><button class="btn ghost" id="dEd" type="button">Editar</button>${prox ? `<button class="btn ${prox[0] === 'aprovada' ? '' : 'ok'}" id="dProx" type="button">${prox[1]}</button>` : ''}` : '<span class="msg" id="dMsg"></span>');
@@ -344,7 +345,7 @@ function duplicar(id) {
     const uns = unidadesDe(pav).map(String);
     const jaTem = u => PERS.some(x => x.pavimento === pav && String(x.unidade) === u && x.status !== 'cancelada' && x.titulo.trim().toLowerCase() === p.titulo.trim().toLowerCase());
     $('ovlB').innerHTML = `<div style="display:grid;gap:12px">
-      <div class="alerta info" style="cursor:default"><span class="ic">⧉</span><span><b>#${p.numero} · ${esc(p.titulo)}</b><small>Apto ${esc(p.unidade)} · ${esc(p.pavimento)} · ${(p.itens || []).map(i => esc(i.servico)).join(', ')}${(p.arquivos || []).length ? ' · ' + p.arquivos.length + ' arquivo(s)' : ''}</small></span></div>
+      <div class="alerta info" style="cursor:default"><span class="ic">⧉</span><span><b>#${p.numero}${SEP}${esc(p.titulo)}</b><small>Apto ${esc(p.unidade)}${SEP}${esc(p.pavimento)}${SEP}${(p.itens || []).map(i => esc(i.servico)).join(', ')}${(p.arquivos || []).length ? SEP + p.arquivos.length + ' arquivo(s)' : ''}</small></span></div>
       <div class="fld"><span class="l">Pavimento</span><div class="opts">${CFG.pavimentos.map(x => { const n = [...sel].filter(s2 => s2.startsWith(x.nome + '|')).length; return `<button type="button" class="opt" data-pav="${esc(x.nome)}" aria-pressed="${pav === x.nome}">${esc(x.nome)}${n ? ' <b>(' + n + ')</b>' : ''}</button>`; }).join('')}</div></div>
       <div class="fld"><span class="l">Para quais apartamentos <span class="req">*</span></span>${uns.length ? `<div class="opts">${uns.map(u => { const orig = pav === p.pavimento && u === String(p.unidade), on = sel.has(k(pav, u));
           return `<button type="button" class="opt" data-un="${esc(u)}" aria-pressed="${on}" ${orig ? 'disabled style="opacity:.45" title="É o apartamento original"' : jaTem(u) ? 'title="Já tem uma modificação com este mesmo título"' : ''}>${esc(u)}${!orig && jaTem(u) ? ' ⚠' : ''}</button>`; }).join('')}</div>
@@ -413,7 +414,7 @@ function unificar(id) {
     const j = juntar(); if (!descMexida) descricao = j.descricao;
     $('ovlB').innerHTML = `<div style="display:grid;gap:12px">
       <div class="alerta info" style="cursor:default"><span class="ic">⧉</span><span><b>Juntar numa só modificação</b><small>Fica a #${p.numero}; as marcadas abaixo saem da lista. Cômodos, serviços, detalhes e arquivos são somados.</small></span></div>
-      <div class="fld"><span class="l">Juntar com a #${p.numero} (${esc(p.comodo || 'sem cômodo')})</span><div class="opts" style="flex-direction:column;align-items:stretch">${cand.map(x => `<button type="button" class="opt" data-j="${esc(x.id)}" aria-pressed="${sel.has(x.id)}" style="text-align:left">#${x.numero} · ${esc(x.comodo || 'sem cômodo')} · ${esc(x.titulo)}</button>`).join('')}</div></div>
+      <div class="fld"><span class="l">Juntar com a #${p.numero} (${esc(p.comodo || 'sem cômodo')})</span><div class="opts" style="flex-direction:column;align-items:stretch">${cand.map(x => `<button type="button" class="opt" data-j="${esc(x.id)}" aria-pressed="${sel.has(x.id)}" style="text-align:left">#${x.numero}${SEP}${esc(x.comodo || 'sem cômodo')}${SEP}${esc(x.titulo)}</button>`).join('')}</div></div>
       <div class="fld"><label for="jTit">O que muda <span class="req">*</span></label><input id="jTit" maxlength="140" value="${esc(titulo)}"></div>
       <div class="fld"><span class="l">Cômodos</span><p style="margin:0"><b>${esc(j.comodo || '—')}</b></p></div>
       <div class="fld"><span class="l">Serviços</span>${j.itens.map(i => `<div class="svc ${p.status === 'aprovada' ? (j.ciOk(i.servico) ? 'ok' : 'falta') : ''}" style="padding:8px 10px"><div class="h"><b>${esc(i.servico)}</b><span class="muted">equipe: ${esc(i.oficio || '—')}</span></div>${i.instrucao ? `<div class="ins">${textoBlocos(i.instrucao, { comodo: j.comodo, unidade: p.unidade })}</div>` : ''}${p.status === 'aprovada' ? `<div class="ci ${j.ciOk(i.servico) ? 'ok' : 'falta'}">${j.ciOk(i.servico) ? '✓ Ciência mantida' : 'Vai continuar faltando a ciência da equipe'}</div>` : ''}</div>`).join('')}</div>
@@ -469,7 +470,7 @@ function formPers(id, ini) {
         <input id="pComO" value="${esc(comOutro)}" placeholder="Outro cômodo (opcional)" style="margin-top:6px"></div>
       <div class="fld"><label for="pTit">O que muda <span class="req">*</span></label><input id="pTit" maxlength="140" value="${esc(f.titulo || '')}" placeholder="Ex.: Fechar uma das duas portas do banheiro"></div>
       <div class="fld"><label for="pDesc">Detalhes</label><textarea id="pDesc" placeholder="Medidas, posição, o que fica e o que sai">${esc(f.descricao || '')}</textarea></div>
-      <div class="fld"><label for="pSol">Pedido de (comprador / contrato)</label><input id="pSol" value="${esc(f.solicitante || '')}" placeholder="Ex.: Maria Souza · aditivo nº 12"></div>
+      <div class="fld"><label for="pSol">Pedido de (comprador / contrato)</label><input id="pSol" value="${esc(f.solicitante || '')}" placeholder="Ex.: Maria Souza${SEP}aditivo nº 12"></div>
       <div class="fld"><span class="l">Serviços afetados <span class="req">*</span> <span class="muted" style="text-transform:none;letter-spacing:0">(cada equipe recebe a instrução e confirma que está ciente)</span></span>
         <div class="itens">${f.itens.map((i, k) => `<div class="item">
           <select data-is="${k}" aria-label="Serviço"><option value="">Serviço…</option>${comAtual(ativos('servico'), i.servico).map(s => `<option ${s === i.servico ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
@@ -560,7 +561,7 @@ function fichaFrente(sv, pav) {
   const saem = [...new Set(impedDe(sv, pav).filter(i => i.tipo !== 'pendencia').map(i => i.unidade))].sort((a, b) => a.localeCompare(b, 'pt', { numeric: true }));
   const relibera = NOVO && (fora.length || mudou.length);
   const pedeJus = NOVO ? pend.length : fa.length;   // no banco novo, modificação sem ciência só tira aquele apartamento
-  openSheet(sv + ' · ' + pav, `<div style="display:grid;gap:12px">
+  openSheet(sv + SEP + pav, `<div style="display:grid;gap:12px">
     ${lib ? `<div class="alerta" style="background:var(--ok-soft);border-color:var(--ok)"><span class="ic" style="background:var(--ok)">✓</span><span><b>Frente liberada</b> em ${fmtDH(fr.liberada_em)} por ${esc(nomeDe(fr.liberada_por))}${fr.justificativa ? `<small>Justificativa: ${esc(fr.justificativa)}</small>` : ''}</span></div>`
       : fa.length ? `<div class="alerta"><span class="ic">!</span><span><b>Falta a ciência da equipe em ${nPers(fa.length)}.</b><small>Confirme com a equipe antes de liberar a frente.</small></span></div>` : ''}
     ${fora.length ? `<p style="margin:0"><b>Ficaram de fora desta liberação:</b> ${esc(lista([...new Set(fora.map(x => 'apto ' + x.unidade))]))}. Quando estiver tudo certo com eles, libere de novo.</p>` : ''}
@@ -572,7 +573,7 @@ function fichaFrente(sv, pav) {
     <h4 style="margin:0;font:700 1rem var(--f-disp)">Modificações neste trecho (${ps.length})</h4>
     ${ps.length ? ps.sort((a, b) => String(a.unidade).localeCompare(String(b.unidade), 'pt', { numeric: true })).map(p => { const i = (p.itens || []).find(x => x.servico === sv) || {}, c = ciencia(p, sv);
       const k = p.status === 'aprovada' ? (c ? 'ok' : 'falta') : '';
-      return `<button type="button" class="svc ${k}" data-p="${esc(p.id)}" style="text-align:left;background:none;color:inherit;width:100%"><span class="h"><b>Apto ${esc(p.unidade)} · ${esc(p.titulo)}</b><span class="st st-${p.status}">${ST[p.status]}</span></span>
+      return `<button type="button" class="svc ${k}" data-p="${esc(p.id)}" style="text-align:left;background:none;color:inherit;width:100%"><span class="h"><b>Apto ${esc(p.unidade)}${SEP}${esc(p.titulo)}</b><span class="st st-${p.status}">${ST[p.status]}</span></span>
         ${i.instrucao ? `<span class="ins">${esc(i.instrucao)}</span>` : ''}<span class="ci ${k}">${c ? '✓ Ciente: ' + txtCientes(p, sv) : p.status === 'aprovada' ? 'Falta a ciência da equipe (' + esc(i.oficio || '') + ')' : p.status === 'solicitada' ? 'Ainda não aprovada' : ''}</span></button>`; }).join('')
       : '<p class="muted" style="margin:0">Nenhuma modificação afeta este serviço neste pavimento.</p>'}
     ${edita() && (!lib || relibera) && pedeJus ? `<div class="fld"><label for="frJus">Liberar mesmo assim (justificativa)</label><textarea id="frJus" placeholder="Ex.: equipe avisada por telefone pelo mestre João"></textarea></div>` : ''}</div>`,
@@ -589,7 +590,7 @@ function fichaFrente(sv, pav) {
     if (pedeJus && !jus) { msg((pend.length ? 'Há pendência que trava este serviço.' : 'Falta a ciência da equipe.') + ' Para liberar mesmo assim, escreva a justificativa.'); $('frJus').focus(); return; }
     if ($('frPrev') && $('frPrev').value !== ((fr && fr.previsto) || '')) await sb.from('frentes').upsert({ obra: OBRA, servico: sv, pavimento: pav, previsto: $('frPrev').value || null }, { onConflict: 'obra,servico,pavimento' });
     const { error } = await sb.rpc('frente_liberar', { p_obra: OBRA, p_servico: sv, p_pavimento: pav, p_justificativa: jus || null });
-    if (error) { await recarregar(); msg(erroMsg(error)); return; } toast('Frente liberada: ' + sv + ' · ' + pav + '.'); await recarregar(); };
+    if (error) { await recarregar(); msg(erroMsg(error)); return; } toast('Frente liberada: ' + sv + SEP + pav + '.'); await recarregar(); };
   if ($('frDesf')) $('frDesf').onclick = async () => { if (!confirm('Desfazer a liberação desta frente?')) return;
     const { error } = await sb.from('frentes').update({ liberada_em: null, liberada_por: null, justificativa: null }).eq('id', fr.id); if (error) { msg('Não foi possível: ' + erroMsg(error)); return; } await recarregar(); };
 }
