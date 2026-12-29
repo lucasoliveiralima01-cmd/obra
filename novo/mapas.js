@@ -42,7 +42,7 @@ function montar(c) {
   <div class="toast" id="toast" hidden role="status"></div>`;
   cx = $('mapaCx'); ligar(); vigiar();
   // no celular a barra é do andar: Planta e 3D vão para dentro dos filtros
-  const v = cx.querySelector('.barra-mapa .conta'), cel = matchMedia('(max-width:760px)'), por = () => cel.matches ? $('filtros').prepend(v) : cx.querySelector('.filtro').before(v);
+  const v = c.vistas && cx.querySelector('.barra-mapa .conta'), cel = matchMedia('(max-width:760px)'), por = () => cel.matches ? $('filtros').prepend(v) : cx.querySelector('.filtro').before(v);
   if (v) { por(); cel.addEventListener('change', por); }
 }
 

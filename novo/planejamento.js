@@ -28,10 +28,9 @@ const enge = () => M.edita(), marca = () => M.edita() || EU.perfil === 'producao
 let chegou; const espera = new Promise(ok => { chegou = ok; });
 window.PLAN_NOVA = { aviso: (t, ms, acao) => acao ? Casca.aviso(Material.limpo(String(t)), { desfazer: acao[1] }) : aviso(t, ms), perguntar: Material.perguntar, render: () => render(), carregou: () => { COPIA = ''; return extras(); }, copia: lerCopia, pronta: m => { M = m; chegou(m); return Casca.pronta; } };
 Promise.all([espera, Casca.pronta]).then(async ([m, c]) => { if (!c || !m) return; EU = c; sb = c.sb; OBRA = c.obra.id;
-  DIA = M.hoje(); SI = S.segunda(DIA); SR = S.somaDias(SI, 7); tabMotor = M.TAB;
-  await extras(); pronto = true; desenhar(); sincronizar();
-  // sem sinal fraco não chega o aviso de "voltou": enquanto houver o que enviar, tenta de novo
-  addEventListener('online', voltou); addEventListener('offline', () => render()); document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); }); setInterval(sincronizar, 20000);
+  DIA = M.hoje(); if (/^\d{4}-\d\d-\d\d$/.test(q0.get('dia')) && q0.get('dia') < DIA) DIA = q0.get('dia'); SI = S.segunda(M.hoje()); SR = S.somaDias(SI, 7); tabMotor = M.TAB;
+  await extras(); pronto = true; desenhar();
+  addEventListener('online', voltou); addEventListener('offline', () => render());
   for (const t of ['plan_dia', 'plan_lista']) try { sb.channel('novo-' + t + '-' + OBRA).on('postgres_changes', { event: '*', schema: 'public', table: t, filter: 'obra=eq.' + OBRA }, () => { clearTimeout(extras.t); extras.t = setTimeout(() => AppObra.quandoVisivel(async () => { await extras(); render(); }), 600); }).subscribe(); } catch (e) {}
 }).catch(e => { console.error(e); $('main').innerHTML = `<div class="vazio"><h2>Não foi possível abrir o planejamento</h2><p>${esc(e.message || e)}</p><button class="bt principal" type="button" onclick="location.reload()">Tentar de novo</button></div>`; });
 // as marcas do dia e a lista da reunião das últimas semanas (o motor chama de novo sempre que recarrega)
@@ -41,47 +40,20 @@ async function extras() { if (!sb) return; const de = S.somaDias(S.segunda(M.hoj
   if (!e && !COPIA) guardarCopia(); }
 
 /* ---------------- sem sinal: a última lista e as marcas que faltam enviar ---------------- */
-const semRede = e => !navigator.onLine || /fetch|network|load failed|demorou/i.test(String((e && e.message) || e));
-const comPrazo = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(Error('demorou demais')), ms))]);
+const { semRede, DITO, ler: lerFila, gravar: gravarFila, enviar: sincronizar } = Marcas;   // a fila e o envio: marcas.js
 // a última lista desta pessoa nesta obra fica junto das cópias de arquivos (nuvem.js apaga ao sair)
 const lugarCopia = (nv, obra) => location.origin + '/__planejamento/' + encodeURIComponent(nv.usuario.email.toLowerCase() + '/' + obra);
 async function guardarCopia() { try { const d = JSON.stringify({ em: new Date().toISOString(), motor: M.copia, MARCAS, LISTA }); await (await caches.open('obra-arquivos')).put(lugarCopia(EU.nv, OBRA), new Response(d)); } catch (e) { console.warn('cópia', e); } }
 async function lerCopia(nv) { try { const r = await (await caches.open('obra-arquivos')).match(lugarCopia(nv, nv.obraId)); if (!r) return null; const c = await r.json(); COPIA = c.em; MARCAS = c.MARCAS; LISTA = c.LISTA; return c.motor; } catch (e) { console.warn('cópia', e); return null; } }
 async function voltou() { await sincronizar(); await M.recarregar(); }
 
-// A fila guarda uma marca por serviço e dia, com a obra e a pessoa. É a última que vale, então mandar duas vezes não repete nada.
-const FILA = 'plan-fila', eu = () => EU.nv.usuario.email.toLowerCase(), chaveFila = (c, dia) => [eu(), OBRA, c, dia].join('|');
-const lerFila = () => { try { return JSON.parse(localStorage.getItem(FILA)) || {}; } catch (e) { return {}; } };
-const gravarFila = f => { try { localStorage.setItem(FILA, JSON.stringify(f)); return true; } catch (e) { return false; } };
-const minhaFila = () => Object.values(lerFila()).filter(o => o.por === eu() && o.obra === OBRA);
+const eu = () => EU.nv.usuario.email.toLowerCase(), chaveFila = (c, dia) => [eu(), OBRA, c, dia].join('|'), minhaFila = () => Marcas.minhas(OBRA);
+document.addEventListener('marcas', ev => { const l = ev.detail.filter(x => x.o.obra === OBRA); for (const { o, linha } of l) MARCAS = MARCAS.filter(m => !(m.chave === o.row.chave && m.dia === o.row.dia)).concat(linha || []); if (l.length && COPIA === '') guardarCopia(); render(); });
 // o que veio do banco com o que ainda está neste aparelho por cima
 function marcas() { const f = minhaFila(); if (!f.length) return MARCAS;
   const m = new Map(MARCAS.map(x => [x.chave + '|' + x.dia, x]));
   for (const o of f) { const k = o.row.chave + '|' + o.row.dia, ja = m.get(k), igual = ja && ja.estado === o.row.estado && (ja.motivo || '') === (o.row.motivo || ''); if (o.apagar) m.delete(k); else m.set(k, Object.assign({}, ja, o.row, { confirmado: o.row.estado === 'terminou' && (enge() || !!(igual && ja.confirmado)), por: igual ? ja.por : o.por, em: igual ? ja.em : o.em })); }
   return [...m.values()]; }
-let envio = null;   // um envio por vez; quem marca durante um envio espera o mesmo
-const sincronizar = () => envio = envio || enviar().finally(() => { envio = null; });
-async function enviar() {
-  if (!navigator.onLine || !minhaFila().some(o => !o.erro)) return; let mudou = false;
-  const tudo = async () => { const { data } = await comPrazo(sb.auth.getSession(), 15000); if (!data.session || data.session.user.email.toLowerCase() !== eu()) return;   // outra pessoa entrou por outra aba
-    for (const feito = new Set(); ;) { const o = minhaFila().find(x => !x.erro && !feito.has(x.k + x.seq)); if (!o) break; feito.add(o.k + o.seq); let erro = '';
-      try { const r = await comPrazo(o.apagar ? enviarApagar(o) : enviarMarca(o), 20000); MARCAS = MARCAS.filter(m => !(m.chave === o.row.chave && m.dia === o.row.dia)).concat(r || []); mudou = true; }
-      catch (e) { if (semRede(e)) { const f = lerFila(); if (f[o.k]) { f[o.k].tentou = true; gravarFila(f); } break; } erro = M.erroMsg(e); mudou = true; }
-      const f = lerFila(); if (f[o.k] && f[o.k].seq === o.seq) { if (erro) f[o.k].erro = erro; else delete f[o.k]; gravarFila(f); } } };   // marcada de novo durante o envio: a mais nova continua na fila
-  try { if (navigator.locks) await navigator.locks.request('plan-envio', { ifAvailable: true }, l => l && tudo()); else await tudo(); } catch (e) { console.warn('envio', e); }
-  if (mudou && COPIA === '') guardarCopia(); render();
-}
-const linhaNoBanco = async o => { const { data, error } = await sb.from('plan_dia').select('*').eq('obra', o.obra).eq('chave', o.row.chave).eq('dia', o.row.dia).maybeSingle(); if (error) throw error; return data; };
-async function enviarMarca(o) {
-  // ficou esperando: se outra pessoa marcou diferente depois, quem decide é quem está olhando
-  if (o.tentou && !o.forcar) { const at = await linhaNoBanco(o); if (at && at.por !== o.por && Date.parse(at.em) > Date.parse(o.em) && (at.estado !== o.row.estado || (at.motivo || '') !== (o.row.motivo || ''))) throw Error(M.nomeDe(at.por) + ' marcou "' + DITO[at.estado] + '" depois de você.'); }
-  const { data, error } = await sb.from('plan_dia').upsert(Object.assign({ em: o.em }, o.row), { onConflict: 'obra,semana,chave,dia' }).select(); if (error) throw error;
-  return data[0] || await linhaNoBanco(o);
-}
-async function enviarApagar(o) {
-  const { data, error } = await sb.from('plan_dia').delete().eq('obra', o.obra).eq('chave', o.row.chave).eq('dia', o.row.dia).select('id'); if (error) throw error;
-  if (!data.length && await linhaNoBanco(o)) throw Error('Não dá mais para desfazer. Peça à Engenharia.'); return null;
-}
 
 /* ---------------- abas ---------------- */
 const abas = () => [['hoje', 'Hoje'], ['semana', 'Semana'], ...(marca() ? [['reuniao', 'Reunião de sexta']] : []), ['mp', 'Médio prazo'], ['frentes', 'Frentes']];
@@ -170,7 +142,7 @@ async function guardarMarca(i, dia, mud) {
 const soltar = k => { const f = lerFila(); delete f[k]; gravarFila(f); };
 const gravarMarca = (i, dia, estado, mais) => guardarMarca(i, dia, { row: Object.assign({ estado, motivo: null, obs: null }, mais) });
 const desfazerMarca = (i, dia, antes) => antes ? gravarMarca(i, dia, antes.estado, { motivo: antes.motivo, obs: antes.obs, confirmado: antes.confirmado }) : guardarMarca(i, dia, { apagar: true, row: {} });
-const DITO = { andou: 'Feito', terminou: 'Terminado', parou: 'Não feito' }, GUARDADO = 'Guardado neste aparelho, vai quando o sinal voltar.';
+const GUARDADO = 'Guardado neste aparelho, vai quando o sinal voltar.';
 async function marcar(i, dia, estado, mais) { const r = await gravarMarca(i, dia, estado, mais); if (!r) return false;
   Casca.aviso(r.fila ? DITO[estado] + '. ' + GUARDADO : estado === 'terminou' && !enge() ? 'Marcado que terminou. A Engenharia confirma.' : DITO[estado] + '. Salvo.', { desfazer: () => desfazerMarca(i, dia, r.antes) });
   if (estado === 'terminou' && enge() && !r.fila) await oferecerConcluir(i); return true; }
@@ -343,20 +315,23 @@ const obraNome = () => EU.obra.nome, sabado = its => its.some(i => (i.dias || []
 // Mede o texto para escolher a letra: a grande se couber em 2 meias folhas; senão vai diminuindo até 8 pt (2,8 mm)
 const FOLGA = 1.06, tela = document.createElement('canvas').getContext('2d'), pt = .3528;
 const larg = (t, corpo, titulo) => { tela.font = `${titulo ? 700 : 400} ${corpo * 10}px ${titulo ? '"Titillium Web"' : '"Source Sans 3"'}, "Segoe UI", Arial, sans-serif`; return tela.measureText(t).width / 10 * pt * FOLGA; };
-const linhasDe = (t, mm, corpo, titulo) => { let n = 1, x = 0; const sp = larg(' ', corpo, titulo); for (const w of t.split(' ')) { const l = larg(w, corpo, titulo); if (x && x + l > mm) { n++; x = 0; } n += Math.max(0, Math.ceil(l / mm) - 1); x += l + sp; } return n; };
-function montarFolha(si, corpo, alto, inteiras) {
+const linhasDe = (t, mm, corpo, titulo, x0) => { let n = 1, x = x0 || 0; const sp = larg(' ', corpo, titulo); for (const w of t.split(' ')) { const l = larg(w, corpo, titulo); if (x && x + l > mm) { n++; x = 0; } n += Math.max(0, Math.ceil(l / mm) - 1); x += l + sp; } return n; };
+// abrevia a palavra mais comprida até caber ("Impermeab. das sacadas"); em último caso corta o fim
+function abrevia(t, max, linhas) { const ps = t.split(' ');
+  while (linhas(ps.join(' ')) > max) { const k = ps.reduce((m, p, i) => /[.…]$/.test(p) || p.length < 8 || (m >= 0 && ps[m].length >= p.length) ? m : i, -1);
+    if (k >= 0) ps[k] = ps[k].slice(0, 6).replace(/[aeiouáéíóúâêôãõ]+$/i, '') + '.'; else if (ps.length > 1) { ps.pop(); ps[ps.length - 1] = ps[ps.length - 1].replace(/…$/, '') + '…'; } else break; }
+  return ps.join(' '); }
+function montarFolha(si, corpo, alto, inteiras, max) {
   const its = itensDa(si).filter(i => (i.dias || []).length), n = sabado(its) ? 6 : 5, ld = 156 / n, folhas = []; let livre = 0;
   const alguns = (l, um) => { const c = um ? 1 : 3; return l.length > c + 1 ? l.slice(0, c).join(', ') + ' e mais ' + (l.length - c) : l.join(', '); };
-  // o traço cinza são os dias do serviço; o texto que não cabe nele segue pelos dias vazios ao lado (de lo até hi)
-  const barra = (i, lo, hi) => { const t = trecho(i), ds = i.dias.slice().sort(), a = ds[0], b = ds[ds.length - 1], um = a === b, un = alguns([...new Set(t.mods.map(m => m.unidade))], um), nb = alguns([...new Set(t.bloq.map(x => x.unidade || curto(x.pav)))], um);
-    const p = andares(t.pavs), tx = nomeServ(i, t.pavs) + (ds.length < b - a + 1 ? ' (' + ds.map(k => DIAS[k].toLowerCase()).join(', ') + ')' : ''), tag = [un, nb].reduce((s, x) => s + (x ? larg(x, corpo, false) * 1.08 + 4 : 0), 0);
-    const cabe = (c0, c1) => (c1 - c0 + 1) * ld - 4.6 - (p ? larg(p, corpo + 1, true) + 1.5 : 0) - tag, uma = larg(tx, corpo); let c0 = a, c1 = b;
-    while (cabe(c0, c1) < uma && (c1 < hi || c0 > lo)) if (c1 < hi) c1++; else c0--;
-    let mm = cabe(c0, c1), baixo = false; const w = c1 - c0 + 1, pc = x => (x / w * 100).toFixed(2) + '%', fundo = c0 === a && c1 === b ? '' : `;background:linear-gradient(90deg,transparent ${pc(a - c0)},#e6e6e6 0 ${pc(b - c0 + 1)},transparent 0)`; if (tag && mm < 16) { baixo = true; mm += tag; }   // quadro estreito: os apartamentos vão para a linha de baixo
-    const tags = (nb ? `<em>${esc(nb)}</em>` : '') + (un ? `<i>${esc(un)}</i>` : '');
-    return { mm: linhasDe(tx, mm, corpo) * corpo * pt * 1.02 + (baixo ? corpo * pt * 1.3 : 0) + (tag && !baixo ? .7 : .5), c1, html: r => `<div class="s${c0 < a && c1 === b ? ' esq' : ''}" style="grid-column:${c0 + 1}/span ${w};grid-row:${r}${fundo}">${p ? `<b>${esc(p)}</b>` : ''}<span>${esc(tx)}${baixo ? `<br>${tags}` : ''}</span>${baixo ? '' : tags}</div>` }; };
+  // o andar e o nome ficam dentro da faixa cinza, que são os dias do serviço; sem espaço, o nome quebra ou abrevia, o andar nunca
+  const barra = i => { const t = trecho(i), ds = i.dias.slice().sort(), a = ds[0], b = ds[ds.length - 1], um = a === b, un = alguns([...new Set(t.mods.map(m => m.unidade))], um), nb = alguns([...new Set(t.bloq.map(x => x.unidade || curto(x.pav)))], um);
+    const p = andares(t.pavs), x0 = p ? larg(p, corpo + 1, true) + 1.5 : 0, dd = ds.length < b - a + 1 ? ' (' + ds.map(k => DIAS[k].toLowerCase()).join(', ') + ')' : '', tag = [un, nb].reduce((s, x) => s + (x ? larg(x, corpo, false) * 1.08 + 4 : 0), 0);
+    let mm = (b - a + 1) * ld - 4.6 - tag, baixo = false; if (tag && mm - x0 < 22) { baixo = true; mm += tag; }   // faixa estreita: os apartamentos vão para a linha de baixo
+    const linhas = x => linhasDe(x + dd, mm, corpo, false, x0), tx = abrevia(nomeServ(i, t.pavs), max, linhas), tags = (nb ? `<em>${esc(nb)}</em>` : '') + (un ? `<i>${esc(un)}</i>` : '');
+    return { mm: linhas(tx) * corpo * pt * 1.02 + (baixo ? corpo * pt * 1.3 : 0) + (tag && !baixo ? .7 : .5), html: r => `<div class="s" style="grid-column:${a + 1}/span ${b - a + 1};grid-row:${r}"><span>${p ? `<b>${esc(p)}</b> ` : ''}${esc(tx + dd)}${baixo ? `<br>${tags}` : ''}</span>${baixo ? '' : tags}</div>` }; };
   for (const [e, l] of porEquipe(its)) {
-    let rs = S.raias(l).map(r => { let lo = 0; const bs = r.map((i, k) => { const x = barra(i, lo, r[k + 1] ? Math.min(...r[k + 1].dias) - 1 : n - 1); lo = x.c1 + 1; return x; }); return { mm: Math.max(...bs.map(b => b.mm)) + .35, bs }; }), cont = false;
+    let rs = S.raias(l).map(r => { const bs = r.map(barra); return { mm: Math.max(...bs.map(b => b.mm)) + .35, bs }; }), cont = false;
     const nome = c => linhasDe(eqTxt(e) + (c ? ' (continua)' : ''), 34, corpo, true) * corpo * pt * 1.05 + 1, alt = (x, c) => Math.max(nome(c), x.reduce((s, r) => s + r.mm, .55));
     while (rs.length) { let k = rs.length; while (k && alt(rs.slice(0, k), cont) > livre) k--;
       if (!k || (inteiras && k < rs.length && alt(rs, cont) <= alto && folhas.length)) { if (livre === alto) k = 1; else { folhas.push([]); livre = alto; continue; } }
@@ -365,7 +340,7 @@ function montarFolha(si, corpo, alto, inteiras) {
 }
 async function folhaSemana(si) {
   if (document.fonts) await Promise.all(['700 12px "Titillium Web"', '400 12px "Source Sans 3"', '700 12px "Source Sans 3"'].map(f => document.fonts.load(f).catch(() => {})));
-  const escolhe = (alto, max) => { let r; for (const c of [10.5, 9.4, 8.6, 8]) for (const junta of [true, false]) { r = montarFolha(si, c, alto, junta); if (r.folhas.length <= max) return r; } return r; };
+  const escolhe = (alto, max) => { let r; for (const lin of [9, 2, 1]) for (const c of [10.5, 9.4, 8.6, 8]) for (const junta of [true, false]) { r = montarFolha(si, c, alto, junta, lin); if (r.folhas.length <= max) return r; } return montarFolha(si, 8, alto, false, 2); };
   let r = escolhe(125, 2), meia = true;
   if (r.folhas.length > 2) { const a4 = escolhe(272, 1), v = await qualFolha(r.folhas.length, a4.folhas.length); if (!v) return; if (v === 'a4') { r = a4; meia = false; } }
   const nf = r.folhas.length, um = (f, k) => `<div class="fsem${meia ? '' : ' a4'}" style="--n:${r.n};--corpo:${r.corpo}pt"><header><h1>Semana de ${semanaTxt(si)}</h1><p>${esc(obraNome())}${nf > 1 ? ', folha ' + (k + 1) + ' de ' + nf : ''}</p></header><div class="g cb"><span></span>${Array.from({ length: r.n }, (_, d) => `<b>${DIAS[d]} ${+S.somaDias(si, d).slice(8)}</b>`).join('')}</div>

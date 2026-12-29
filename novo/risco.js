@@ -57,6 +57,8 @@ function topo() {
 /* ---------------- ficha da área ---------------- */
 function ficha(d, s) {
   if (s.k !== 'a') return; const a = M.areaById(s.id); if (!a) return;
+  // quem só olha não vê botão que não funciona
+  if (!edita()) { const x = d.querySelector('.acts'); if (x) { if (x.previousElementSibling && x.previousElementSibling.matches('p.muted')) x.previousElementSibling.remove(); x.remove(); } }
   let ac = d.querySelector('.acts'); if (!ac) { ac = D.createElement('div'); ac.className = 'acts'; d.append(ac); }
   const bt = (t, ic, f, c) => { const b = D.createElement('button'); b.type = 'button'; b.className = 'btn sm ' + (c || ''); b.innerHTML = icone(ic, 'p') + esc(t); b.onclick = f; return b; };
   // o mais usado primeiro; copiar, centralizar e excluir ficam juntos embaixo

@@ -19,6 +19,8 @@ jobs:
         run: npm install --no-save --no-package-lock playwright && npx playwright install --with-deps chromium
       - name: Testes de tela (site de teste, sem banco)
         run: testes/montar-teste.sh && node testes/painel2-ui.js && node testes/nuvem2-ui.js && node testes/medir-ui.js && node testes/sinal-ui.js && node testes/versao-ui.js
+      - name: As-built na versão nova (os mesmos testes) e a mesma prancha nas duas
+        run: sudo apt-get install -y poppler-utils >/dev/null && for t in painel2 nuvem2 medir sinal versao; do node -r ./testes/ab2-nova.js testes/$t-ui.js || exit 1; done && node testes/prancha-igual-ui.js
   # à parte, ao mesmo tempo que os outros: todas as páginas com cada cargo e os casos de perda de dados, com um banco de verdade
   # criado na hora (testes/lab, só dados inventados; não usa nenhum segredo)
   telas:
@@ -42,4 +44,7 @@ jobs:
         run: node testes/perda-ui.js && node testes/pendencias-nova-ui.js
       - name: Cargo Produção, Administração e Ver como
         if: always() && matrix.parte == 3
-        run: node testes/cargos-ui.js
+        run: node testes/cargos-ui.js && node testes/conferencia-ui.js
+      - name: Os três mapas nas duas versões
+        if: always() && matrix.parte == 2
+        run: node testes/mapas-ui.js

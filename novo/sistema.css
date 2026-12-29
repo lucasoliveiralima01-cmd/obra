@@ -283,3 +283,7 @@ dialog.tutorial::backdrop{background:none}
   .folha-papel{break-after:page} .folha-papel:last-child{break-after:auto}
   .lado,.cel-topo,.baixo,.acoes-baixo,.acoes-cel,.topo .acoes,.volta{display:none!important}
 }
+/* "Vendo como": a faixa tem 52 px e fica presa no alto; o resto gruda embaixo dela */
+body:has(#verComo) .cel-topo,body:has(#verComo) .lado{top:52px}
+body:has(#verComo) .lado{height:calc(100vh - 52px)}
+body.mapa:has(#verComo) .miolo{height:calc(100dvh - 52px)}

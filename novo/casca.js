@@ -170,8 +170,11 @@ async function sair() { if (await largar('Sair assim mesmo')) NV.sair(); }
 async function sinal() {
   if (!semEl || !NV) return; const fora = !navigator.onLine, n = NV.naoEnviadas ? await NV.naoEnviadas() : 0;
   semEl.hidden = !fora && !n; if (semEl.hidden) return;
+  const m = window.Marcas ? Marcas.minhas() : [], pede = m.filter(o => o.erro), so = m.length === n;
+  // a marca recusada espera a pessoa: o aviso leva à obra e ao dia dela
+  if (pede.length && !fora) { semEl.innerHTML = icone('alerta', 'p') + `<span>${pede.length === 1 ? 'Um serviço do dia precisa' : pede.length + ' serviços do dia precisam'} da sua resposta. <a href="${esc(link('planejamento.html?obra=' + encodeURIComponent(pede[0].obra) + '&aba=hoje&dia=' + pede[0].row.dia))}">Abrir Serviços do dia</a></span>`; return; }
   const reg = n === 1 ? '1 registro' : n + ' registros';
-  semEl.innerHTML = icone(fora ? 'alerta' : 'enviar', 'p') + `<span>${fora ? 'Sem sinal.' + (n ? ` ${reg} neste aparelho, ${n === 1 ? 'vai' : 'vão'} sozinho${n === 1 ? '' : 's'} quando o sinal voltar.` : '') : `${reg} esperando para ir. ${FERRAMENTA === 'pendencias' ? 'Enviando…' : 'Abra Pendências para enviar.'}`}</span>`;
+  semEl.innerHTML = icone(fora ? 'alerta' : 'enviar', 'p') + `<span>${fora ? 'Sem sinal.' + (n ? ` ${reg} neste aparelho, ${n === 1 ? 'vai' : 'vão'} sozinho${n === 1 ? '' : 's'} quando o sinal voltar.` : '') : `${reg} esperando para ir. ${so || FERRAMENTA === 'pendencias' ? 'Enviando…' : 'Abra Pendências para enviar.'}`}</span>`;
 }
 
 /* ---------------- apartamentos modificados ---------------- */
@@ -278,6 +281,7 @@ const pronta = (async () => {
   EU.falhou = !l; EU.obras = l || []; EU.obra = EU.obras.find(o => o.id === OBRA) || (OBRA && !l ? { id: OBRA, nome: OBRA } : null); EU.obrasRede = rede;
   montar(); if (OBRA && EU.obra) { por('obra-ultima', OBRA); topo({ titulo: (MENU.find(f => f && f[0] === atual) || {})[2] || 'Início' }); }
   if (OBRA && !EU.obra) { quadro.querySelectorAll('.topo,.baixo').forEach(x => x.hidden = true); pagina.innerHTML = `<div class="vazio"><h2>Obra não encontrada</h2><p>Ela não existe mais ou não está liberada para você.</p><a class="bt principal" href="${link('index.html?obras=1')}">Ver as obras</a></div>`; return new Promise(() => {}); }
+  if (!window.Marcas) { const m = el('script'); m.src = 'marcas.js'; m.onload = sinal; D.head.append(m); }   // manda de qualquer página as marcas do serviço do dia que esperavam sinal
   sinal(); addEventListener('online', sinal); addEventListener('offline', sinal); D.addEventListener('visibilitychange', () => { if (!D.hidden) sinal(); });
   setTimeout(primeiraVisita, 0); return EU;
 })();

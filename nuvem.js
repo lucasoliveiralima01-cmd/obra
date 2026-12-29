@@ -633,8 +633,10 @@
   }
 
   const ate = (ms, pr) => Promise.race([pr, new Promise(ok => setTimeout(ok, ms))]).catch(e => { console.warn('sair', e); });
-  // Pendências registradas por esta pessoa que ainda estão só neste aparelho (a fila fica no navegador)
-  const naoEnviadas = () => new Promise(ok => {
+  // Pendências e serviços do dia marcados por esta pessoa que ainda estão só neste aparelho (as filas ficam no navegador)
+  const marcasNaoEnviadas = () => { try { return Object.values(JSON.parse(localStorage.getItem('plan-fila')) || {}).filter(o => o.por === String((usuario && usuario.email) || '').toLowerCase()).length; } catch (e) { return 0; } };
+  const naoEnviadas = async () => marcasNaoEnviadas() + await pendNaoEnviadas();
+  const pendNaoEnviadas = () => new Promise(ok => {
     const eu = String((usuario && usuario.email) || '').toLowerCase(), q = indexedDB.open('pendencias_obra');
     q.onupgradeneeded = () => q.transaction.abort(); q.onerror = () => ok(0);   // nunca usou Pendências aqui
     q.onsuccess = () => { const d = q.result, g = d.transaction('fila').objectStore('fila').getAll(); g.onerror = () => ok(0);
