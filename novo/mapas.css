@@ -216,3 +216,6 @@ table.prev{border-collapse:collapse;width:100%}table.prev th,table.prev td{borde
 @media (max-width:1100px){.enc-dois{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:760px){#encerrar{padding:16px 16px calc(100px + env(safe-area-inset-bottom))}.enc-nums{display:grid;grid-template-columns:1fr 1fr;gap:14px}.enc-nums dd{font-size:25px}.enc-l{flex-wrap:wrap}.enc-l .bt{width:100%}}
 #encerrar tbody th{border-bottom:1px solid var(--linha);color:var(--tinta)}
+.previa .arquivo{width:186mm;padding:12mm;box-sizing:content-box}
+/* ficha aberta: os avisos gerais saem da frente */
+.com-ficha #avCard,.com-ficha #pendCard{display:none}

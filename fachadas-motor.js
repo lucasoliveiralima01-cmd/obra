@@ -742,6 +742,7 @@ function renderDetail() {
   if ($('aRed')) $('aRed').onclick = () => { if (S.fid !== a.fachada) irPara(a); iniciarDesenho({ camada: a.camada, data: a.data }, a.id); };
   if ($('aDel')) $('aDel').onclick = () => confirmSheet('Excluir esta aplicação?', `${c.nome} de ${fmtD(a.data)} (${f1(areaDe(a))} m²) sai do mapa.`, 'Excluir', async () => {
     if (await apagar('aplicacoes/' + a.id)) { S.apl = S.apl.filter(x => x.id !== a.id); S.sel = null; mudou(); depoisDados(); toast('Aplicação excluída.'); } });
+  if (window.MAPA_FICHA) MAPA_FICHA(box, { k: 'a', id: a.id });
 }
 function renderLista() {
   const f = fachAtual(); const L = $('aplList');
@@ -1062,7 +1063,16 @@ $('bPng').onclick = exportarPng; $('bCsv').onclick = exportarCsv;
 $('hQueb').onclick = () => { const q = quebras().find(x => x.B.data <= S.ref); if (q) irPara(q.B); $('avCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
 
 // a página nova (novo/fachadas.js) usa estas partes para o relatório final; a clássica não usa
-window.Mapa = { S, IMG, esc, toast, openSheet, closeSheet, camsOrd, camById, areaDe, areaUniao, quebras, visiveis, estado, libera, curaApl, desenhar, carregarImg, irPara, quem, fmtD, fachAtual, gravar, aplById };
+// a fachada inteira na cor das camadas, para o papel; devolve a tela como estava
+function imagemPapel(f, ref) {
+  const k = Math.min(2, 2200 / Math.max(f.W, f.H)), g = Math.max(1, Math.round(f.W * k) / 1100), ml = Math.round(130 * g), W = Math.round(f.W * k) + ml + 20, H = Math.round(f.H * k) + 40;
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), s = k / f.px, a = [S.fid, S.sel, S.modo, S.ref, S.niv, CORES];
+  S.fid = f.id; S.sel = null; S.modo = 'sit'; S.ref = ref; S.niv = true; CORES = 'camada'; FS = g; mudou();
+  try { desenhar(x, W, H, 1, { s, cu: f.u0 + (W / 2 - ml) / s, cz: f.z1 - (H / 2 - 20) / s }, false); } finally { FS = 1; [S.fid, S.sel, S.modo, S.ref, S.niv, CORES] = a; mudou(); req(); }
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'destination-over'; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+  return c.toDataURL('image/jpeg', .9);
+}
+window.Mapa = { imagemPapel, mudou, depoisDados, corCam, curaDe, S, IMG, esc, toast, openSheet, closeSheet, camsOrd, camById, areaDe, areaUniao, quebras, visiveis, estado, libera, curaApl, desenhar, carregarImg, irPara, quem, fmtD, fachAtual, gravar, aplById };
 
 (async function boot() {
   setLoading(true, 'Abrindo o painel', 'Conectando aos dados…', 0.05);
