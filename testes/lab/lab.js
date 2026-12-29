@@ -1,7 +1,7 @@
 /* Laboratório: o site com um Supabase de mentira no próprio computador (Postgres + PostgREST de verdade, com as regras do banco.sql;
    login, arquivos e funções são imitados aqui). Só dados inventados (semente.sql); a senha de todos é "teste".
    Uso: node testes/lab/lab.js <n 1..9> [pasta do site]   sobe http://localhost:44<n>0 com um banco novo, apagado ao desligar (Ctrl+C).
-   LAB_GUARDAR=1 não apaga o banco; LAB_BD=<nome> reabre um que ficou. Precisa do Postgres instalado; o PostgREST vem do postgrest.sh */
+   LAB_GRANDE=1 traz também uma obra do tamanho da real (semente-grande.sql). LAB_GUARDAR=1 não apaga o banco; LAB_BD=<nome> reabre um que ficou. Precisa do Postgres instalado; o PostgREST vem do postgrest.sh */
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { execFileSync, spawn } = require('child_process');
 const n = +process.argv[2], SITE = path.resolve(process.argv[3] || path.join(__dirname, '../..'));
 if (!(n >= 1 && n <= 9)) throw Error('n de 1 a 9');
@@ -16,7 +16,7 @@ if (!VELHO) {
   sql(fs.readFileSync(SITE + '/banco-instalacao.sql', 'utf8').replace(/^create extension if not exists (pg_net|pg_cron);/gm, ''));
   no('psql', ['-X', '-q', '-1', '-v', 'ON_ERROR_STOP=1', '-d', BD], fs.readFileSync(SITE + '/banco.sql', 'utf8'));
   sql("do $$ begin create role authenticator login noinherit password 'lab'; exception when duplicate_object or unique_violation then null; end $$; grant anon, authenticated, service_role to authenticator;");
-  sql(fs.readFileSync(path.join(__dirname, 'semente.sql'), 'utf8'));
+  for (const f of ['semente.sql', ...(process.env.LAB_GRANDE ? ['semente-grande.sql'] : [])]) sql(fs.readFileSync(path.join(__dirname, f), 'utf8'));
 }
 fs.mkdirSync(ARQ, { recursive: true });
 const pg = spawn(PGRST, [], { env: { ...process.env, PGRST_DB_URI: `postgres://authenticator:lab@localhost:5432/${BD}`, PGRST_DB_SCHEMAS: 'public,storage', PGRST_DB_ANON_ROLE: 'anon', PGRST_JWT_SECRET: SEG, PGRST_SERVER_PORT: String(PG), PGRST_DB_MAX_ROWS: '1000', PGRST_DB_POOL: '6', PGRST_LOG_LEVEL: 'error' }, stdio: process.env.LAB_LOG ? 'inherit' : 'ignore' });
