@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><script src="versao.js"></script><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Mapa de Concretagem</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icone-apple.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Obra"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="icones/concretagem.svg" type="image/svg+xml">
@@ -2455,7 +2455,7 @@ async function exportHTML(){
     const json=JSON.stringify(snap).replace(/</g,'\\u003c');
     const S1='<scr'+'ipt data-snap>', S2='</scr'+'ipt>';
     const html='<!doctype html>\n<html lang="pt-BR"><head><meta charset="utf-8">
-<script src="versao.js"></script><meta name="viewport" content="width=device-width,initial-scale=1">\n'+PAGE0.h+'\n</head><body>\n'+PAGE0.b+'\n'+S1+'window.SNAPSHOT='+json+';'+S2+'\n'+PAGE0.s+'\n</body></html>';
+<meta name="viewport" content="width=device-width,initial-scale=1">\n'+PAGE0.h+'\n</head><body>\n'+PAGE0.b+'\n'+S1+'window.SNAPSHOT='+json+';'+S2+'\n'+PAGE0.s+'\n</body></html>';
     const nome=(S.cfg.obra?S.cfg.obra.replace(/[^\w\u00C0-\u017F]+/g,'_').slice(0,40)+'_':'')+'Mapa_concretagem_'+today().replace(/-/g,'_')+'.html';
     await Store.saveFile(nome,new Blob([html],{type:'text/html'}),'text/html');
     toast(`HTML gerado com ${S.conc.length} concretagem(ns)${snap.model&&snap.model.gz?', o modelo IFC':''}${Object.keys(snap.img).length?' e '+Object.keys(snap.img).length+' mapa(s) em papel':''}. Abra o arquivo no navegador: tudo já vem preenchido.`,7000);

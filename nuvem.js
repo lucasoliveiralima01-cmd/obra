@@ -72,7 +72,8 @@
     .replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
   // Cada página de ferramenta define window.NUVEM_FERRAMENTA (ex.: 'risco') antes
   // de carregar este arquivo; a página inicial não define. Na versão nova: <body data-ferramenta="risco">.
-  const ferramenta = slug(window.NUVEM_FERRAMENTA || (document.body && document.body.dataset.ferramenta) || '');
+  const APELIDO = { almoxarifado: 'almox', modificacoes: 'personalizacao', ceramicas: 'ceramica' };
+  const pedida = slug(window.NUVEM_FERRAMENTA || (document.body && document.body.dataset.ferramenta) || ''), ferramenta = APELIDO[pedida] || pedida;
   const qs = new URLSearchParams(location.search);
   const obraId = slug(qs.get('obra') || qs.get('painel') || '');
   if (ferramenta && !obraId) {
