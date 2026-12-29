@@ -16,7 +16,7 @@ const BASICO = ['./', 'index.html', 'pendencias.html', 'personalizacoes.html', '
   // motores usados pelas duas versões e as páginas da versão nova (o que ainda não existir fica de fora sozinho)
   'versao.js', 'pendencias-motor.js', 'personalizacoes-motor.js', 'listas-motor.js', 'almoxarifado-motor.js', 'ceramicas-motor.js', 'planejamento-motor.js', 'risco-motor.js', 'concretagem-dados.js', 'concretagem-motor.js', 'fachadas-motor.js', 'material-contas.js', 'plan-semana.js', 'apartamento.html', 'andar.html',
   'novo/sistema.css', 'novo/formas.css', 'novo/icones.svg', 'novo/casca.js', 'novo/index.html', 'novo/apartamento.html', 'novo/andar.html', 'novo/pendencias.html', 'novo/pendencias.js', 'novo/painel.html', 'novo/painel.js', 'novo/personalizacoes.html', 'novo/personalizacoes.js', 'novo/listas.html',
-  'novo/inicio.js', 'novo/ficha.js', 'novo/ficha.css', 'novo/almoxarifado.html', 'novo/almoxarifado.js', 'novo/ceramicas.html', 'novo/planejamento.html', 'novo/planejamento.css', 'novo/planejamento.js', 'novo/material.js', 'novo/material.css', 'novo/admin.html',
+  'novo/inicio.js', 'novo/ficha.js', 'novo/ficha.css', 'novo/almoxarifado.html', 'novo/almoxarifado.js', 'novo/ceramicas.html', 'novo/planejamento.html', 'novo/planejamento.css', 'novo/planejamento.js', 'novo/material.js', 'novo/material.css', 'novo/admin.html', 'conferencia-motor.js', 'novo/conferencia.html', 'novo/conferencia.js',
   'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'];
