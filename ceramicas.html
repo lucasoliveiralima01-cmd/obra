@@ -659,7 +659,7 @@ function corrigirEntrega(movId) {
       novos.slice(extras).forEach(id => ops.push({ ord: 0, t: 'linha de antes', f: () => sb.from('cer_movs').delete().eq('id', id) }));
       fim.slice(orig.length).forEach((r, i) => { const row = { id: novos[i] || (novos[i] = uuid()), obra: OBRA, pallet: p.id, tipo: 'entrega', pecas: r.pc, pavimento: r.pav, unidade: r.un || null, ambiente: r.amb || null, entrega: grupo,
         etapa: r.etapa === 'completo' ? null : r.etapa, funcionario: m1.funcionario || null, funcionario_nome: m1.funcionario_nome || null, obs: nota + ' (incluído; ' + era + ')' };
-        ops.push({ ord: 3, t: rotLocal(r.un, r.amb), f: async () => { const ins = await sb.from('cer_movs').insert(row); if (!ins.error) return ins; const up = await sb.from('cer_movs').update(row).eq('id', row.id).select('id'); return up.data && up.data.length ? up : ins; } }); });
+        ops.push({ ord: 3, t: rotLocal(r.un, r.amb), f: async () => { const up = await sb.from('cer_movs').update(row).eq('id', row.id).select('id'); return up.error || up.data.length ? up : sb.from('cer_movs').insert(row); } }); });   // já entrou numa tentativa anterior: acerta em vez de repetir
       ops.sort((a, b) => a.ord - b.ord);   // primeiro o que libera peças do pallet, depois o que soma
       $('cOk').disabled = true; let feitas = 0;
       for (const o of ops) { const { error } = await o.f();
