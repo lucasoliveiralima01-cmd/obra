@@ -405,7 +405,7 @@ window.PEND_NOVA = function (M) {
       const mk = el.querySelector('[data-marca]'); if (mk) mk.onclick = async () => { const x = FOTOS.get(id)[0]; if (await M.editarFoto(x)) { await M.idbPut('blobs', x.fid, x.blob); re(); } };
       el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { rascDe(id).res = b.dataset.r; re(); }); el.querySelectorAll('[data-pz]').forEach(b => b.onclick = () => { rascDe(id).prazo = b.dataset.pz; re(); });
       const c = el.querySelector('[data-com]'); if (c) c.oninput = () => { rascDe(id).com = c.value; gravarS(); }; const d = el.querySelector('[data-data]'); if (d) d.onchange = () => { rascDe(id).data = d.value; gravarS(); };
-      const ok = el.querySelector('[data-ok]'); if (ok) ok.onclick = () => salvarInsp(id, el, ok); });
+      const ok = el.querySelector('button[data-ok]'); if (ok) ok.onclick = () => salvarInsp(id, el, ok); });
   }
   async function salvarInsp(id, el, bt) {
     const msg = el.querySelector('.msg'), erro = t => { msg.className = 'msg err'; msg.textContent = t; bt.disabled = false; }, r = rascDe(id); bt.disabled = true; await M.esperarFotos(msg);
