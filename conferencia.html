@@ -439,6 +439,7 @@ function processar(txt, origem) {
   if (e.cmds.includes('status') && MODO !== 'descricao') { const c = contagem(); dizer('Já foram ' + (c.ok + c.nc + c.na) + ' de ' + itens().length + '. ' + c.ok + ' conforme' + (c.ok === 1 ? '' : 's') + (c.nc ? ', ' + c.nc + ' não conforme' + (c.nc > 1 ? 's' : '') : '') + '.', () => repetirAtual()); return; }
   if (e.cmds.includes('repetir') && !['descricao'].includes(MODO)) { repetirAtual(true); return; }
   if (e.cmds.includes('voltar') && ['pergunta', 'medidaExata'].includes(MODO)) { voltar(); return; }
+  if (['pergunta', 'medidaExata'].includes(MODO) && !e.cmds.length && contraditoria(txt)) { dizer('Você disse que está bom, mas citou um problema. Diga só "conforme" ou "não conforme".', ouvir); return; }
   ({ pergunta: emPergunta, medidaExata: emMedidaExata, foraTol: emForaTol, descricao: emDescricao, foto: emFoto, confirmaPend: emConfirmaPend, confirmaResto: emConfirmaResto, confirmaEncerrar: emConfirmaEncerrar }[MODO] || emPergunta)(e, txt);
 }
 function repetirAtual(outra) {
@@ -470,6 +471,14 @@ function naoEntendi() {
   dizer(MODO === 'pergunta' && atual().tipo === 'medida' ? 'Não peguei a medida. ' + fala('pedeNumero') : fala('naoEntendi'), ouvir);
 }
 
+// "ficou bom, mas tem uma trinca": diz que está bom e cita um problema. Não dá para marcar conforme
+const DEFEITO = '(trincas?|trincad[oa]s?|fissuras?|rachaduras?|rachad[oa]s?|defeitos?|problemas?|manchas?|manchad[oa]s?|vazamentos?|vazando|infiltra\\w*|buracos?|furos?|riscos?|riscad[oa]s?|amassad[oa]s?|lascad[oa]s?|quebrad[oa]s?|solt[oa]s?|falhas?|faltas?|faltando|faltou)';
+function contraditoria(txt) {
+  const t = V.norm(txt).replace(new RegExp('\\b(sem|nao tem|nao ha|nao vi|nenhuma?|nada de)( (nenhuma?|mais|uma?))? ' + DEFEITO + '\\b', 'g'), ' ').replace(/\bnao (falta|faltou) nada\b/g, ' ');
+  const partes = t.split(/\b(?:so que|porem|exceto|menos|tirando|so)\b/).flatMap(x => V.pedacos(x)).map(p => ({ p: p.trim(), e: V.entender(p) }));
+  const bom = V.entender(t).pol === 'sim' || partes.some(x => x.e.pol === 'sim' || x.e.num);
+  return bom && (new RegExp('\\b' + DEFEITO + '\\b').test(t) || partes.some(x => x.e.pol === 'nao' && !/^(nao ?)+$/.test(x.p)));
+}
 // resposta ao item atual (e a outros citados na mesma frase)
 function emPergunta(e, txt) {
   const it = atual();
@@ -571,7 +580,8 @@ function iniciarNC(it, txt, resto) {
 }
 function emDescricao(e, txt) {
   if (e.cmds.includes('pular') || (e.pol === 'sim' && V.norm(txt).split(' ').length <= 2)) { MODO = 'pergunta'; perguntar('Ok, deixei sem marcar. '); return; }
-  const d = descricaoDe('x ' + txt) || txt; NC.desc = d.charAt(0).toUpperCase() + d.slice(1);
+  // o "x" segura o "não" do começo ("não fecha a porta") e sai depois
+  const d = (descricaoDe('x ' + txt) || 'x ' + txt).slice(2); NC.desc = d.charAt(0).toUpperCase() + d.slice(1);
   if (NC.reDesc) { NC.reDesc = false; perguntarPendencia(); return; }
   abrirFoto('Anotado.');
 }

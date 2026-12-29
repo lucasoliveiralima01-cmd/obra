@@ -760,7 +760,7 @@ function formFoto(f, o) {
 /* ---------------- administração (página admin.html) ---------------- */
 async function contarPendentes() {
   const b = $('bAdmin'); if (!b) return;
-  try { const l = await NV.administracao.listar(); const n = l.filter(u => u.tem_conta && !(u.perfil || u.papel)).length;
+  try { const l = await NV.administracao.listar(); const n = l.filter(u => u.tem_conta && !(u.perfil || u.papel) && !u.bloqueado_em).length;
     b.innerHTML = 'Administração' + (n ? ` <span class="cnt" title="${n} aguardando liberação">${n}</span>` : '');
     b.href = 'admin.html' + (n ? '?filtro=aguardando' : ''); } catch (e) {}
 }

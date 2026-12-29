@@ -931,6 +931,11 @@ async function enviarEdicao(op) {
   if (error) throw error;
   if (!data.length) throw new Error('você não pode mais mudar esta pendência.');
 }
+// o código faz o banco ignorar a repetição quando só a resposta se perdeu
+async function comCodigo(op, fn, dados) {
+  const r = await sb.rpc(fn, Object.assign({ p_codigo: op.k }, dados));
+  return r.error && r.error.code === 'PGRST202' ? sb.rpc(fn, dados) : r;   // banco ainda sem o código
+}
 async function executar(op) {
   if (op.op === 'criar') {
     if (!op.criada) { const row = Object.assign({ id: op.id, obra: op.obra, criado_em: op.em }, op.row);
@@ -942,14 +947,13 @@ async function executar(op) {
   else if (op.op === 'editar') await enviarEdicao(op);
   else if (op.op === 'reinspecao') { await enviarFotos(op); if (await jaEntrou(op, 'reinspecao', op.resultado, op.comentario)) return;
     const pr = { p_id: op.id, p_resultado: op.resultado, p_comentario: op.comentario || null, p_prazo: op.prazo || null };
-    let { error } = await sb.rpc('pendencia_reinspecionar', Object.assign({ p_codigo: op.k }, pr));
-    if (error && error.code === 'PGRST202') ({ error } = await sb.rpc('pendencia_reinspecionar', pr));   // banco ainda sem o código
+    const { error } = await comCodigo(op, 'pendencia_reinspecionar', pr);
     if (error) { if (/pendencia_reinspecionar|reinspecao|schema cache/i.test(error.message || '')) error.message = 'Falta atualizar o banco (rode o banco.sql no Supabase) para registrar reinspeções.'; throw error; } }
   else if (op.op === 'status') { const { error } = await sb.rpc('pendencia_mudar', { p_id: op.id, p_para: op.para, p_comentario: op.comentario || null }); if (error) throw error; }
   else if (op.op === 'semcorrecao') { if (await jaEntrou(op, 'status', 'sem_correcao', op.comentario)) return; const { error } = await sb.rpc('pendencia_fechar_sem_correcao', { p_id: op.id, p_motivo: op.comentario });
     if (error) { if (/pendencia_fechar_sem_correcao|schema cache/i.test(error.message || '')) error.message = 'Falta atualizar o banco (rode o banco.sql no Supabase) para fechar sem correção.'; throw error; } }
   else if (op.op === 'tirarseg') { const { error } = await sb.rpc('pendencia_tirar_seguranca', { p_id: op.id, p_motivo: op.comentario }); if (error) { if (error.code === 'PGRST202') error.message = 'Falta atualizar o banco (rode o banco.sql no Supabase) para tirar a marca de segurança.'; throw error; } }
-  else if (op.op === 'comentario') { if (await jaEntrou(op, 'comentario', null, op.texto)) return; const { error } = await sb.rpc('pendencia_comentar', { p_id: op.id, p_texto: op.texto }); if (error) throw error; }
+  else if (op.op === 'comentario') { if (await jaEntrou(op, 'comentario', null, op.texto)) return; const { error } = await comCodigo(op, 'pendencia_comentar', { p_id: op.id, p_texto: op.texto }); if (error) throw error; }
   else if (op.op === 'excluir') { const { error } = await sb.rpc('pendencia_excluir', { p_id: op.id }); if (error) throw error; }   // vai para a lixeira (30 dias)
 }
 async function sincronizar() {

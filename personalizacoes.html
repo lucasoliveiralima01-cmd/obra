@@ -748,7 +748,7 @@ function formPers(id, ini) {
           if (!n.data) throw new Error('outra pessoa excluiu ou juntou esta modificação enquanto você editava.');
           const outros = Object.keys(ROT_CAMPO).filter(k => canonP(k, n.data[k]) !== canonP(k, atual[k])), bate = outros.filter(k => k in row);
           if (!confirm(nomeDe(n.data.atualizado_por) + ' mudou esta modificação enquanto você editava' + (outros.length ? ': ' + lista(outros.map(k => ROT_CAMPO[k])) : '') + '.\n\n'
-            + (bate.length ? 'Se salvar, o seu texto fica no lugar do dela em: ' + lista(bate.map(k => ROT_CAMPO[k])) + '.' : 'As suas mudanças são em outros campos: as duas ficam.') + '\n\nSalvar a sua?')) throw new Error('nada foi salvo. Para ver como ficou, copie o que precisar e toque em Cancelar.');
+            + (bate.length ? 'Se salvar, o seu texto fica no lugar do dela em: ' + lista(bate.map(k => ROT_CAMPO[k])) + '.' : 'As suas mudanças são em outros campos: as duas ficam.') + '\n\nSalvar a sua?')) throw new Error('você preferiu não gravar por cima. O seu texto continua nesta tela. Para ver como ficou o da outra pessoa, toque em Cancelar.');
           atual = n.data;
         } }
       const cam = tirar.map(a => a.caminho).filter(c => !emUso(c, pid)); if (cam.length) sb.storage.from('arquivos').remove(cam).catch(() => {});
