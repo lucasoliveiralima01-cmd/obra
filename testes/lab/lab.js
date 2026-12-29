@@ -56,7 +56,7 @@ http.createServer(async (r, s) => {
     if (c === '/auth/v1/token') { const b = JSON.parse(await corpo(r) || '{}'), x = usuario(b.email || String(b.refresh_token || '').slice(2)); return x && (b.refresh_token || b.password === 'teste') ? J(s, 200, sessao(x)) : J(s, 400, { error: 'invalid_grant', error_description: 'Invalid login credentials', msg: 'Invalid login credentials' }); }
     if (c === '/auth/v1/user') { const q = quem(r), x = q && usuario(q.email); return x ? J(s, 200, x) : J(s, 401, { msg: 'sem sessão' }); }
     if (c.startsWith('/auth/v1/')) return J(s, 200, {});
-    if (c.startsWith('/functions/v1/')) { fs.appendFileSync(path.join(ARQ, '_funcoes.log'), c + ' ' + (await corpo(r)).toString().slice(0, 2000) + '\n'); return J(s, 200, { ok: true }); }   // as funções do servidor não rodam aqui: só registra o pedido
+    if (c.startsWith('/functions/v1/')) { fs.appendFileSync(path.join(ARQ, '_funcoes.log'), c + ' ' + (await corpo(r)).toString().slice(0, 2000) + '\n'); return J(s, 200, { ok: true, backups: [{ nome: '2026-12-27.json', tamanho: 4200000 }], arquivos: [] }); }   // as funções do servidor não rodam aqui: só registra o pedido
     if (c.startsWith('/storage/v1/object')) return await arquivos(r, s, u, c, tok);
     if (c.startsWith('/realtime/')) { s.writeHead(404); return s.end(); }
     if (c === '/config.js') { s.writeHead(200, { 'content-type': T['.js'], 'cache-control': 'no-cache' }); return s.end(CONFIG); }
