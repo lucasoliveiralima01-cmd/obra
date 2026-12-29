@@ -16,6 +16,7 @@
     'ceramicas',
     'painel',
     'personalizacoes',
+    'listas',
     'planejamento',
     'admin',
   ];
