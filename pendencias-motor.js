@@ -1809,7 +1809,7 @@ if (NOVA) TELA = window.PEND_NOVA({
   sincronizar();
   // a página recarregou no meio de uma reinspeção: volta para ela
   if (TELA && TELA.abriu()) ;   // veio de um botão (#rapido, #pavimento, #reinspecao): a tela já está aberta
-  else { const ses = riLer(); if (ses && ses.i < ses.ids.length && (ses.pav || Date.now() - ses.em < 18e5) && itens().some(x => x.id === ses.ids[ses.i])) { toast('Voltando à reinspeção de onde parou…', 3000); formReinsp(ses.ids, ses.i); }
+  else { const ses = TELA && new URLSearchParams(location.search).get('p') ? null : riLer(); if (ses && ses.i < ses.ids.length && (ses.pav || Date.now() - ses.em < 18e5) && itens().some(x => x.id === ses.ids[ses.i])) { toast('Voltando à reinspeção de onde parou…', 3000); formReinsp(ses.ids, ses.i); }
     else if (!new URLSearchParams(location.search).get('p')) await voltarRasc(); }
   // atualização do app não recarrega a tela com uma janela aberta (reinspeção, formulário…)
   window.paginaOcupada = () => TELA && TELA.ocupada() || !$('ovl').hidden || !!document.querySelector('.anot');

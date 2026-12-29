@@ -45,6 +45,9 @@ const CASOS = {
     await a.locator('[data-ft=galeria]').setInputFiles(FOTO); await a.locator('.par img[data-geo]').waitFor(); await a.locator('[data-r=resolvida]').click(); await a.locator('[data-ok]').click(); await p.waitForTimeout(700); const b = p.locator('.insp', { hasText: feita }); await b.locator('[data-ft=galeria]').setInputFiles(FOTO); await b.locator('.par img[data-geo]').waitFor();
     await p.evaluate(() => document.querySelector('[data-versao]').click()); await p.waitForURL(/\/pendencias\.html/); await p.waitForFunction(() => !location.pathname.includes('novo') && !document.getElementById('ovl')?.hidden, null, { timeout: 15000 }); await p.waitForTimeout(800);
     const t = await p.innerText('#ovl'); exige(t.includes(feita) && /2 de 2/.test(t), 'a clássica não continuou na segunda: ' + t.slice(0, 200)); exige(await p.locator('#ovlB .ft img[src^=blob]').count() === 1, 'a foto da segunda não veio'); semErro(p); },
+  'aviso com ?p= abre a ficha mesmo com reinspeção aberta, e ela continua lá': async () => {
+    novaPend('AV um', { pav: '9º pavimento', ap: '901' }); const { p } = await abrir('eng'); await p.click('[data-ri="9º pavimento"]'); await p.waitForSelector('.insp'); await ir(p, '&p=' + L.sql("select id from pendencias where descricao='AV um'").trim());
+    await p.waitForTimeout(1200); exige(await p.locator('#ovl').isVisible() && /AV um/.test(await p.innerText('#ovl')), 'a ficha não abriu'); await ir(p, ''); await p.waitForTimeout(800); exige(await p.locator('.insp').count() || /reinspeção do 9º pavimento está aberta/.test(await p.innerText('#main')), 'perdeu a reinspeção'); semErro(p); },
   'PDF de cada responsável: um arquivo para cada': async () => {
     for (const [i, of] of ['Pedreiro', 'Pintor', 'Encanador'].entries()) novaPend('PC ' + i, { pav: '2º pavimento', ap: '201', of }); const { p } = await abrir('eng', { celular: false }); await p.click('[data-cada="2º pavimento"]'); await p.waitForFunction(() => /arquivos? prontos?/.test(document.getElementById('arqP')?.innerText || ''), null, { timeout: 60000 });
     const n = await p.locator('#arqL li').count(), ds = []; p.on('download', d => ds.push(d.suggestedFilename())); await p.click('#arqT'); await espera(() => ds.length === n, 'baixou ' + ds.length + ' de ' + n); exige(n === new Set(ds).size && n >= 3, ds.join()); exige(ds.some(x => /Pintor/.test(x)), ds.join()); semErro(p); },
@@ -54,6 +57,6 @@ const CASOS = {
     x = await abrir('seg'); await x.p.locator('[data-ri="10º pavimento"]').click(); await x.p.waitForSelector('.insp'); exige(!/CG comum/.test(await x.p.innerText('#main')), 'Segurança reinspeciona a comum'); }
 };
 (async () => { fs.writeFileSync(PNG, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
-  L = await require('./lab/usar.js').ligar(9); let ruins = 0;
+  L = await require('./lab/usar.js').ligar(+process.env.LAB || 9); let ruins = 0;
   for (const [n, f] of Object.entries(CASOS)) { if (process.argv[2] && !n.includes(process.argv[2])) continue; try { await f(); console.log('ok      ' + n); } catch (e) { ruins++; console.log('FALHOU  ' + n + ': ' + e.message.replace(/\s+/g, ' ').slice(0, 400)); } finally { await L.fecharTudo(); } }
   await L.desligar(); fs.unlinkSync(PNG); if (ruins) process.exitCode = 1; else console.log('Pendências nova: nenhum caso falhou.'); })().catch(e => { console.error('FALHOU:', e); process.exit(1); });
