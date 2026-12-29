@@ -39,7 +39,7 @@ dialog.ampliada[open]{display:grid;place-items:center;width:100%;height:100%;max
 .opt[aria-pressed=true]{background:var(--acao);border-color:var(--acao);color:var(--acao-tinta)}.opt[aria-pressed=true] small{color:inherit}
 .chk,.etl label{display:flex;gap:10px;align-items:center;min-height:var(--toque)}
 .chk input,.etl input{width:20px;height:20px;flex:none}
-.qtd{display:flex;align-items:center;gap:8px}
+.qtd{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .qtd button{width:52px;height:52px;flex:none;border:1.5px solid var(--contorno);border-radius:var(--canto);background:var(--fundo);font-size:26px;font-weight:600;color:var(--acao)}
 .qtd input,.fld .qtd input:not([type=file]){width:92px;height:52px;text-align:center;font:700 24px var(--f-titulo)}
 .palinfo,.tot,.qrbox,.incluir,.quem{display:grid;gap:4px;padding:12px 14px;border-radius:var(--canto);background:var(--recuo)}
@@ -71,7 +71,7 @@ details.mais>summary::before{content:"+";width:20px;font-weight:700}details.mais
 .parte label{display:grid;gap:4px;font-weight:600;min-width:0}.parte .rm{width:var(--toque);height:var(--toque);border:1.5px solid var(--contorno);border-radius:var(--canto);background:none;font-size:20px}
 
 /* ---------- listas do motor: linhas, não cartões ---------- */
-#tabBody{display:grid;gap:18px;align-content:start;padding-top:18px}
+#tabBody{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-content:start;padding-top:18px}
 #tabBody .filtros{padding:0}
 #tabBody .busca,.entra.busca{display:flex;align-items:center;gap:8px;min-height:var(--toque);padding:0 12px;border:1.5px solid var(--contorno);border-radius:var(--canto);background:var(--fundo)}
 #tabBody .busca svg{flex:none;color:var(--tinta2)}
@@ -149,7 +149,7 @@ table.es .mut{color:var(--tinta2)}
 .lote{display:flex;flex-wrap:wrap;align-items:end;gap:12px;background:var(--recuo);padding:14px 16px 16px;border-radius:var(--canto);margin-top:16px}
 .lote h2{font-size:18px;width:100%}.lote .campo>span{font-weight:500;color:var(--tinta2)}.lote .campo{min-width:0}.lote .entra{width:auto;max-width:100%}.lote>.bt{margin-left:auto}
 .lote .esc button{min-width:46px;padding:0 8px}
-.q{margin-top:22px}.q td{padding:5px 10px}.q tr.gr td{border-top:2px solid var(--contorno)}.q tbody tr:first-child td{border-top:0}.q td:first-child{vertical-align:top;padding-top:11px}
+.q{margin-top:22px}.q td{padding:5px 10px}.q tr.gr td{border-top:2px solid var(--contorno)}.q tbody tr:first-child td{border-top:0}.q td.ape{vertical-align:top;padding:11px 10px 0 0}.q td.area{padding-left:10px}
 .q input,.q select{height:40px;border:1.5px solid var(--linha);border-radius:4px;background:var(--fundo);padding:0 8px;color:inherit}.q input{width:78px;text-align:right}.q input.c{width:66px}.q select{width:220px;max-width:100%}
 .q input:hover,.q select:hover{border-color:var(--contorno)}.q .mu{border:2px solid var(--acao);background:var(--escolhido);font-weight:700}
 .q label.pt{display:flex;justify-content:flex-end;align-items:center;gap:8px;min-height:44px}.q label.pt span{color:var(--tinta2)}
@@ -172,6 +172,7 @@ table.es .mut{color:var(--tinta2)}
   .aps{grid-template-columns:1fr 1fr}
   .ft2{display:block;padding:8px 0 14px}.ft2>b{display:block;margin:12px 0 8px}.ft2 .esc{flex-wrap:nowrap;overflow-x:auto;margin-right:-16px;padding-bottom:2px;scrollbar-width:none}.ft2 .esc button{flex:none}
   .rel thead{display:none}.rel,.rel tbody{display:block}.rel tr{display:grid;grid-template-columns:1fr auto;border-bottom:1px solid var(--linha);padding:12px 0}.rel td{border:0;padding:0}.rel td:nth-child(2){grid-column:1/3;grid-row:2;padding:6px 0}.rel td:nth-child(3){display:none}.rel td:nth-child(4)::after{content:" em estoque"}.rel td:nth-child(5){grid-column:1/3}.rel td:nth-child(5):empty{display:none}
+  #tabBody .filtros select{flex:1 1 40%;min-width:0}.rel td{column-gap:12px}.rel td:nth-child(4){padding-left:12px}
   .lote>.bt{width:100%}.lote .campo{flex:1 1 40%}.lote .campo.inteiro{flex:1 0 100%}.lote .entra{width:100%}
   .q thead{display:none}.q,.q tbody{display:block}.q tr{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;padding:12px 0;border-bottom:1px solid var(--linha)}.q tr.gr{border-top:2px solid var(--contorno)}
   .q td,.q tr.gr td{border:0;padding:0;text-align:left!important}.q td:empty{display:none}.q td.ape,.q td.mate,.q td.sitq,.q td[colspan]{grid-column:1/-1}.q td.area{grid-column:1/-1}
