@@ -13,12 +13,16 @@
    - Revisar: erros encontrados no planejamento (datas trocadas, ano errado,
      fora da sequência, ordem entre serviços).
    Quem vê e quem importa: banco.sql, passo 23.
+   A versão nova (novo/planejamento.html) define window.PLAN_NOVA antes deste arquivo: as telas novas
+   ficam lá e usam as contas, as fichas e a gravação daqui (o objeto M, no fim).
    ===================================================================== */
 (function () {
 'use strict';
 const $ = id => document.getElementById(id);
+const NOVA = window.PLAN_NOVA || null;
+const perguntar = async t => NOVA ? NOVA.perguntar(t) : confirm(t);
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-function toast(t, ms, acao) { const el = $('toast'); el.textContent = t; if (acao) { const b = document.createElement('button'); b.type = 'button'; b.className = 'tb'; b.textContent = acao[0]; b.onclick = () => { el.hidden = true; acao[1](); }; el.appendChild(b); } el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms || 4000); }
+function toast(t, ms, acao) { if (NOVA) return NOVA.aviso(t, ms, acao); const el = $('toast'); el.textContent = t; if (acao) { const b = document.createElement('button'); b.type = 'button'; b.className = 'tb'; b.textContent = acao[0]; b.onclick = () => { el.hidden = true; acao[1](); }; el.appendChild(b); } el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms || 4000); }
 const pad = n => String(n).padStart(2, '0');
 const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const hoje = () => iso(new Date());
@@ -89,6 +93,7 @@ async function carregar() {
   FRENTES = lfr.error ? [] : (lfr.data || []); PERS = lpe.error ? [] : (lpe.data || []);
   FERIADOS = {}; ((lfe && !lfe.error && lfe.data) || []).forEach(f => { FERIADOS[f.data] = f.nome; }); FER_CACHE = {};
   HIST = null; AV_CACHE = null;
+  if (NOVA) await NOVA.carregou();
 }
 async function recarregar() { try { await carregar(); render(); } catch (e) { toast('Não foi possível atualizar: ' + (e.message || e)); } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && NV && $('ovl').hidden) recarregar(); });
@@ -213,14 +218,15 @@ const flagsHtml = a => { const f = bandeiras(a); return f.length ? `<span class=
 // item do PCP → atividade do médio prazo (ligação feita à mão ou sugerida pelo texto, pavimento e semana)
 const STOP = new Set(['PARA', 'COM', 'DOS', 'DAS', 'NOS', 'NAS', 'NOS', 'PAVIMENTO', 'ANDAR', 'PAV', 'APTO', 'TODOS', 'TODAS', 'DIAS', 'DIA', 'LADO', 'FACHADA', 'GERAL', 'PAVEI', 'EQUIPE', 'QUE', 'POR', 'SEM', 'AOS', 'UMA', 'TETO', 'PAREDE', 'PAREDES']);
 const tokens = s => new Set(norm(s).replace(/[^A-Z0-9 ]/g, ' ').split(' ').filter(w => w.length >= 3 && !/^\d/.test(w) && !STOP.has(w)).map(w => w.replace(/(COES|CAO|MENTO|S)$/, '')));
-function ligacaoPCP(it) {
+// atrasadas: só na versão nova, para achar a atividade que já devia ter terminado antes da semana do PCP
+function ligacaoPCP(it, atrasadas) {
   if (it.ligado === 'nenhum') return null;
   if (it.ligado === 'manual' && it.atividade) { const a = ATV.find(x => x.id === it.atividade); return a ? { a, auto: false } : null; }
   const v = it.v || {}; const ini = v.referencia, fim = v.proxima || (ini && somaDias(ini, 5));
   const pvs = PP.pavimentosNoTexto(it.texto, pavNomes()); const tk = tokens(it.texto + ' ' + it.frente);
   let best = null, bs = 1.5;
   for (const a of ATV) { if (!a.ativa || a.concluida) continue;
-    const ai = a.inicio || a.termino, af = a.termino || a.inicio; if (ini && ai && (ai > fim || af < ini)) continue;
+    const ai = a.inicio || a.termino, af = a.termino || a.inicio; if (ini && ai && (ai > fim || (af < ini && !atrasadas))) continue;
     const ta = tokens(a.atividade + ' ' + a.grupo); let s = 0; tk.forEach(w => { if (ta.has(w)) s++; });
     if (pvs.length) { if (!(a.pavimentos || []).some(p => pvs.includes(p))) continue; s += 1.5; }
     if (s > bs) { bs = s; best = a; } }
@@ -229,6 +235,7 @@ function ligacaoPCP(it) {
 
 /* ======================= telas ======================= */
 function render() {
+  if (NOVA) return NOVA.render();
   const m = $('main'), av = avisosAtuais(), nErr = av.filter(x => x.nivel === 'erro').length, nAt = av.filter(x => x.nivel === 'atencao').length;
   const v = ultimaMP();
   m.innerHTML = `<nav class="crumbs" aria-label="Caminho"><a href="index.html">Obras</a><span>›</span><a href="index.html?obra=${encodeURIComponent(OBRA)}">${esc(OBRA_NOME)}</a><span>›</span><span>Planejamento</span></nav>
@@ -544,7 +551,7 @@ function fichaFrente(sv, pav) {
     if (trava.length && !jus) { msg('Há pendência que trava este serviço. Para liberar mesmo assim, escreva a justificativa.'); $('frJus').focus(); return; }
     const { error } = await sb.rpc('frente_liberar', { p_obra: OBRA, p_servico: sv, p_pavimento: pav, p_justificativa: jus || null });
     if (error) { msg(erroMsg(error)); return; } closeSheet(); await recarregar(); const f2 = estadoFrente(sv, pav).fora; toast('Frente liberada: ' + sv + ', ' + pav + (f2.length ? ', menos ' + art('o', f2) + '. Avise a equipe.' : '.'), 7000); };
-  if ($('frDesf')) $('frDesf').onclick = async () => { if (!confirm('Desfazer a liberação desta frente?')) return;
+  if ($('frDesf')) $('frDesf').onclick = async () => { if (!await perguntar('Desfazer a liberação desta frente?')) return;
     const { error } = await sb.from('frentes').update({ liberada_em: null, liberada_por: null, justificativa: null }).eq('id', fr.id); if (error) { msg('Não foi possível: ' + erroMsg(error)); return; } closeSheet(); await recarregar(); };
 }
 
@@ -622,7 +629,7 @@ function fichaVersao(id) {
     ${v.tipo === 'mp' && (v.gerais || []).length ? `<details><summary class="muted" style="cursor:pointer;font-weight:600">Avisos gerais da reunião</summary><p style="white-space:pre-wrap;font-size:.86rem">${esc(v.gerais.join('\n'))}</p></details>` : ''}`,
     (v.arquivo ? '<button class="btn ghost" type="button" id="vPdf">Abrir o PDF</button>' : '') + (edita() ? (v.tipo === 'pcp' ? '<button class="btn danger" type="button" id="vDel">Excluir este PCP</button>' : v === ultimaMP() ? '<button class="btn danger" type="button" id="vDes">Desfazer esta importação</button>' : '') : ''));
   if ($('vPdf')) $('vPdf').onclick = () => abrirPDF(v.arquivo);
-  if ($('vDel')) $('vDel').onclick = async () => { if (!confirm('Excluir o PCP da semana de ' + fmtDs(v.referencia) + '?')) return;
+  if ($('vDel')) $('vDel').onclick = async () => { if (!await perguntar('Excluir o PCP da semana de ' + fmtDs(v.referencia) + '?')) return;
     const { error } = await sb.rpc('plan_excluir_pcp', { p_id: v.id }); if (error) { toast('Não foi possível: ' + erroMsg(error)); return; }
     if (v.arquivo) sb.storage.from('arquivos').remove([v.arquivo]).catch(() => {}); closeSheet(); toast('PCP excluído.'); await recarregar(); };
   if ($('vDes')) $('vDes').onclick = () => desfazerImportacao();
@@ -690,7 +697,7 @@ $('arqPdf').onchange = async e => {
     if (t === 'mp') revisarMP(PP.lerMP(pags), f.name);
     else if (t === 'pcp') revisarPCP(PP.lerPCP(pags), f.name);
     else { toast('Este PDF não parece ser um médio prazo nem um PCP.', 6000); return; }
-    $('toast').hidden = true;
+    if (!NOVA) $('toast').hidden = true;
   } catch (err) { console.error(err); toast('Não foi possível ler o PDF: ' + (err.message || err), 8000); }
 };
 // serviço sugerido: o nome do serviço aparece na disciplina (1º) ou na atividade
@@ -872,7 +879,7 @@ function revisarPCP(R, nomeArq) {
 async function desfazerImportacao() {
   const v = ultimaMP(); if (!v) { toast('Não há médio prazo importado.'); return; }
   const ant = VERS.filter(x => x.tipo === 'mp')[1];
-  if (!confirm('Desfazer a importação do médio prazo de ' + fmtD(v.referencia) + '?\n\n' + (ant ? 'As atividades voltam ao que eram no médio prazo de ' + fmtD(ant.referencia) + '.' : 'Era a única versão: as atividades do planejamento somem.') + ' As conclusões marcadas no app continuam.')) return;
+  if (!await perguntar('Desfazer a importação do médio prazo de ' + fmtD(v.referencia) + '?\n\n' + (ant ? 'As atividades voltam ao que eram no médio prazo de ' + fmtD(ant.referencia) + '.' : 'Era a única versão: as atividades do planejamento somem.') + ' As conclusões marcadas no app continuam.')) return;
   const { error } = await sb.rpc('plan_desfazer_mp', { p_obra: OBRA }); if (error) { toast('Não foi possível: ' + erroMsg(error)); return; }
   if (v.arquivo) sb.storage.from('arquivos').remove([v.arquivo]).catch(() => {});
   closeSheet(); toast('Importação desfeita.'); await recarregar();
@@ -928,13 +935,14 @@ function ligacoes() {
 function openSheet(t, body, foot, form) { const o = $('ovl'); $('ovlT').textContent = t; $('ovlB').innerHTML = body; $('ovlF').innerHTML = foot || ''; o.hidden = false; if (form) o.dataset.form = '1'; else delete o.dataset.form; if (!form) $('ovlB').scrollTop = 0; }
 function closeSheet() { const o = $('ovl'); o.hidden = true; $('ovlB').innerHTML = ''; $('ovlF').innerHTML = ''; delete o.dataset.form; }
 $('ovl').addEventListener('click', ev => { if (ev.target === $('ovl') && !$('ovl').dataset.form) closeSheet(); });
-$('ovlX').onclick = () => { if ($('ovl').dataset.form && !confirm('Fechar sem importar?')) return; closeSheet(); };
-document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('ovl').hidden && !$('ovl').dataset.form) closeSheet(); });
+$('ovlX').onclick = async () => { if ($('ovl').dataset.form && !confirm('Fechar sem importar?')) return; closeSheet(); };
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !NOVA && !$('ovl').hidden && !$('ovl').dataset.form) closeSheet(); });
 
 /* ======================= início ======================= */
 (async function iniciar() {
   NV = await (window.NUVEM_PRONTA || Promise.resolve(null));
   if (!NV) { $('main').innerHTML = '<div class="vazio"><h3>Precisa do banco online</h3><p class="muted" style="margin:0">O planejamento é compartilhado pela equipe e precisa do Supabase configurado no config.js.</p></div>'; return; }
+  if (NOVA && !NV.podeVer('planejamento')) return NOVA.pronta(null);
   sb = NV.cliente; OBRA = NV.obraId;
   try { await carregar(); }
   catch (e) {
@@ -942,7 +950,10 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('ovl'
     if (e.banco) { $('main').innerHTML = '<div class="vazio"><h3>Falta preparar o banco</h3><p class="muted" style="margin:0">Rode o arquivo <b>banco.sql</b> no Supabase (SQL Editor) e recarregue a página.</p></div>'; return; }
     $('main').innerHTML = `<div class="vazio"><h3>Não foi possível carregar</h3><p class="muted" style="margin:0">${esc(e.message || e)}</p><button class="btn" onclick="location.reload()">Recarregar</button></div>`; return;
   }
-  $('obraNome').textContent = OBRA_NOME; document.title = OBRA_NOME + ' · Planejamento';
+  if (NOVA) await NOVA.pronta({ get VERS() { return VERS; }, get ATV() { return ATV; }, get PCP() { return PCP; }, get PAVS() { return pavNomes(); }, get pavimentos() { return CFG.pavimentos; }, get TAB() { return TAB; }, get SEM() { return SEM; }, get AVISO_LEITURA() { return AVISO_LEITURA; },
+    hoje, segunda, fmtD, edita, nomeDe, erroMsg, ultimaMP, avisosAtuais, situacao, rotAtv, datas, periodo, util, estadoFrente, ligacaoPCP, concluir, recarregar, ligacoes, desfazerImportacao, zerar, fichaPCP,
+    renderSemana, renderQuadro, renderMP, renderFrentes, renderRevisar, renderHist });
+  else { $('obraNome').textContent = OBRA_NOME; document.title = OBRA_NOME + ' · Planejamento'; }
   const q = new URLSearchParams(location.search);
   if (['semana', 'quadro', 'mp', 'frentes', 'revisar', 'hist'].includes(q.get('aba'))) TAB = q.get('aba');
   render();
@@ -951,7 +962,7 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('ovl'
     window.AppObra.itemMenu('Desfazer a última importação…', desfazerImportacao);
     window.AppObra.itemMenu('Zerar o planejamento…', zerar);
   }
-  if (q.get('aba')) history.replaceState(null, '', location.pathname + '?obra=' + encodeURIComponent(OBRA));
+  if (q.get('aba') && !NOVA) history.replaceState(null, '', location.pathname + '?obra=' + encodeURIComponent(OBRA));
   try { sb.channel('plan-' + OBRA).on('postgres_changes', { event: '*', schema: 'public', table: 'frentes', filter: 'obra=eq.' + OBRA }, () => { if ($('ovl').hidden) { clearTimeout(iniciar.t); iniciar.t = setTimeout(() => AppObra.quandoVisivel(recarregar), 500); } }).subscribe(); } catch (e) {}
 })();
 })();
