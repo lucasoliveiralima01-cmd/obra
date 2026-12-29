@@ -58,7 +58,7 @@ const Store={
   leu(q){ this.falta.delete(q); if(this.pronto) this.travar() },
   travar(){ const f=this.falta.size>0; if(f===!!S.semLer) return; S.semLer=f; if(f){ S.leitor=S.roBase||S.readOnly&&!S.rev; S.readOnly=S.roBase=true } else { S.roBase=S.leitor; if(!S.rev) S.readOnly=S.roBase }
     let b=$('semLer'); if(!b){ b=document.createElement('div'); b.id='semLer'; b.setAttribute('role','alert'); b.style.cssText='position:sticky;top:0;z-index:40;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center;padding:9px 12px;background:var(--warn-soft);border-bottom:2px solid var(--warn);color:var(--ink);font-size:.92rem;text-align:center'; document.body.prepend(b);
-      b.innerHTML='<span><b>Os dados desta obra não carregaram por completo.</b> Não dá para editar até eles abrirem.</span><button class="btn sm" type="button">Tentar de novo</button>'; b.querySelector('button').onclick=()=>location.reload() }
+      const em=window.Nuvem&&Nuvem.copiaEm; b.innerHTML='<span>'+(em?'<b>Sem sinal.</b> Este é o mapa guardado neste aparelho em '+new Date(em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'. Dá para consultar. Para alterar, espere o sinal voltar.':'<b>Os dados desta obra não carregaram por completo.</b> Não dá para editar até eles abrirem.')+'</span><button class="btn sm" type="button">Tentar de novo</button>'; b.querySelector('button').onclick=()=>location.reload() }
     b.hidden=!f; b.style.display=f?'flex':'none';
     ['bNewC','bBg','bRev'].forEach(id=>{ const e=$(id); if(e) e.hidden=f||S.leitor }) },
   // troca um conjunto por outro de uma vez: grava tudo num envio só (ou entra tudo, ou nada muda) e só depois tira o que sobrou
@@ -78,22 +78,22 @@ const Store={
       try{ S.obra=await nv.obras.obter(nv.obraId) }catch(e){ console.error(e); S.obra=undefined }
       if(!S.obra) return false;
       this.falta=new Set(['config','fundos','concretagens','revisoes']);
-      try{ const c=await db.doc('config/obra').get(); if(c.exists) Object.assign(S.cfg,c.data()); this.falta.delete('config') }catch(e){ console.warn('config',e) }
+      try{ const c=await db.doc('config/obra').get(); if(c.exists) Object.assign(S.cfg,c.data()); if(!c.copia) this.falta.delete('config') }catch(e){ console.warn('config',e) }
       S.cfg.obra=S.obra.nome;
-      try{ const q=await db.collection('fundos').get(); q.docs.forEach(d=>S.bgs[d.id]=d.data()); this.falta.delete('fundos') }catch(e){ console.warn('fundos',e) }
+      try{ const q=await db.collection('fundos').get(); q.docs.forEach(d=>S.bgs[d.id]=d.data()); if(!q.copia) this.falta.delete('fundos') }catch(e){ console.warn('fundos',e) }
       await new Promise(res=>{let first=true;
         this.unsub=db.collection('concretagens').onSnapshot(snap=>{
           const novo=snap.docs.map(d=>clone(d.data()));
           // vendo uma revisão: guarda a versão atual e continua mostrando a revisão
           if(S.rev){ S.concLive=novo; aplicarRev() } else S.conc=novo;
-          if(this.falta.has('concretagens')) this.leu('concretagens');
+          if(this.falta.has('concretagens')&&!snap.copia) this.leu('concretagens');
           if(first){first=false; res()} else { invalidateData(); invalidateVol(); afterDataChange(false) }
         },err=>{ toast('A conexão com os dados compartilhados caiu. Recarregue a página.'); if(first){first=false; res()} });
         setTimeout(()=>{ if(first){first=false; res()} },8000);
       });
       await new Promise(res=>{let first=true;
         db.collection('revisoes').onSnapshot(snap=>{
-          S.revs=snap.docs.map(d=>clone(d.data())); if(this.falta.has('revisoes')) this.leu('revisoes');
+          S.revs=snap.docs.map(d=>clone(d.data())); if(this.falta.has('revisoes')&&!snap.copia) this.leu('revisoes');
           if(S.rev&&!curRev()){ S.rev=null; aplicarRev(); invalidateData(); invalidateVol() }
           if(first){first=false; res()} else afterDataChange(false)
         },()=>{ if(first){first=false; res()} });
@@ -154,7 +154,7 @@ const Store={
       <p class="muted">A tela já mostra a versão de ${esc(quem)}. Você pode manter essa versão ou gravar a sua por cima dela.</p>`,
       `<button class="btn ghost" id="cfMinha">Gravar a minha por cima</button><button class="btn" id="cfDele">Manter a de ${esc(quem)}</button>`);
     $('cfDele').onclick=()=>{ closeSheet(); toast('Mantida a versão de '+quem+'.') };
-    $('cfMinha').onclick=async()=>{ closeSheet(); if(await Store.saveConc(clone(minha),true)){ afterDataChange(false); toast('Sua versão foi gravada.') } };
+    $('cfMinha').onclick=async()=>{ $('cfMinha').disabled=true; if(await Store.saveConc(clone(minha),true)){ closeSheet(); afterDataChange(false); toast('Sua versão foi gravada.') } else if($('cfMinha')) $('cfMinha').disabled=false };   // sem sinal: a escolha continua na tela
   },
   // revisões: cópias guardadas do mapa de um pavimento (não se editam, só se criam e apagam)
   async saveRev(r){ const i=S.revs.findIndex(x=>x.id===r.id); if(i>=0) S.revs[i]=r; else S.revs.push(r);

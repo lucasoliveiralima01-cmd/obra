@@ -6,7 +6,7 @@
 (function () {
 'use strict';
 const D = document, $ = id => D.getElementById(id), { esc, icone } = Casca, clicar = id => () => $(id).click();
-let M, C, S, antes = '';
+let M, C, S, antes = '', desenhando = false;
 
 window.TUTORIAL = [
   { alvo: '.vai', titulo: 'Escolha a fachada', texto: 'As setas passam para a fachada seguinte. Toque no nome para ver todas.' },
@@ -31,6 +31,10 @@ Mapas.montar({
   mudou
 });
 window.MAPA_FICHA = ficha;
+const cel = matchMedia('(max-width:760px)');
+const alto = id => $(id).hidden ? 0 : $(id).offsetHeight;
+window.MAPA_MARGEM = f => ({ e: window.Mapa.S.niv && (f.niveis || []).length ? 88 : 0, d: cel.matches ? 0 : 112, t: cel.matches ? 50 : 0, b: Math.max(alto('legend'), alto('drawbar')) });
+new MutationObserver(() => { const n = !$('drawbar').hidden; if (n !== desenhando) { desenhando = n; requestAnimationFrame(() => window.Mapa.reenquadrar()); } }).observe($('drawbar'), { attributes: true, attributeFilter: ['hidden'] });
 async function comecar() { M = window.Mapa; S = M.S; C = await Casca.pronta; mudou(); }
 function pode() { return !!C && !S.ro && !S.semLer; }
 function mudou() { if (!C) return; const k = [pode(), S.fach.length, S.apl.length > 0].join(); if (k !== antes) { antes = k; topo(); } if (S.fid) Mapas.endereco({ fachada: S.fid }); }
@@ -65,17 +69,18 @@ function explicar(id, q) {
 }
 
 /* ---------------- relatório final ---------------- */
+const dias = l => l.join(' e ') + (l.length === 1 && l[0] === 1 ? ' dia' : ' dias');
 const m2 = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 function folhaDe(f, ref, cr) {
   const I = M.IMG.get(f.id), tot = I && I.areaParede, L = S.apl.filter(a => a.fachada === f.id && a.data <= ref && M.camById(a.camada)).sort((a, b) => (M.camById(a.camada).ordem || 0) - (M.camById(b.camada).ordem || 0) || (a.data < b.data ? -1 : 1)), Q = M.quebras().filter(q => q.f.id === f.id && q.B.data <= ref), sq = c => `<i class="amostra" style="background:${esc(c)}"></i>`;
-  const cams = M.camsOrd().map(c => { const l = L.filter(a => a.camada === c.id), ds = l.map(a => a.data).sort(); return { c, n: l.length, area: l.length ? M.areaUniao(f.id, l) : 0, de: ds[0], ate: ds.at(-1), eq: [...new Set(l.map(a => a.equipe).filter(Boolean))].join(', ') }; });
+  const cams = M.camsOrd().map(c => { const l = L.filter(a => a.camada === c.id), ds = l.map(a => a.data).sort(); return { c, cura: [...new Set(l.length ? l.map(M.curaApl) : [M.curaDe(c)])], n: l.length, area: l.length ? M.areaUniao(f.id, l) : 0, de: ds[0], ate: ds.at(-1), eq: [...new Set(l.map(a => a.equipe).filter(Boolean))].join(', ') }; });
   return `<section class="folha-papel arquivo fach"><h1>${esc(f.nome)}</h1><p>${esc(C.obra.nome)}. Relatório da fachada em ${M.fmtD(ref)}.</p>
     <div class="nums">${tot ? `<div><b>${m2(tot)} m²</b>de parede, sem as aberturas</div>` : ''}<div><b>${L.length}</b>${L.length === 1 ? 'aplicação' : 'aplicações'}</div>${L.length ? `<div><b>${M.fmtD(L.map(a => a.data).sort()[0])}</b>primeira aplicação</div><div><b>${M.fmtD(L.map(a => a.data).sort().at(-1))}</b>última aplicação</div>` : ''}</div>
-    ${I && I.img ? `<img class="desenho" alt="${esc(f.nome)} com as camadas aplicadas" src="${M.imagemPapel(f, ref)}">` : '<p>A imagem desta fachada não carregou.</p>'}
-    <h2>Por camada</h2><table><thead><tr><th>Camada</th><th>Material</th><th class="n">m²</th>${tot ? '<th class="n">Da parede</th>' : ''}<th>De</th><th>Até</th><th>Equipe</th></tr></thead><tbody>${cams.map(x => `<tr><td>${sq(M.corCam(x.c))}${esc(x.c.nome)}</td><td>${esc(x.c.material || 'não informado')}</td><td class="n">${x.n ? m2(x.area) : '0'}</td>${tot ? `<td class="n">${Math.min(100, Math.round(x.area / tot * 100))}%</td>` : ''}<td>${x.n ? M.fmtD(x.de) : 'não aplicada'}</td><td>${x.n ? M.fmtD(x.ate) : ''}</td><td>${x.n ? esc(x.eq || 'não informada') : ''}</td></tr>`).join('')}</tbody></table>
+    ${I && I.img ? `<img class="desenho" alt="${esc(f.nome)} com as camadas aplicadas" src="${M.imagemPapel(f, ref)}"><p class="n1">A cor é a da camada mais de cima, como na tabela.${Q.length ? ' Riscado de vermelho: aplicado antes do fim da cura.' : ''}</p>` : '<p>A imagem desta fachada não carregou.</p>'}
+    <h2>Por camada</h2><table><thead><tr><th>Camada</th><th>Material</th><th class="n">Cura</th><th class="n">m²</th>${tot ? '<th class="n">Parede</th>' : ''}<th>De</th><th>Até</th><th>Equipe</th></tr></thead><tbody>${cams.map(x => `<tr><td>${sq(M.corCam(x.c))}${esc(x.c.nome)}</td><td>${esc(x.c.material || 'não informado')}</td><td class="n">${dias(x.cura)}</td><td class="n">${x.n ? m2(x.area) : '0'}</td>${tot ? `<td class="n">${Math.min(100, Math.round(x.area / tot * 100))}%</td>` : ''}<td>${x.n ? M.fmtD(x.de) : 'não aplicada'}</td><td>${x.n ? M.fmtD(x.ate) : ''}</td><td>${x.n ? esc(x.eq || 'não informada') : ''}</td></tr>`).join('')}</tbody></table>
     ${L.length ? `<h2>Aplicações</h2><table><thead><tr><th>Data</th><th>Camada</th><th class="n">m²</th><th>Equipe</th><th>Cura até</th><th>Observação</th><th>Registrado por</th></tr></thead><tbody>${L.map(a => `<tr><td>${M.fmtD(a.data)}</td><td>${esc(M.camById(a.camada).nome)}</td><td class="n">${m2(M.areaDe(a))}</td><td>${esc(a.equipe)}</td><td>${M.fmtD(M.libera(a))}</td><td>${esc(a.obs)}</td><td>${esc(M.quem(a.por))}</td></tr>`).join('')}</tbody></table>` : ''}
-    <h2>Antes do fim da cura</h2>${Q.length ? `<table><thead><tr><th>O que aconteceu</th><th class="n">m²</th><th>Explicação</th></tr></thead><tbody>${Q.map(q => `<tr><td>${esc(falta(q))}</td><td class="n">${m2(q.area)}</td><td>${q.B.explicacao ? esc(q.B.explicacao.texto) : '<b>sem explicação</b>'}</td></tr>`).join('')}</tbody></table>` : '<p>Nenhuma camada foi aplicada antes da hora.</p>'}
-    <div class="carimbo"><div><span>Obra</span><b>${esc(C.obra.nome)}</b></div><div><span>Endereço</span><b>${esc(cr.endereco)}</b></div><div><span>Execução</span><b>${esc(cr.execucao)}</b></div><div><span>Data</span><b>${M.fmtD(ref)}</b></div><div class="ass"><p>${esc(cr.responsavel || 'Responsável técnico')}</p><p>Fiscalização</p></div></div></section>`;
+    <div style="break-inside:avoid"><h2>Antes do fim da cura</h2>${Q.length ? `<table><thead><tr><th>O que aconteceu</th><th class="n">m²</th><th>Explicação</th></tr></thead><tbody>${Q.map(q => `<tr><td>${esc(falta(q))}</td><td class="n">${m2(q.area)}</td><td>${q.B.explicacao ? esc(q.B.explicacao.texto) : '<b>sem explicação</b>'}</td></tr>`).join('')}</tbody></table>` : '<p>Nenhuma camada foi aplicada antes da hora.</p>'}</div>
+    <div class="carimbo"><div><span>Obra</span><b>${esc(C.obra.nome)}</b></div><div><span>Endereço</span><b>${esc(cr.endereco)}</b></div><div><span>Execução</span><b>${esc(cr.execucao)}</b></div><div><span>Data</span><b>${M.fmtD(ref)}</b></div><div class="ass"><p>${cr.responsavel ? esc(cr.responsavel) + '<br>' : ''}Responsável técnico, Engenharia</p><p>Fiscalização</p></div></div></section>`;
 }
 // o carimbo fica em documento próprio: config/fachadas é regravado inteiro pela clássica aberta e o apagaria
 async function relatorio() {

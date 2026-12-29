@@ -147,10 +147,28 @@
   }
   const comoSnap = linhas => ({ docs: linhas.map(r => ({ id: r.id, exists: true, data: () => r.dados })) });
 
+  // os três mapas guardam a última leitura no aparelho (junto das cópias de arquivos, que saem ao sair): sem sinal o mapa
+  // abre com ela. Vem marcada com "copia": a página mostra, mas não deixa gravar por cima
+  const temCopia = () => /^(risco|concretagem|fachada):/.test(painel || ''), chaveDados = nome => new Request(location.origin + '/__dados/' + encodeURIComponent(/^obra:/.test(nome) ? nome : painel + '/' + nome));
+  async function comCopia(nome, ler) {
+    if (!temCopia()) return { v: await ler() };
+    try {
+      if (!navigator.onLine) throw new Error('conexão');   // sem esperar as novas tentativas da biblioteca, que somariam meio minuto
+      const v = await ler();
+      if (!comoQuem) copias().then(c => c && c.put(chaveDados(nome), new Response(JSON.stringify({ v, em: new Date().toISOString() })))).catch(() => {});
+      return { v };
+    } catch (e) {
+      const c = semRede(e) && await copias(), r = c && await c.match(chaveDados(nome)).catch(() => null); if (!r) throw e;
+      const g = await r.json(); if (!window.Nuvem.copiaEm || g.em < window.Nuvem.copiaEm) window.Nuvem.copiaEm = g.em;
+      return { v: g.v, copia: true };
+    }
+  }
+
   const ouvintes = [];
   async function atualizar(o) {
     try {
-      const linhas = await lerColecao(o.col);
+      const { v: linhas, copia } = await comCopia(o.col, () => lerColecao(o.col));
+      if (copia) { if (o.sig == null && !o.copia) { o.copia = true; o.cb(Object.assign(comoSnap(linhas), { copia })); } return; }
       const sig = JSON.stringify(linhas);
       if (sig !== o.sig) { o.sig = sig; o.cb(comoSnap(linhas)); }
       o.falhou = false;
@@ -175,10 +193,11 @@
       const painel_ = pn || painel;
       return {
         async get() {
-          const { data, error } = await sb.from(T).select('dados,atualizado_por,atualizado_em')
+          const ler = async () => { const { data, error } = await sb.from(T).select('dados,atualizado_por,atualizado_em')
             .eq('painel', painel_).eq('colecao', col).eq('id', id).maybeSingle();
-          if (error) throw erro(error);
-          return { id, exists: !!data, data: () => (data ? data.dados : undefined),
+            if (error) throw erro(error); return data; };
+          const { v: data, copia } = pn ? { v: await ler() } : await comCopia(path, ler);
+          return { id, copia, exists: !!data, data: () => (data ? data.dados : undefined),
             por: data && data.atualizado_por, em: data && data.atualizado_em };
         },
         // opt.base: o campo "atualizado" da versão que a pessoa abriu.
@@ -205,7 +224,7 @@
             if (!error) return;
             if (String(error.code) !== '23505') throw erro(error);
           }
-          const atual = await this.get();
+          const atual = await this.get(); if (atual.copia) throw new Error('conexão');   // o sinal caiu no meio: a cópia do aparelho não diz se há conflito
           // mesma versão no banco e nada gravado: falta de permissão, não conflito
           if (atual.exists && opt.base && (atual.data() || {}).atualizado === opt.base) {
             const x = new Error('sem permissão'); x.code = 'permission_denied'; throw x;
@@ -221,7 +240,7 @@
     },
     collection(col) {
       return {
-        async get() { return comoSnap(await lerColecao(col)); },
+        async get() { const { v, copia } = await comCopia(col, () => lerColecao(col)); return Object.assign(comoSnap(v), { copia }); },
         onSnapshot(cb, err) {
           const o = { col, cb, err, sig: null };
           ouvintes.push(o); atualizar(o);
@@ -266,9 +285,11 @@
       return data || [];
     },
     async obter(id) {
-      const { data, error } = await sb.from('obras').select(OBRA_COLS).eq('id', id).maybeSingle();
-      if (error) throw erro(error);
-      return data || null;
+      return (await comCopia('obra:' + id, async () => {
+        const { data, error } = await sb.from('obras').select(OBRA_COLS).eq('id', id).maybeSingle();
+        if (error) throw erro(error);
+        return data || null;
+      })).v;
     },
     // cria a obra com um endereço (id) tirado do nome; se já existir, acrescenta -2, -3...
     // extra.id fixa o endereço (se já existir, devolve a obra que está lá);

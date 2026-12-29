@@ -40,3 +40,4 @@
 .arquivo img{max-width:100%;display:block}.arquivo.fach{padding-bottom:4mm}.arquivo .desenho{max-height:96mm;margin:3mm auto;object-fit:contain}.arquivo .planta{width:100%;break-inside:avoid}
 .arquivo .amostra{display:inline-block;width:3.5mm;height:3.5mm;border:.2mm solid #000;vertical-align:-.4mm;margin-right:1.5mm}
 .carimbo{display:grid;grid-template-columns:1.2fr 1.5fr 1fr 1fr;border:.4mm solid #000;margin-top:7mm;break-inside:avoid}.carimbo>div{padding:1.5mm 2.5mm;border-left:.2mm solid #000;min-height:12mm}.carimbo>div:first-child{border-left:0}.carimbo span{display:block;font-size:8pt}.carimbo b{display:block;font-size:11pt;line-height:1.2}.carimbo .ass{grid-column:1/-1;border-left:0;border-top:.2mm solid #000;display:grid;grid-template-columns:1fr 1fr;gap:12mm;padding-top:12mm}.carimbo .ass p{border-top:.25mm solid #000;font-size:9pt;text-align:center;padding-top:1mm}.carimbo img{max-height:10mm}
+.arquivo h2,.arquivo h3{break-after:avoid}
