@@ -16,7 +16,7 @@ function palpite(texto, tipos, ps, func, fixo) {
   const ord = ps.filter(p => p.tipo).sort((a, b) => String(b.criado_em || '').localeCompare(String(a.criado_em || '')));
   if (!r.tipo && q.length) {
     const nota = new Map(tipos.map(t => [t.valor, raizes(t.valor).filter(w => q.includes(w)).length * 3]));
-    for (const p of ord) if (p.descricao && nota.has(p.tipo)) { const n = raizes(p.descricao).filter(w => q.includes(w)).length; if (n) nota.set(p.tipo, Math.max(nota.get(p.tipo), n + (n === q.length ? 1.5 : 0))); }
+    for (const p of ord) if (p.descricao && nota.has(p.tipo)) { const d = raizes(p.descricao), n = d.filter(w => q.includes(w)).length; if (n) nota.set(p.tipo, Math.max(nota.get(p.tipo), n + n / d.length + (n === q.length ? 1.5 : 0))); }
     const m = [...nota].sort((a, b) => b[1] - a[1])[0]; if (m && m[1] > 0) r.tipo = m[0];
   }
   if (!r.tipo) return r;

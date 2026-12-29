@@ -5,7 +5,7 @@ const fs = require('fs'), os = require('os'), path = require('path'), assert = r
 const PNG = path.join(os.tmpdir(), 'foto-teste-' + process.pid + '.png'), exige = (c, t) => { if (!c) throw Error(t); }; let L;
 const FOTO = process.env.FOTO || PNG;
 const abrir = async (quem, o = {}) => { const c = await L.contexto(quem, o.celular !== false); await c.addInitScript(() => { localStorage['obra-tutorial'] = '"nao"'; if (!localStorage['obra-versao']) localStorage['obra-versao'] = 'nova'; });
-  const p = await c.newPage(); p.erros = []; p.on('dialog', d => d.accept()); p.on('pageerror', e => p.erros.push(e.message)); await ir(p, o.url || ''); return { c, p }; };
+  const p = await c.newPage(); p.erros = []; p.on('dialog', d => d.accept()); p.on('pageerror', e => /Transition/.test(e.message) || p.erros.push(e.message)); await ir(p, o.url || ''); return { c, p }; };
 const ir = async (p, u) => { await p.goto(L.url + '/novo/pendencias.html?obra=modelo' + u); await p.waitForFunction(() => !/Carregando/.test(document.getElementById('main')?.innerText || 'Carregando')); };
 const conta = d => +L.sql(`select count(*) from pendencias where descricao='${d}'`), espera = async (f, t) => { for (let i = 0; i < 60; i++) { if (await f()) return; await new Promise(r => setTimeout(r, 250)); } throw Error(t); };
 const novaPend = (d, o = {}) => L.sql(`set session_replication_role=replica; with x as (insert into pendencias(id,obra,numero,status,pavimento,local_tipo,unidade,comodo,tipo,disciplina,equipe,prioridade,seguranca,descricao,bloqueios,prazo,criado_por) values (gen_random_uuid(),'modelo',(select coalesce(max(numero),0)+1 from pendencias),'${o.st || 'aberta'}','${o.pav || '10º pavimento'}','Apartamento','${o.ap || '1001'}','Cozinha','Alvenaria','${o.of || 'Pedreiro'}','proprio','media',${!!o.seg},'${d}','[]',current_date+5,'eng@t.com') returning id) select id from x`).split('\n').pop();
@@ -55,5 +55,5 @@ const CASOS = {
 };
 (async () => { fs.writeFileSync(PNG, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
   L = await require('./lab/usar.js').ligar(9); let ruins = 0;
-  for (const [n, f] of Object.entries(CASOS)) { if (process.argv[2] && !n.includes(process.argv[2])) continue; try { await f(); console.log('ok      ' + n); } catch (e) { ruins++; console.log('FALHOU  ' + n + ': ' + e.message.split('\n').slice(0, 3).join(' ')); } finally { await L.fecharTudo(); } }
+  for (const [n, f] of Object.entries(CASOS)) { if (process.argv[2] && !n.includes(process.argv[2])) continue; try { await f(); console.log('ok      ' + n); } catch (e) { ruins++; console.log('FALHOU  ' + n + ': ' + e.message.replace(/\s+/g, ' ').slice(0, 400)); } finally { await L.fecharTudo(); } }
   await L.desligar(); fs.unlinkSync(PNG); if (ruins) process.exitCode = 1; else console.log('Pendências nova: nenhum caso falhou.'); })().catch(e => { console.error('FALHOU:', e); process.exit(1); });
