@@ -12,6 +12,10 @@
   // o mesmo serviço continua o mesmo se o PDF for importado de novo ou se mudar só o "+3 dias"
   const chave = i => norm(i.frente || i.equipe) + '|' + norm(semMais(i.texto));
 
+  // o PCP vem todo em maiúsculas: na tela do celular vira frase (a lista para digitar continua como no sistema)
+  const LIGA = /^(e|de|do|da|dos|das|no|na|nos|nas|ao|aos|a|o|os|as|em|com|sem|por|para|até|entre|sob|sobre|nº)$/i;
+  const frase = t => { t = String(t || '').trim(); if (t !== t.toUpperCase()) return t; const r = t.split(' ').map(w => LIGA.test(w) || (/[AEIOUÀ-Ý]/.test(w) && w.replace(/[^A-ZÀ-Ý]/g, '').length > 3) ? w.toLowerCase() : w).join(' '); return r.charAt(0).toUpperCase() + r.slice(1); };
+
   /* ---------- fechamento: o que o PCP desta semana já tem marcado ----------
      marcas: linhas de plan_dia da semana. PDF fechado (OK/motivo) vale mais que o marcado aqui */
   function fechar(item, marcas) {
@@ -86,6 +90,6 @@
   // PPC da semana pelo que está marcado: feitos ÷ combinados
   const ppc = (itens, marcas) => { const n = itens.length, ok = itens.filter(i => fechar(i, marcas).ok === 'OK').length; return { ok, n, pct: n ? Math.round(ok / n * 100) : 0 }; };
 
-  const API = { chave, equipeDe, semMais, fechar, doDia, montar, ordenar, comparar, cruzar, ppc, segunda, somaDias };
+  const API = { chave, equipeDe, semMais, frase, fechar, doDia, montar, ordenar, comparar, cruzar, ppc, segunda, somaDias };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.PlanoSemana = API;
 })(typeof window !== 'undefined' ? window : globalThis);
