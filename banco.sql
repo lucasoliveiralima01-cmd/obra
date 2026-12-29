@@ -1585,6 +1585,35 @@ begin
 end $$;
 grant execute on function public.pendencia_reinspecionar(uuid, text, text, date, uuid) to authenticated;
 
+-- comentário com código: igual
+drop function if exists public.pendencia_comentar(uuid, text);
+create or replace function public.pendencia_comentar(p_id uuid, p_texto text, p_codigo uuid default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.pendencias;
+begin
+  select * into p from public.pendencias where id = p_id and excluida_em is null;
+  if not found or not public.pend_ve(p.obra, p.seguranca, p.disciplina, p.status, p.criado_por)
+     or coalesce(public.perfil_atual(), 'consulta') = 'consulta' then
+    raise exception 'Você não pode comentar nesta pendência.' using errcode = '42501';
+  end if;
+  if coalesce(trim(p_texto), '') = '' then raise exception 'Escreva o comentário.'; end if;
+  insert into public.pendencia_eventos (pendencia, por, acao, para, comentario, codigo)
+  values (p_id, lower(auth.jwt() ->> 'email'), 'comentario', p.status, left(trim(p_texto), 2000), p_codigo)
+  on conflict (codigo) where codigo is not null do nothing;
+end $$;
+revoke all on function public.pendencia_comentar(uuid, text, uuid) from public, anon;
+grant execute on function public.pendencia_comentar(uuid, text, uuid) to authenticated;
+
+-- "continua" na reinspeção também avisa (a função "notificar" junta: um aviso por andar e pessoa no dia)
+create or replace function public.push_ao_evento() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.acao in ('criada', 'status', 'comentario') or (new.acao = 'reinspecao' and new.para = 'continua') then
+    perform public.push_chamar(jsonb_build_object('tipo', 'evento', 'evento', to_jsonb(new)));
+  end if;
+  return null;
+end $$;
+
 -- ---------------------------------------------------------------------
 -- 2. Modificações: mudou, avisa de novo
 -- ---------------------------------------------------------------------
@@ -1595,19 +1624,24 @@ alter table public.personalizacoes add column if not exists historico jsonb not 
 alter table public.pers_ciencias drop constraint if exists pers_ciencias_personalizacao_servico_key;
 create unique index if not exists pers_ciencias_pessoa on public.pers_ciencias (personalizacao, servico, por);
 
--- serviços em que mudou o que a equipe tem de fazer (saiu = a equipe não tem mais nada ali)
+-- projetos da modificação (tudo o que não é foto), sem repetição e em ordem
+create or replace function public.pers_projetos(p_arquivos jsonb) returns text[]
+language sql immutable as $$ select array(select distinct a ->> 'caminho' from jsonb_array_elements(coalesce(p_arquivos, '[]')) a where coalesce(a ->> 'tipo', '') not like 'image/%' order by 1) $$;
+
+-- serviços em que mudou o que a equipe tem de fazer (saiu = a equipe não tem mais nada ali; projeto = trocou, saiu ou entrou um projeto)
 create or replace function public.pers_mudou(a public.personalizacoes, b public.personalizacoes)
-returns table (servico text, oficio text, instrucao text, antes text, saiu boolean)
+returns table (servico text, oficio text, instrucao text, antes text, saiu boolean, projeto boolean)
 language sql stable set search_path = public as $$
   with l as (  -- mudou de lugar: vale para todos os serviços (a ordem dos cômodos não conta)
     select a.pavimento is distinct from b.pavimento or a.unidade is distinct from b.unidade
-      or array(select distinct trim(x) from unnest(string_to_array(a.comodo, ',')) x order by 1) is distinct from array(select distinct trim(x) from unnest(string_to_array(b.comodo, ',')) x order by 1) as lugar),
+      or array(select distinct trim(x) from unnest(string_to_array(a.comodo, ',')) x order by 1) is distinct from array(select distinct trim(x) from unnest(string_to_array(b.comodo, ',')) x order by 1) as lugar,
+    public.pers_projetos(a.arquivos) <> public.pers_projetos(b.arquivos) as projeto),   -- idem: o projeto não diz de qual serviço é
   o as (select i ->> 'servico' sv, i ->> 'oficio' ofi, coalesce(nullif(trim(i ->> 'instrucao'), ''), concat_ws(E'\n', trim(a.titulo), nullif(trim(a.descricao), ''))) txt from jsonb_array_elements(a.itens) i),
   n as (select i ->> 'servico' sv, i ->> 'oficio' ofi, coalesce(nullif(trim(i ->> 'instrucao'), ''), concat_ws(E'\n', trim(b.titulo), nullif(trim(b.descricao), ''))) txt from jsonb_array_elements(b.itens) i)
-  select n.sv, n.ofi, n.txt, o.txt, false from n cross join l left join o on o.sv = n.sv
-   where l.lugar or o.sv is null or o.ofi is distinct from n.ofi or regexp_replace(o.txt, '\s+', ' ', 'g') <> regexp_replace(n.txt, '\s+', ' ', 'g')
+  select n.sv, n.ofi, n.txt, o.txt, false, l.projeto from n cross join l left join o on o.sv = n.sv
+   where l.lugar or l.projeto or o.sv is null or o.ofi is distinct from n.ofi or regexp_replace(o.txt, '\s+', ' ', 'g') <> regexp_replace(n.txt, '\s+', ' ', 'g')
   union all
-  select o.sv, o.ofi, null, o.txt, true from o where not exists (select 1 from n where n.sv = o.sv and n.ofi is not distinct from o.ofi)
+  select o.sv, o.ofi, null, o.txt, true, false from o where not exists (select 1 from n where n.sv = o.sv and n.ofi is not distinct from o.ofi)
 $$;
 revoke all on function public.pers_mudou(public.personalizacoes, public.personalizacoes) from public, anon, authenticated;
 

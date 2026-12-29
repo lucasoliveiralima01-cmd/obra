@@ -90,7 +90,8 @@ Se o banco estiver desatualizado, a página de **Administração** avisa no topo
 
 ### Backup e lixeira
 
-- **Backup**: todo domingo de madrugada uma cópia dos dados é guardada no Supabase (ficam as 8 últimas). Em **Administração → Dados** dá para baixar os dados (JSON) e todos os arquivos (ZIP) a qualquer momento; guarde essas cópias fora do Supabase de vez em quando.
+- **Backup**: todo domingo de madrugada uma cópia dos dados é guardada no Supabase (ficam as 8 últimas). Em **Administração → Dados** dá para baixar os dados (JSON) e todos os arquivos (ZIP) a qualquer momento; guarde essas cópias fora do Supabase de vez em quando. Se uma cópia automática falhar, os administradores recebem aviso, o motivo fica em **Atividade** e a cópia anterior continua guardada.
+- **Restaurar uma cópia**: num banco novo, rode o `banco-instalacao.sql` e o `banco.sql` e depois `testes/restaurar.sh <copia.json> "<Connection string do Supabase>"` (precisa do `psql`). Ou volta tudo ou nada muda, e ele recusa banco que já tem dados. Não vêm na cópia: os arquivos (baixe o ZIP em **Dados** e suba de novo na pasta `arquivos`), as contas (convide as pessoas com o mesmo e-mail: perfil e obras voltam sozinhos) e a configuração dos avisos.
 - **Lixeira**: obras e pendências excluídas, pendências não aprovadas e mapas resetados ficam 30 dias em **Administração → Dados** (dá para restaurar) e depois são apagados de vez, junto com os arquivos. **Resetar o mapa** (Risco ou Concretagem) é só para administradores.
 - **Local na planta**: as plantas dos pavimentos são geradas sozinhas quando alguém que edita o **Mapa de Risco** abre o mapa da obra (e de novo quando o modelo IFC muda).
 
@@ -142,6 +143,8 @@ Cada pessoa liga os avisos no próprio aparelho pelo botão **🔔 Avisos** do p
 - **Sugestão não aprovada** → quem sugeriu, com o motivo.
 - **Marcada como corrigida** → Engenharia (ou Segurança, nas de segurança).
 - **Reprovada ou reaberta** → quem corrige, com o motivo.
+- **Continua na reinspeção** → quem corrige: um aviso por andar no dia, e não um por pendência.
+- **Modificação alterada depois de aprovada** (instrução, equipe, lugar ou projeto) → a equipe do serviço, que confirma a ciência de novo; **cancelada** → as equipes e quem já tinha confirmado.
 - **Todo dia às 8h** → vencidas para quem corrige (e para a Segurança, nas de segurança) e um resumo para a Engenharia.
 
 Cada pessoa só recebe avisos das obras liberadas para ela.

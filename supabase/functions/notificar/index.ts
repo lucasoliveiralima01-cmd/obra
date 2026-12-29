@@ -140,11 +140,24 @@ async function evento(ev: Record<string, string>, site: string) {
     para = decideDe(ms, p);
     title = 'Pendência ' + num + ' corrigida · conferir' + obra;
     if (ev.comentario) body += '\n' + ev.comentario;
+  } else if (ev.acao === 'status' && ev.para === 'aberta' && ev.comentario === 'Continua pendente na reinspeção') {
+    return { enviados: 0, motivo: 'avisado pela reinspeção' };
   } else if (ev.acao === 'status' && ev.para === 'aberta' && (ev.de === 'corrigida' || ev.de === 'fechada')) {
     const c = await corrigeQuem(ms, p); para = c.para;
     title = 'Pendência ' + num + (ev.de === 'fechada' ? ' reaberta' : ' reprovada') + obra;
     if (ev.comentario) body += '\nMotivo: ' + ev.comentario;
     body += c.nota;
+  } else if (ev.acao === 'reinspecao' && ev.para === 'continua') {
+    // reinspeção do andar: um aviso por pessoa e andar no dia, e não um por pendência
+    const c = await corrigeQuem(ms, p); para = c.para;
+    title = 'Reinspeção do ' + p.pavimento + ' · pendência continua' + obra;
+    body = num + ' ' + body + (ev.comentario ? '\n' + ev.comentario : '') + c.nota + '\nSe outras deste andar continuarem hoje, não chega outro aviso: veja a lista.';
+    const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()) + 'T00:00:00-03:00';
+    const antes = await todas(() => sb.from('pendencia_eventos').select('id,por,pendencias!inner(*)').eq('acao', 'reinspecao').eq('para', 'continua')
+      .eq('pendencias.obra', p.obra).eq('pendencias.pavimento', p.pavimento).gte('em', dia).lt('id', ev.id).order('id'));
+    const ja = new Set<string>();
+    for (const a of antes) for (const e of (await corrigeQuem(ms, a.pendencias)).para) if (e !== low(a.por) && ve(ms, e, a.pendencias)) ja.add(e);
+    para = para.filter(e => !ja.has(e));
   } else if (ev.acao === 'comentario') {
     // comentário de quem é de campo vai para quem decide; de quem decide (ou outro), para quem corrige também
     const quem = ms.find(m => low(m.email) === low(ev.por));
@@ -190,7 +203,7 @@ async function fachadasLiberadas(hoje: string, site: string, nomeObra: (id: stri
 }
 
 /* ---------------- modificações dos apartamentos ---------------- */
-type Item = { servico?: string; oficio?: string; instrucao?: string; saiu?: boolean };
+type Item = { servico?: string; oficio?: string; instrucao?: string; saiu?: boolean; projeto?: boolean };
 // aprovada: cada equipe afetada recebe o que muda e precisa dar "Estou ciente". Alterada depois de aprovada: só os serviços que mudaram.
 // Cancelada: as equipes e quem já tinha dado ciência
 async function personalizacao(p: Record<string, unknown>, site: string, mudou?: Item[], cancelada?: { leitores: string[] }) {
@@ -207,7 +220,7 @@ async function personalizacao(p: Record<string, unknown>, site: string, mudou?: 
   for (const i of (mudou || (p.itens || []) as Item[])) {
     if (!i.oficio) continue;
     n += await enviar(campoDe(ms, i.oficio, obra), { title: 'Modificação ' + (i.saiu ? 'retirada ' : mudou ? 'alterada ' : '') + '· Apto ' + p.unidade + ' · ' + (i.servico || ''),
-      body: (o ? o.nome + ' · ' : '') + p.titulo + (i.saiu ? '\nEste serviço saiu da modificação.' : (i.instrucao ? '\n' + i.instrucao : '') + (!mudou ? '\nAbra e confirme que está ciente.' : p.status === 'aprovada' ? '\nAbra e confirme de novo que está ciente.' : '')), url, tag: 'pers-' + p.id + '-' + i.servico });
+      body: (o ? o.nome + ' · ' : '') + p.titulo + (i.saiu ? '\nEste serviço saiu da modificação.' : (i.instrucao ? '\n' + i.instrucao : '') + (i.projeto ? '\nO projeto mudou.' : '') + (!mudou ? '\nAbra e confirme que está ciente.' : p.status === 'aprovada' ? '\nAbra e confirme de novo que está ciente.' : '')), url, tag: 'pers-' + p.id + '-' + i.servico });
   }
   return { enviados: n };
 }

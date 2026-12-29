@@ -6,7 +6,7 @@ const HOJE = new Date().toISOString().slice(0, 10);
 // banco de mentira: como o de verdade, nunca devolve mais de 1.000 linhas por pedido
 function consulta(M, t) {
   let ls = (M.tabelas[t] || []).slice(), de = 0, ate = 999, acao = null; const F = f => { ls = ls.filter(f); return q; }, erro = M.quebra === t ? { message: 'tabela fora do ar' } : null;
-  const q = { select: () => q, order: () => q, or: () => q, like: (c, v) => F(l => String(l[c]).startsWith(v.replace(/%.*/, ''))), eq: (c, v) => F(l => l[c] === v), is: (c, v) => F(l => (l[c] ?? null) === v), in: (c, v) => F(l => v.includes(l[c])),
+  const q = { select: () => q, order: () => q, or: () => q, like: (c, v) => F(l => String(l[c]).startsWith(v.replace(/%.*/, ''))), eq: (c, v) => F(l => c.split('.').reduce((o, k) => o[k], l) === v), gte: (c, v) => F(l => l[c] >= v), is: (c, v) => F(l => (l[c] ?? null) === v), in: (c, v) => F(l => v.includes(l[c])),
     not: (c, op, v) => F(l => op === 'in' ? !v.slice(1, -1).split(',').includes(l[c]) : l[c] != null), lt: (c, v) => F(l => l[c] < v), range: (a, b) => { de = a; ate = Math.min(b, a + 999); return q; },
     insert: l => { acao = () => (M.tabelas[t] ||= []).push(l); return q; }, delete: () => { acao = () => { M.tabelas[t] = M.tabelas[t].filter(l => !ls.includes(l)); }; return q; },
     maybeSingle: async () => ({ data: ls[0] || null, error: erro }), then: (ok, f) => Promise.resolve().then(() => { if (acao && !erro) acao(); return { data: erro ? null : ls.slice(de, ate + 1), error: erro }; }).then(ok, f) };
@@ -34,6 +34,13 @@ test('aviso de pendência: só para quem pode ver, e o de quem saiu vai para o o
   await caso({}, nova, 'ped'); await caso({ responsavel: 'f2' }, nova, 'ped'); await caso({ responsavel: 'f1', responsavel_nome: 'Zé' }, nova, 'adm eng ped', /Zé não tem mais acesso/);
   await caso({ responsavel: 'f2', disciplina: 'Eletricista' }, nova, 'adm ele eng', /não tem mais acesso/); await caso({ criado_por: 'saiu' }, { acao: 'status', de: 'avaliacao', para: 'recusada', por: 'eng' }, '');
   await caso({ seguranca: true, status: 'avaliacao' }, { acao: 'status', de: 'aberta', para: 'avaliacao', por: 'eng' }, 'seg', /segurança para avaliar #7/);
+});
+test('reinspeção “continua”: um aviso por andar e pessoa no dia, com quem ainda não foi avisado', async () => {
+  const E = (id, p) => ({ id, pendencia: p.id, acao: 'reinspecao', para: 'continua', por: 'eng', em: new Date().toISOString(), pendencias: p });
+  const a = pend({ id: 'a', pavimento: '3º' }), b = pend({ id: 'b', pavimento: '3º' }), c = pend({ id: 'c', pavimento: '3º', disciplina: 'Eletricista' }), d = pend({ id: 'd', pavimento: '4º' }), evs = [E(1, a), E(2, b), E(3, c), E(4, d)];
+  const M = obra({ pendencias: [a, b, c, d], pendencia_eventos: evs }), f = ligar('notificar', M), quem = [];
+  for (const evento of evs) { M.enviados.length = 0; await f({ tipo: 'evento', evento }); quem.push(foi(M)); } assert.deepStrictEqual(quem, ['ped', '', 'ele', 'ped']);
+  M.enviados.length = 0; await f({ tipo: 'evento', evento: { pendencia: 'a', acao: 'status', de: 'corrigida', para: 'aberta', comentario: 'Continua pendente na reinspeção', por: 'eng' } }); assert.strictEqual(foi(M), '', 'sem o segundo aviso, de reprovada');
 });
 test('modificação: alterada avisa só o serviço que mudou; cancelada avisa as equipes e quem leu', async () => {
   const p = { id: 'a', obra: 'm', unidade: '301', titulo: 'Porta', status: 'aprovada', itens: [{ servico: 'Reboco', oficio: 'Pedreiro' }, { servico: 'Luz', oficio: 'Eletricista' }] }; let M = obra(), f = ligar('notificar', M);
