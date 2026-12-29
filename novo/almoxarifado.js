@@ -32,6 +32,7 @@ Promise.all([espera, Casca.pronta]).then(async ([[a, k], c]) => {
   if (!c) return; EU = c; A = a; K = k; sb = c.sb; OBRA = c.obra.id;
   const abas = lista(); if (!abas.some(x => x[0] === ABA)) ABA = abas.length ? abas[0][0] : '';
   if (!abas.length) { $('main').innerHTML = '<div class="vazio"><h2>Seu cargo não vê esta parte</h2><p>Peça à Engenharia se você precisa dela.</p></div>'; return; }
+  if (A) lembraB(); for (const e of ['online', 'offline']) addEventListener(e, () => { if (ABA === 'balcao') { const f = document.activeElement, id = f && f.id, v = id && f.value; balcao(); if (id && $(id)) { $(id).focus(); if (v != null) $(id).value = v; } } });
   if (A && VER === 'baixo') { ABA = 'estoque'; VER = 'materiais'; A.F.so = 'baixo'; }   // link do Início
   await extras(); pronto = true; desenhar();
   if (K && q0.get('ap')) abrirApto(q0.get('ap'));
@@ -48,8 +49,10 @@ function abrirApto(ap) {
 // o que só existe no banco novo: sem ele, a tela funciona e só esconde essa parte
 async function pedidos() { if (!K) return; const r = await EU.nv.todas(() => sb.from('cer_pedidos').select('*').eq('obra', OBRA).order('em', { ascending: false }).order('id')); TEM.ped = !r.error; PED = r.data || [];
   Casca.contar('almox', K.edita() ? PED.filter(p => p.situacao === 'aberto').length : K.estoque() ? PED.filter(p => p.situacao === 'autorizado').length : 0); }
+// a perda se ajusta em número inteiro; se der a mesma, não há o que mudar
+const aprende = r => { APR = (r.data || []).map(a => Object.assign(a, { perda_sugerida: Math.round(a.perda_sugerida) })).filter(a => a.perda_sugerida !== +a.perda); };
 async function extras() { if (!K) return;
-  await Promise.all([pedidos(), Casca.modificados(OBRA).then(m => { MODS = m || new Map(); }).catch(() => {}), K.edita() ? sb.rpc('cer_aprender', { p_obra: OBRA }).then(r => { APR = r.data || []; }) : null]); }
+  await Promise.all([pedidos(), Casca.modificados(OBRA).then(m => { MODS = m || new Map(); }).catch(() => {}), K.edita() ? sb.rpc('cer_aprender', { p_obra: OBRA }).then(aprende) : null]); }
 
 /* ---------------- abas ---------------- */
 const lista = () => [['balcao', 'Balcão', (A && A.estoque()) || (K && K.estoque())], ['estoque', 'Estoque', !!A], ['ceramicas', 'Cerâmicas', !!K], ['relatorios', 'Relatórios', true]].filter(x => x[2]);
@@ -78,7 +81,7 @@ function desenhar() {
 }
 function acoes() {
   if (ABA === 'relatorios') return [{ texto: 'Exportar planilha', icone: 'exportar', principal: true, onclick: () => exportarRel() }, { texto: 'Imprimir', icone: 'imprimir', onclick: () => imprimirRel() }];
-  if (ABA === 'ceramicas' && (VER === 'quantitativos' || VER === 'medidas')) { const n = Q.mud.size; return [...(K.edita() && VER === 'quantitativos' ? [{ texto: n ? 'Salvar ' + plural(n, 'alteração', 'alterações') : 'Tudo salvo', principal: true, id: 'salvar', onclick: salvarQuant }] : []), { texto: 'Exportar planilha', icone: 'exportar', onclick: exportarQuant },
+  if (ABA === 'ceramicas' && (VER === 'quantitativos' || VER === 'medidas')) { const n = Q.mud.size; return [...(K.edita() && VER === 'quantitativos' ? [{ texto: n ? 'Salvar ' + plural(n, 'alteração', 'alterações') : 'Tudo salvo', principal: !!n, id: 'salvar', onclick: () => Q.mud.size ? salvarQuant() : aviso('Não há mudança para salvar.') }] : []), { texto: 'Exportar planilha', icone: 'exportar', onclick: exportarQuant },
     ...(K.edita() ? [{ texto: 'Incluir área', icone: 'mais', onclick: incluirArea }, { texto: 'Produtos', icone: 'ceramicas', onclick: K.listaProdutos }] : [])]; }
   if (ABA === 'ceramicas') return K.estoque() ? [{ texto: 'Entregar cerâmica', icone: 'camera', principal: true, onclick: () => ir('balcao') }, { texto: 'Receber pallet', icone: 'mais', onclick: () => K.formPallet(null, {}) }] : [];
   if (!A || !A.estoque()) return [];
@@ -89,6 +92,11 @@ function acoes() {
 /* =======================  BALCÃO  ======================= */
 const limpoB = () => ({ quem: null, nova: null, qb: '', itens: [], pav: '', local: '', obs: '', mb: '' });
 let B = limpoB();
+// o que está sendo montado fica neste aparelho até entregar (a página pode fechar sozinha no celular); vale por um dia e só para esta pessoa
+const lugarB = () => 'balcao|' + EU.nv.usuario.email.toLowerCase() + '|' + OBRA;
+const guardaB = () => { try { if (B.itens.length || nomeQuem()) localStorage.setItem(lugarB(), JSON.stringify({ dia: dia(), B })); else localStorage.removeItem(lugarB()); } catch (e) {} };
+const lembraB = () => { try { const x = JSON.parse(localStorage.getItem(lugarB())); if (x && x.dia === dia()) B = Object.assign(limpoB(), x.B, { qb: '', mb: '', editaNova: false }); else localStorage.removeItem(lugarB()); } catch (e) {} };
+const semSinal = () => navigator.onLine ? '' : `<div class="aviso pare-f" role="status" style="margin-bottom:18px">${ic('alerta')}<div class="corpo"><b>Sem sinal: agora não dá para entregar.</b> O que você escolher fica guardado aqui. Entregue quando o sinal voltar.</div></div>`;
 const nomeQuem = () => B.nova ? B.nova.nome : B.quem ? (A.candDe(B.quem) || {}).nome || '' : '';
 function gente() { const q = A.sem(B.qb), todos = A.candidatos(), rec = A.recentes(); return q ? todos.filter(c => c.busca.includes(q)).slice(0, 12) : rec.length ? rec : todos.slice(0, 8); }
 const botaoPessoa = c => `<button type="button" data-quem="${esc(c.k)}">${esc(c.nome)}${c.info ? `<small>${esc(c.info)}</small>` : ''}</button>`;
@@ -107,8 +115,8 @@ function balcao() {
   B.itens = B.itens.filter(i => A.matDe(i.mat));
   const hoje = dia(), saidas = A.MOV.filter(m => m.tipo === 'saida' && dia(m.em) === hoje).map(m => ({ em: m.em, id: m.id, quem: m.pessoa_nome || 'Sem pessoa', oque: A.qt(m.qtd, A.matDe(m.material)) + ' de ' + (A.matDe(m.material) || {}).nome, onde: A.destTxt(m), pode: A.podeApagar(m) }))
     .concat(K ? agrupar(K.MOV.filter(m => m.tipo === 'entrega' && dia(m.em) === hoje)).map(g => ({ em: g.em, cer: g.id, quem: g.quem, oque: g.oque, onde: g.onde })) : []).sort((a, b) => new Date(b.em) - new Date(a.em));
-  const ok = nomeQuem() && B.itens.length && !B.itens.some(erroItem);
-  $('tabBody').innerHTML = `<div class="balcao"><div>
+  const ok = nomeQuem() && B.itens.length && !B.itens.some(erroItem) && navigator.onLine; guardaB();
+  $('tabBody').innerHTML = `<div class="balcao"><div>${semSinal()}
     <section class="passo" id="pQuem"><h2>Quem vai levar</h2>${nomeQuem() && !B.editaNova ? `<div class="escolhida"><div><b>${esc(nomeQuem())}</b><span>${esc(B.nova ? B.nova.empresa || 'Pessoa nova' : (A.candDe(B.quem) || {}).info || '')}</span></div><button type="button" class="bt" id="bTroca">Trocar</button></div>`
       : B.editaNova ? `<div class="g2"><label class="campo"><span>Nome</span><input class="entra" id="nNome" value="${esc(B.qb)}"></label><label class="campo"><span>Empresa</span><input class="entra" id="nEmp" list="nEmps"><datalist id="nEmps">${[...new Set(A.PES.map(p => p.empresa).filter(Boolean))].map(e => `<option value="${esc(e)}">`).join('')}</datalist></label></div><div class="pes" style="margin-top:12px"><button type="button" class="bt" id="nVolta">Voltar</button><button type="button" class="bt principal" id="nOk">Usar esta pessoa</button></div>`
       : `<label class="entra busca" style="margin:0">${ic('buscar', 'p')}<input type="search" id="bQuem" placeholder="Nome, ofício ou empresa" aria-label="Buscar a pessoa" value="${esc(B.qb)}" autocomplete="off"></label><div class="gente" id="bGente">${gente().map(botaoPessoa).join('')}</div><button type="button" class="bt limpo" id="bNova" style="margin-top:8px">${ic('mais', 'p')}Pessoa que não está na lista</button>`}</section>
@@ -120,7 +128,7 @@ function balcao() {
       <label class="entra busca">${ic('buscar', 'p')}<input type="search" id="bMat" placeholder="Ou busque pelo nome, código ou pallet" aria-label="Buscar o material" value="${esc(B.mb)}" autocomplete="off" enterkeyhint="done"></label><div class="achados" id="bAch">${achados()}</div></section>
     ${B.itens.length ? `<details class="mais passo"${B.pav || B.local || B.obs ? ' open' : ''}><summary>Para onde vai (se quiser)</summary><div class="g2"><label class="campo"><span>Pavimento</span><select class="entra" id="bPav"><option value="">Não dizer</option>${A.PAVS.map(p => `<option${p === B.pav ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
       <label class="campo"><span>Apartamento, área ou serviço</span><input class="entra" id="bLoc" value="${esc(B.local)}"></label><label class="campo"><span>Observação</span><input class="entra" id="bObs" value="${esc(B.obs)}"></label></div></details>
-    <div class="pe-balcao"><button type="button" class="bt principal" id="bOk"${ok ? '' : ' disabled'}>${nomeQuem() ? 'Entregar ' + plural(B.itens.length, 'item', 'itens') + ' para ' + esc(nomeQuem().split(' ')[0]) : 'Escolha quem vai levar'}</button></div>` : ''}
+    <div class="pe-balcao"><button type="button" class="bt principal" id="bOk"${ok ? '' : ' disabled'}>${!navigator.onLine ? 'Sem sinal para entregar' : nomeQuem() ? 'Entregar ' + plural(B.itens.length, 'item', 'itens') + ' para ' + esc(nomeQuem().split(' ')[0]) : 'Escolha quem vai levar'}</button></div>` : ''}
     </div><aside class="direita"><section class="secao" style="margin-top:0"><header><h2>Entregas de hoje</h2><span class="fraco">${saidas.length || ''}</span></header>
       ${saidas.length ? `<ul class="feitas">${saidas.slice(0, 40).map(s => `<li><div><b>${esc(s.quem)}</b> <span class="fraco">${hora(s.em)}</span><br>${esc(s.oque)}${s.onde ? '<br><span class="fraco">' + esc(s.onde) + '</span>' : ''}</div>${s.pode ? `<button type="button" class="bt limpo" data-desf="${esc(s.id)}">Desfazer</button>` : ''}</li>`).join('')}</ul>${saidas.length > 40 ? '<p class="fraco">As mais antigas estão em Estoque, Entradas e saídas.</p>' : ''}` : '<p class="fraco" style="padding:14px 0">Nada entregue hoje.</p>'}</section></aside></div>`;
   const T = $('tabBody'), on = (id, ev, f) => { if ($(id)) $(id)[ev] = f; };
@@ -139,7 +147,7 @@ function balcao() {
   T.querySelectorAll('[data-q]').forEach(i => { i.onfocus = () => i.select(); i.onchange = () => { B.itens[+i.dataset.q].qtd = i.value.trim(); balcao(); }; });
   T.querySelectorAll('[data-tira]').forEach(b => b.onclick = () => { B.itens.splice(+b.dataset.tira, 1); balcao(); });
   T.querySelectorAll('[data-desf]').forEach(b => b.onclick = () => A.desfazer(b.dataset.desf));
-  on('bPav', 'onchange', ev => { B.pav = ev.target.value; }); on('bLoc', 'oninput', ev => { B.local = ev.target.value; }); on('bObs', 'oninput', ev => { B.obs = ev.target.value; });
+  on('bPav', 'onchange', ev => { B.pav = ev.target.value; guardaB(); }); on('bLoc', 'oninput', ev => { B.local = ev.target.value; guardaB(); }); on('bObs', 'oninput', ev => { B.obs = ev.target.value; guardaB(); });
   on('bOk', 'onclick', entregarItens);
 }
 const botaoLer = () => `<button type="button" class="bt ler${B.itens.length ? '' : ' principal'}" id="bLer">${ic('camera')}${B.itens.length ? 'Ler outro código' : 'Ler código'}</button>`;
@@ -177,7 +185,7 @@ async function entregarItens() {
     const { error } = await sb.from('alm_movs').insert(rows);
     // a resposta pode ter se perdido no caminho: confere antes de dizer que falhou (os números nasceram com a lista)
     if (error) { const ja = await sb.from('alm_movs').select('id,material,qtd').in('id', ids); if (ja.error || ja.data.length !== rows.length || !rows.every(r => ja.data.some(j => j.id === r.id && +j.qtd === r.qtd))) throw error; }
-    const nome = quem.pessoa_nome; B = limpoB(); await A.recarregar(); if (ABA === 'balcao') balcao(); window.scrollTo(0, 0);
+    const nome = quem.pessoa_nome; B = limpoB(); guardaB(); await A.recarregar(); if (ABA === 'balcao') balcao(); window.scrollTo(0, 0);
     const poucos = rows.map(r => A.matDe(r.material)).filter(m => m && A.baixo(m)).map(m => m.nome);
     Casca.aviso('Entregue: ' + plural(rows.length, 'item', 'itens') + ' para ' + nome + '.' + (poucos.length ? ' Abaixo do mínimo: ' + poucos.join(', ') + '.' : ''), { desfazer: async () => { const r = await sb.from('alm_movs').delete().in('id', ids).select('id'); aviso(r.error ? 'Não foi possível desfazer: ' + A.erroMsg(r.error) : r.data.length < ids.length ? 'Só parte foi desfeita. Confira em Entregas de hoje.' : 'Entrega desfeita.'); await A.recarregar(); if (ABA === 'balcao') balcao(); } });
   } catch (e) { console.error(e); await A.recarregar(); if (ABA === 'balcao') balcao(); aviso('Não foi possível entregar: ' + A.erroMsg(e)); }
@@ -199,7 +207,7 @@ function entregar(palId, pre) {
   const temEtapa = d => { const x = K.faltas(d.pav, d.un, d.amb, p.produto); return !!(x && x.et); };
   const precisa = d => { const x = K.faltas(d.pav, d.un, d.amb, p.produto); return !x ? null : f.etapa === 'completo' || !x.et ? x.total : x[f.etapa]; };
   const autorizado = d => PED.filter(x => x.situacao === 'autorizado' && x.produto === p.produto && K.destK(x.pavimento, x.unidade, x.ambiente) === Kd(d)).reduce((s, x) => s + (x.pecas_autorizadas ?? x.pecas), 0);
-  let J, salvando = false;
+  let J, salvando = false; const mudou = () => { if (J.el.isConnected) { if (!salvando) { guarda(); re(); } } else ['online', 'offline'].forEach(e => removeEventListener(e, mudou)); }; ['online', 'offline'].forEach(e => addEventListener(e, mudou));
   function conta() {
     const s = K.saldo(p), N = f.sel.reduce((a, d) => a + (precisa(d) || 0), 0), exato = f.etapa !== 'completo' && f.sel.length && f.sel.every(temEtapa);
     // piso e parede saem na conta certa (caixas e peças); completo, em caixa fechada
@@ -217,8 +225,8 @@ function entregar(palId, pre) {
     const locais = []; for (const u of uns) for (const e of K.ambientesDe(u, p.produto)) locais.push({ pav: f.pav, un: u, amb: e.ambiente }); if (f.pav) for (const e of K.ambientesDe(null, p.produto)) locais.push({ pav: f.pav, un: '', amb: e.ambiente });
     const etapa = locais.some(temEtapa) || f.sel.some(temEtapa), precisaMotivo = r.acima > 0 || r.pede > 0;
     const tx = q => K.fmtQ(q, n), modsel = [...new Set(f.sel.map(d => d.un))].filter(u => u && textoMod(u));
-    const pode = quem() && f.sel.length && c.q > 0 && !c.nao && (!precisaMotivo || f.motivo.trim());
-    return `<div class="palinfo"><b>${esc(pr.nome)}</b><span>${esc(K.plt(p))}, ${esc(K.partidaTxt(p))}${p.qualidade && p.qualidade !== 'A' ? ', <b class="atencao">qualidade ' + esc(p.qualidade) + '</b>' : ''}</span><span>Tem <b>${tx(c.s)}</b> no pallet</span></div>
+    const pode = quem() && f.sel.length && c.q > 0 && !c.nao && (!precisaMotivo || f.motivo.trim()) && navigator.onLine;
+    return `${semSinal()}<div class="palinfo"><b>${esc(pr.nome)}</b><span>${esc(K.plt(p))}, ${esc(K.partidaTxt(p))}${p.qualidade && p.qualidade !== 'A' ? ', <b class="atencao">qualidade ' + esc(p.qualidade) + '</b>' : ''}</span><span>Tem <b>${tx(c.s)}</b> no pallet</span></div>
       <div class="fld"><span class="l">Quem vai levar</span>${quem() ? `<div class="escolhida"><div><b>${esc(quem())}</b></div><button type="button" class="bt" data-troca>Trocar</button></div>` : `<div class="opts">${(f.todos || !assenta.length ? K.FUNC : assenta).map(y => `<button type="button" class="opt" data-func="${esc(y.id)}">${esc(y.nome)}</button>`).join('')}${!f.todos && assenta.length ? '<button type="button" class="opt" data-todos>Outra pessoa</button>' : ''}</div>${!K.FUNC.length ? '<span class="fraco">Escolha a pessoa no Balcão antes de ler o pallet, ou cadastre em Listas, Funcionários.</span>' : ''}`}</div>
       <div class="fld"><span class="l">Pavimento</span><div class="opts">${pavs.map(y => { const b = outras(y.nome).length, k = f.sel.filter(d => d.pav === y.nome).length; return `<button type="button" class="opt" data-pav="${esc(y.nome)}" aria-pressed="${f.pav === y.nome}">${esc(y.nome)}${k ? ' (' + k + ')' : ''}${b ? '<small class="pare">outra partida</small>' : ''}</button>`; }).join('')}</div></div>
       ${etapa ? `<div class="fld"><span class="l">Etapa</span><div class="opts">${[['piso', 'Piso'], ['parede', 'Parede'], ['completo', 'Tudo junto']].map(([k, t]) => `<button type="button" class="opt" data-etapa="${k}" aria-pressed="${f.etapa === k}">${t}</button>`).join('')}</div></div>` : ''}
@@ -231,7 +239,7 @@ function entregar(palId, pre) {
       ${c.nao ? `<div class="aviso2 bad">${esc(c.nao)}</div>` : c.menos ? `<div class="aviso2">Ainda vai faltar ${tx(N - c.q)}.</div>` : ''}
       ${!c.nao && precisaMotivo ? `<div class="aviso2" role="status"><b>${r.pede ? (r.sai ? `Saem ${tx(r.sai)} agora. ` : 'Nada sai agora. ') + `${tx(r.pede)} a mais ${r.pede > n ? 'esperam' : 'espera'} a Engenharia liberar.` : `${tx(r.acima)} acima do previsto. A Engenharia fica sabendo.`}</b><div class="fld" style="margin-top:10px"><span class="l">Por que precisa de mais?</span><div class="opts">${MOTIVOS.map(m => `<button type="button" class="opt" data-mot="${esc(m)}" aria-pressed="${f.motivo === m && !f.outro}">${m}</button>`).join('')}<button type="button" class="opt" data-outro aria-pressed="${f.outro}">Outro</button></div>${f.outro ? `<input class="entra" data-mott value="${esc(f.motivo)}" placeholder="Escreva o motivo" aria-label="Motivo">` : ''}</div></div>` : ''}
       ${f.sel.length ? `<label class="campo"><span>Observação (se quiser)</span><input class="entra" data-obs value="${esc(f.obs)}"></label>` : ''}
-      <button type="button" class="bt principal largo" data-ok style="min-height:56px"${pode ? '' : ' disabled'}>${!quem() ? 'Escolha quem vai levar' : !f.sel.length ? 'Marque para onde vai' : precisaMotivo && !f.motivo.trim() ? 'Diga o motivo' : r.pede ? (r.sai ? 'Entregar ' + tx(r.sai) + ' e pedir ' + tx(r.pede) : 'Pedir ' + tx(r.pede) + ' à Engenharia') : 'Entregar ' + tx(c.q)}</button>`;
+      <button type="button" class="bt principal largo" data-ok style="min-height:56px"${pode ? '' : ' disabled'}>${!navigator.onLine ? 'Sem sinal para entregar' : !quem() ? 'Escolha quem vai levar' : !f.sel.length ? 'Marque para onde vai' : precisaMotivo && !f.motivo.trim() ? 'Diga o motivo' : r.pede ? (r.sai ? 'Entregar ' + tx(r.sai) + ' e pedir ' + tx(r.pede) : 'Pedir ' + tx(r.pede) + ' à Engenharia') : 'Entregar ' + tx(c.q)}</button>`;
   }
   const guarda = () => { const b = J.el, v = s => b.querySelector(s); if (v('[data-obs]')) f.obs = v('[data-obs]').value; if (v('[data-exc]')) f.exc = v('[data-exc]').value; if (v('[data-mott]')) f.motivo = v('[data-mott]').value; };
   function re() { const y = J.el.scrollTop, d = J.el.querySelector('.dentro'); d.innerHTML = html(); J.el.scrollTop = y; liga(d); }
@@ -299,7 +307,7 @@ async function noDestino(pav, un, amb) {
   if (!un || !K.estoque()) return; const r = await sb.from('cer_prontos').select('em,por').eq('obra', OBRA).eq('unidade', un).eq('ambiente', amb).maybeSingle(); if (r.error || !$('ovlB').firstChild) return;
   b.insertAdjacentHTML('beforeend', `<label class="chk"><input type="checkbox" id="dPronto"${r.data ? ' checked' : ''}> <span>Assentamento pronto<br><span class="fraco">Com 3 apartamentos prontos, a perda prevista se ajusta ao que foi usado.</span></span></label>`);
   $('dPronto').onchange = async ev => { const i = ev.target; i.disabled = true; const { error } = i.checked ? await sb.from('cer_prontos').insert({ obra: OBRA, unidade: un, ambiente: amb }) : await sb.from('cer_prontos').delete().eq('obra', OBRA).eq('unidade', un).eq('ambiente', amb); i.disabled = false;
-    if (error) { i.checked = !i.checked; return aviso('Não foi possível: ' + K.erroMsg(error)); } await K.recarregar(); if (K.edita()) sb.rpc('cer_aprender', { p_obra: OBRA }).then(x => { APR = x.data || []; }); };
+    if (error) { i.checked = !i.checked; return aviso('Não foi possível: ' + K.erroMsg(error)); } await K.recarregar(); if (K.edita()) sb.rpc('cer_aprender', { p_obra: OBRA }).then(aprende); };
 }
 
 /* =======================  QUANTITATIVOS  ======================= */
@@ -427,7 +435,11 @@ const R = { per: '30', de: '', ate: '', cat: null };
 const somaDias = n => { const d = new Date(); d.setDate(d.getDate() + n); return dia(d); };
 const periodo = () => R.per === 'mes' ? [dia().slice(0, 8) + '01', dia()] : R.per === 'datas' ? [R.de || dia(), R.ate || dia()].sort() : [somaDias(1 - +R.per), dia()];
 const dadosRel = () => { const [de, ate] = periodo(); return Object.assign(C.relatorio({ MAT: A ? A.MAT : [], MOV: A ? A.MOV : [], empresaDe: A ? A.empresaDe : () => '', PROD: K ? K.PROD : [], PAL: K ? K.PAL : [], CMOV: K ? K.MOV : [], empresaCer: m => A ? A.empresaDe({ funcionario: m.funcionario }) || (A.PES.find(p => p.nome === m.funcionario_nome) || {}).empresa || '' : '' }, de, ate, R.cat), { de, ate }); };
-const tituloRel = r => (r.total === 1 ? 'Saiu 1 item' : 'Saíram ' + nBR(r.total) + ' itens') + (R.cat ? ' de ' + (R.cat === R.cat.toUpperCase() ? R.cat : R.cat.toLowerCase()) : '') + (r.de === r.ate ? ' em ' + ddmm(r.de) : ' de ' + ddmm(r.de) + ' a ' + ddmm(r.ate));
+// saco não se soma com parafuso: a quantidade só aparece quando a unidade é a mesma
+const somaUn = (l, q) => { const us = [...new Set(l.map(x => x.un))]; return us.length === 1 ? nBR(Math.round(l.reduce((s, x) => s + q(x), 0) * 1000) / 1000) + ' ' + us[0] : ''; };
+const tituloRel = r => { const l = r.itens.filter(x => x.liquido > 0), t = somaUn(l, x => x.liquido);
+  return (!l.length ? 'Não saiu material' : l.length === 1 ? 'Saiu 1 material' : 'Saíram ' + l.length + ' materiais') + (R.cat ? ' de ' + (R.cat === R.cat.toUpperCase() ? R.cat : R.cat.toLowerCase()) : '') + (r.de === r.ate ? ' em ' + ddmm(r.de) : ' de ' + ddmm(r.de) + ' a ' + ddmm(r.ate)) + (t ? ': ' + t : ''); };
+const levou = e => { const l = e.itens.filter(x => x.retirou || x.devolveu); return somaUn(l, x => x.retirou - x.devolveu) || plural(l.length, 'material', 'materiais'); };
 const cats = () => [...new Set([...(A ? A.MAT.map(m => m.categoria || C.SEM_CAT) : []), ...(K && K.PAL.length ? [C.CERAMICA] : [])])].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 function relatorios() {
   const cs = cats(); if (R.cat === null || (R.cat && !cs.includes(R.cat))) R.cat = '';
@@ -437,14 +449,14 @@ function relatorios() {
     ${R.per === 'datas' ? `<div class="datas"><label class="campo"><span>De</span><input class="entra" type="date" id="rDe" value="${r.de}" max="${dia()}"></label><label class="campo"><span>até</span><input class="entra" type="date" id="rAte" value="${r.ate}" max="${dia()}"></label></div>` : ''}
     <p class="titulao" role="status">${esc(tituloRel(r))}</p>
     ${r.itens.length ? `<div class="colunas rel-c"><div><table class="tab rel"><thead><tr><th>Item</th><th>Saiu</th><th class="n">Entrou</th><th class="n">Em estoque</th><th></th></tr></thead><tbody>${r.itens.map(x => `<tr><td><b>${esc(x.nome)}</b> <span class="fraco">${esc(x.un)}</span></td><td><div class="bar"><b>${nBR(x.liquido)}</b><i style="width:${Math.max(0, x.liquido) / max * 100}%"></i></div></td><td class="n">${nBR(x.entrou)}</td><td class="n">${nBR(x.estoque)}</td><td>${x.estoque <= 0 && x.liquido > 0 ? '<b class="pare">Acabou</b>' : x.acaba != null ? `<b class="pare">Acaba em ${plural(x.acaba, 'dia', 'dias')}</b>` : ''}${x.perda ? `<span class="fraco"> Perda ${nBR(x.perda)}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
-      <aside class="secao" style="margin-top:0"><header><h2>Quem retirou</h2></header>${r.empresas.length ? `<table class="tab">${r.empresas.map(e => `<tr><td>${esc(e.nome)}</td><td class="n"><b>${nBR(e.qtd)}</b></td></tr>`).join('')}</table>` : '<p class="fraco" style="padding:12px 0">Ninguém neste período.</p>'}<p class="fraco" style="margin-top:14px">A planilha sai com três abas: por item, por empresa e cada retirada.</p></aside></div>` : '<div class="vazio"><h2>Nada neste período</h2><p>Escolha outro período ou outra categoria.</p></div>'}`;
+      <aside class="secao" style="margin-top:0"><header><h2>Quem retirou</h2></header>${r.empresas.length ? `<table class="tab">${r.empresas.map(e => `<tr><td>${esc(e.nome)}</td><td class="n"><b>${esc(levou(e))}</b></td></tr>`).join('')}</table>` : '<p class="fraco" style="padding:12px 0">Ninguém neste período.</p>'}<p class="fraco" style="margin-top:14px">A planilha sai com três abas: por item, por empresa e cada retirada.</p></aside></div>` : '<div class="vazio"><h2>Nada neste período</h2><p>Escolha outro período ou outra categoria.</p></div>'}`;
   T.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { if (b.dataset.per === 'datas') [R.de, R.ate] = periodo(); R.per = b.dataset.per; relatorios(); });
   T.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { R.cat = b.dataset.cat; relatorios(); });
   if ($('rDe')) $('rDe').onchange = ev => { if (ev.target.value) R.de = ev.target.value; relatorios(); }; if ($('rAte')) $('rAte').onchange = ev => { if (ev.target.value) R.ate = ev.target.value; relatorios(); };
 }
 function exportarRel() { const r = dadosRel(); return planilha('Almoxarifado ' + EU.obra.nome + ' ' + (R.cat || 'tudo') + ' ' + r.de + ' a ' + r.ate, C.abas(r, e => (A || K).nomeDe(e))); }
-function imprimirRel() { const r = dadosRel(); return Casca.imprimir(`<h1>${esc(EU.obra.nome)}</h1><p class="titulao">${esc(tituloRel(r))}</p><table class="tab"><thead><tr><th>Item</th><th class="n">Saiu</th><th class="n">Entrou</th><th class="n">Perda</th><th class="n">Em estoque</th></tr></thead><tbody>${r.itens.map(x => `<tr><td>${esc(x.nome)}, ${esc(x.un)}</td><td class="n"><b>${nBR(x.liquido)}</b></td><td class="n">${nBR(x.entrou)}</td><td class="n">${x.perda ? nBR(x.perda) : ''}</td><td class="n">${nBR(x.estoque)}</td></tr>`).join('')}</tbody></table>
-  <h2 style="margin-top:8mm">Quem retirou</h2><table class="tab"><tbody>${r.empresas.map(e => `<tr><td>${esc(e.nome)}</td><td class="n"><b>${nBR(e.qtd)}</b></td></tr>`).join('')}</tbody></table>`, { folha: 'A4', nome: 'Almoxarifado ' + r.de + ' a ' + r.ate }); }
+function imprimirRel() { const r = dadosRel(), l = r.itens.filter(x => x.entrou || x.saiu || x.devolvido || x.perda || x.ajuste), parados = r.itens.length - l.length; return Casca.imprimir(`<h1>${esc(EU.obra.nome)}</h1><p class="titulao">${esc(tituloRel(r))}</p>${l.length ? `<table class="tab"><thead><tr><th>Item</th><th class="n">Saiu</th><th class="n">Entrou</th><th class="n">Perda</th><th class="n">Em estoque</th></tr></thead><tbody>${l.map(x => `<tr><td>${esc(x.nome)}, ${esc(x.un)}</td><td class="n"><b>${nBR(x.liquido)}</b></td><td class="n">${nBR(x.entrou)}</td><td class="n">${x.perda ? nBR(x.perda) : ''}</td><td class="n">${nBR(x.estoque)}</td></tr>`).join('')}</tbody></table>` : ''}${parados ? `<p style="margin-top:3mm">${plural(parados, 'material', 'materiais')} sem movimento.</p>` : ''}
+  ${r.empresas.length ? `<h2 style="margin-top:8mm">Quem retirou</h2><table class="tab"><tbody>${r.empresas.map(e => `<tr><td>${esc(e.nome)}</td><td class="n"><b>${esc(levou(e))}</b></td></tr>`).join('')}</tbody></table>` : ''}`, { folha: 'A4', nome: 'Almoxarifado ' + r.de + ' a ' + r.ate }); }
 
 window.TUTORIAL = [
   { alvo: '.abas', titulo: 'Tudo do almoxarifado aqui', texto: 'Balcão para entregar, Estoque para conferir, Cerâmicas e Relatórios.' },
