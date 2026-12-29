@@ -186,7 +186,7 @@ async function modsAntigo(obra) {
   const { data, error } = await NV.todas(() => NV.cliente.from('personalizacoes').select('id,numero,pavimento,unidade,titulo,status,itens,versao,pers_ciencias(servico,por)').eq('obra', obra).in('status', Object.keys(SIT)).order('id')); if (error) throw error;
   for (const p of data) { if (!p.unidade) continue; const s = SIT[p.status], x = m.get(p.unidade) || { unidade: p.unidade, pavimento: p.pavimento, situacao: s, versao: 1, servicos: [] }; m.set(p.unidade, x);
     if (s === 'valendo' || (s === 'a_aprovar' && x.situacao === 'pronta')) x.situacao = s; x.versao = Math.max(x.versao, p.versao || 1);
-    for (const i of p.itens || []) x.servicos.push({ id: p.id, numero: p.numero, titulo: p.titulo, servico: i.servico, oficio: i.oficio, texto: i.instrucao || p.titulo, situacao: s, ciente: (p.pers_ciencias || []).some(c => c.servico === i.servico) }); }
+    for (const i of p.itens && p.itens.length ? p.itens : [{}]) x.servicos.push({ id: p.id, numero: p.numero, titulo: p.titulo, servico: i.servico, oficio: i.oficio, texto: i.instrucao || p.titulo, situacao: s, ciente: (p.pers_ciencias || []).some(c => c.servico === i.servico) }); }
   return [...m.values()];
 }
 async function modificados(obra) {

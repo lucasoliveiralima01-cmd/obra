@@ -34,7 +34,7 @@ function montar(d, hj) {
   andares.reverse();
   // modificados onde o serviço está acontecendo; primeiro o do próprio serviço
   const naoSiga = []; for (const x of andares) for (const c of x.unidades) if (c.m) { const m = M.get(c.u), sv = (m.servicos || []).filter(s => s.situacao !== 'pronta' && s.situacao !== 'a_aprovar'), agora = sv.filter(s => x.servicos.some(a => a.servico && a.servico === s.servico));
-    const s = agora[0] || (x.servicos.length ? sv[0] : null); if (s) naoSiga.push({ u: c.u, k: agora.length ? 0 : 1, texto: s.servico + ': ' + (s.frase || s.texto || s.titulo || 'ver o projeto do apartamento') + (agora.length > 1 ? '. E mais ' + pl(agora.length - 1, 'serviço', 'serviços') : '') }); }
+    const s = agora[0] || (x.servicos.length ? sv[0] : null); if (s) naoSiga.push({ u: c.u, k: agora.length ? 0 : 1, texto: (s.servico ? s.servico + ': ' : '') + (s.frase || s.texto || s.titulo || 'ver o projeto do apartamento') + (agora.length > 1 ? '. E mais ' + pl(agora.length - 1, 'serviço', 'serviços') : '') }); }
   naoSiga.sort((a, b) => a.k - b.k);
   const ab = d.pend.filter(p => p.status !== 'avaliacao'), g = new Map(); for (const p of ab) { const k = quem(p), o = g.get(k) || { quem: k, n: 0, v: 0 }; o.n++; if (vencida(p, hj)) o.v++; g.set(k, o); }
   const por = [...g.values()].sort((a, b) => b.n - a.n || a.quem.localeCompare(b.quem));

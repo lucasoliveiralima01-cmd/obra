@@ -186,6 +186,12 @@ update public.personalizacoes set status = 'conferida' where id = pg_temp.i('n1'
 select pg_temp.t('reaberta pela clássica: a conferência cai, sem apagar', $$pg_temp.ap('servicos -> 0 ->> ''situacao'' = ''valendo''') and (select count(*) = 2 and bool_and(caiu_em is not null) from public.pers_conferencias where personalizacao = pg_temp.i('n1'))$$);
 select pg_temp.da('cancelada', $$update public.personalizacoes set status = 'cancelada' where id = pg_temp.i('n1')$$); update public.personalizacoes set status = 'cancelada' where id = pg_temp.i('n2'); select pg_temp.t('voltou ao original, mas a placa ainda está lá', $$pg_temp.ap('situacao = ''original'' and versao = 3 and placa is not null')$$);
 select public.pers_placa('mod', '503', null); select pg_temp.t('retirada, some da lista', $$not exists (select 1 from public.modificados('mod') where unidade = '503')$$); update public.personalizacoes set status = 'aprovada' where id = pg_temp.i('n1');
+-- registro antigo, aprovado sem dizer o serviço
+select pg_temp.eu('en'); select pg_temp.da('modificação sem serviço', $$insert into public.personalizacoes (obra, pavimento, unidade, titulo, itens, status) values ('mod', '9º pavimento', '909', 'Abrir a cozinha', '[]', 'aprovada')$$);
+select pg_temp.t('aparece como modificado', $$(select situacao = 'valendo' and versao = 1 and servicos -> 0 ->> 'servico' is null and servicos -> 0 ->> 'texto' = 'Abrir a cozinha' from public.modificados('mod') where unidade = '909')$$);
+select pg_temp.eu('mest'); select pg_temp.da('e aceita a placa colada', $$select public.pers_placa('mod', '909', 1)$$); select pg_temp.eu('en');
+select pg_temp.da('ganhou serviço', $$update public.personalizacoes set itens = '[{"servico": "Reboco", "oficio": "Pedreiro", "instrucao": "Fechar"}]' where obra = 'mod' and unidade = '909'$$);
+select pg_temp.t('a placa colada venceu', $$(select versao = 2 and (placa ->> 'versao')::int = 1 from public.modificados('mod') where unidade = '909')$$);
 select pg_temp.eu('ele'); select pg_temp.t('outra obra não aparece', $$not exists (select 1 from public.modificados('ob2'))$$);
 
 -- ---- aviso ao empreiteiro ----
@@ -243,6 +249,17 @@ select pg_temp.t('Engenharia', $$pg_temp.ini('en', '(j -> ''contagens'' ->> ''pe
 select pg_temp.t('Produção não confirma nem fecha', $$pg_temp.ini('mest', 'not j ? ''confirmar'' and not j ? ''reinspecionar'' and j ? ''vencidas'' and j -> ''contagens'' ? ''servicos_faltam''')$$); select pg_temp.t('Campo vê o seu', $$pg_temp.ini('pedr2', 'j ? ''minhas'' and not j ? ''vencidas'' and not j -> ''contagens'' ? ''pedidos''')$$);
 select pg_temp.t('Almoxarifado não vê pendência', $$pg_temp.ini('alm', 'j ? ''pedidos'' and not j -> ''contagens'' ? ''pendencias''')$$); select pg_temp.t('a Engenharia conta igual à tela', $$pg_temp.ini('en', '(j -> ''contagens'' ->> ''pendencias'')::int = (select count(*) from public.pendencias where obra = ''mod'' and status not in (''fechada'', ''avaliacao''))')$$);
 select pg_temp.nao('outra obra não', $$select public.inicio('ob2')$$, 'não tem acesso'); select pg_temp.eu('en'); select pg_temp.t('obras: só as da pessoa', $$(select count(*) = 1 and bool_and(obra = 'mod') from public.inicio_obras())$$);
+
+-- ---- concretagem encerrada ----
+create function pg_temp.reg(p text, c text, i text, d text) returns text language sql as $$ select format('insert into public.registros (painel, colecao, id, dados) values (%L, %L, %L, %L) on conflict (painel, colecao, id) do update set dados = excluded.dados', p, c, i, d) $$;
+select pg_temp.eu('en'); select pg_temp.da('aberta: grava', pg_temp.reg('concretagem:mod', 'concretagens', 'k1', '{"a": 1}')); select pg_temp.da('encerra', pg_temp.reg('concretagem:mod', 'config', 'encerramento', '{"em": "2026-01-02"}'));
+select pg_temp.nao('encerrada: não muda', pg_temp.reg('concretagem:mod', 'concretagens', 'k1', '{"a": 2}'), 'encerrada'); select pg_temp.nao('nem cria', pg_temp.reg('concretagem:mod', 'fundos', 'k2', '{}'), 'encerrada');
+select pg_temp.nao('nem apaga', $$delete from public.registros where painel = 'concretagem:mod' and id = 'k1'$$, 'encerrada'); select pg_temp.nao('nem leva para outro mapa', $$update public.registros set painel = 'risco:mod' where painel = 'concretagem:mod' and id = 'k1'$$, 'encerrada');
+select pg_temp.nao('a Engenharia não reabre', pg_temp.reg('concretagem:mod', 'config', 'encerramento', '{"em": "2026-01-02", "reaberta": "x"}'), 'encerrada'); select pg_temp.nao('nem apagando', $$delete from public.registros where painel = 'concretagem:mod' and id = 'encerramento'$$, 'encerrada');
+select pg_temp.da('a configuração continua livre', pg_temp.reg('concretagem:mod', 'config', 'obra', '{"a": 1}')); select pg_temp.da('os outros mapas também', pg_temp.reg('risco:mod', 'areas', 'k1', '{}'));
+select pg_temp.eu('adm'); select pg_temp.nao('nem o administrador muda sem reabrir', pg_temp.reg('concretagem:mod', 'concretagens', 'k1', '{"a": 3}'), 'encerrada'); select pg_temp.da('outra obra, aberta', pg_temp.reg('concretagem:ob2', 'concretagens', 'k1', '{}'));
+select pg_temp.t('resetar o mapa funciona', $$public.painel_resetar('concretagem:mod') = 3$$); select pg_temp.da('e restaurar também', $$select public.admin_restaurar('painel', id::text) from public.lixeira_paineis where painel = 'concretagem:mod'$$); select pg_temp.nao('volta encerrada', pg_temp.reg('concretagem:mod', 'concretagens', 'k1', '{}'), 'encerrada');
+select pg_temp.da('o administrador reabre', pg_temp.reg('concretagem:mod', 'config', 'encerramento', '{"em": "2026-01-02", "reaberta": "x"}')); select pg_temp.eu('en'); select pg_temp.da('reaberta: grava', pg_temp.reg('concretagem:mod', 'concretagens', 'k1', '{"a": 4}')); select pg_temp.da('e encerra de novo', pg_temp.reg('concretagem:mod', 'config', 'encerramento', '{"em": "2026-01-03"}'));
 
 -- ---- Ver como ----
 create function pg_temp.vc(quem text, alvo text, q text) returns text language plpgsql as $$ declare r text; begin   -- um pedido do site com o cabeçalho; desfeito no fim
