@@ -20,6 +20,16 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const resp = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const low = (e: unknown) => String(e || '').trim().toLowerCase();
 
+// o banco devolve no máximo 1.000 linhas por pedido: lê de mil em mil (a ordem precisa ser por algo que não se repete)
+// deno-lint-ignore no-explicit-any
+async function todas(q: () => any): Promise<any[]> {
+  // deno-lint-ignore no-explicit-any
+  const out: any[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await q().range(de, de + 999); if (error) throw error;
+    out.push(...(data || [])); if (!data || data.length < 1000) return out;
+  }
+}
 async function registrar(por: string, alvo: string, acao: string, detalhe: string) {
   await sb.from('admin_log').insert({ por, alvo, acao, detalhe });
 }
@@ -54,19 +64,15 @@ async function apagarArquivos(caminhos: string[]) {
 
 // cópia de todas as tabelas (os arquivos ficam no armazenamento; a cópia guarda a lista). De fora, de propósito: push_config
 // (guarda o segredo dos avisos) e push_inscricoes (chaves dos aparelhos). O testes/banco.sh acusa tabela nova que faltar aqui.
-const TABELAS = ['obras', 'registros', 'pendencias', 'pendencia_fotos', 'pendencia_eventos', 'pend_listas', 'pend_config', 'pend_plantas', 'pend_funcionarios', 'membros', 'perfis', 'admin_log', 'lixeira_paineis', 'banco_versao', 'personalizacoes', 'pers_ciencias', 'frentes', 'cer_produtos', 'cer_pallets', 'cer_movs', 'cer_estimativas', 'alm_materiais', 'alm_codigos', 'alm_pessoas', 'alm_movs', 'plan_versoes', 'plan_atividades', 'plan_mapa', 'plan_pcp', 'plan_hist', 'fvq_conferencias', 'feriados', 'avisos_config'];
+const TABELAS = ['obras', 'registros', 'pendencias', 'pendencia_fotos', 'pendencia_eventos', 'pend_listas', 'pend_config', 'pend_plantas', 'pend_funcionarios', 'membros', 'membros_bloqueados', 'perfis', 'admin_log', 'lixeira_paineis', 'banco_versao', 'personalizacoes', 'pers_ciencias', 'frentes', 'cer_produtos', 'cer_pallets', 'cer_movs', 'cer_estimativas', 'alm_materiais', 'alm_codigos', 'alm_pessoas', 'alm_movs', 'plan_versoes', 'plan_atividades', 'plan_mapa', 'plan_pcp', 'plan_hist', 'fvq_conferencias', 'feriados', 'avisos_config'];
 // chave das que não usam "id": a leitura vai de mil em mil e, sem ordem, uma linha poderia faltar ou repetir
-const CHAVE: Record<string, string> = { registros: 'painel,colecao,id', membros: 'email', perfis: 'email', pend_listas: 'tipo,valor', pend_config: 'obra', pend_plantas: 'obra,pavimento', plan_mapa: 'obra,tipo,origem', feriados: 'data' };
+const CHAVE: Record<string, string> = { registros: 'painel,colecao,id', membros: 'email', membros_bloqueados: 'email', perfis: 'email', pend_listas: 'tipo,valor', pend_config: 'obra', pend_plantas: 'obra,pavimento', plan_mapa: 'obra,tipo,origem', feriados: 'data' };
 async function montarBackup() {
   const tabelas: Record<string, unknown[]> = {};
   for (const t of TABELAS) {
-    const linhas: unknown[] = [];
-    for (let de = 0; ; de += 1000) {
-      let q = sb.from(t).select('*'); for (const c of (CHAVE[t] || 'id').split(',')) q = q.order(c);
-      const { data, error } = await q.range(de, de + 999);
-      if (error) { tabelas[t] = [{ erro: error.message }]; break; }
-      linhas.push(...(data || [])); if (!data || data.length < 1000) { tabelas[t] = linhas; break; }
-    }
+    // uma tabela que não abre derruba a cópia inteira: cópia incompleta parece boa até o dia de restaurar
+    try { tabelas[t] = await todas(() => { let q = sb.from(t).select('*'); for (const c of (CHAVE[t] || 'id').split(',')) q = q.order(c); return q; }); }
+    catch (e) { throw new Error('Cópia de segurança não gerada: não deu para ler "' + t + '" (' + (e as Error).message + ').'); }
   }
   const arquivos = (await listarTudo('')).filter(f => !f.name.startsWith('backups/'));
   return { sistema: 'Ferramentas da Obra', gerado_em: new Date().toISOString(), tabelas, arquivos };
@@ -74,13 +80,22 @@ async function montarBackup() {
 async function salvarBackup(b: unknown) {
   const nome = 'backups/' + new Date().toISOString().slice(0, 10) + '.json';
   const blob = new Blob([JSON.stringify(b)], { type: 'application/json' });
-  await sb.storage.from(BUCKET).remove([nome]);
+  // substitui a do mesmo dia só quando a nova terminar de subir (upsert): se falhar, a anterior continua lá
   const { error } = await sb.storage.from(BUCKET).upload(nome, blob, { contentType: 'application/json', upsert: true });
   if (error) throw error;
   // guarda só as 8 cópias mais recentes
   const lista = (await listarTudo('backups')).map(f => f.name).sort();
   if (lista.length > 8) await apagarArquivos(lista.slice(0, lista.length - 8));
   return nome;
+}
+
+// a cópia automática falhou: fica no registro de atividade e os administradores recebem aviso
+async function avisarFalha(erro: string) {
+  await registrar('sistema', '', 'backup', 'a cópia automática FALHOU: ' + erro);
+  try {
+    const { data: c } = await sb.from('push_config').select('funcao_url,site_url').eq('id', 1).maybeSingle();
+    if (c && c.funcao_url) await fetch(c.funcao_url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-aviso-segredo': env('AVISO_SEGREDO') }, body: JSON.stringify({ tipo: 'backup_falhou', corpo: erro, site: c.site_url }) });
+  } catch (e) { console.warn('aviso do backup', e); }
 }
 
 // apaga de vez o que está na lixeira há mais de 30 dias
@@ -96,7 +111,7 @@ async function limpeza() {
   const { data: os } = await sb.from('obras').select('id').lt('excluida_em', limite);
   for (const o of os || []) {
     await sb.from('registros').delete().like('painel', '%:' + o.id);
-    for (const pasta of ['obras/' + o.id, 'risco/' + o.id, 'concretagem/' + o.id, 'fachada/' + o.id, 'asbuilt/' + o.id, 'pendencias/' + o.id]) {
+    for (const pasta of ['obras/' + o.id, 'risco/' + o.id, 'concretagem/' + o.id, 'fachada/' + o.id, 'asbuilt/' + o.id, 'pendencias/' + o.id, 'personalizacoes/' + o.id, 'ceramicas/' + o.id, 'almoxarifado/' + o.id, 'planejamento/' + o.id]) {
       try { await apagarArquivos((await listarTudo(pasta)).map(f => f.name)); } catch (e) { console.warn(pasta, e); }
     }
     await sb.from('lixeira_paineis').delete().like('painel', '%:' + o.id);
@@ -109,8 +124,7 @@ async function limpeza() {
     const [ferr, obra] = String(l.painel).split(':');
     const velhos = new Set((JSON.stringify(l.registros).match(new RegExp('"' + ferr + '/' + obra + '/[^"]+"', 'g')) || []).map(x => x.slice(1, -1)));
     if (velhos.size) {
-      const { data: atuais } = await sb.from('registros').select('dados').eq('painel', l.painel);
-      const usados = JSON.stringify(atuais || []);
+      const usados = JSON.stringify(await todas(() => sb.from('registros').select('dados').eq('painel', l.painel).order('colecao').order('id')));   // com erro, para aqui: não apaga imagem em uso
       await apagarArquivos([...velhos].filter(c => !usados.includes('"' + c + '"')));
     }
     await sb.from('lixeira_paineis').delete().eq('id', l.id); mapas++;
@@ -130,7 +144,10 @@ Deno.serve(async (req) => {
     if (segredo) {
       if (!env('AVISO_SEGREDO') || segredo !== env('AVISO_SEGREDO')) return resp({ erro: 'não autorizado' }, 401);
       if (acao === 'limpeza') return resp(await limpeza());
-      if (acao === 'backup') { const n = await salvarBackup(await montarBackup()); await registrar('sistema', '', 'backup', 'backup automático: ' + n); return resp({ ok: true, arquivo: n }); }
+      if (acao === 'backup') {
+        try { const n = await salvarBackup(await montarBackup()); await registrar('sistema', '', 'backup', 'backup automático: ' + n); return resp({ ok: true, arquivo: n }); }
+        catch (e) { await avisarFalha((e as Error).message); throw e; }
+      }
       return resp({ erro: 'ação desconhecida' }, 400);
     }
 
@@ -197,6 +214,7 @@ Deno.serve(async (req) => {
       // ilike compara sem maiúsculas, mas "_" e "%" são curingas: escapados, para "ana_paula@" não pegar "ana.paula@"
       const exato = email.replace(/[\\%_]/g, '\\$&');
       await sb.from('membros').delete().ilike('email', exato);
+      await sb.from('membros_bloqueados').delete().ilike('email', exato);
       await sb.from('perfis').delete().ilike('email', exato);
       await sb.from('push_inscricoes').delete().ilike('email', exato);
       await registrar(eu, email, 'exclusao', u ? 'conta excluída' : 'acesso removido (não havia conta)');

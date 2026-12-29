@@ -36,4 +36,19 @@ for t in $(sql -c "select tablename from pg_tables where schemaname = 'public' a
   grep "^const TABELAS" $F | grep -q "'$t'" || { echo "FALHOU: a tabela $t está fora da cópia semanal"; exit 1; }
   sql -c "select 1 from public.$t order by $(chave $t) limit 1" >/dev/null 2>&1 || { echo "FALHOU: cópia semanal, a tabela $t não tem a coluna $(chave $t)"; exit 1; }
 done
+# regras do passo 40, cada pessoa com o próprio login
+falhou=$(sql < testes/regras.sql 2>&1 | grep -vE '^[|0-9]*$' || true); [ -z "$falhou" ] || { echo "FALHOU: regras do banco"; echo "$falhou"; exit 1; }
+# cópia de segurança: num banco novo, volta tudo igual, e com dado já lá não entra
+export TMP_COPIA=$(mktemp); no dropdb --if-exists ensaio_volta 2>/dev/null; trap 'rm -f "$TMP_COPIA"; no dropdb --if-exists ensaio_volta; no dropdb --if-exists ensaio_obra' EXIT
+TAB=$(grep "^const TABELAS" $F | grep -oE "'[a-z_]+'" | tr -d "'")
+sql -c "insert into public.registros (painel, colecao, id, dados) values ('risco:mod', 'c', 'acentos', '{\"t\": \"ção \\\\n \\\"aspas\\\" 2º\"}'); update public.pend_listas set extra = '{\"cor\": 1}' where tipo = 'disciplina'"
+sql -c "select json_build_object('tabelas', json_object_agg(t, l)) from (values $(for t in $TAB; do echo -n "('$t', (select coalesce(json_agg(x), '[]') from public.$t x)),"; done | sed 's/,$//')) v(t, l)" > "$TMP_COPIA"
+no createdb ensaio_volta; S2="no psql -X -q -At -v ON_ERROR_STOP=1 -d ensaio_volta"; $S2 < testes/supabase-minimo.sql 2>/dev/null
+{ sed -E 's/^create extension if not exists (pg_net|pg_cron);//' banco-instalacao.sql; cat banco.sql; } | $S2 >/dev/null 2>&1
+volta() { PSQL="sudo -u postgres psql" testes/restaurar.sh "$TMP_COPIA" ensaio_volta 2>&1; }
+r=$(volta) || { echo "FALHOU: restaurar a cópia: $r"; exit 1; }
+for t in $TAB; do [ $t = banco_versao ] && continue; q="select count(*) || ' ' || md5(coalesce(string_agg(x::text, '' order by x::text), '')) from public.$t x"
+  [ "$(sql -c "$q")" = "$($S2 -c "$q")" ] || { echo "FALHOU: a tabela $t voltou diferente da cópia"; exit 1; }; done
+$S2 -c "insert into public.pendencia_eventos (pendencia, acao) select id, 'teste' from public.pendencias limit 1" >/dev/null || { echo "FALHOU: registrar algo novo depois de restaurar"; exit 1; }
+if r=$(volta); then echo "FALHOU: restaurou por cima de um banco com dados"; exit 1; fi
 echo "Banco: instalação e atualização ok (versão $versao); rodar de novo não muda nada."

@@ -140,14 +140,15 @@ const PERFIS = [
 ];
 const rotPerfil = v => (PERFIS.find(p => p[0] === v) || [, v || 'Sem acesso'])[1];
 const descPerfil = v => (PERFIS.find(p => p[0] === v) || [, , ''])[2];
-const BANCO_ESPERADO = 39;   // versão do banco.sql que esta tela espera
+const BANCO_ESPERADO = 40;   // versão do banco.sql que esta tela espera
 
 let NV = null, sb = null, LISTA = [], DISC = [], OBRAS = [], LOG = null, ABA = 'pessoas', FILTRO = 'todos', BUSCA = '', EU = '', VERSAO = null;
 const nomeDe = e => { const u = LISTA.find(x => x.email === String(e || '').toLowerCase()); return (u && u.nome) || (NV ? NV.pessoas.nome(e) : String(e || '').split('@')[0]); };
 const nomeObra = id => (OBRAS.find(o => o.id === id) || { nome: id }).nome;
 const site = () => location.href.replace(/[^/]*$/, '');
 const perfilDe = u => u.perfil || (u.papel ? (u.admin ? 'admin' : u.cargo === 'encarregado' ? 'campo' : u.cargo || (u.papel === 'editor' ? 'engenharia' : 'consulta')) : '');
-const aguardando = u => u.tem_conta && !perfilDe(u);
+const bloqueado = u => !!u.bloqueado_em && !perfilDe(u);
+const aguardando = u => u.tem_conta && !perfilDe(u) && !bloqueado(u);
 const conviteAberto = u => u.tem_conta && !u.confirmado;
 const semObra = u => perfilDe(u) && perfilDe(u) !== 'admin' && !(u.obras || []).length;
 // rascunho de quem está virando Campo (precisa marcar o ofício antes de salvar)
@@ -207,7 +208,7 @@ const FILTROS = {
   todos: ['Todos', () => true], aguardando: ['Aguardando liberação', aguardando], convite: ['Convite não aceito', conviteAberto],
   admin: ['Administrador', u => perfilDe(u) === 'admin'], engenharia: ['Engenharia', u => perfilDe(u) === 'engenharia'],
   seguranca: ['Segurança', u => perfilDe(u) === 'seguranca'], campo: ['Campo', u => perfilDe(u) === 'campo'],
-  consulta: ['Consulta', u => perfilDe(u) === 'consulta'], almoxarifado: ['Almoxarifado', u => perfilDe(u) === 'almoxarifado'], semobra: ['Sem obra', semObra]
+  consulta: ['Consulta', u => perfilDe(u) === 'consulta'], almoxarifado: ['Almoxarifado', u => perfilDe(u) === 'almoxarifado'], semobra: ['Sem obra', semObra], bloqueado: ['Bloqueado', bloqueado]
 };
 function telaPessoas() {
   const q = BUSCA.trim().toLowerCase();
@@ -230,13 +231,13 @@ const chipsObras = (sel, attr) => OBRAS.length ? OBRAS.map(o => `<button type="b
 function pessoaHtml(u) {
   const i = LISTA.indexOf(u), sou = u.email === EU, pend = aguardando(u), r = RASC[u.email];
   const pf = r ? r.perfil : perfilDe(u), ofs = r ? r.oficios : (u.oficios || u.disciplinas || []), obs = u.obras || [];
-  const badges = [pend ? '<span class="pill warn">aguardando liberação</span>' : '', conviteAberto(u) ? '<span class="pill warn">convite não aceito</span>' : '',
+  const badges = [pend ? '<span class="pill warn">aguardando liberação</span>' : '', bloqueado(u) ? '<span class="pill warn">bloqueado em ' + fmtDia(u.bloqueado_em) + '</span>' : '', conviteAberto(u) ? '<span class="pill warn">convite não aceito</span>' : '',
     !u.tem_conta ? '<span class="pill neu">liberado, sem conta ainda</span>' : '', sou ? '<span class="pill ok">você</span>' : '',
     semObra(u) ? '<span class="pill warn">sem obra</span>' : '',
     u.avisos ? `<span class="pill ok" title="Aparelhos com avisos ligados">🔔 ${u.avisos}</span>` : ''].join('');
   const info = [u.tem_conta ? 'conta criada em ' + fmtDia(u.criado_em) : '', u.ultimo_acesso ? 'último acesso em ' + fmtDH(u.ultimo_acesso) : (u.tem_conta ? 'ainda não entrou' : ''), u.pendencias ? u.pendencias + ' pendência(s) registrada(s)' : ''].filter(Boolean).join(' · ');
   const perfis = `<div class="seg" role="radiogroup" aria-label="Perfil de ${esc(u.email)}">${PERFIS.map(([v, t]) => `<button type="button" role="radio" data-perfil="${i}" data-v="${v}" aria-checked="${pf === v}" ${sou ? 'disabled' : ''}>${t}</button>`).join('')}</div>
-    <p class="hint">${pf ? esc(descPerfil(pf)) : 'Escolha o perfil para liberar o acesso.'}${sou ? ' Para mudar o seu próprio perfil, peça a outro administrador.' : ''}</p>`;
+    <p class="hint">${pf ? esc(descPerfil(pf)) : bloqueado(u) ? 'Escolha o perfil para devolver o acesso. Volta com ' + esc(['as obras ' + (obs.map(nomeObra).join(', ') || '(nenhuma)')].concat(ofs.length ? 'os ofícios ' + ofs.join(', ') : []).join(' e ')) + '.' : 'Escolha o perfil para liberar o acesso.'}${sou ? ' Para mudar o seu próprio perfil, peça a outro administrador.' : ''}</p>`;
   const oficios = pf === 'campo' || pf === 'seguranca' ? `<div class="grupo"><span class="lbl">Ofícios${pf === 'seguranca' ? ' (opcional: para receber as pendências do ofício)' : ''}${r ? ' <b class="ruim">· marque ao menos um para salvar</b>' : ''}</span><div class="dsc" role="group" aria-label="Ofícios">${chipsOficios(ofs, 'data-of')}</div></div>` : '';
   // Campo com ofício de segurança: o perfil certo é Segurança
   const errado = pf === 'campo' && !sou && ofs.some(o => /segur/i.test(o)) ? `<div class="aviso-pf"><p>Tem o ofício <b>${esc(ofs.find(o => /segur/i.test(o)))}</b>, mas está no perfil Campo: só vê Pendências e o que registra passa pela Engenharia. No perfil <b>Segurança</b> passa a editar o Mapa de Risco e a registrar pendências oficiais direto. O ofício continua marcado.</p><button type="button" class="btn sm" data-paraseg="${i}">Mudar para Segurança</button></div>` : '';
@@ -262,11 +263,14 @@ function ligarPessoas(C) {
   const L = i => LISTA[+i];
   C.querySelectorAll('[data-perfil]').forEach(b => b.onclick = async () => { const u = L(b.dataset.perfil), v = b.dataset.v, atual = perfilDe(u);
     if (v === atual && !RASC[u.email]) return;
+    // pergunta antes de qualquer troca: um toque errado na lista mudava o acesso na hora
+    const quem = esc(u.nome || u.email);
+    if (!(await (atual === 'admin' && v !== 'admin' ? confirmar('Tirar o administrador?', quem + ' deixa de ver a Administração e passa a ver só as obras marcadas no cartão.', 'Mudar para ' + rotPerfil(v))
+      : v === 'admin' ? confirmar('Tornar administrador?', quem + ' passa a ver todas as obras e esta Administração, e pode mudar o perfil de qualquer pessoa.', 'Tornar administrador')
+      : confirmar(atual ? 'Mudar o perfil?' : 'Liberar o acesso?', quem + (atual ? ' passa de ' + rotPerfil(atual) + ' para <b>' : ' entra como <b>') + rotPerfil(v) + '</b>. ' + esc(descPerfil(v)), atual ? 'Mudar para ' + rotPerfil(v) : 'Liberar')))) { telaPessoas(); return; }
     // Campo precisa de ao menos um ofício: espera marcar antes de salvar
     if (v === 'campo' && !(u.oficios || u.disciplinas || []).length) { RASC[u.email] = { perfil: 'campo', oficios: [] }; telaPessoas(); toast('Marque os ofícios de ' + (u.nome || u.email) + '.'); return; }
     delete RASC[u.email];
-    if (atual === 'admin' && v !== 'admin' && !(await confirmar('Tirar o administrador?', esc(u.nome || u.email) + ' deixa de ver a Administração e passa a ver só as obras marcadas no cartão.', 'Mudar para ' + rotPerfil(v)))) { telaPessoas(); return; }
-    if (v === 'admin' && !(await confirmar('Tornar administrador?', esc(u.nome || u.email) + ' passa a ver todas as obras e esta Administração, e pode mudar o perfil de qualquer pessoa.', 'Tornar administrador'))) { telaPessoas(); return; }
     // quem é liberado agora e só existe uma obra já entra nela
     const obras = !atual && OBRAS.length === 1 ? [OBRAS[0].id] : null;
     await salvarPerfil(u, v, null, obras, (u.nome || u.email) + ': ' + rotPerfil(v) + '.'); });
@@ -277,6 +281,7 @@ function ligarPessoas(C) {
     if (!ds.length && pfAtual === 'seguranca') { await salvarPerfil(u, 'seguranca', [], null, (u.nome || u.email) + ': sem ofício.'); return; }
     await salvarPerfil(u, pfAtual === 'seguranca' ? 'seguranca' : 'campo', ds, null, (u.nome || u.email) + ': ' + ds.join(', ') + '.'); });
   C.querySelectorAll('[data-paraseg]').forEach(b => b.onclick = async () => { const u = L(b.dataset.paraseg);
+    if (!(await confirmar('Mudar o perfil?', esc(u.nome || u.email) + ' passa de Campo para <b>Segurança</b>. ' + esc(descPerfil('seguranca')), 'Mudar para Segurança'))) return;
     await salvarPerfil(u, 'seguranca', null, null, (u.nome || u.email) + ': Segurança.'); });
   C.querySelectorAll('[data-ob]').forEach(b => b.onclick = async () => { const art = b.closest('[data-email]'); const u = LISTA.find(x => x.email === art.dataset.email), v = b.dataset.ob;
     const os = (u.obras || []).slice(); const k = os.indexOf(v); if (k >= 0) os.splice(k, 1); else os.push(v);
@@ -290,7 +295,7 @@ function ligarPessoas(C) {
     try { const r = await funcaoUsuarios('convidar', u.email); LOG = null; toast(r.existia ? 'A conta já existia: enviei o link para criar a senha.' : 'Convite enviado para ' + u.email + '.', 6000); await recarregar(); }
     catch (e) { toast(e.message, 8000); b.disabled = false; } });
   C.querySelectorAll('[data-bloq]').forEach(b => b.onclick = async () => { const u = L(b.dataset.bloq);
-    if (!(await confirmar('Bloquear o acesso?', esc(u.nome || u.email) + ' continua com o login, mas deixa de ver qualquer obra até você escolher um perfil de novo. O que a pessoa registrou continua.', 'Bloquear', true))) return;
+    if (!(await confirmar('Bloquear o acesso?', esc(u.nome || u.email) + ' continua com o login, mas deixa de ver qualquer obra até você escolher um perfil de novo, e os avisos param. As obras e os ofícios ficam guardados. O que a pessoa registrou continua.', 'Bloquear', true))) return;
     await salvarPerfil(u, 'nenhum', null, null, 'Acesso bloqueado.'); });
   C.querySelectorAll('[data-exc]').forEach(b => b.onclick = async () => { const u = L(b.dataset.exc);
     const ok = await confirmar(u.tem_conta ? 'Excluir a conta?' : 'Remover a liberação?', u.tem_conta ? 'A conta de <b>' + esc(u.email) + '</b> deixa de existir e a pessoa perde o acesso. As pendências e registros feitos por ela continuam.' : 'O e-mail <b>' + esc(u.email) + '</b> deixa de estar liberado.', u.tem_conta ? 'Excluir conta' : 'Remover', true);
@@ -445,7 +450,9 @@ async function telaDados() {
 async function listarBackups() {
   const box = $('bkLista'); if (!box) return;
   try { const { backups } = await funcaoUsuarios('backups');
-    box.innerHTML = backups.length ? '<p class="muted" style="margin:6px 0 2px">Cópias guardadas no Supabase:</p><div class="lix">' + backups.map(b => `<div><b>${esc(b.nome.replace('.json', ''))}</b><span class="muted">${fmtTam(b.tamanho)}</span><a class="btn sm ghost" href="${esc(b.url)}" download="backup-obras-${esc(b.nome)}" style="text-decoration:none">Baixar</a></div>`).join('') + '</div>'
+    // a cópia sai todo domingo: passou de 8 dias, alguma falhou
+    const dias = backups.length ? Math.floor((Date.now() - new Date(backups[0].nome.slice(0, 10) + 'T00:00:00Z')) / 864e5) : 0;
+    box.innerHTML = backups.length ? (dias > 8 ? '<div class="aviso">A última cópia tem ' + dias + ' dias: a automática não está saindo. Baixe os dados agora e veja o motivo em Atividade.</div>' : '') + '<p class="muted" style="margin:6px 0 2px">Cópias guardadas no Supabase:</p><div class="lix">' + backups.map(b => `<div><b>${esc(b.nome.replace('.json', ''))}</b><span class="muted">${fmtTam(b.tamanho)}</span><a class="btn sm ghost" href="${esc(b.url)}" download="backup-obras-${esc(b.nome)}" style="text-decoration:none">Baixar</a></div>`).join('') + '</div>'
       : '<p class="muted" style="margin:6px 0 0">Ainda não há cópias automáticas (a primeira sai no próximo domingo, ou ao baixar os dados agora).</p>'; }
   catch (e) { box.innerHTML = '<p class="muted" style="margin:6px 0 0">' + esc(e.message) + '</p>'; }
 }
