@@ -88,3 +88,7 @@ test('limpeza da lixeira: se não der para ler o mapa atual, não apaga imagem q
   const f = ligar('usuarios', M); assert.strictEqual((await f({ acao: 'limpeza' })).status, 500); assert.strictEqual(Object.keys(M.arquivos).length, 2);
   M.quebra = null; assert.strictEqual((await f({ acao: 'limpeza' })).mapas, 1); assert.deepStrictEqual(Object.keys(M.arquivos), ['risco/m/uso.png']);
 });
+test('Lembrar às 14h: o sw.js acha o endereço e a chave no config.js publicado', () => {
+  const ler = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), linha = ler('sw.js').match(/const txt = .*?, de = (k => .*);/)[1], w = {}; new Function('window', ler('config.js'))(w);
+  const de = new Function('txt', 'return ' + linha)(ler('config.js').split('MAPA_CONFIG =').pop()); for (const k of ['supabaseUrl', 'supabaseAnonKey']) assert.strictEqual(de(k), w.MAPA_CONFIG[k]);
+});

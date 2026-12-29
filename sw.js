@@ -51,7 +51,7 @@ self.addEventListener('push', ev => {
 // "Lembrar às 14h": guarda o pedido no banco sem abrir o site; se não der, o aviso volta dizendo isso
 async function lembrar(n) {
   try {
-    const txt = await ((await caches.match(new URL('config.js', self.registration.scope).href)) || await fetch('config.js')).text(), de = k => txt.match(new RegExp(k + ":\\s*['\"]([^'\"]+)"))[1];
+    const txt = await ((await caches.match(new URL('config.js', self.registration.scope).href)) || await fetch('config.js')).text().then(t => t.split('MAPA_CONFIG =').pop()), de = k => txt.match(new RegExp(k + ":\\s*['\"]([^'\"]+)"))[1];
     const s = await self.registration.pushManager.getSubscription();
     const r = await fetch(de('supabaseUrl') + '/rest/v1/rpc/push_lembrar', { method: 'POST', headers: { apikey: de('supabaseAnonKey'), 'content-type': 'application/json' }, body: JSON.stringify({ p_endpoint: s.endpoint, p_obra: n.data.lembrar }) });
     if (r.ok && await r.json() === true) return;
