@@ -31,8 +31,11 @@ function aptos(mods, pers) {
   return r;
 }
 // situação de um serviço: [classe, ícone, texto, cor no prédio]. s.ini = quando a equipe entra
+// artigo antes do ofício, como no Início (novo/inicio.js): 'o pedreiro', 'a serralheria'. Aqui a equipe é sempre um ofício da lista
+const equipe = o => !o ? 'a equipe' : (/^\S*(eza|ança|ura|ção|aria|agem|ica)(\s|$)/i.test(o) ? 'a ' : 'o ') + o[0].toLowerCase() + o.slice(1);
+const maius = t => t[0].toUpperCase() + t.slice(1);
 function situacao(s, hj, avisa) {
-  const eq = avisa && s.oficio ? s.oficio : 'a equipe';
+  const eq = equipe(avisa && s.oficio);
   if (s.situacao === 'a_aprovar') return ['atencao', 'relogio', 'Falta aprovar', 'aprovar'];
   if (s.situacao === 'pronta') return s.status === 'executada' && !s.conferido_em ? ['atencao', '', 'Executada, falta conferir', 'conf'] : ['certo', 'ok', 'Feita e conferida', 'ok'];
   if (!s.servico) return ['atencao', '', 'Sem serviço marcado', 'm'];
@@ -47,12 +50,12 @@ const quando = (ini, hj) => ini < hj ? 'já está' : ini === hj ? 'entra hoje' :
 // equipes para avisar hoje: [{ oficio, aptos: [{ un, ini }], pedidos: Map(id → serviços) }]
 function paraAvisar(lista, hj) {
   const m = new Map();
-  for (const x of lista) for (const s of x.sv) { if (situacao(s, hj)[3] !== 'falta') continue; const k = s.oficio || 'A equipe';
+  for (const x of lista) for (const s of x.sv) { if (situacao(s, hj)[3] !== 'falta') continue; const k = s.oficio || '';
     if (!m.has(k)) m.set(k, { oficio: k, aptos: new Map(), pedidos: new Map() }); const e = m.get(k); const a = e.aptos.get(x.un); if (!a || (s.ini && (!a.ini || s.ini < a.ini))) e.aptos.set(x.un, { un: x.un, ini: s.ini });
     if (!e.pedidos.has(s.id)) e.pedidos.set(s.id, []); e.pedidos.get(s.id).push(s.servico); }
   return [...m.values()].map(e => Object.assign(e, { aptos: [...e.aptos.values()].sort((a, b) => natural(a.un, b.un)) }));
 }
-const fraseEquipe = (e, hj) => { const g = new Map(); e.aptos.forEach(a => { const q = a.ini ? quando(a.ini, hj) : 'precisa saber do que mudou'; g.set(q, (g.get(q) || []).concat(a.un)); }); return e.oficio + ' ' + junta([...g].map(([q, u]) => q.startsWith('precisa') ? q + ' no ' + junta(u) : q.replace(/^(já está|entra)/, '$1 no ' + junta(u)))); };
+const fraseEquipe = (e, hj) => { const g = new Map(); e.aptos.forEach(a => { const q = a.ini ? quando(a.ini, hj) : 'precisa saber do que mudou'; g.set(q, (g.get(q) || []).concat(a.un)); }); return maius(equipe(e.oficio)) + ' ' + junta([...g].map(([q, u]) => q.startsWith('precisa') ? q + ' no ' + junta(u) : q.replace(/^(já está|entra)/, '$1 no ' + junta(u)))); };
 // o que cabe na placa: a frase curta; sem ela, a primeira frase da instrução. Cortou, manda ver a planta
 function frasePlaca(s) {
   if ((s.frase || '').trim()) return s.frase.trim();
@@ -64,11 +67,14 @@ const naPlaca = x => { const m = new Map(); x.sv.filter(s => s.situacao === 'val
 // placa: '' = não precisa, 'colar', 'trocar', 'certa', 'tirar', 'pronta'
 const placaDe = x => { const v = x.sv.some(s => s.situacao === 'valendo'); if (!v) return x.placa ? (x.situacao === 'original' || !x.sv.length ? 'tirar' : x.situacao === 'pronta' ? 'pronta' : 'tirar') : ''; return !x.placa ? 'colar' : x.placa.versao < x.versao ? 'trocar' : 'certa'; };
 // mensagem para mandar ao empreiteiro
-function textoAviso(a, obra, link) {
+// aptos: APTOS da tela, de onde sai a frase curta da placa; sem ele, a instrução do banco encurtada
+function textoAviso(a, obra, link, aptos) {
   const un = l => junta(l.map(String).sort(natural)), L = [`${obra}. ${a.servico}, ${a.pavimento}.`];
   L.push(a.liberados.length ? `Liberados: ${un(a.liberados)}.` : 'Nenhum apartamento liberado.');
   if (a.bloqueados.length) L.push('', 'Não entrar ainda:', ...a.bloqueados.map(b => `${b.unidade}: ${b.motivo === 'aprovacao' ? 'modificação esperando aprovação' : 'falta a equipe confirmar o que muda'}.`));
-  if (a.modificados.length) L.push('', 'Modificados, não seguir o projeto original:', ...a.modificados.map(m => `${m.unidade}: ${String(m.texto).replace(/\s*\n\s*/g, ' ')}`));
+  const mod = new Map(); for (const m of a.modificados) if (!mod.has(m.unidade)) { const l = ((aptos && aptos.get(String(m.unidade)) || {}).sv || []).filter(s => s.servico === a.servico && s.situacao === 'valendo');
+    mod.set(m.unidade, (l.length ? l : a.modificados.filter(x => x.unidade === m.unidade)).map(s => frasePlaca(s).replace(/\.? ?Ver a planta$/, '').trim()).filter(Boolean).map(t => /^.[A-ZÀ-Ú]/.test(t) ? t : t[0].toLowerCase() + t.slice(1))); }
+  if (mod.size) L.push('', 'Modificados, não seguir o projeto original:', ...[...mod].map(([u, f]) => `${u}: ${f.concat('ver a placa').join(', ')}`));
   if (link) L.push('', 'Plantas: ' + link); return L.join('\n');
 }
 // histórico do apartamento, do mais novo para o mais antigo: [{ em, por, texto, det }]
@@ -131,7 +137,7 @@ window.PERS_NOVA = function (M) {
   const linhaAp = xs => `<li><div class="nums">${xs.map(x => seloAp(x.un)).join('')}</div><dl>${xs[0].sv.map(s => `<div><dt>${esc(s.servico || 'Sem serviço')}</dt><dd>${esc(s.texto)}</dd><dd>${sitHtml(s)}</dd></div>`).join('')}</dl></li>`;
   const noAndar = (pav, xs) => { const s = xs.flatMap(x => x.sv.filter(z => z.situacao !== 'pronta' && z.ini).map(z => ({ un: x.un, z }))).sort((a, b) => a.z.ini.localeCompare(b.z.ini))[0]; return !s ? '' : s.z.ini < hoje() ? s.z.servico + ' em andamento' : s.z.servico + ' ' + quando(s.z.ini, hoje()).replace('entra', 'entra no ' + s.un); };
   function predio(xs) {
-    const pavs = M.pavsPainel(), maxU = Math.max(1, ...pavs.map(p => M.unsPainel(p).length)), usadas = new Set(), n = [...APTOS.values()].filter(x => x.sv.length).length;
+    const pavs = M.pavsPainel(), maxU = Math.max(1, ...pavs.map(p => M.unsPainel(p).filter(u => curto(u).length < 3).length)), usadas = new Set(), n = [...APTOS.values()].filter(x => x.sv.length).length;
     const h = pavs.map(p => { const us = M.unsPainel(p); if (!us.length) return ''; return `<div><b>${esc(numPav(p.nome))}</b>${us.map(u => { const x = APTOS.get(u), c = x ? corApto(x, hoje()) : ''; if (c) usadas.add(c); return `<button type="button" class="${c}${curto(u).length > 2 ? ' nome' : ''}" data-ap="${esc(u)}" aria-label="Apartamento ${esc(u)}${c ? ', ' + LEG[c][0].toLowerCase() : ''}">${esc(curto(u))}</button>`; }).join('')}</div>`; }).join('');
     return `<h2 style="margin-bottom:12px">${pl(n, 'apartamento modificado', 'apartamentos modificados')}</h2><div class="predio" style="--por-andar:${maxU}">${h}</div><div class="legenda">${Object.keys(LEG).filter(k => usadas.has(k)).map(k => `<span><i style="${LEG[k][1]}"></i>${LEG[k][0]}</span>`).join('')}</div>`;
   }
@@ -327,13 +333,13 @@ window.PERS_NOVA = function (M) {
   /* ---------------- aviso ao empreiteiro ---------------- */
   async function empreiteiro(sv, pav) {
     const { data: a, error } = await C.sb.rpc('frente_aviso', { p_obra: C.obra.id, p_servico: sv, p_pavimento: pav }); if (error) return erro(error);
-    const t = textoAviso(a, M.OBRA_NOME, Casca.endereco('andar.html' + obraQ() + '&pav=' + encodeURIComponent(pav))), n = (x, c) => `<b class="${c}">${x.length}</b>`;
-    const f = Casca.folha({ titulo: 'Aviso ao empreiteiro', larga: true, html: `<p><b>${esc(sv)}, ${esc(pav)}.</b> ${n(a.liberados, 'certo')} ${a.liberados.length === 1 ? 'liberado' : 'liberados'}, ${n(a.bloqueados, a.bloqueados.length ? 'pare' : '')} ${a.bloqueados.length === 1 ? 'fica' : 'ficam'} de fora, ${n(a.modificados, '')} ${a.modificados.length === 1 ? 'modificado' : 'modificados'}.</p>${a.liberada ? '' : '<p class="aviso" style="margin-top:10px">A frente ainda não foi liberada. Isto é só a prévia.</p>'}
+    const t = textoAviso(a, M.OBRA_NOME, Casca.endereco('andar.html' + obraQ() + '&pav=' + encodeURIComponent(pav)), APTOS), n = (x, c, um, mais) => x.length ? `<b class="${c}">${x.length}</b> ${x.length === 1 ? um : mais}` : '';
+    const f = Casca.folha({ titulo: 'Aviso ao empreiteiro', larga: true, html: `<p><b>${esc(sv)}, ${esc(pav)}.</b> ${[n(a.liberados, 'certo', 'liberado', 'liberados') || 'Nenhum liberado', n(a.bloqueados, 'pare', 'fica de fora', 'ficam de fora'), n([...new Set(a.modificados.map(m => m.unidade))], '', 'modificado', 'modificados')].filter(Boolean).join(', ')}.</p>${a.liberada ? '' : '<p class="aviso" style="margin-top:10px">A frente ainda não foi liberada. Isto é só a prévia.</p>'}
       <div class="fld" style="margin-top:14px"><label for="emT">Mensagem, dá para mudar antes de mandar</label><textarea class="msgtxt" id="emT" rows="${Math.min(16, t.split('\n').length + 2)}">${esc(t)}</textarea></div>${a.avisado ? `<p class="fraco">Último aviso pelo site: ${fmtDH(a.avisado.em)}, por ${esc(nomeDe(a.avisado.por))}.</p>` : ''}
-      <div class="acts" style="margin-top:14px">${M.edita() && a.liberada ? `<button type="button" class="bt principal" id="emA">${IC('avisar')}Avisar ${esc(a.oficio || 'a equipe')} pelo site</button>` : ''}<button type="button" class="bt" id="emW">${IC('enviar')}Mandar por mensagem</button><button type="button" class="bt" id="emC">${IC('copiar')}Copiar</button></div>` }), r = f.el, txt = () => r.querySelector('#emT').value;
+      <div class="acts" style="margin-top:14px">${M.edita() && a.liberada ? `<button type="button" class="bt principal" id="emA">${IC('avisar')}Avisar ${esc(equipe(a.oficio))} pelo site</button>` : ''}<button type="button" class="bt" id="emW">${IC('enviar')}Mandar por mensagem</button><button type="button" class="bt" id="emC">${IC('copiar')}Copiar</button></div>` }), r = f.el, txt = () => r.querySelector('#emT').value;
     const copiar = async () => { try { await navigator.clipboard.writeText(txt()); Casca.aviso('Mensagem copiada.'); } catch (e) { r.querySelector('#emT').select(); Casca.aviso('Selecione e copie o texto.'); } };
     r.querySelector('#emC').onclick = copiar; r.querySelector('#emW').onclick = async () => { if (!navigator.share) return void window.open('https://wa.me/?text=' + encodeURIComponent(txt()), '_blank', 'noopener'); try { await navigator.share({ text: txt() }); } catch (e) { if (e.name !== 'AbortError') copiar(); } };
-    if (r.querySelector('#emA')) r.querySelector('#emA').onclick = async ev => { ev.currentTarget.disabled = true; if (await chama('frente_avisar', { p_obra: C.obra.id, p_servico: sv, p_pavimento: pav }, 'Aviso enviado para ' + (a.oficio || 'a equipe') + '.')) f.fechar(true); else if (r.querySelector('#emA')) r.querySelector('#emA').disabled = false; };
+    if (r.querySelector('#emA')) r.querySelector('#emA').onclick = async ev => { ev.currentTarget.disabled = true; if (await chama('frente_avisar', { p_obra: C.obra.id, p_servico: sv, p_pavimento: pav }, 'Aviso enviado para ' + equipe(a.oficio) + '.')) f.fechar(true); else if (r.querySelector('#emA')) r.querySelector('#emA').disabled = false; };
   }
 
   /* ---------------- abertura ---------------- */
