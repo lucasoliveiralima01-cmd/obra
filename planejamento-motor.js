@@ -935,7 +935,7 @@ function ligacoes() {
 function openSheet(t, body, foot, form) { const o = $('ovl'); $('ovlT').textContent = t; $('ovlB').innerHTML = body; $('ovlF').innerHTML = foot || ''; o.hidden = false; if (form) o.dataset.form = '1'; else delete o.dataset.form; if (!form) $('ovlB').scrollTop = 0; }
 function closeSheet() { const o = $('ovl'); o.hidden = true; $('ovlB').innerHTML = ''; $('ovlF').innerHTML = ''; delete o.dataset.form; }
 $('ovl').addEventListener('click', ev => { if (ev.target === $('ovl') && !$('ovl').dataset.form) closeSheet(); });
-$('ovlX').onclick = async () => { if ($('ovl').dataset.form && !confirm('Fechar sem importar?')) return; closeSheet(); };
+$('ovlX').onclick = async () => { if ($('ovl').dataset.form && !await perguntar('Fechar sem importar?')) return; closeSheet(); };
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !NOVA && !$('ovl').hidden && !$('ovl').dataset.form) closeSheet(); });
 
 /* ======================= início ======================= */
@@ -951,7 +951,7 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !NOVA &&
     $('main').innerHTML = `<div class="vazio"><h3>Não foi possível carregar</h3><p class="muted" style="margin:0">${esc(e.message || e)}</p><button class="btn" onclick="location.reload()">Recarregar</button></div>`; return;
   }
   if (NOVA) await NOVA.pronta({ get VERS() { return VERS; }, get ATV() { return ATV; }, get PCP() { return PCP; }, get PAVS() { return pavNomes(); }, get pavimentos() { return CFG.pavimentos; }, get TAB() { return TAB; }, get SEM() { return SEM; }, get AVISO_LEITURA() { return AVISO_LEITURA; },
-    hoje, segunda, fmtD, edita, nomeDe, erroMsg, ultimaMP, avisosAtuais, situacao, rotAtv, datas, periodo, util, estadoFrente, ligacaoPCP, concluir, recarregar, ligacoes, desfazerImportacao, zerar, fichaPCP,
+    hoje, segunda, fmtD, edita, nomeDe, erroMsg, ultimaMP, avisosAtuais, situacao, rotAtv, datas, periodo, util, estadoFrente, ligacaoPCP, get servicos() { return ativos('servico'); }, concluir, recarregar, ligacoes, desfazerImportacao, zerar, fichaPCP,
     renderSemana, renderQuadro, renderMP, renderFrentes, renderRevisar, renderHist });
   else { $('obraNome').textContent = OBRA_NOME; document.title = OBRA_NOME + ' · Planejamento'; }
   const q = new URLSearchParams(location.search);

@@ -13,7 +13,7 @@
 .btn.sm{padding:0 14px}.btn.ok{background:var(--acao)}
 .plano .secao{margin-top:6px;display:block}
 .plano .secao>h3,.plano .gr>h3{padding-bottom:7px;border-bottom:2px solid var(--tinta);font-size:19px}
-.plano h3 small,.plano .grupo>h2 small{font:400 16px var(--f);color:var(--tinta2);margin-left:8px}
+.plano h3 small,.plano h2>small{font:400 16px var(--f);color:var(--tinta2);margin-left:8px}
 .plano .secao .pt{display:none}
 .plano .lst{display:block}
 .leg{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--tinta2);align-items:center}
@@ -63,6 +63,7 @@ dl.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px}.kv dt{
 .prz{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding-bottom:12px;border-bottom:2px solid var(--tinta)}.prz>b{font:700 21px/1.2 var(--f-titulo);margin-right:auto}
 .passa{display:flex;gap:8px}.passa .bt{padding:0 11px}
 .dodia{max-width:900px;margin-top:-20px}
+.antes{padding:12px 0 7px;border-bottom:2px solid var(--tinta);max-width:900px}
 .dodia>li{padding:16px 0;border-bottom:1px solid var(--linha)}
 .dodia .ab{display:block;width:100%;border:0;background:none;padding:0;text-align:left;color:inherit}
 .cab{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:start}.cab .p,.serv .p{font:700 23px/1.1 var(--f-titulo)}.cab .p small,.serv .p small{display:block;font:400 14px/1.1 var(--f);color:var(--tinta2)}.cab .p .i{color:var(--tinta2)}
@@ -93,7 +94,7 @@ dl.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px}.kv dt{
   .plano{gap:16px}.dodia{margin-top:-16px}
   .semnav h2{flex:1;min-width:0;font-size:19px}
   .serv{grid-template-columns:52px minmax(0,1fr);gap:4px 0}.serv>.t{grid-column:2}.serv>.qds,.serv>.e{grid-column:2}
-  .prz .passa{margin-left:auto}
+  .prz{display:grid;grid-template-columns:minmax(0,1fr) auto}.prz>span{grid-column:1/-1;grid-row:2}
   .fecha{grid-template-columns:auto minmax(0,1fr)}.fecha>.okn,.fecha>.bt{grid-column:2;justify-self:start}
   .lin{grid-template-columns:minmax(0,1fr) auto}.lin .dsb{grid-row:2}.lin>.t{grid-column:1/-1}
   .plano{overflow-x:clip}
