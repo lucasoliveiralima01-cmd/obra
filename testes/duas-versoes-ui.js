@@ -2,7 +2,7 @@
    Rodar: node testes/duas-versoes-ui.js */
 'use strict';
 const assert = require('assert'), fs = require('fs'), path = require('path');
-const NOVAS = eval(fs.readFileSync(path.join(__dirname, '../versao.js'), 'utf8').match(/const NOVAS = (\[[\s\S]*?\]);/)[1]);
+const NOVAS = eval(fs.readFileSync(path.join(__dirname, '../versao.js'), 'utf8').match(/const NOVAS = (\[[\s\S]*?\]);/)[1]).filter(n => fs.existsSync(path.join(__dirname, '..', n + '.html')));   // painel só existe na nova
 const passos = []; const passo = (nome, f) => passos.push([nome, f]);
 (async () => {
   const L = await require('./lab/usar.js').ligar(+process.argv[2] || 7), U = L.url, falhas = [];
@@ -40,7 +40,7 @@ const passos = []; const passo = (nome, f) => passos.push([nome, f]);
     await p.goto(U + '/novo/index.html?obra=modelo&mais=1'); await p.locator('main').getByText('Ver tutorial').click(); await t.waitFor(); await t.getByText('Pular tutorial').click(); await t.waitFor({ state: 'detached' }); });
   passo('Ver como: vê com o cargo da pessoa, nada grava, e volta', async () => { const p = await abrir('admin', 'nova'); await p.goto(U + '/novo/index.html?obra=modelo'); await dentro(p); await p.evaluate(() => Nuvem.verComo('mestre@t.com')); await p.waitForFunction(() => window.Nuvem && Nuvem.vendoComo); await p.waitForSelector('#verComo');
     assert.deepEqual(await p.evaluate(() => [Nuvem.perfil, Nuvem.perfilNome, Nuvem.usuario.email, Nuvem.admin]), ['producao', 'Mestre', 'mestre@t.com', false]);
-    const n = L.sql("select count(*) from public.membros"), r = await p.evaluate(async () => { const sb = Nuvem.cliente, id = crypto.randomUUID(); return [!!(await sb.from('pendencias').insert({ id, obra: 'modelo', pavimento: '4º pavimento', local_tipo: 'Apartamento', tipo: 'x', disciplina: 'Pedreiro', prioridade: 'baixa', status: 'aberta' })).error, !!(await sb.storage.from('arquivos').upload('x/' + id + '.txt', new Blob(['x']))).error, !!(await sb.functions.invoke('notificar', { body: {} })).error]; }); assert.deepEqual(r, [true, true, true]); assert.equal(L.sql("select count(*) from public.membros"), n);
+    const n = L.sql("select count(*) from public.membros"), r = await p.evaluate(async () => { const sb = Nuvem.cliente, id = crypto.randomUUID(); return [!!(await sb.from('pendencias').insert({ id, obra: 'modelo', pavimento: '4º pavimento', local_tipo: 'Apartamento', tipo: 'x', disciplina: 'Pedreiro', prioridade: 'baixa', status: 'aberta' })).error, !!(await sb.storage.from('arquivos').upload('x/' + id + '.txt', new Blob(['x']))).error, !!(await sb.functions.invoke('notificar', { body: {} })).error]; }); assert.deepEqual(r, [true, true, true]); assert.match(await p.evaluate(async () => (await Nuvem.cliente.from('frentes').insert({ obra: 'modelo', servico: 'x', pavimento: 'x' })).error.message), /nada é gravado/); assert.equal(L.sql("select count(*) from public.membros"), n);
     await p.click('#verComo button'); await p.waitForFunction(() => window.Nuvem && !Nuvem.vendoComo); assert.equal(await p.evaluate(() => Nuvem.perfil), 'admin'); });
   passo('Ver como: quem não é administrador não consegue', async () => { const p = await abrir('eng', 'nova'); await p.goto(U + '/novo/index.html?obra=modelo'); await dentro(p); let msg = ''; p.once('dialog', d => { msg = d.message(); d.accept(); }); await p.evaluate(() => Nuvem.verComo('admin@t.com')); await p.waitForURL('**/admin.html'); assert(/Não deu/.test(msg), msg); assert.equal(await p.evaluate(() => sessionStorage['obra-ver-como']), undefined); });
 

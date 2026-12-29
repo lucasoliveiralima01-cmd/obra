@@ -176,7 +176,7 @@ table.tab{width:100%;border-collapse:collapse}
   .cel-topo a{color:#fff;min-width:48px;min-height:48px;display:grid;place-items:center}
   .cel-topo div{flex:1;min-width:0}
   .cel-topo b{display:block;font:700 20px/1.15 var(--f-titulo)}
-  .cel-topo span{color:var(--barra-fraca);font-size:16px;line-height:1.2;display:block}
+  .cel-topo div>span{color:var(--barra-fraca);font-size:16px;line-height:1.2;display:block}
   .baixo{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--fundo);border-top:1px solid var(--linha);z-index:6;justify-content:space-between;padding:0 4px env(safe-area-inset-bottom)}
   .baixo a{display:grid;justify-items:center;align-content:center;gap:2px;min-height:64px;min-width:52px;padding:0 3px;color:var(--tinta2);font-size:16px;font-weight:500;letter-spacing:-.015em;box-shadow:inset 0 0 0 transparent}
   .baixo a[aria-current]{color:var(--acao);font-weight:700;box-shadow:inset 0 3px 0 var(--acao)}
