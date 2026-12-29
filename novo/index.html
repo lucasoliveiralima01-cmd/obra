@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ferramentas da Obra</title>
+<link rel="stylesheet" href="sistema.css">
+<style>
+/* escolher a obra */
+.escolher{background:var(--barra);min-height:100vh;color:#fff;padding:calc(34px + env(safe-area-inset-top)) 40px 60px}
+.escolher>div{max-width:1240px;margin:0 auto}
+.escolher header{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.escolher h1{font-size:38px}
+.escolher header p{color:var(--barra-fraca);font-size:18px;margin-top:4px}
+.escolher header>div:first-child{flex:1 1 260px}
+.escolher :focus-visible{outline-color:#fff}
+.escolher .bt{background:none;color:#fff;border-color:#7d9ab0}
+.escolher .bt:hover{background:#ffffff14}
+.escolher .bt.principal{background:#fff;color:#074669;border-color:#fff}
+.escolher .busca{margin-top:24px;max-width:420px}
+.obras{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:36px 32px;margin-top:32px}
+.obras li{position:relative;min-width:0}
+.retrato{display:block;position:relative;aspect-ratio:16/7;border-radius:8px;overflow:hidden;background:#264a64;color:#7fa3bb}
+.retrato img{position:absolute;inset:0;width:100%;height:100%}
+.retrato .i{position:absolute;right:18px;bottom:-14px;width:128px;height:128px;stroke-width:.7}
+.retrato span{position:absolute;left:18px;bottom:12px;font:700 40px/1 var(--f-titulo);color:#d7e6f0}
+.obras a.nome{display:block;color:#fff;padding:14px 56px 0 0;font:700 25px/1.2 var(--f-titulo)}
+.obras a.nome::after{content:"";position:absolute;inset:0}
+.obras li:hover .retrato{outline:3px solid #fff;outline-offset:2px}
+.obras p{color:var(--barra-fraca);padding-right:56px;margin-top:3px}
+.obras p b{color:#ffb3aa}
+.obras .op{position:absolute;right:-8px;bottom:4px;width:48px;height:48px;border:0;background:none;color:#fff;display:grid;place-items:center;border-radius:6px;z-index:1}
+.escolher .vazio{color:var(--barra-fraca)} .escolher .vazio h2{color:#fff}
+.pe-obras{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:44px;border-top:1px solid var(--barra-linha);padding-top:12px}
+.pe-obras button{border:0;background:none;color:var(--barra-fraca);min-height:44px;padding:0 4px;display:inline-flex;gap:8px;align-items:center;font-weight:600}
+/* foto */
+.quadro{position:relative;aspect-ratio:16/7;border-radius:8px;overflow:hidden;background:#264a64;touch-action:none}
+.quadro img{position:absolute;inset:0;width:100%;height:100%;user-select:none;-webkit-user-drag:none}
+.quadro.mexe{cursor:move}
+.barra-envio{height:8px;border-radius:8px;background:var(--recuo);overflow:hidden}.barra-envio i{display:block;height:100%;width:0;background:var(--acao);transition:width .3s}
+input[type=range]{width:100%;height:44px;accent-color:var(--acao)}
+input[type=file]{padding:9px 12px}
+input[type=file]::file-selector-button{border:0;background:none;color:var(--acao);font-weight:600;padding:0 10px 0 0}
+/* o que resolver hoje */
+.ir{width:250px}.ir input{border:0;background:none;outline:0;flex:1;min-width:0;padding:0;height:41px;color:inherit}.ir input::placeholder{color:var(--tinta2);opacity:1}.ir:focus-within{outline:3px solid var(--acao);outline-offset:2px}
+.res>li>.i{color:var(--acao)}
+.res li:first-child b.t{font:700 21px/1.25 var(--f-titulo)}
+.res .vv{display:none}
+.atual{color:var(--tinta2);padding-top:10px}
+/* o prédio, andar por andar */
+.corte{border-bottom:2px solid var(--tinta)}
+.corte li{position:relative;display:grid;grid-template-columns:var(--rot,56px) minmax(0,1fr) minmax(0,calc(var(--n)*50px + 10px));align-items:center;border-bottom:1px solid var(--linha)}
+.corte li:last-child{border:0}
+.corte li:hover{background:var(--recuo)}
+.corte .p{font:700 21px/1.1 var(--f-titulo);color:inherit}.corte .p.longo{font-size:17px}
+.corte .p::after{content:"";position:absolute;inset:0}
+.sv1{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:0 14px;padding-right:16px}.sv1>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cs{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:4px;padding:4px 0;position:relative;z-index:1}
+.cs a{display:grid;place-items:center;height:42px;border-radius:3px;background:var(--recuo);color:var(--tinta2);font-size:16px;overflow:hidden}
+.corte li:hover .cs a:not(.m){background:var(--linha)}
+.cs .m{background:var(--placa);color:var(--placa-tinta);font-weight:700}
+.cs .venc{border-bottom:6px solid var(--pare);font-weight:700}.cs .venc:not(.m){color:var(--tinta)}
+.leg{display:flex;flex-wrap:wrap;gap:4px 20px;color:var(--tinta2)}.leg span span,.leg b{margin-right:6px}
+.leg b{border-bottom:5px solid var(--pare);padding:0 4px;color:var(--tinta)}
+.tres{display:flex}.tres button{flex:1}
+.mais-dois{display:grid;grid-template-columns:1fr 1fr;gap:0 56px}
+@media (max-width:760px){
+  .escolher{padding:calc(24px + env(safe-area-inset-top)) 16px 40px}.escolher h1{font-size:30px}.obras{gap:30px;margin-top:22px}.escolher header .bt{width:100%}
+  .ir{width:100%;margin-top:10px}.ir input{height:45px}
+  .res li{display:grid;grid-template-columns:28px minmax(0,1fr) 24px;gap:0 12px;padding:14px 0;position:relative}.res li:first-child{align-items:start}
+  .res li:first-child .bt{grid-column:2;justify-self:start;margin-top:10px}.res li:first-child .vv{display:none}
+  .res .vv{display:block}.res li:not(:first-child) .bt{position:absolute;inset:0;opacity:0;min-height:0}
+  .corte li{grid-template-columns:var(--rot-cel,46px) minmax(0,1fr);padding:9px 0 7px}.corte .cs{grid-column:1/3;gap:3px;pointer-events:none}
+  .cs a{height:38px}.sv1{padding:0;grid-template-columns:minmax(0,1fr) auto}
+  .secao>header.pr{display:block}
+  .mais-dois{display:block}
+}
+@media (max-width:390px){.cs a{font-size:15px;letter-spacing:-.03em}}
+</style>
+</head>
+<body>
+<main id="pagina"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="../versao.js"></script>
+<script src="../config.js"></script>
+<script src="../nuvem.js"></script>
+<script src="../app.js"></script>
+<script src="inicio.js"></script>
+<script src="casca.js"></script>
+<script>
+(async function () {
+'use strict';
+const Q = new URLSearchParams(location.search), OBRA = Q.get('obra'), MAIS = Q.has('mais'), $ = s => document.querySelector(s), { esc, icone } = Casca;
+if (!OBRA) window.TUTORIAL = [
+  { titulo: 'Esta é a versão nova', texto: 'Os dados são os mesmos da clássica. O que você registra numa aparece na outra.' },
+  { alvo: '.obras li', titulo: 'Escolha a obra', texto: 'Toque na foto para entrar. A última que você abriu fica em primeiro.' },
+  { alvo: '.obras .op', titulo: 'Opções da obra', texto: 'Aqui troca o nome, a foto e o modelo IFC.' },
+  { alvo: '[data-versao]', titulo: 'Voltar para a clássica', texto: 'Dá para trocar de versão quando quiser, sem perder nada.' }];
+else if (!MAIS) window.TUTORIAL = [
+  { alvo: '#resolver', titulo: 'O que resolver hoje', texto: 'O mais urgente vem primeiro. O botão leva direto para resolver.' },
+  { alvo: '[data-acao=registro]', titulo: 'Registro rápido', texto: 'Achou um problema? Uma foto, o lugar e pronto.' },
+  { alvo: '[data-acao=conferir]', titulo: 'Conferir pavimento', texto: 'Para quando você vai olhar o andar inteiro, um apartamento atrás do outro.' },
+  { alvo: '#predio .corte', titulo: 'O prédio', texto: 'Amarelo é apartamento modificado. Risco vermelho é pendência vencida. Toque para abrir.' },
+  { alvo: '.baixo, .lado nav', titulo: 'As ferramentas', texto: 'Ficam sempre aqui, no mesmo lugar.' },
+  { alvo: '[data-mais], .lado .pe', titulo: 'Avisos, tutorial e versão clássica', texto: 'Estão em Mais. A versão clássica continua funcionando.' }];
+const C = await Casca.pronta, NV = C.nv, sb = C.sb, link = Casca.link, aobra = h => { const [p, q = ''] = h.split('?'), [b, ha] = q.split('#'); const a = p.split('#'); return link(a[0] + '?obra=' + encodeURIComponent(OBRA) + (b ? '&' + b : '') + (ha || a[1] ? '#' + (ha || a[1]) : '')); };
+const podeObra = ['admin', 'engenharia'].includes(C.perfil);
+const msgErro = e => e && e.code === 'permission_denied' ? 'o seu cargo não permite.' : !navigator.onLine ? 'sem sinal.' : (e && e.message) || 'erro.';
+if (!OBRA) telaObras(); else if (MAIS) telaMais(); else telaInicio();
+
+/* ======================= escolher a obra ======================= */
+async function telaObras() {
+  const ferr = Q.get('ferramenta'), pag = ferr && (ferr === 'ceramica' ? 'ceramicas' : (Casca.MENU.find(f => f && f[0] === ferr) || [])[3]);
+  const destino = o => link((pag || (C.perfil === 'almoxarifado' ? 'almoxarifado' : 'index')) + '.html?obra=' + encodeURIComponent(o.id));
+  let lista = C.obras, falhou = C.falhou, num = {}, busca = '';
+  // quem tem uma obra só entra direto nela (a não ser que tenha vindo ver as obras)
+  if (lista.length === 1 && !podeObra && !Q.has('obras')) { location.replace(destino(lista[0])); return; }
+  document.title = 'Escolha a obra';
+  pagina.innerHTML = `<div class="escolher"><div><header><div><h1>Escolha a obra</h1><p>${esc(C.nome)}, ${esc(C.cargo)}</p></div>${podeObra ? `<button type="button" class="bt principal" id="nova">${icone('mais')}Nova obra</button>` : ''}</header>
+    <div id="lista"></div>
+    <div class="pe-obras"><button type="button" data-a="avisos">${icone('sino')}Avisos</button><button type="button" data-versao>${icone('desfazer')}Versão clássica</button><button type="button" data-a="sair">${icone('sair')}Sair</button></div></div></div>`;
+  $('[data-a=avisos]').onclick = Casca.avisos; $('[data-versao]').onclick = Casca.trocarVersao; $('[data-a=sair]').onclick = Casca.sair; if ($('#nova')) $('#nova').onclick = () => formNova();
+  const numeros = id => { const n = num[id]; if (!n) return ''; const pl = (k, a, b) => k + ' ' + (k === 1 ? a : b);
+    return [n.vencidas ? `<b>${pl(n.vencidas, 'pendência vencida', 'pendências vencidas')}</b>` : n.pendencias ? pl(n.pendencias, 'pendência aberta', 'pendências abertas') : '', n.servicos_faltam ? pl(n.servicos_faltam, 'serviço para atualizar', 'serviços para atualizar') : ''].filter(Boolean).join(', ') || 'Nada pendente hoje'; };
+  function desenhar() {
+    const box = $('#lista');
+    if (falhou) { box.innerHTML = '<div class="vazio"><h2>Não deu para carregar as obras</h2><p>Confira o sinal e tente de novo.</p><button type="button" class="bt principal" onclick="location.reload()">Tentar de novo</button></div>'; return; }
+    if (!lista.length) { box.innerHTML = `<div class="vazio"><h2>Nenhuma obra ainda</h2><p>${podeObra ? 'Toque em Nova obra e ponha o nome. A foto e o modelo IFC podem vir depois.' : 'Peça à Engenharia para liberar a sua obra.'}</p></div>`; return; }
+    const ult = JSON.parse(localStorage.getItem('obra-ultima') || 'null') || localStorage.getItem('obra-ultima'), t = busca.trim().toLowerCase();
+    const vis = [...lista].sort((a, b) => (b.id === ult) - (a.id === ult) || a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true })).filter(o => !t || o.nome.toLowerCase().includes(t));
+    if (lista.length > 6 && !$('#busca')) { box.insertAdjacentHTML('beforebegin', `<input class="entra busca" id="busca" type="search" placeholder="Procurar obra" aria-label="Procurar obra">`); $('#busca').oninput = ev => { busca = ev.target.value; desenhar(); }; }
+    box.innerHTML = vis.length ? `<ul class="obras">${vis.map(o => `<li><span class="retrato">${icone('obra')}${o.foto && o.foto.asset ? `<img alt="" hidden data-foto="${esc(o.foto.asset)}" style="${estilo(o.foto)}">` : `<span>${esc(iniciais(o.nome))}</span>`}</span><a class="nome" href="${destino(o)}">${esc(o.nome)}</a><p>${numeros(o.id) || '&nbsp;'}</p><button type="button" class="op" data-op="${esc(o.id)}" aria-label="Opções da obra ${esc(o.nome)}">${icone('opcoes')}</button></li>`).join('')}</ul>` : '<div class="vazio"><p>Nenhuma obra com esse nome.</p></div>';
+    box.querySelectorAll('[data-foto]').forEach(i => NV.blobUrl(i.dataset.foto).then(u => { i.src = u; i.hidden = false; }).catch(() => {}));
+    box.querySelectorAll('[data-op]').forEach(b => b.onclick = () => opcoes(lista.find(o => o.id === b.dataset.op)));
+  }
+  async function recarregar() { try { lista = C.obras = await NV.obras.listar(); falhou = false; } catch (e) { console.warn(e); if (!lista.length) falhou = true; } desenhar(); }
+  window.recarregarObras = recarregar; desenhar();
+  C.obrasRede.then(l => { lista = C.obras = l; falhou = false; desenhar(); }).catch(() => {});
+  sb.rpc('inicio_obras').then(({ data, error }) => { if (error) return console.warn('inicio_obras', error.message); for (const x of data || []) num[x.obra] = x; desenhar(); });
+  NV.obras.aoMudar(() => { if (!document.querySelector('dialog[open]')) recarregar(); });
+}
+const iniciais = n => String(n || '').trim().split(/\s+/).slice(0, 2).map(p => p[0].toUpperCase()).join('');
+// enquadramento: os mesmos campos da clássica (modo, x, y, zoom), na mesma proporção de 16 por 7
+function estilo(f) { if (f && f.modo === 'inteira') return 'object-fit:contain'; const x = f && f.x != null ? f.x : 50, y = f && f.y != null ? f.y : 50, z = (f && f.zoom) || 100; return `object-fit:cover;object-position:${x}% ${y}%;transform:scale(${z / 100});transform-origin:${x}% ${y}%`; }
+
+function opcoes(o) {
+  const f = Casca.folha({ titulo: o.nome, html: `<div class="linhas">${podeObra ? `<button type="button" data-o="foto">${icone('camera')}${o.foto && o.foto.asset ? 'Trocar ou ajustar a foto' : 'Pôr a foto da obra'}</button><button type="button" data-o="nome">${icone('editar')}Mudar o nome</button>` : ''}<button type="button" data-o="modelo">${icone('projeto')}Modelo IFC<em>${o.modelo && o.modelo.asset ? 'Enviado' : 'Falta enviar'}</em></button>${podeObra ? `<button type="button" class="perigo" data-o="excluir">${icone('excluir')}Excluir a obra</button>` : ''}</div>` });
+  const F = { foto: formFoto, nome: formNome, modelo: formModelo, excluir: formExcluir }; f.el.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { f.fechar(true); F[b.dataset.o](o); });
+}
+// formulário numa folha: trava os botões enquanto grava, mostra o erro embaixo e não fecha no meio
+function form(titulo, html, sim, gravar, perigo) {
+  let ocupado = false; const f = Casca.folha({ titulo, html: html + `<div data-pr hidden><p class="fraco"></p><div class="barra-envio"><i></i></div></div><p class="pare" role="alert" hidden></p><div class="pes"><button type="button" class="bt" data-c>Cancelar</button><button type="button" class="bt ${perigo ? 'perigo' : 'principal'}" data-s>${sim}</button></div>`, aoFechar: () => !ocupado });
+  const q = s => f.el.querySelector(s), msg = t => { const p = q('[role=alert]'); p.hidden = !t; p.textContent = t || ''; }, prog = (t, p) => { q('[data-pr]').hidden = false; q('[data-pr] p').textContent = t; q('[data-pr] i').style.width = p * 100 + '%'; };
+  q('[data-c]').onclick = () => f.fechar();
+  q('[data-s]').onclick = async () => { msg(''); ocupado = true; f.el.querySelectorAll('.pes .bt').forEach(b => b.disabled = true);
+    try { await gravar({ f, q, msg, prog }); } catch (e) { console.error(e); q('[data-pr]').hidden = true;
+      if (e && e.code === 'conflito') { ocupado = false; f.fechar(true); Casca.aviso(e.atual ? NV.pessoas.nome(e.por) + ' mudou esta obra agora há pouco. Confira e tente de novo.' : 'Esta obra foi excluída por outra pessoa.', { erro: true }); recarregarObras(); return; }
+      msg(e && e.aviso ? e.aviso : 'Não deu para salvar: ' + msgErro(e)); }
+    ocupado = false; f.el.querySelectorAll('.pes .bt').forEach(b => b.disabled = false); };
+  f.el.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('input:not([type=file])')) q('[data-s]').click(); });
+  const i = f.el.querySelector('input:not([type=file]):not([type=range])'); if (i) i.focus(); return { f, q, msg };
+}
+const erroMsg = t => Object.assign(Error(t), { aviso: t });
+const campo = (rot, html) => `<label class="campo"><span>${rot}</span>${html}</label>`;
+const campoIfc = campo('Modelo IFC', '<input class="entra" type="file" id="ifc" accept=".ifc">') + '<p class="fraco">Arquivo .ifc de arquitetura ou estrutura, até 50 MB depois de compactado.</p>';
+
+/* ---------------- arquivos: IFC compactado, foto em JPEG de até 1000 px ---------------- */
+async function lerIfc(arq) {
+  const buf = await arq.arrayBuffer(); if (!/ISO-10303-21/.test(new TextDecoder('latin1').decode(buf.slice(0, 300)))) throw erroMsg(arq.name + ' não parece ser um arquivo IFC.');
+  let gz = null; try { gz = await new Response(new Blob([buf]).stream().pipeThrough(new CompressionStream('gzip'))).blob(); } catch (e) {}
+  const up = gz ? new Blob([gz], { type: 'application/gzip' }) : new Blob([buf], { type: 'application/octet-stream' }); if (up.size > 50 * 1048576) throw erroMsg('O modelo passa de 50 MB, mesmo compactado.');
+  return { up, gz: !!gz, bytes: arq.size, nome: arq.name };
+}
+async function enviarModelo(id, m, prog) { prog('Enviando o modelo (' + mb(m.up.size) + ')…', .5); const r = await NV.obras.enviarModelo(id, m.up); return { asset: r.id, nome: m.nome, bytes: m.bytes, gz: m.gz, em: new Date().toISOString() }; }
+const mb = b => (b / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' MB', dia = s => s ? new Date(s).toLocaleDateString('pt-BR') : '';
+async function prepararFoto(arq) {
+  const url = URL.createObjectURL(arq), img = new Image(); try { await new Promise((ok, ruim) => { img.onload = ok; img.onerror = () => ruim(erroMsg('Não deu para abrir essa imagem. Escolha um JPG ou PNG.')); img.src = url; }); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  const e = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(img.naturalWidth * e)); cv.height = Math.max(1, Math.round(img.naturalHeight * e)); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  return { blob: await new Promise(r => cv.toBlob(r, 'image/jpeg', .85)), prop: img.naturalWidth / img.naturalHeight };
+}
+async function enviarFoto(id, arq, ajuste) { const { blob, prop } = await prepararFoto(arq), r = await NV.obras.enviarModelo(id, blob); return Object.assign({ asset: r.id, em: new Date().toISOString(), modo: prop < 1.6 ? 'inteira' : 'cobrir', x: 50, y: 50, zoom: 100 }, ajuste); }
+
+/* ---------------- formulários da obra ---------------- */
+function formNova() {
+  let criada = null;
+  form('Nova obra', campo('Nome da obra', '<input class="entra" id="nome" maxlength="120" autocomplete="off">') + campo('Foto, se já tiver', '<input class="entra" type="file" id="foto" accept="image/*">') + campoIfc.replace('Modelo IFC', 'Modelo IFC, se já tiver'), 'Criar a obra', async ({ f, q, prog }) => {
+    const nome = q('#nome').value.trim(), foto = q('#foto').files[0], arq = q('#ifc').files[0]; if (!nome) throw erroMsg('Escreva o nome da obra.');
+    if (!criada && C.obras.some(o => o.nome.trim().toLowerCase() === nome.toLowerCase())) throw erroMsg('Já existe uma obra com esse nome.');
+    const m = arq ? (prog('Conferindo o modelo…', .1), await lerIfc(arq)) : null; prog('Criando a obra…', .2); criada = criada || await NV.obras.criar(nome); const campos = {}; let semFoto = false;
+    if (foto) { prog('Enviando a foto…', .35); try { campos.foto = await enviarFoto(criada.id, foto); } catch (e) { console.warn(e); semFoto = true; } }
+    if (m) try { campos.modelo = await enviarModelo(criada.id, m, prog); } catch (e) { throw erroMsg('A obra foi criada, mas o modelo não foi: ' + msgErro(e) + ' Tente de novo ou cancele e envie depois.'); }
+    if (Object.keys(campos).length) { prog('Salvando…', .9); criada = await NV.obras.alterar(criada.id, campos, criada.atualizado_em); }
+    f.fechar(true); if (semFoto) { Casca.aviso('A obra foi criada, mas a foto não foi enviada. Tente pelas opções da obra.', { erro: true }); recarregarObras(); } else location.href = link('index.html?obra=' + encodeURIComponent(criada.id)); });
+}
+function formNome(o) { form('Mudar o nome', campo('Nome da obra', `<input class="entra" id="nome" maxlength="120" autocomplete="off" value="${esc(o.nome)}">`) + '<p class="fraco">Links, placas e códigos já impressos continuam funcionando.</p>', 'Salvar', async ({ f, q }) => { const nome = q('#nome').value.trim(); if (!nome) throw erroMsg('Escreva o nome da obra.'); await NV.obras.alterar(o.id, { nome }, o.atualizado_em); f.fechar(true); Casca.aviso('Nome salvo.'); recarregarObras(); }); }
+function formModelo(o) {
+  const tem = o.modelo && o.modelo.asset, ant = o.modelos || [], info = (tem ? `<p><b>${esc(o.modelo.nome || 'Modelo')}</b>${o.modelo.bytes ? ', ' + mb(o.modelo.bytes) : ''}<br><span class="fraco">${o.modelo.em ? 'Em uso desde ' + dia(o.modelo.em) + '.' : ''} Serve para Riscos, Concretagem, Fachadas e As-built.</span></p>` : '<p>Esta obra ainda não tem modelo.</p>')
+    + (ant.length ? `<details><summary style="min-height:44px;cursor:pointer;padding-top:9px">Modelos anteriores (${ant.length})</summary><ul class="lista">${ant.map((m, i) => `<li><div class="corpo"><b class="t">${esc(m.nome || 'Modelo')}</b><span class="fraco">Usado até ${dia(m.substituido_em)}</span></div>${podeObra ? `<button type="button" class="bt" data-volta="${i}">Usar este</button>` : ''}</li>`).join('')}</ul></details>` : '');
+  if (!podeObra) { Casca.folha({ titulo: 'Modelo IFC', html: info }); return; }
+  const x = form('Modelo IFC', info + `<div data-novo>${campoIfc.replace('Modelo IFC', tem ? 'Trocar por outro' : 'Enviar o modelo')}</div>${tem ? '<p class="fraco">As áreas já marcadas ficam no lugar, se o projeto não mudou de posição.</p>' : ''}`, 'Enviar', async ({ f, q, prog }) => { const arq = q('#ifc').files[0]; if (!arq) throw erroMsg('Escolha o arquivo .ifc.');
+    prog('Conferindo o modelo…', .15); const modelo = await enviarModelo(o.id, await lerIfc(arq), prog); prog('Salvando…', .9);
+    try { await NV.obras.trocarModelo(o.id, modelo, o.atualizado_em); } catch (e) { NV.obras.apagarArquivo(modelo.asset).catch(() => {}); throw e; } f.fechar(true); Casca.aviso('Modelo enviado.'); recarregarObras(); });
+  x.f.el.querySelectorAll('[data-volta]').forEach(b => b.onclick = async () => { const m = Object.assign({}, ant[+b.dataset.volta]); if (!await Casca.pergunta({ titulo: 'Usar ' + (m.nome || 'este modelo') + '?', texto: 'O modelo de agora fica guardado nos anteriores.', sim: 'Usar este' })) return;
+    delete m.substituido_em; delete m.substituido_por; m.em = new Date().toISOString(); try { await NV.obras.trocarModelo(o.id, m, o.atualizado_em); x.f.fechar(true); Casca.aviso('Modelo trocado.'); recarregarObras(); } catch (e) { x.msg('Não deu para trocar: ' + msgErro(e)); } });
+}
+function formFoto(o) {
+  const tem = o.foto && o.foto.asset, a = Object.assign({ modo: 'cobrir', x: 50, y: 50, zoom: 100 }, tem ? o.foto : {}); let arq = null, url = null;
+  const x = form('Foto da obra', `<div class="quadro" tabindex="0" role="group" aria-label="Posição da foto. Use as setas para mover."><img alt="" hidden></div>
+    <div data-aj hidden style="display:grid;gap:12px"><div class="esc" role="group" aria-label="Como aparece"><button type="button" data-m="cobrir">Preencher</button><button type="button" data-m="inteira">Imagem inteira</button></div>
+    <div data-z><p class="fraco">Arraste a foto para escolher o que aparece.</p>${campo('Aproximar', '<input type="range" id="zoom" min="100" max="300" step="5">')}</div></div>
+    ${campo(tem ? 'Trocar por outra' : 'Escolher a foto', '<input class="entra" type="file" id="foto" accept="image/*">')}`, 'Salvar', async ({ f, prog }) => {
+    if (!arq && !tem) throw erroMsg('Escolha uma imagem.'); const aj = { modo: a.modo, x: Math.round(a.x), y: Math.round(a.y), zoom: +a.zoom }; let nova = null;
+    if (arq) { prog('Enviando a foto…', .5); nova = await enviarFoto(o.id, arq, aj); }
+    try { await NV.obras.alterar(o.id, { foto: nova || Object.assign({}, o.foto, aj) }, o.atualizado_em); } catch (e) { if (nova) NV.obras.apagarArquivo(nova.asset).catch(() => {}); throw e; }
+    if (nova && tem) NV.obras.apagarArquivo(o.foto.asset).catch(() => {}); f.fechar(true); Casca.aviso('Foto salva.'); recarregarObras(); });
+  const { q } = x, quadro = q('.quadro'), img = q('.quadro img');
+  const des = () => { img.style.cssText = estilo(a); q('[data-aj]').hidden = img.hidden; q('[data-z]').hidden = a.modo === 'inteira'; quadro.classList.toggle('mexe', a.modo !== 'inteira'); q('#zoom').value = a.zoom; x.f.el.querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === a.modo)); };
+  x.f.el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { a.modo = b.dataset.m; des(); }); q('#zoom').oninput = ev => { a.zoom = +ev.target.value; des(); };
+  const mover = (dx, dy) => { if (a.modo === 'inteira' || img.hidden) return; const lim = v => Math.max(0, Math.min(100, v)); a.x = lim(a.x - dx); a.y = lim(a.y - dy); des(); };
+  let p = null; quadro.onpointerdown = ev => { p = [ev.clientX, ev.clientY]; quadro.setPointerCapture(ev.pointerId); }; quadro.onpointerup = quadro.onpointercancel = () => { p = null; };
+  // quanto a foto sobra para fora do quadro: arrastar 1 px move 1 px
+  quadro.onpointermove = ev => { if (!p) return; const W = quadro.clientWidth, H = quadro.clientHeight, k = Math.max(W / img.naturalWidth, H / img.naturalHeight), z = a.zoom / 100, sx = img.naturalWidth * k * z - W, sy = img.naturalHeight * k * z - H; mover(sx > 1 ? (ev.clientX - p[0]) / sx * 100 : 0, sy > 1 ? (ev.clientY - p[1]) / sy * 100 : 0); p = [ev.clientX, ev.clientY]; };
+  quadro.onkeydown = ev => { const d = { ArrowLeft: [4, 0], ArrowRight: [-4, 0], ArrowUp: [0, 4], ArrowDown: [0, -4] }[ev.key]; if (d) { ev.preventDefault(); mover(...d); } };
+  q('#foto').onchange = ev => { arq = ev.target.files[0]; if (!arq) return; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(arq); img.onload = () => { img.onload = null; Object.assign(a, { modo: img.naturalWidth / img.naturalHeight < 1.6 ? 'inteira' : 'cobrir', x: 50, y: 50, zoom: 100 }); des(); }; img.src = url; img.hidden = false; };
+  if (tem) { NV.blobUrl(o.foto.asset).then(u => { if (arq) return; img.src = u; img.hidden = false; des(); }).catch(() => {});
+    const r = document.createElement('button'); r.type = 'button'; r.className = 'bt perigo'; r.style.marginRight = 'auto'; r.textContent = 'Tirar a foto'; q('.pes').prepend(r); r.onclick = async () => { if (!await Casca.pergunta({ titulo: 'Tirar a foto da obra?', sim: 'Tirar', perigo: true })) return; try { await NV.obras.alterar(o.id, { foto: null }, o.atualizado_em); NV.obras.apagarArquivo(o.foto.asset).catch(() => {}); x.f.fechar(true); Casca.aviso('Foto tirada.'); recarregarObras(); } catch (e) { x.msg('Não deu para tirar: ' + msgErro(e)); } }; }
+  des();
+}
+function formExcluir(o) {
+  form('Excluir ' + o.nome, '<p>A obra some para todo mundo, com pendências, modificações, mapas e fotos. Fica 30 dias na lixeira, e o administrador pode trazer de volta.</p>' + campo('Para confirmar, escreva EXCLUIR', '<input class="entra" id="conf" autocomplete="off" autocapitalize="characters">'), 'Excluir a obra', async ({ f, q }) => { if (q('#conf').value.trim().toUpperCase() !== 'EXCLUIR') throw erroMsg('Escreva EXCLUIR para confirmar.');
+    await NV.obras.apagar(o.id, ['ceramica', ...Casca.MENU.filter(Boolean).map(x => x[0])]); f.fechar(true); Casca.aviso('Obra na lixeira por 30 dias.'); recarregarObras(); }, true);
+}
+
+/* ======================= Mais ======================= */
+async function telaMais() {
+  Casca.topo({ titulo: 'Mais' }); const tema = localStorage.getItem('obra_tema') || '', A = window.AppObra || {};
+  const lin = (h, ic, t, ex) => `<a href="${h}">${icone(ic)}<span>${t}</span>${ex || ''}${icone('avancar', 'p')}</a>`, bot = (k, ic, t, ex) => `<button type="button" data-k="${k}">${icone(ic)}<span>${t}</span>${ex || ''}${icone('avancar', 'p')}</button>`;
+  const ferrs = Casca.MENU.filter(f => f && (C.ver(f[0]) || (f[0] === 'almox' && C.ver('ceramica'))) && !['pendencias', 'personalizacao', 'planejamento'].includes(f[0]));
+  const extra = [C.ver('pendencias') && Versao.tem('painel') ? lin(aobra('painel.html'), 'telacheia', 'Painel da obra para TV') : '', NV.admin ? lin(aobra('listas.html'), 'tudo', 'Listas de pendências') : ''].join('');
+  pagina.innerHTML = `<div class="mais-dois">${ferrs.length || extra ? `<section class="secao"><header><h2>Ferramentas</h2></header><div class="linhas">${ferrs.map(f => lin(aobra(f[3] + '.html'), f[1], f[2])).join('')}${extra}</div></section>` : ''}
+    <section class="secao"><header><h2>${esc(C.nome)}, ${esc(C.cargo)}</h2></header><div class="linhas">${bot('avisos', 'sino', 'Avisos')}${bot('tutorial', 'projeto', 'Ver tutorial')}${bot('versao', 'desfazer', 'Versão clássica')}${NV.pessoas.disponivel() ? bot('nome', 'pessoa', 'Mudar o meu nome') : ''}${A.podeInstalar && A.podeInstalar() ? bot('instalar', 'exportar', 'Instalar no aparelho') : ''}${NV.admin ? lin(link('admin.html'), 'administracao', 'Administração') : ''}${lin(link('index.html?obras=1'), 'obra', 'Todas as obras')}${bot('sair', 'sair', 'Sair')}</div></section>
+    <section class="secao"><header><h2>Cores da tela</h2></header><div class="conta tres" style="margin-top:16px">${[['', 'Do aparelho'], ['light', 'Claro'], ['dark', 'Escuro']].map(([v, t]) => `<button type="button" data-tema="${v}" aria-pressed="${v === tema}" style="justify-content:center">${t}</button>`).join('')}</div></section></div>`;
+  const F = { avisos: Casca.avisos, tutorial: Casca.verTutoriais, versao: Casca.trocarVersao, nome: NV.mudarNome, instalar: A.instalar, sair: Casca.sair };
+  pagina.querySelectorAll('[data-k]').forEach(b => b.onclick = F[b.dataset.k]); pagina.querySelectorAll('[data-tema]').forEach(b => b.onclick = () => A.aplicarTema(b.dataset.tema));
+}
+
+/* ======================= início da obra ======================= */
+async function telaInicio() {
+  if (C.perfil === 'almoxarifado') { location.replace(aobra('almoxarifado.html')); return; }
+  const K = 'casca_inicio_' + OBRA + '_' + C.email, registra = C.ver('pendencias') && !['consulta'].includes(C.perfil);
+  const acoes = registra ? [{ id: 'registro', texto: 'Registro rápido', icone: 'camera', principal: true, href: aobra('pendencias.html#rapido') }, ...(C.perfil === 'campo' ? [] : [{ id: 'conferir', texto: 'Conferir pavimento', icone: 'andar', href: aobra('pendencias.html#pavimento') }])] : [];
+  const hoje = new Date(), porExtenso = hoje.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }), data = porExtenso[0].toUpperCase() + porExtenso.slice(1);
+  Casca.topo({ titulo: 'O que resolver hoje', cel: C.obra.nome, onde: data, acoes, sino: true });
+  $('.cel-topo span').textContent = data.replace('-feira', '');
+  const ac = $('.topo .acoes'), caixa = document.createElement('label'); caixa.className = 'entra ir'; caixa.innerHTML = icone('buscar', 'p') + '<input type="search" inputmode="numeric" enterkeyhint="go" placeholder="Ir para o apartamento" aria-label="Ir para o apartamento" list="aptos">';
+  const mq = matchMedia('(max-width:760px)');   // a mesma caixa: em cima à direita no computador, embaixo dos botões no celular
+  pagina.innerHTML = `<div id="ir-cel"></div><datalist id="aptos"></datalist><section id="resolver"><h2 class="so-cel" style="margin-top:24px;padding-bottom:9px;border-bottom:2px solid">O que resolver hoje</h2><div id="res"><p class="carregando">Conferindo…</p></div></section><section class="secao" id="predio" style="margin-top:36px" hidden></section>`;
+  const por = () => mq.matches ? $('#ir-cel').append(caixa) : ac.prepend(caixa); por(); mq.addEventListener('change', por);
+  let unidades = []; const ir = () => { const v = caixa.lastChild.value.trim(); if (!v) return; const u = unidades.find(x => x.toLowerCase() === v.toLowerCase()); if (!u && unidades.length) { Casca.aviso('Não há apartamento ' + v + ' nesta obra.', { erro: true }); return; } location.href = aobra('apartamento.html?ap=' + encodeURIComponent(u || v)); };
+  caixa.lastChild.addEventListener('keydown', ev => { if (ev.key === 'Enter') ir(); }); caixa.lastChild.addEventListener('input', ev => { if (ev.inputType === undefined || ev.inputType === 'insertReplacementText') { if (unidades.includes(ev.target.value)) ir(); } });
+
+  function desenhar(g, velho) {
+    const l = Inicio.itens(g.j, C.perfil, g.fora), n = g.j.contagens || {};
+    $('#res').innerHTML = (velho ? `<p class="atual">Como estava em ${new Date(g.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}.</p>` : '') + (l.length ? `<ul class="lista res">${l.map((x, k) => `<li>${icone(x.icone)}<div class="corpo"><b class="t">${esc(x.titulo)}</b><span class="fraco">${esc(x.texto)}</span></div><a class="bt${k ? '' : ' principal'}" href="${esc(aobra(x.href))}" aria-label="${esc(x.botao + ': ' + x.titulo)}">${esc(x.botao)}</a><span class="vv">${icone('avancar')}</span></li>`).join('')}</ul>` : '<div class="vazio"><h2>Nada para resolver agora</h2><p>Quando algo depender de você, aparece aqui.</p></div>');
+    Casca.contar('pendencias', (C.perfil === 'campo' ? (g.j.minhas || {}).abertas : n.vencidas) || 0); Casca.contar('personalizacao', (g.j.avisar ? new Set(g.j.avisar.map(a => a.unidade)).size : 0) + (n.aprovar || 0));
+    predio(g.j.predio || []);
+  }
+  function predio(p) {
+    unidades = p.flatMap(x => (x.unidades || []).map(u => String(u.unidade))); $('#aptos').innerHTML = unidades.map(u => `<option value="${esc(u)}">`).join('');
+    const s = $('#predio'); s.hidden = !p.length; if (!p.length) return; const N = Math.min(14, Math.max(4, ...p.map(x => (x.unidades || []).length))), longo = p.some(x => Inicio.curto(x.pavimento).length > 3);
+    const venc = p.some(x => (x.unidades || []).some(u => u.vencida));
+    s.innerHTML = `<header class="pr"><h2>O prédio hoje</h2><span class="leg"><span><span class="modif">${esc(Inicio.final(unidades[0] || '01', p[p.length - 1].pavimento).slice(-2))}</span>modificado</span>${venc ? '<span><b>03</b>pendência vencida</span>' : ''}</span></header>
+      <ul class="corte" style="--n:${N};${longo ? '--rot:120px;--rot-cel:104px' : ''}">${p.map(x => { const c = Inicio.curto(x.pavimento), sv = x.servicos || [];
+        return `<li><a class="p${c.length > 3 ? ' longo' : ''}" href="${esc(aobra('andar.html?pav=' + encodeURIComponent(x.pavimento)))}" aria-label="${esc(x.pavimento)}">${esc(c)}</a><div class="sv1">${sv.length ? `<b title="${esc(sv.map(z => z.servico).join(', '))}">${esc(sv[0].servico)}${sv.length > 1 ? ' e mais ' + (sv.length - 1) : ''}</b><span>${esc(sv[0].equipe || '')}</span>` : ''}</div><div class="cs">${(x.unidades || []).map(u => `<a href="${esc(aobra('apartamento.html?ap=' + encodeURIComponent(u.unidade)))}" class="${u.modificado ? 'm' : ''}${u.vencida ? ' venc' : ''}" aria-label="${esc(u.unidade)}${u.modificado ? ', modificado' : ''}${u.vencida ? ', pendência vencida' : ''}">${esc(Inicio.final(u.unidade, x.pavimento))}</a>`).join('')}</div></li>`; }).join('')}</ul>`;
+  }
+  const guardado = (() => { try { return JSON.parse(localStorage.getItem(K)); } catch (e) { return null; } })(); if (guardado) desenhar(guardado, !navigator.onLine);
+  async function ler() {
+    const { data, error } = await sb.rpc('inicio', { p_obra: OBRA });
+    if (error) { console.warn('inicio', error.message); const falta = /inicio|schema cache/i.test(error.message) && navigator.onLine;
+      if (guardado) desenhar(guardado, true); else $('#res').innerHTML = `<div class="vazio"><h2>Não deu para conferir agora</h2><p>${falta ? 'Falta atualizar o banco (banco.sql). As ferramentas do menu funcionam.' : 'Confira o sinal. As ferramentas do menu continuam abrindo.'}</p><button type="button" class="bt" onclick="location.reload()">Tentar de novo</button></div>`; return; }
+    const g = { j: data || {}, fora: {}, em: new Date().toISOString() }; desenhar(g);
+    // o que o banco ainda não junta em inicio(): corpos de prova, cura da fachada e pessoas sem cargo
+    const seguro = p => p.catch(e => { console.warn('inicio', e); return null; });
+    const [romper, cura, liberar] = await Promise.all([
+      C.ver('concretagem') ? seguro(sb.rpc('rompimentos_resumo').then(r => { if (r.error) throw r.error; return (r.data || []).filter(x => x.obra === OBRA); })) : null,
+      C.ver('fachada') ? seguro(curas()) : null, NV.admin ? seguro(NV.administracao.listar().then(l => l.filter(u => u.tem_conta && !(u.perfil || u.papel) && !u.bloqueado_em).length)) : null]);
+    g.fora = { romper, cura, liberar }; if (!document.querySelector('dialog[open]') || (romper || []).length || (cura || []).length || liberar) desenhar(g); try { localStorage.setItem(K, JSON.stringify(g)); } catch (e) {}
+  }
+  // fachada: quantas áreas terminam a cura hoje e nos próximos 3 dias
+  async function curas() {
+    const { data, error } = await NV.todas(() => sb.from('registros').select('colecao,id,camada:dados->>camada,data:dados->>data,nome:dados->>nome,cura:dados->>cura,ordem:dados->>ordem').eq('painel', 'fachada:' + OBRA).in('colecao', ['camadas', 'aplicacoes']).order('colecao').order('id')); if (error) throw error;
+    const cam = data.filter(r => r.colecao === 'camadas').sort((a, b) => a.ordem - b.ordem), iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), h = iso(new Date()), l = new Date(); l.setDate(l.getDate() + 3); const em3 = iso(l); let n = 0, breve = 0, prox = '';
+    for (const a of data) { if (a.colecao !== 'aplicacoes') continue; const i = cam.findIndex(c => c.id === a.camada), c = cam[i]; if (!c || !+c.cura || !/^\d{4}-\d{2}-\d{2}$/.test(a.data)) continue; const t = new Date(a.data + 'T12:00:00'); t.setDate(t.getDate() + +c.cura); const lib = iso(t); if (lib === h) { n++; if (cam[i + 1]) prox = cam[i + 1].nome; } else if (lib > h && lib <= em3) breve++; }
+    return n || breve ? [{ hoje: n, breve, prox }] : [];
+  }
+  await ler(); let ult = Date.now(); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - ult > 60000) { ult = Date.now(); ler(); } }); addEventListener('online', ler);
+}
+})();
+</script>
+</body>
+</html>

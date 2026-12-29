@@ -9,6 +9,9 @@
   'use strict';
   // páginas que já existem em novo/ (testes/versao.test.js confere com a pasta). Uma por linha: cada um acrescenta a sua.
   const NOVAS = [
+    'index',
+    'almoxarifado',
+    'ceramicas',
   ];
   // páginas que só existem na nova: qual abre no lugar, na clássica
   const SO_NOVA = { apartamento: 'personalizacoes', andar: 'personalizacoes', painel: 'pendencias' };
@@ -16,6 +19,9 @@
   const resto = location.pathname.slice(raiz.length), nova = resto.startsWith('novo/');
   const pagina = resto.replace(/^novo\//, '').replace(/\.html$/, '') || 'index';
   const tem = p => NOVAS.includes(String(p).replace(/\.html.*$/, ''));
+  // ?versao=classica: só desta vez, abre a clássica (página da nova que não veio); sai do endereço logo
+  const estaVez = new URLSearchParams(location.search).get('versao') === 'classica';
+  if (estaVez) { const u = new URL(location.href); u.searchParams.delete('versao'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
   const escolha = () => { try { return localStorage.getItem(CH); } catch (e) { return null; } };
   const obra = () => new URLSearchParams(location.search).get('obra');
   // endereço da mesma página, na mesma obra e no mesmo item, na outra versão
@@ -37,7 +43,7 @@
   window.Versao = { raiz, nova, pagina, tem, escolha, outra, trocar,
     // endereço de uma página do site a partir da nova: a nova se já existir, senão a clássica
     link: h => { const p = h.split(/[?#]/)[0].replace(/\.html$/, ''); return raiz + (tem(p) ? 'novo/' : '') + h; } };
-  if (nova || escolha() !== 'nova' || !tem(pagina)) return;
+  if (nova || estaVez || escolha() !== 'nova' || !tem(pagina)) return;
   window.stop();   // a clássica nem começa a carregar
   location.replace(raiz + 'novo/' + pagina + '.html' + location.search + location.hash);
 })();

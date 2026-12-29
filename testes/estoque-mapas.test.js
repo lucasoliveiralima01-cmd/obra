@@ -6,7 +6,7 @@ const pag = n => fs.readFileSync(path.join(__dirname, '..', n), 'utf8');
 const tirar = (html, de, ate, volta, fora = {}) => { const i = html.indexOf(de), j = html.indexOf(ate, i); assert.ok(i >= 0 && j > i, 'não achei ' + de); return new Function(...Object.keys(fora), html.slice(i, j) + ';return ' + volta)(...Object.values(fora)); };
 
 test('almoxarifado: "1.000" é mil, "2,5" é dois e meio', () => {
-  const num = tirar(pag('almoxarifado.html'), 'const num = v =>', '\n', 'num');
+  const num = tirar(pag('almoxarifado-motor.js'), 'const num = v =>', '\n', 'num');
   for (const [t, v] of [['1.000', 1000], ['1.250,5', 1250.5], ['2,5', 2.5], ['2.5', 2.5], ['', null], ['abc', null], [7, 7]]) assert.strictEqual(num(t), v, String(t));
 });
 
