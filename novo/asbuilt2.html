@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>As-built</title>
+<link rel="stylesheet" href="sistema.css"><link rel="stylesheet" href="../asbuilt2.css"><link rel="stylesheet" href="asbuilt2.css"></head>
+<body data-ferramenta="asbuilt" class="mapa">
+<main id="pagina">
+  <nav class="tabs" aria-label="Etapas"><button class="tab" data-aba="base"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h18v16H3z"/><path d="M12 4v5M12 13v7M3 13h5M12 13h9"/></svg><span>Base</span></button><button class="tab" data-aba="campo"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="m3 15 12-12 6 6L9 21z"/><path d="m7 11 2 2m1-5 2 2m1-5 2 2"/></svg><span>Medições</span></button><button class="tab" data-aba="prancha"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg><span>Prancha</span></button><button class="tab" data-aba="modelo"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5h18v14H3z"/><path d="M3 10h18M10 10v9M10 14.5h11"/></svg><span>Modelo</span></button></nav>
+  <section id="corpo"><p class="muted">Carregando…</p></section>
+</main>
+<div hidden id="cabecalho"><span id="sub"><span id="subObra">Apartamento-tipo</span> <span id="sinc" role="status"></span></span><div class="hctl"><div class="passos" id="passos" hidden><button class="hbtn" id="passoT"></button><details id="passosD"><summary class="hbtn" title="Ver todos os passos" aria-label="Ver todos os passos">▾</summary><div class="passos-l" id="passosL"></div></details></div><button class="hbtn" id="bQuadro" title="O que já foi medido, por apartamento" aria-label="O que já foi medido" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h16M9 9v11"/><path d="m12 14.5 2 2 3.5-4"/></svg><span>Medidos</span></button></div></div>
+<div class="toast" id="toast" hidden role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="../versao.js"></script>
+<script src="../app.js"></script>
+<script src="../config.js"></script>
+<script src="../nuvem.js"></script>
+<script src="../ab2-base.js"></script>
+<script src="../ab2-prancha.js"></script>
+<script src="../ab2-editor.js"></script>
+<script src="../ab2-cotas.js"></script>
+<script src="../asbuilt-prancha.js"></script>
+<script src="../ab2-disc.js"></script>
+<script src="../ab2-painel.js"></script>
+<script src="../ab2-campo.js"></script>
+<script src="casca.js"></script>
+<script src="asbuilt2.js"></script>
+</body></html>
