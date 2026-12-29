@@ -89,7 +89,7 @@
   const pasta = ferramenta ? ferramenta + '/' + obraId : '';
   let usuario = null, papel = null, admin = false, cargo = null, disciplinas = [], offline = false, iniciou = false;
   // perfil: admin | engenharia | seguranca | campo | consulta; obrasLib: null = todas as obras
-  let perfil = null, obrasLib = null;
+  let perfil = null, obrasLib = null, titulo = '';
 
   /* ---------------- erros no formato que o painel entende ---------------- */
   function erro(e) {
