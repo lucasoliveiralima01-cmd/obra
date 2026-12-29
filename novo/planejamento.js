@@ -28,10 +28,9 @@ const enge = () => M.edita(), marca = () => M.edita() || EU.perfil === 'producao
 let chegou; const espera = new Promise(ok => { chegou = ok; });
 window.PLAN_NOVA = { aviso: (t, ms, acao) => acao ? Casca.aviso(Material.limpo(String(t)), { desfazer: acao[1] }) : aviso(t, ms), perguntar: Material.perguntar, render: () => render(), carregou: () => { COPIA = ''; return extras(); }, copia: lerCopia, pronta: m => { M = m; chegou(m); return Casca.pronta; } };
 Promise.all([espera, Casca.pronta]).then(async ([m, c]) => { if (!c || !m) return; EU = c; sb = c.sb; OBRA = c.obra.id;
-  DIA = M.hoje(); SI = S.segunda(DIA); SR = S.somaDias(SI, 7); tabMotor = M.TAB;
-  await extras(); pronto = true; desenhar(); sincronizar();
-  // sem sinal fraco não chega o aviso de "voltou": enquanto houver o que enviar, tenta de novo
-  addEventListener('online', voltou); addEventListener('offline', () => render()); document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); }); setInterval(sincronizar, 20000);
+  DIA = M.hoje(); if (/^\d{4}-\d\d-\d\d$/.test(q0.get('dia')) && q0.get('dia') < DIA) DIA = q0.get('dia'); SI = S.segunda(M.hoje()); SR = S.somaDias(SI, 7); tabMotor = M.TAB;
+  await extras(); pronto = true; desenhar();
+  addEventListener('online', voltou); addEventListener('offline', () => render());
   for (const t of ['plan_dia', 'plan_lista']) try { sb.channel('novo-' + t + '-' + OBRA).on('postgres_changes', { event: '*', schema: 'public', table: t, filter: 'obra=eq.' + OBRA }, () => { clearTimeout(extras.t); extras.t = setTimeout(() => AppObra.quandoVisivel(async () => { await extras(); render(); }), 600); }).subscribe(); } catch (e) {}
 }).catch(e => { console.error(e); $('main').innerHTML = `<div class="vazio"><h2>Não foi possível abrir o planejamento</h2><p>${esc(e.message || e)}</p><button class="bt principal" type="button" onclick="location.reload()">Tentar de novo</button></div>`; });
 // as marcas do dia e a lista da reunião das últimas semanas (o motor chama de novo sempre que recarrega)
@@ -41,47 +40,20 @@ async function extras() { if (!sb) return; const de = S.somaDias(S.segunda(M.hoj
   if (!e && !COPIA) guardarCopia(); }
 
 /* ---------------- sem sinal: a última lista e as marcas que faltam enviar ---------------- */
-const semRede = e => !navigator.onLine || /fetch|network|load failed|demorou/i.test(String((e && e.message) || e));
-const comPrazo = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(Error('demorou demais')), ms))]);
+const { semRede, DITO, ler: lerFila, gravar: gravarFila, enviar: sincronizar } = Marcas;   // a fila e o envio: marcas.js
 // a última lista desta pessoa nesta obra fica junto das cópias de arquivos (nuvem.js apaga ao sair)
 const lugarCopia = (nv, obra) => location.origin + '/__planejamento/' + encodeURIComponent(nv.usuario.email.toLowerCase() + '/' + obra);
 async function guardarCopia() { try { const d = JSON.stringify({ em: new Date().toISOString(), motor: M.copia, MARCAS, LISTA }); await (await caches.open('obra-arquivos')).put(lugarCopia(EU.nv, OBRA), new Response(d)); } catch (e) { console.warn('cópia', e); } }
 async function lerCopia(nv) { try { const r = await (await caches.open('obra-arquivos')).match(lugarCopia(nv, nv.obraId)); if (!r) return null; const c = await r.json(); COPIA = c.em; MARCAS = c.MARCAS; LISTA = c.LISTA; return c.motor; } catch (e) { console.warn('cópia', e); return null; } }
 async function voltou() { await sincronizar(); await M.recarregar(); }
 
-// A fila guarda uma marca por serviço e dia, com a obra e a pessoa. É a última que vale, então mandar duas vezes não repete nada.
-const FILA = 'plan-fila', eu = () => EU.nv.usuario.email.toLowerCase(), chaveFila = (c, dia) => [eu(), OBRA, c, dia].join('|');
-const lerFila = () => { try { return JSON.parse(localStorage.getItem(FILA)) || {}; } catch (e) { return {}; } };
-const gravarFila = f => { try { localStorage.setItem(FILA, JSON.stringify(f)); return true; } catch (e) { return false; } };
-const minhaFila = () => Object.values(lerFila()).filter(o => o.por === eu() && o.obra === OBRA);
+const eu = () => EU.nv.usuario.email.toLowerCase(), chaveFila = (c, dia) => [eu(), OBRA, c, dia].join('|'), minhaFila = () => Marcas.minhas(OBRA);
+document.addEventListener('marcas', ev => { const l = ev.detail.filter(x => x.o.obra === OBRA); for (const { o, linha } of l) MARCAS = MARCAS.filter(m => !(m.chave === o.row.chave && m.dia === o.row.dia)).concat(linha || []); if (l.length && COPIA === '') guardarCopia(); render(); });
 // o que veio do banco com o que ainda está neste aparelho por cima
 function marcas() { const f = minhaFila(); if (!f.length) return MARCAS;
   const m = new Map(MARCAS.map(x => [x.chave + '|' + x.dia, x]));
   for (const o of f) { const k = o.row.chave + '|' + o.row.dia, ja = m.get(k), igual = ja && ja.estado === o.row.estado && (ja.motivo || '') === (o.row.motivo || ''); if (o.apagar) m.delete(k); else m.set(k, Object.assign({}, ja, o.row, { confirmado: o.row.estado === 'terminou' && (enge() || !!(igual && ja.confirmado)), por: igual ? ja.por : o.por, em: igual ? ja.em : o.em })); }
   return [...m.values()]; }
-let envio = null;   // um envio por vez; quem marca durante um envio espera o mesmo
-const sincronizar = () => envio = envio || enviar().finally(() => { envio = null; });
-async function enviar() {
-  if (!navigator.onLine || !minhaFila().some(o => !o.erro)) return; let mudou = false;
-  const tudo = async () => { const { data } = await comPrazo(sb.auth.getSession(), 15000); if (!data.session || data.session.user.email.toLowerCase() !== eu()) return;   // outra pessoa entrou por outra aba
-    for (const feito = new Set(); ;) { const o = minhaFila().find(x => !x.erro && !feito.has(x.k + x.seq)); if (!o) break; feito.add(o.k + o.seq); let erro = '';
-      try { const r = await comPrazo(o.apagar ? enviarApagar(o) : enviarMarca(o), 20000); MARCAS = MARCAS.filter(m => !(m.chave === o.row.chave && m.dia === o.row.dia)).concat(r || []); mudou = true; }
-      catch (e) { if (semRede(e)) { const f = lerFila(); if (f[o.k]) { f[o.k].tentou = true; gravarFila(f); } break; } erro = M.erroMsg(e); mudou = true; }
-      const f = lerFila(); if (f[o.k] && f[o.k].seq === o.seq) { if (erro) f[o.k].erro = erro; else delete f[o.k]; gravarFila(f); } } };   // marcada de novo durante o envio: a mais nova continua na fila
-  try { if (navigator.locks) await navigator.locks.request('plan-envio', { ifAvailable: true }, l => l && tudo()); else await tudo(); } catch (e) { console.warn('envio', e); }
-  if (mudou && COPIA === '') guardarCopia(); render();
-}
-const linhaNoBanco = async o => { const { data, error } = await sb.from('plan_dia').select('*').eq('obra', o.obra).eq('chave', o.row.chave).eq('dia', o.row.dia).maybeSingle(); if (error) throw error; return data; };
-async function enviarMarca(o) {
-  // ficou esperando: se outra pessoa marcou diferente depois, quem decide é quem está olhando
-  if (o.tentou && !o.forcar) { const at = await linhaNoBanco(o); if (at && at.por !== o.por && Date.parse(at.em) > Date.parse(o.em) && (at.estado !== o.row.estado || (at.motivo || '') !== (o.row.motivo || ''))) throw Error(M.nomeDe(at.por) + ' marcou "' + DITO[at.estado] + '" depois de você.'); }
-  const { data, error } = await sb.from('plan_dia').upsert(Object.assign({ em: o.em }, o.row), { onConflict: 'obra,semana,chave,dia' }).select(); if (error) throw error;
-  return data[0] || await linhaNoBanco(o);
-}
-async function enviarApagar(o) {
-  const { data, error } = await sb.from('plan_dia').delete().eq('obra', o.obra).eq('chave', o.row.chave).eq('dia', o.row.dia).select('id'); if (error) throw error;
-  if (!data.length && await linhaNoBanco(o)) throw Error('Não dá mais para desfazer. Peça à Engenharia.'); return null;
-}
 
 /* ---------------- abas ---------------- */
 const abas = () => [['hoje', 'Hoje'], ['semana', 'Semana'], ...(marca() ? [['reuniao', 'Reunião de sexta']] : []), ['mp', 'Médio prazo'], ['frentes', 'Frentes']];
@@ -170,7 +142,7 @@ async function guardarMarca(i, dia, mud) {
 const soltar = k => { const f = lerFila(); delete f[k]; gravarFila(f); };
 const gravarMarca = (i, dia, estado, mais) => guardarMarca(i, dia, { row: Object.assign({ estado, motivo: null, obs: null }, mais) });
 const desfazerMarca = (i, dia, antes) => antes ? gravarMarca(i, dia, antes.estado, { motivo: antes.motivo, obs: antes.obs, confirmado: antes.confirmado }) : guardarMarca(i, dia, { apagar: true, row: {} });
-const DITO = { andou: 'Feito', terminou: 'Terminado', parou: 'Não feito' }, GUARDADO = 'Guardado neste aparelho, vai quando o sinal voltar.';
+const GUARDADO = 'Guardado neste aparelho, vai quando o sinal voltar.';
 async function marcar(i, dia, estado, mais) { const r = await gravarMarca(i, dia, estado, mais); if (!r) return false;
   Casca.aviso(r.fila ? DITO[estado] + '. ' + GUARDADO : estado === 'terminou' && !enge() ? 'Marcado que terminou. A Engenharia confirma.' : DITO[estado] + '. Salvo.', { desfazer: () => desfazerMarca(i, dia, r.antes) });
   if (estado === 'terminou' && enge() && !r.fila) await oferecerConcluir(i); return true; }
