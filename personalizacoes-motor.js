@@ -482,8 +482,8 @@ function formPers(id, ini) {
             : `<span class="arq pdf"><i>PDF</i><span>${esc(a.nome || 'arquivo')}<small>${tamTxt(a.tam)}</small></span><button type="button" class="rm" data-arm="${k}" aria-label="Tirar">×</button></span>`).join('')}
           ${novos.map((a, k) => a.url ? `<span class="arq"><img src="${a.url}" alt=""><button type="button" class="rm" data-nrm="${k}" aria-label="Tirar">×</button></span>`
             : `<span class="arq pdf"><i>PDF</i><span>${esc(a.nome)}<small>${tamTxt(a.tam)}</small></span><button type="button" class="rm" data-nrm="${k}" aria-label="Tirar">×</button></span>`).join('')}</div>
-        <div class="addbts"><label class="addarq">📐 Anexar projeto (PDF)<input type="file" id="pPdf" accept="application/pdf,.pdf" multiple></label>
-          <label class="addarq">📷 Fotos ou croqui<input type="file" id="pArq" accept="image/*" multiple></label></div></div>
+        <div class="addbts"><label class="addarq">${NOVA ? '' : '📐 '}Anexar projeto (PDF)<input type="file" id="pPdf" accept="application/pdf,.pdf" multiple></label>
+          <label class="addarq">${NOVA ? '' : '📷 '}Fotos ou croqui<input type="file" id="pArq" accept="image/*" multiple></label></div></div>
       ${!ed ? `<label class="chk"><input type="checkbox" id="pApr" ${aprovar ? 'checked' : ''}> Já aprovada: avisar as equipes agora</label>` : ''}`;
     const B = $('ovlB');
     B.querySelectorAll('img[data-arq]').forEach(img => NV.blobUrl(img.dataset.arq).then(u => { img.src = u; }).catch(() => {}));
