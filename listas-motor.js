@@ -4,6 +4,7 @@ const $ = id => document.getElementById(id);
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function toast(t, ms) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms || 4000); }
 const LO = window.ListasObra;
+const SEP = window.Casca ? ', ' : ' · ';
 const CEL = window.Casca ? ' (tem login)' : ' 📱';
 const clone = o => JSON.parse(JSON.stringify(o));
 const CORES = ['#2f7fb8', '#d9701c', '#2f9a59', '#7b52b0', '#c23b2f', '#11a3a3', '#b54d86', '#8a9a1e', '#4d6a80', '#e39b1c'];
@@ -84,7 +85,7 @@ function render() {
 function telaLista(t) {
   const L = lista(t);
   const discs = ED.disciplina.filter(x => x.ativo !== false).map(x => x.valor);
-  $('corpo').innerHTML = `<div class="box"><h3>${ROT[t]}${t === 'disciplina' ? ' · padrão da empresa' : ''}</h3>
+  $('corpo').innerHTML = `<div class="box"><h3>${ROT[t]}${t === 'disciplina' ? SEP + 'padrão da empresa' : ''}</h3>
     <p class="muted" style="margin:0">Arraste (⋮⋮) ou use ↑ ↓ para mudar a ordem. <b>Desativar</b> tira do formulário, mas mantém nas pendências antigas e nos filtros. Renomear atualiza as pendências que já usam o nome${t === 'disciplina' ? ' (em todas as obras), as pessoas de Campo e os funcionários' : ''}. Só dá para apagar o que nunca foi usado.</p>
     <div class="itens" id="itens">${L.map((x, i) => { const u = usoDe(t, x._orig || x.valor);
       return `<div class="it${x.ativo === false ? ' off' : ''}" draggable="true" data-i="${i}">
@@ -266,7 +267,7 @@ function telaConferir() {
     $('sUn').innerHTML = ap ? '<option value="">Escolha…</option>' + (p.unidades || []).map(u => `<option>${esc(u)}</option>`).join('') : ''; if (!ap) { const o = ((ED.listas.local.find(x => x.valor === $('sLoc').value) || {}).extra || {}).opcoes || [];
       $('sRes').innerHTML = !$('sLoc').value ? '' : o.length ? 'Depois pergunta: <b>' + o.map(esc).join(', ') + '</b>' : $('sLoc').value === 'Outro' ? 'Pede para escrever qual local.' : 'Não pede mais nada (detalhe opcional).'; } };
   $('sUn').onchange = () => { const u = $('sUn').value; if (!u) return; const tp = LO.tipologiaDe(ED.regras, u);
-    $('sRes').innerHTML = (tp ? 'Tipologia <b>' + esc(tp.nome) + '</b>' + (ED.regras.unidades[u] ? ' (exceção desta unidade)' : ' (pelo final ' + LO.finalDe(u) + ')') : 'Sem tipologia') + ' · cômodos: <b>' + (tp ? tp.comodos : ativosDe('comodo')).map(esc).join(', ') + '</b>'; };
+    $('sRes').innerHTML = (tp ? 'Tipologia <b>' + esc(tp.nome) + '</b>' + (ED.regras.unidades[u] ? ' (exceção desta unidade)' : ' (pelo final ' + LO.finalDe(u) + ')') : 'Sem tipologia') + SEP + 'cômodos: <b>' + (tp ? tp.comodos : ativosDe('comodo')).map(esc).join(', ') + '</b>'; };
 }
 
 /* ---------------- planilha (Excel): exportar e importar ---------------- */
@@ -278,7 +279,7 @@ function telaPlanilha() {
   $('corpo').innerHTML = `<div class="box"><h3>Planilha</h3>
     <p class="muted" style="margin:0">Baixe as listas${ESC === 'obra' ? ', os pavimentos, as unidades e as tipologias desta obra' : ' do padrão da empresa'} em Excel, edite na planilha e suba de volta. Ao subir, o que estiver na planilha substitui o que está aqui (você confere antes de salvar).</p>
     <div class="add"><button class="btn" id="bExp" type="button">Baixar planilha</button><label class="btn ghost" style="cursor:pointer">Subir planilha<input type="file" id="fImp" accept=".xlsx,.xls" hidden></label></div>
-    <p class="muted" style="margin:0">Abas da planilha: Problemas (Nome, Disciplina sugerida, Segurança, Ativo) · Cômodos · Serviços · Locais (Nome, Ativo)${ESC === 'obra' ? ' · Pavimentos (Pavimento, Unidades, Locais) · Tipologias (Tipologia, Cômodos, Finais) · Exceções (Unidade, Tipologia)' : ' · Disciplinas (Nome, Grupo, Ativo)'}.</p></div>`;
+    <p class="muted" style="margin:0">Abas da planilha: Problemas (Nome, Disciplina sugerida, Segurança, Ativo)${SEP}Cômodos${SEP}Serviços${SEP}Locais (Nome, Ativo)${ESC === 'obra' ? SEP + 'Pavimentos (Pavimento, Unidades, Locais)' + SEP + 'Tipologias (Tipologia, Cômodos, Finais)' + SEP + 'Exceções (Unidade, Tipologia)' : SEP + 'Disciplinas (Nome, Grupo, Ativo)'}.</p></div>`;
   $('bExp').onclick = exportar; $('fImp').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importar(f); };
 }
 async function exportar() {
@@ -364,14 +365,14 @@ function telaFunc() {
   const deOutras = FUNC.filter(f => f.obra !== OBRA && f.ativo !== false && !f.email);
   const quadro = cargos.map(c => [c, todosDaObra.filter(f => f.ativo !== false && (f.cargos || []).includes(c))]).filter(x => x[1].length);
   $('corpo').innerHTML = `
-    <div class="box"><h3>Quem corrige, por ofício · ${esc(OBRA_NOME)}</h3>
-      ${quadro.length ? `<div class="quadro">${quadro.map(([c, fs]) => `<div class="qrow"><b>${esc(c)}</b><span>${fs.map(f => `<span class="un">${esc(f.nome)}${f.equipe ? ' · ' + EQ[f.equipe] : ''}${f.email ? CEL : ''}</span>`).join('')}</span></div>`).join('')}</div>
+    <div class="box"><h3>Quem corrige, por ofício${SEP}${esc(OBRA_NOME)}</h3>
+      ${quadro.length ? `<div class="quadro">${quadro.map(([c, fs]) => `<div class="qrow"><b>${esc(c)}</b><span>${fs.map(f => `<span class="un">${esc(f.nome)}${f.equipe ? SEP + EQ[f.equipe] : ''}${f.email ? CEL : ''}</span>`).join('')}</span></div>`).join('')}</div>
         <p class="muted" style="margin:0">${CEL.trim()} = usa o sistema (perfil Campo) e recebe os avisos das pendências escolhidas para ele.</p>`
         : '<p class="muted" style="margin:0">Nenhum funcionário cadastrado nesta obra ainda.</p>'}
     </div>
     ${comLogin.length ? `<div class="box"><h3>Com login no sistema (${comLogin.length})</h3>
       <p class="muted" style="margin:0">Quem tem perfil <b>Campo</b> e foi liberado nesta obra aparece aqui sozinho. Os ofícios e as obras dessas pessoas são escolhidos na <a href="admin.html">Administração</a>.</p>
-      <div class="chips">${comLogin.map(f => `<span class="un">${esc(f.nome)} · ${esc((f.cargos || []).join(', '))}</span>`).join('')}</div></div>` : ''}
+      <div class="chips">${comLogin.map(f => `<span class="un">${esc(f.nome)}${SEP}${esc((f.cargos || []).join(', '))}</span>`).join('')}</div></div>` : ''}
     <div class="box"><h3>Sem login no sistema</h3>
       <p class="muted" style="margin:0">Cadastre aqui quem corrige mas não usa o sistema. Ao registrar uma pendência, depois do ofício (ex.: Pedreiro) aparece a lista de quem tem esse ofício nesta obra, para escolher quem vai corrigir.
         Uma pessoa pode ter <b>mais de um ofício</b> (ex.: Pedreiro e Impermeabilizador). Quem for usar o sistema, convide pela <a href="admin.html">Administração</a> com o perfil Campo.
@@ -388,7 +389,7 @@ function telaFunc() {
       <div class="add"><input id="fNovo" placeholder="Nome do funcionário…" aria-label="Nome do novo funcionário">
         <select id="fNovoC" aria-label="Ofício" style="background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px"><option value="">Ofício…</option>${cargos.map(c => `<option>${esc(c)}</option>`).join('')}</select>
         <button class="btn sm" id="fAdd" type="button">+ Adicionar</button></div>
-      ${deOutras.length ? `<details><summary class="muted">Trazer alguém de outra obra (${deOutras.length})</summary><div class="chips" style="margin-top:8px">${deOutras.map(f => `<button type="button" data-ftraz="${FUNC.indexOf(f)}">${esc(f.nome)} · ${esc((OBRAS.find(o => o.id === f.obra) || {}).nome || 'sem obra')}</button>`).join('')}</div></details>` : ''}
+      ${deOutras.length ? `<details><summary class="muted">Trazer alguém de outra obra (${deOutras.length})</summary><div class="chips" style="margin-top:8px">${deOutras.map(f => `<button type="button" data-ftraz="${FUNC.indexOf(f)}">${esc(f.nome)}${SEP}${esc((OBRAS.find(o => o.id === f.obra) || {}).nome || 'sem obra')}</button>`).join('')}</div></details>` : ''}
     </div>`;
   const C = $('corpo'), F = i => FUNC[+i];
   C.querySelectorAll('[data-fnm]').forEach(inp => inp.onchange = async () => { const f = F(inp.dataset.fnm), v = inp.value.trim(); if (!v) { inp.value = f.nome; return; } f.nome = v; if (await gravarFunc(f, 'Nome salvo.')) telaFunc(); });
@@ -458,7 +459,7 @@ window.addEventListener('beforeunload', e => { if (SUJO) { e.preventDefault(); e
   else { $('bVolta').href = 'admin.html'; $('bVolta').textContent = '← Administração'; }
   try { await carregar(); } catch (e) { $('main').innerHTML = window.Casca && !navigator.onLine ? '<div class="aviso">Sem sinal. As listas e regras só abrem com internet.</div>' : '<div class="aviso">Não foi possível carregar: ' + esc(e.message || e) + '</div>'; return; }
   $('obraNome').textContent = OBRA ? OBRA_NOME : 'Padrão da empresa';
-  document.title = 'Listas e regras · ' + (OBRA ? OBRA_NOME : 'Padrão');
+  document.title = 'Listas e regras' + SEP + (OBRA ? OBRA_NOME : 'Padrão');
   render();
 })();
 })();
