@@ -171,7 +171,7 @@ async function sinal() {
   if (!semEl || !NV) return; const fora = !navigator.onLine, n = NV.naoEnviadas ? await NV.naoEnviadas() : 0;
   semEl.hidden = !fora && !n; if (semEl.hidden) return;
   const reg = n === 1 ? '1 registro' : n + ' registros';
-  semEl.innerHTML = icone(fora ? 'alerta' : 'enviar', 'p') + `<span>${fora ? 'Sem sinal.' + (n ? ` ${reg} neste aparelho, ${n === 1 ? 'vai' : 'vão'} sozinho${n === 1 ? '' : 's'} quando o sinal voltar.` : '') : `${reg} esperando para ir. ${FERRAMENTA === 'pendencias' ? 'Enviando…' : 'Abra Pendências para enviar.'}`}</span>`;
+  semEl.innerHTML = icone(fora ? 'alerta' : 'enviar', 'p') + `<span>${fora ? 'Sem sinal.' + (n ? ` ${reg} neste aparelho, ${n === 1 ? 'vai' : 'vão'} sozinho${n === 1 ? '' : 's'} quando o sinal voltar.` : '') : `${reg} esperando para ir. ${['pendencias', 'planejamento'].includes(FERRAMENTA) ? 'Enviando…' : 'Abra Pendências e Planejamento para enviar.'}`}</span>`;
 }
 
 /* ---------------- apartamentos modificados ---------------- */
