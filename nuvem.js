@@ -604,7 +604,24 @@
     tela.innerHTML = `<div class="ac">${topo(esc(nomeSistema))}<p>${esc(t || 'Verificando acesso…')}</p></div>`;
   }
 
-  async function sair() { try { await sb.auth.signOut(); } catch (e) {} try { await caches.delete(COPIAS); } catch (e) {} location.reload(); }
+  const ate = (ms, pr) => Promise.race([pr, new Promise(ok => setTimeout(ok, ms))]).catch(e => { console.warn('sair', e); });
+  // Pendências registradas por esta pessoa que ainda estão só neste aparelho (a fila fica no navegador)
+  const naoEnviadas = () => new Promise(ok => {
+    const eu = String((usuario && usuario.email) || '').toLowerCase(), q = indexedDB.open('pendencias_obra');
+    q.onupgradeneeded = () => q.transaction.abort(); q.onerror = () => ok(0);   // nunca usou Pendências aqui
+    q.onsuccess = () => { const d = q.result, g = d.transaction('fila').objectStore('fila').getAll(); g.onerror = () => ok(0);
+      g.onsuccess = () => { d.close(); ok(new Set(g.result.filter(o => !o.por || o.por === eu).map(o => o.id)).size); }; }; });
+  // os avisos são do aparelho: sem desligar aqui, quem saiu (ou quem usar depois) continua recebendo os desta pessoa
+  const desligarAvisos = async () => {
+    const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration(), sub = reg && reg.pushManager && await reg.pushManager.getSubscription(); if (!sub) return;
+    await ate(3000, sb.rpc('push_remover', { p_endpoint: sub.endpoint }).then(r => r)); await sub.unsubscribe(); };
+  async function sair() {
+    const n = await ate(2000, naoEnviadas());
+    if (n && !confirm((n === 1 ? 'Um registro seu ainda não foi enviado.' : n + ' registros seus ainda não foram enviados.') + ' Fica guardado neste aparelho e só é enviado quando você entrar aqui de novo.\n\nSair mesmo assim?')) return;
+    await ate(5000, desligarAvisos()); await ate(5000, sb.auth.signOut());
+    try { localStorage.removeItem(sb.auth.storageKey); } catch (e) {}   // sem sinal o signOut não apaga a sessão
+    try { await caches.delete(COPIAS); } catch (e) {} location.reload();
+  }
 
   // pergunta o nome da pessoa (primeiro acesso ou clique no nome no cabeçalho)
   function tNome(primeira, msg) {
