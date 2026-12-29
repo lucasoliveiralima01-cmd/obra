@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Página não encontrada</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:18px/1.4 system-ui,sans-serif;text-align:center;padding:16px}a{display:inline-block;padding:14px}</style>
+</head>
+<body>
+<p>Esta página não existe.<br><a href="./" id="i">Ir para o início</a></p>
+<script>
+// página que ainda não existe na versão nova: abre a mesma na clássica
+var u = new URL(location.href), i = u.pathname.indexOf('/novo/');
+if (i >= 0) { document.getElementById('i').href = u.pathname.slice(0, i + 1); u.pathname = u.pathname.replace('/novo/', '/'); u.searchParams.set('versao', 'classica'); location.replace(u.href); }
+</script>
+</body>
+</html>
