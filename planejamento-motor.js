@@ -950,7 +950,7 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !NOVA &&
     if (e.banco) { $('main').innerHTML = '<div class="vazio"><h3>Falta preparar o banco</h3><p class="muted" style="margin:0">Rode o arquivo <b>banco.sql</b> no Supabase (SQL Editor) e recarregue a página.</p></div>'; return; }
     $('main').innerHTML = `<div class="vazio"><h3>Não foi possível carregar</h3><p class="muted" style="margin:0">${esc(e.message || e)}</p><button class="btn" onclick="location.reload()">Recarregar</button></div>`; return;
   }
-  if (NOVA) await NOVA.pronta({ get VERS() { return VERS; }, get ATV() { return ATV; }, get PCP() { return PCP; }, get PAVS() { return pavNomes(); }, get pavimentos() { return CFG.pavimentos; }, get TAB() { return TAB; }, get SEM() { return SEM; }, get AVISO_LEITURA() { return AVISO_LEITURA; },
+  if (NOVA) await NOVA.pronta({ get VERS() { return VERS; }, get ATV() { return ATV; }, get PCP() { return PCP; }, get PERS() { return PERS; }, get PAVS() { return pavNomes(); }, get pavimentos() { return CFG.pavimentos; }, get TAB() { return TAB; }, get SEM() { return SEM; }, get AVISO_LEITURA() { return AVISO_LEITURA; },
     hoje, segunda, fmtD, edita, nomeDe, erroMsg, ultimaMP, avisosAtuais, situacao, rotAtv, datas, periodo, util, estadoFrente, ligacaoPCP, get servicos() { return ativos('servico'); }, concluir, recarregar, ligacoes, desfazerImportacao, zerar, fichaPCP,
     renderSemana, renderQuadro, renderMP, renderFrentes, renderRevisar, renderHist });
   else { $('obraNome').textContent = OBRA_NOME; document.title = OBRA_NOME + ' · Planejamento'; }
