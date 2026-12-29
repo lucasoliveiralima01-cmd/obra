@@ -1,4 +1,4 @@
--- Regras do passo 40, cada pessoa com o próprio login (dados inventados). O banco.sh roda numa transação e desfaz no fim. Só aparece o que falhou.
+-- Regras do passo 40, cada pessoa com o próprio login (dados inventados). Quem roda é o banco.sh. Só aparece o que falhou.
 create temp table falhas (n serial, nome text, detalhe text);
 grant all on falhas, falhas_n_seq to public;
 create temp table ids (k text primary key, id uuid default gen_random_uuid());
@@ -128,5 +128,8 @@ select pg_temp.eu('adm'); select public.admin_definir_perfil('pedr@t.com', 'nenh
 select pg_temp.t('bloqueado aparece com obras e ofícios', $$(select perfil is null and bloqueado_em is not null and obras = '{mod}' and oficios = '{Pedreiro}' from public.admin_usuarios() where email = 'pedr@t.com')$$);
 select pg_temp.eu(''); select pg_temp.t('sem avisos no aparelho', $$not exists (select 1 from public.push_inscricoes where email = 'pedr@t.com')$$);
 select pg_temp.eu('adm'); select pg_temp.da('volta como era', $$select public.admin_definir_perfil('pedr@t.com', 'campo')$$); select pg_temp.t('com obras e ofícios', $$(select obras = '{mod}' and disciplinas = '{Pedreiro}' from public.membros where email = 'pedr@t.com')$$);
-select pg_temp.eu(''); select pg_temp.da('apagar a obra de vez leva tudo', $$delete from public.obras where id = 'mod'$$);
+-- apaga e desfaz: o que ficou aqui serve para provar a restauração da cópia (banco.sh)
+select pg_temp.eu('');
+do $$ begin delete from public.obras where id = 'mod'; if exists (select 1 from public.cer_movs) then raise exception 'sobrou movimento'; end if; raise exception 'DESFAZ';
+exception when others then if sqlerrm <> 'DESFAZ' then insert into falhas (nome, detalhe) values ('apagar a obra de vez leva tudo', sqlerrm); end if; end $$;
 select nome || ': ' || detalhe from falhas order by n;
