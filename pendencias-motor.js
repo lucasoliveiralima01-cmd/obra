@@ -370,7 +370,7 @@ function itens() {
   for (const p of PEND.concat(FECH.filter(x => !abertas.has(x.id)))) m.set(p.id, Object.assign({}, p, { fotos: (p.pendencia_fotos || []).map(f => ({ id: f.id, tipo: f.tipo, caminho: f.caminho, em: f.criado_em, tirada_em: f.tirada_em || null, endereco: f.endereco || null, lat: f.lat ?? null, lng: f.lng ?? null })), eventos: (p.pendencia_eventos || []).slice() }));
   for (const op of FILA) {
     let p = m.get(op.id);
-    if (op.op === 'criar' && !p) { const st = op.row.status === 'avaliacao' ? 'avaliacao' : 'aberta'; p = Object.assign(clone(op.row), { numero: null, status: st, criado_por: NV.usuario.email, criado_em: op.em, fotos: [], eventos: [{ em: op.em, por: NV.usuario.email, acao: 'criada', para: st }] }); m.set(op.id, p); }
+    if (op.op === 'criar' && !p) { const st = op.row.status === 'avaliacao' ? 'avaliacao' : 'aberta'; p = Object.assign(clone(op.row), { id: op.id, numero: null, status: st, criado_por: NV.usuario.email, criado_em: op.em, fotos: [], eventos: [{ em: op.em, por: NV.usuario.email, acao: 'criada', para: st }] }); m.set(op.id, p); }
     if (!p) continue;
     p._fila = true; if (op.erro) p._erro = op.erro;
     if (op.op === 'editar') Object.assign(p, op.campos);
@@ -1773,7 +1773,7 @@ if (NOVA) TELA = window.PEND_NOVA({
   // estado que muda: sempre lido na hora
   get NV() { return NV; }, get sb() { return sb; }, get OBRA() { return OBRA; }, get OBRA_NOME() { return OBRA_NOME; }, get L() { return L; }, get CFG() { return CFG; }, get PLANTAS() { return PLANTAS; }, get FUNC() { return FUNC; }, get PERSZ() { return PERSZ; },
   get FILA() { return FILA; }, get ENVIAR() { return ENVIAR; }, get DUVIDA() { return DUVIDA; }, get DE_OUTROS() { return DE_OUTROS; }, get FECH_OK() { return FECH_OK; }, get FECH_FALHOU() { return FECH_FALHOU; }, get buscandoFech() { return buscandoFech; }, set FECH_FALHOU(v) { FECH_FALHOU = v; },
-  F, F_PADRAO, SIT, ANDAMENTO, ST, ST_ORD, PRI, PRI_ORD, A_DEFINIR, EQUIPE, COR_ST, FSTATUS, ORDENS, $, esc, toast, hoje, iso, somaDias, fmtD, fmtDH, uuid, semAc, euEmail, perfil, engenharia, registraObra, podeCriar, sugere, editor, avalia, fecha, minha, doMeu, paraMim, nomeDe, funcsDe, obrig, prazoDe, ehSegTipo, ativos,
+  F, F_PADRAO, SIT, ANDAMENTO, ST, ST_ORD, PRI, PRI_ORD, A_DEFINIR, EQUIPE, COR_ST, FSTATUS, ORDENS, $, esc, toast, hoje, iso, somaDias, fmtD, fmtDH, uuid, semAc, euEmail, perfil, engenharia, registraObra, podeCriar, sugere, editor, avalia, fecha, producao, minha, doMeu, paraMim, nomeDe, funcsDe, obrig, prazoDe, ehSegTipo, ativos,
   itens, completar, pedirFech, buscarPor, nFechadas, avisoFech, enfileirar, sincronizar, idbPut, idbGet, idbDel, URLS, urlFoto, pintarFotos, fotoNova, geoDe, preparar, esperarFotos, fimPreparo, editarFoto,
   vencida, incompleta, stK, stTxt, rotLocal, rotQuemCorrige, rotResp, lugarDe, ordReinsp, ultReinsp, reinspHoje, podeReinsp, diaLocal, riLer, riGravar, iPav, aptoNum, locaisDe, comodosDe, opcoesDo, plantaDe, persDoApto, plantaBox, pintarPlantas,
   filtrar, filtrosAtivos, sitAtual, abrirFiltros, ligarFiltros, rapidosHtml, selectsHtml, ordemHtml, renderPlanta, renderResumo, openSheet, closeSheet, detalhe, formPend, formRelatorio, formDuvida, formAvisos, modoPend, faltaPend, linhaPend, nomeDoFunc, rascGravar, rascK, rascFotos, voltarRasc, LO, gerarRelPadrao, lsLer, reabrirDetalhe

@@ -2257,6 +2257,10 @@ create policy "cria pendencias" on public.pendencias for insert to authenticated
   public.perfil_atual() in ('admin', 'engenharia', 'producao') or (public.perfil_atual() = 'seguranca' and seguranca) or (public.perfil_atual() = 'campo' and status = 'avaliacao'), false));
 drop policy if exists "edita pendencias" on public.pendencias;   -- Produção pode marcar como de segurança; a partir daí quem edita é a Segurança
 create policy "edita pendencias" on public.pendencias for update to authenticated using (public.pend_edita(obra, seguranca)) with check (public.pend_edita(obra, seguranca) or public.pend_edita(obra, false));
+drop policy if exists "apaga fotos" on public.pendencia_fotos;   -- foto é documento: a Produção só apaga a que ela mesma enviou
+create policy "apaga fotos" on public.pendencia_fotos for delete to authenticated
+  using (lower(criado_por) = lower(auth.jwt() ->> 'email') or (public.perfil_atual() <> 'producao' and exists (
+    select 1 from public.pendencias p where p.id = pendencia and public.pend_edita(p.obra, p.seguranca))));
 
 create or replace function public.ferramenta_ok(p_ferr text, p_editar boolean) returns boolean
 language sql stable security definer set search_path = public as $$

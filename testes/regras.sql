@@ -158,6 +158,8 @@ select pg_temp.nao('nem escrevendo direto', $$update public.pendencias set statu
 select pg_temp.da('marca como de segurança', $$update public.pendencias set seguranca = true where id = pg_temp.i('q1')$$); select pg_temp.t('e aí quem avalia é a Segurança', $$pg_temp.st('q1') = 'avaliacao true'$$); select pg_temp.nao('não edita mais', $$update public.pendencias set prazo = current_date where id = pg_temp.i('q1')$$, '');
 select pg_temp.nao('Produção não mexe em estoque', $$insert into public.alm_materiais (obra, nome) values ('mod', 'x')$$, 'row-level'); select pg_temp.nao('nem em mapa', $$insert into public.registros (painel, colecao, id, dados) values ('risco:mod', 'c', 'q', '{}')$$, 'row-level');
 select pg_temp.t('mas vê os mapas e o estoque', $$public.painel_ok('risco:mod', false) and public.painel_ok('fachada:mod', false) and public.alm_ve('mod') and public.cer_ve('mod') and not public.fvq_ve('mod') and not public.obra_ok('ob2')$$);
+select pg_temp.eu(''); insert into public.pendencia_fotos (id, pendencia, tipo, caminho, criado_por) values (pg_temp.i('f2'), pg_temp.i('q3'), 'antes', 'y', 'pedr2@t.com'); select pg_temp.eu('mest');
+select pg_temp.nao('não apaga foto dos outros', $$delete from public.pendencia_fotos where id = pg_temp.i('f2')$$, ''); select pg_temp.da('apaga a própria', $$delete from public.pendencia_fotos where id = pg_temp.i('f1')$$);
 select pg_temp.nao('nem administra', $$select public.admin_definir_perfil('mest@t.com', 'admin')$$, 'administradores');
 
 -- ---- modificações por apartamento ----

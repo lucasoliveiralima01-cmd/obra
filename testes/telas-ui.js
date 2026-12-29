@@ -25,7 +25,7 @@ const quais = process.argv.slice(2), so = (l, x) => !quais.some(q => l.includes(
       await p.goto(L.url + (ver === 'nova' ? '/novo/' : '/') + pg + '.html?obra=modelo' + (mais[pg] || ''));
       const estado = () => p.evaluate(() => { const v = e => e.offsetParent !== null || getComputedStyle(e).position === 'fixed'; const t = document.body.innerText;
         return { preso: [...document.querySelectorAll('body *')].filter(e => !e.children.length && /^\s*(Carregando|Verificando)/.test(e.textContent) && v(e) && e.getClientRects().length).map(e => e.textContent.trim())[0],
-          login: !!document.querySelector('#lEmail'), semLiberacao: /ainda não (foi liberad|tem acesso)|não foi liberad|aguarde.{0,40}liberar/i.test(t), barrada: /Sem acesso a esta (ferramenta|obra)|Só administradores/.test(t), dentro: !!window.Nuvem, texto: t.replace(/\s+/g, ' ').slice(0, 160) }; });
+          login: !!document.querySelector('#lEmail'), semLiberacao: /ainda não (foi liberad|tem acesso)|não foi liberad|aguarde.{0,40}liberar/i.test(t), barrada: /Sem acesso a esta (ferramenta|obra)|Só (para )?administradores/.test(t), dentro: !!window.Nuvem, texto: t.replace(/\s+/g, ' ').slice(0, 160) }; });
       let e; for (let i = 0; i < 60; i++) { e = await estado().catch(() => ({ preso: 'página recarregando' })); if (e.login || e.semLiberacao || e.barrada) e.preso = null; else if (e.preso || !e.dentro) { await p.waitForTimeout(200); continue; } break; }
       if (pode) await p.waitForTimeout(400), e = await estado();   // o que aparece depois da primeira leitura
       if (e.preso) ruins.push('ficou em "' + e.preso + '"');

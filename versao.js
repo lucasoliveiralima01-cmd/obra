@@ -12,9 +12,10 @@
     'index',
     'apartamento',
     'andar',
-    'pendencias',
     'almoxarifado',
     'ceramicas',
+    'pendencias',
+    'painel',
     'planejamento',
     'admin',
   ];
