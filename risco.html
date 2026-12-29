@@ -1756,7 +1756,7 @@ async function gerarPlantasSePreciso(forcar){
     const naoTem=S.obra===null;
     openSheet(naoTem?'Obra não encontrada':'Não foi possível abrir a obra',naoTem
       ?'<p style="margin-top:0">Esta obra não existe ou foi excluída. Volte para a lista e escolha outra.</p>'
-      :'<p style="margin-top:0">Não foi possível ler o cadastro de obras. Se esta é a primeira vez depois da atualização, rode o arquivo <b>banco.sql</b> no Supabase (SQL Editor) e recarregue a página.</p>',
+      :'<p style="margin-top:0">Não foi possível ler o cadastro de obras. Confira a conexão e recarregue a página.</p>',
       '<button class="btn ghost" onclick="location.reload()">Recarregar</button><a class="btn" href="index.html?ferramenta=risco" style="text-decoration:none">Ver as obras</a>');
     return;
   }
