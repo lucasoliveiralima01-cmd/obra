@@ -396,9 +396,9 @@
     },
     // perfil: 'admin' | 'engenharia' | 'seguranca' | 'campo' | 'consulta' | 'nenhum' (bloqueia);
     // ofícios e obras: null = mantém como está
-    async definirPerfil(email, perfil, oficios, obras) {
+    async definirPerfil(email, perfil, oficios, obras, titulo) {
       const { error } = await sb.rpc('admin_definir_perfil', { alvo: email, novo_perfil: perfil,
-        novos_oficios: oficios == null ? null : oficios, novas_obras: obras == null ? null : obras });
+        novos_oficios: oficios == null ? null : oficios, novas_obras: obras == null ? null : obras, ...(titulo === undefined ? {} : { novo_titulo: titulo }) });
       if (error) throw erro(error);
     },
     // versão do banco (null = banco sem o banco.sql)

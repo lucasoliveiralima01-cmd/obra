@@ -31,3 +31,6 @@ test('PCP fechado × médio prazo', () => {
   const r = S.cruzar([{ si: '2026-11-16', itens: [f, n] }, { si: '2026-11-09', itens: [n] }], i => i === f ? { id: 'x' } : null, () => true);
   assert.equal(r.feitoAtrasado.length, 1); assert.deepEqual(r.motivos, [['1.7', 2]]); assert.equal(r.voltou.length, 1); assert.equal(r.voltou[0].semanas.length, 2);
 });
+test('texto do PCP vira frase, e sigla continua sigla', () => {
+  assert.equal(S.frase('INSTALAÇÃO DE ÁGUA FRIA EM PPR NO 9º PAVIMENTO'), 'Instalação de água fria em PPR no 9º pavimento'); assert.equal(S.frase('Já em frase'), 'Já em frase');
+});
