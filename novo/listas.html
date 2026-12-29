@@ -49,12 +49,16 @@ window.TUTORIAL = [
   { alvo: '.escopo .seg', titulo: 'Desta obra ou da empresa', texto: 'O padrão da empresa é a base de toda obra nova. Cada obra pode ter as suas listas.' },
   { alvo: '.tabs', titulo: 'Um assunto por vez', texto: 'Problemas, cômodos, serviços, ofícios, funcionários, pavimentos e regras.' },
   { alvo: '#itens', titulo: 'Nada se perde', texto: 'Trocar o nome atualiza o que já foi registrado. Desativar só tira da lista de escolha.' }];
+let SAI = false; addEventListener('beforeunload', e => { if (SAI) e.stopImmediatePropagation(); });   // já respondeu na tela: o navegador não pergunta de novo
 Casca.pronta.then(C => {
   if (!C) return; const o = new URLSearchParams(location.search).get('obra'), sujo = () => !document.getElementById('barra').hidden;
   Casca.topo({ titulo: 'Listas e regras', voltar: o ? { texto: 'Pendências', href: Casca.link('pendencias.html?obra=' + encodeURIComponent(o)) } : { texto: 'Administração', href: Casca.link('admin.html') } });
   // no celular, a aba escolhida fica à vista
   new MutationObserver(() => { const t = document.querySelector('.tab[aria-pressed=true]'); if (t) t.parentNode.scrollLeft = t.offsetLeft - t.parentNode.offsetLeft - 16; }).observe(document.getElementById('main'), { childList: true });
-  Casca.guardar(async () => !sujo() || Casca.pergunta({ titulo: 'Sair sem salvar?', texto: 'As mudanças nas listas ainda não foram salvas.', sim: 'Sair sem salvar', nao: 'Voltar para salvar', perigo: true }));
+  Casca.guardar(async () => {
+    if (!sujo()) return true;
+    const sai = await Casca.pergunta({ titulo: 'Sair sem salvar?', texto: 'As mudanças nas listas ainda não foram salvas.', sim: 'Sair sem salvar', nao: 'Voltar para salvar', perigo: true });
+    return SAI = sai; });
 });
 </script>
 <script src="../listas-motor.js"></script>

@@ -351,7 +351,8 @@ window.PERS_NOVA = function (M) {
     history.replaceState(AP ? { ap: AP } : {}, '', AP ? link(AP) : obraQ() + (F.aba === 'ap' ? '' : '#' + F.aba)); if (AP) await extras().catch(() => {});
     render(); M.assinar(); if (q.get('ver') === 'placas' && produz() && !SEM) folhaPlacas(null, q.get('pav')); addEventListener('popstate', () => { const o = $('ovl'); if (!o.hidden && !o.dataset.form) M.closeSheet(); peloEndereco(); if (!location.hash) F.aba = 'ap'; render(); });
     if (SEM) addEventListener('online', () => location.reload(), { once: true });
-    Casca.guardar(async () => M.enviando ? false : $('ovl').hidden || !$('ovl').dataset.form ? true : Casca.pergunta({ titulo: 'Sair sem salvar?', texto: 'O que você escreveu nesta modificação ainda não foi salvo.', sim: 'Sair sem salvar', nao: 'Continuar escrevendo', perigo: true }));
+    let SAI = false; const escrevendo = () => !$('ovl').hidden && !!$('ovl').dataset.form; addEventListener('beforeunload', e => { if (escrevendo() && !SAI) { e.preventDefault(); e.returnValue = ''; } });
+    Casca.guardar(async () => M.enviando ? false : !escrevendo() ? true : SAI = await Casca.pergunta({ titulo: 'Sair sem salvar?', texto: 'O que você escreveu nesta modificação ainda não foi salvo.', sim: 'Sair sem salvar', nao: 'Continuar escrevendo', perigo: true }));
   })();
   return { render, carregou, fechou() {}, ficha(id) { const p = regDe(id), o = $('ovl'); delete o.dataset.form; M.closeSheet(); if (p && AP !== String(p.unidade)) abrir(p.unidade); },
     frente(sv, pav, lib) { if (!lib) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.textContent = 'Aviso ao empreiteiro'; b.onclick = () => { M.closeSheet(); empreiteiro(sv, pav); }; $('ovlF').prepend(b); } };
