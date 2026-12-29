@@ -14,6 +14,8 @@
    ===================================================================== */
 (function () {
   'use strict';
+  // pasta do site (as páginas de novo/ usam este mesmo arquivo)
+  const RAIZ = new URL('.', document.currentScript.src).pathname, AQUI = location.origin + location.pathname.replace('/novo/', '/') + location.search;
   let pronto;
   window.NUVEM_PRONTA = new Promise(r => (pronto = r));
 
@@ -69,8 +71,8 @@
   const slug = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
   // Cada página de ferramenta define window.NUVEM_FERRAMENTA (ex.: 'risco') antes
-  // de carregar este arquivo; a página inicial não define.
-  const ferramenta = slug(window.NUVEM_FERRAMENTA || '');
+  // de carregar este arquivo; a página inicial não define. Na versão nova: <body data-ferramenta="risco">.
+  const ferramenta = slug(window.NUVEM_FERRAMENTA || (document.body && document.body.dataset.ferramenta) || '');
   const qs = new URLSearchParams(location.search);
   const obraId = slug(qs.get('obra') || qs.get('painel') || '');
   if (ferramenta && !obraId) {
@@ -465,15 +467,15 @@
   // título, subtítulo e ícone da tela de login/carregamento, conforme a página aberta
   const MARCAS = {
     risco: { kick: 'Segurança do trabalho · NR-5', titulo: 'Mapa de Risco',
-      icone: '<img src="icones/risco.svg" alt="">' },
+      icone: `<img src=\"${RAIZ}icones/risco.svg\" alt=\"\">` },
     concretagem: { kick: 'Rastreabilidade do concreto', titulo: 'Mapa de Concretagem',
-      icone: '<img src="icones/concretagem.svg" alt="">' },
+      icone: `<img src=\"${RAIZ}icones/concretagem.svg\" alt=\"\">` },
     fachada: { kick: 'Revestimento e pintura', titulo: 'Mapa de Fachadas',
-      icone: '<img src="icones/fachadas.svg" alt="">' },
+      icone: `<img src=\"${RAIZ}icones/fachadas.svg\" alt=\"\">` },
     pendencias: { kick: 'Acabamentos · retrabalhos', titulo: 'Pendências de obra',
-      icone: '<img src="icones/pendencias.svg" alt="">' },
+      icone: `<img src=\"${RAIZ}icones/pendencias.svg\" alt=\"\">` },
     '': { kick: 'Engenharia e segurança', titulo: C.titulo || 'Ferramentas da Obra',
-      icone: '<img src="icones/principal.svg" alt="">' }
+      icone: `<img src=\"${RAIZ}icones/principal.svg\" alt=\"\">` }
   };
   const MARCA = MARCAS[ferramenta] || MARCAS[''];
   const topo = (titulo) => `<div class="ak">${MARCA.icone}<span>${esc(MARCA.kick)}</span></div><h1>${titulo}</h1>`;
@@ -525,7 +527,7 @@
     tela.querySelector('#fEsq').onsubmit = async ev => {
       ev.preventDefault(); const e = tela.querySelector('#rEmail').value.trim(); if (!e) return;
       const b = tela.querySelector('#rOk'); b.disabled = true; b.textContent = 'Enviando…';
-      const { error } = await sb.auth.resetPasswordForEmail(e, { redirectTo: location.origin + location.pathname + location.search });
+      const { error } = await sb.auth.resetPasswordForEmail(e, { redirectTo: AQUI });
       if (error) tEsqueci(e, 'Não foi possível enviar: ' + error.message);
       else tEsqueci(e, 'Se este e-mail estiver cadastrado, o link chega em alguns minutos. Confira também o spam.', true);
     };
@@ -543,7 +545,7 @@
     tela.querySelector('#fCad').onsubmit = async ev => {
       ev.preventDefault(); const e = tela.querySelector('#cEmail').value.trim(), s = tela.querySelector('#cSenha').value;
       if (!e || s.length < 8) { tCadastro(e, 'Informe o e-mail e uma senha com pelo menos 8 caracteres.'); return; }
-      const { data, error } = await sb.auth.signUp({ email: e, password: s, options: { emailRedirectTo: location.origin + location.pathname + location.search } });
+      const { data, error } = await sb.auth.signUp({ email: e, password: s, options: { emailRedirectTo: AQUI } });
       if (error) { tCadastro(e, 'Não foi possível criar a conta: ' + error.message); return; }
       if (data.session) await entrou(data.session);
       else tLogin('Conta criada. Confirme pelo link enviado ao seu e-mail e depois entre aqui.', true);
@@ -744,7 +746,7 @@
       // nomes antigos (as telas ainda usam): papel = edita a ferramenta desta página
       papel: ferramenta && ferramenta !== 'pendencias' ? (podeEditar(ferramenta) ? 'editor' : 'leitor') : papel,
       admin, cargo, disciplinas,
-      administracao, usuario, sair, todas, cliente: sb };
+      administracao, usuario, sair, todas, naoEnviadas, mudarNome: () => tNome(false), cliente: sb };
     mostrarQuem(); ligarAoVivo();
     pronto(window.Nuvem);
   }
