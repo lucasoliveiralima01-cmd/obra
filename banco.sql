@@ -2579,7 +2579,7 @@ revoke insert, update, delete, truncate on public.pers_aptos from anon, authenti
 create or replace function public.pers_assinatura(p_obra text, p_unidade text) returns text
 language sql stable security definer set search_path = public as $$
   select coalesce(md5(string_agg(concat_ws('|', i ->> 'servico', i ->> 'oficio', regexp_replace(coalesce(nullif(trim(i ->> 'instrucao'), ''), concat_ws(' ', p.titulo, p.descricao)), '\s+', ' ', 'g'), i ->> 'frase', p.comodo, p.pavimento, array_to_string(public.pers_projetos(p.arquivos), ',')), '#' order by p.numero, i ->> 'servico')), '')
-  from public.personalizacoes p cross join lateral jsonb_array_elements(p.itens) i
+  from public.personalizacoes p cross join lateral jsonb_array_elements(case when p.itens = '[]' then '[{}]' else p.itens end) i
   where p.obra = p_obra and p.unidade = p_unidade and p.status in ('aprovada', 'executada', 'conferida')
 $$;
 revoke all on function public.pers_assinatura(text, text) from public, anon, authenticated;
@@ -2695,6 +2695,7 @@ end $$;
 create or replace function public.modificados(p_obra text)
 returns table (pavimento text, unidade text, situacao text, versao int, servicos jsonb, placa jsonb)
 language sql stable security definer set search_path = public as $$
+  -- registro antigo, aprovado sem dizer o serviço: entra com o serviço nulo e o título como texto
   with s as (
     select p.pavimento, p.unidade, case p.status when 'solicitada' then 'a_aprovar' when 'aprovada' then case when k.em is null then 'valendo' else 'pronta' end else 'pronta' end as sit,
       p.numero, jsonb_build_object('id', p.id, 'numero', p.numero, 'titulo', p.titulo, 'servico', i.v ->> 'servico', 'oficio', i.v ->> 'oficio',
@@ -2703,7 +2704,7 @@ language sql stable security definer set search_path = public as $$
         'ciente', c.em is not null, 'ciente_em', c.em,
         'mudou', c.em is null and exists (select 1 from jsonb_array_elements(p.historico) h, jsonb_array_elements(coalesce(h -> 'ciencias', '[]')) x where x ->> 'servico' = i.v ->> 'servico'),
         'avisado_em', a.em, 'conferido_em', k.em, 'projeto', cardinality(public.pers_projetos(p.arquivos)) > 0) as j, i.ord
-    from public.personalizacoes p cross join lateral jsonb_array_elements(p.itens) with ordinality i(v, ord)
+    from public.personalizacoes p cross join lateral jsonb_array_elements(case when p.itens = '[]' then '[{}]' else p.itens end) with ordinality i(v, ord)
     left join lateral (select min(x.em) em from public.pers_ciencias x where x.personalizacao = p.id and x.servico = i.v ->> 'servico') c on true
     left join lateral (select max(x.em) em from public.pers_avisos x where x.personalizacao = p.id and x.servico = i.v ->> 'servico') a on true
     left join lateral (select x.em from public.pers_conferencias x where x.personalizacao = p.id and x.servico = i.v ->> 'servico' and x.caiu_em is null) k on true
@@ -3228,6 +3229,25 @@ do $r$ declare t text; begin
     end loop;
   end if;
 end $r$;
+
+-- ---------------------------------------------------------------- concretagem encerrada: o mapa só volta a mudar quando o administrador reabre
+-- A tela já trava; isto vale para a aba antiga que ficou aberta. Só pega gravação feita direto pelo site: resetar e restaurar o mapa,
+-- excluir a obra e a cópia de segurança rodam como o dono do banco e passam.
+create or replace function public.concretagem_encerrada() returns trigger
+language plpgsql set search_path = public as $$
+declare fechada constant text := 'A concretagem foi encerrada. Só o administrador reabre.';
+begin
+  if coalesce(old.painel, new.painel) not like 'concretagem:%' and coalesce(new.painel, old.painel) not like 'concretagem:%' or current_user <> 'authenticated' then return coalesce(new, old); end if;
+  if old.colecao = 'config' and old.id = 'encerramento' then
+    if coalesce(old.dados ->> 'em', '') <> '' and coalesce(old.dados ->> 'reaberta', '') = '' and not public.eh_admin() then raise exception '%', fechada using errcode = '42501'; end if;
+  elsif (old.colecao <> 'config' or new.colecao <> 'config')
+    and exists (select 1 from public.registros where painel in (old.painel, new.painel) and painel like 'concretagem:%' and colecao = 'config' and id = 'encerramento' and coalesce(dados ->> 'em', '') <> '' and coalesce(dados ->> 'reaberta', '') = '') then
+    raise exception '%', fechada using errcode = '42501';
+  end if;
+  return coalesce(new, old);
+end $$;
+drop trigger if exists concretagem_encerrada on public.registros;
+create trigger concretagem_encerrada before insert or update or delete on public.registros for each row execute function public.concretagem_encerrada();
 
 -- ---------------------------------------------------------------- "Ver como": o administrador vê o site como outra pessoa, e nada pode ser gravado
 -- Roda antes de cada pedido do site. O pedido do administrador que traz "obra-ver-como/<e-mail>" passa a valer como se fosse da

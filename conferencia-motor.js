@@ -389,31 +389,30 @@ async function fecharNC(abrir) {
   if (!abrir) { NC = null; perguntar('Fica só anotado na ficha. ' + fala('transicao')); return; }
   const nc = NC; NC = null;
   dizer('Registrando a pendência…');
-  const r = await criarPendencia(it, nc);
-  if (r.ok) { C.res[it.id].pend = r.id; C.res[it.id].pnum = r.numero; salvar(); desenharAtual();
-    perguntar('Pendência ' + (r.numero ? 'número ' + r.numero + ' ' : '') + 'registrada' + (nfotos ? ' com ' + (nfotos === 1 ? 'a foto' : nfotos + ' fotos') : '') + '. ' + fala('transicao')); }
-  else { C.res[it.id].pendErro = r.erro; C.res[it.id].ncPend = nc; if (nc.gravada) C.res[it.id].pend = nc.id; salvar();
-    perguntar(nc.gravada ? 'A pendência foi registrada, mas faltou enviar a foto (' + r.erro + '). Dá para enviar no final. ' : 'Não consegui registrar a pendência agora (' + r.erro + '). Ficou anotada e dá para registrar no final. '); }
+  const r = C.res[it.id]; r.pend = await criarPendencia(it, nc); r.naFila = true; salvar();
+  await Promise.race([PendFila.enviar(), new Promise(ok => setTimeout(ok, 20000))]); await conferirFila(); if (!C) return; desenharAtual();   // sinal fraco: a conversa segue e o envio continua
+  perguntar((r.naFila ? (r.pendErro ? 'O banco não aceitou a pendência (' + r.pendErro + '). Ela ficou guardada neste celular. ' : 'Sem sinal agora. A pendência ficou guardada neste celular e vai sozinha quando o sinal voltar. ')
+    : 'Pendência ' + (r.pnum ? 'número ' + r.pnum + ' ' : '') + 'registrada' + (nfotos ? ' com ' + (nfotos === 1 ? 'a foto' : nfotos + ' fotos') : '') + '. ') + fala('transicao'));
 }
-// tentar de novo não repete: o id da pendência e o de cada foto nascem uma vez (em nc) e o que já chegou ao banco é pulado
-const jaTem = e => e && (e.code === '23505' || String(e.statusCode) === '409' || /already exists|duplicate/i.test(e.message || ''));
+// entra na mesma fila de Pendências: a pendência e as fotos ficam no aparelho até chegarem, mesmo saindo desta página
 async function criarPendencia(it, nc) {
-  try {
-    const id = nc.id || (nc.id = uuid());
-    const row = { id, obra: OBRA, pavimento: C.pavimento, local_tipo: C.unidade ? 'Apartamento' : 'Outro', unidade: C.unidade, comodo: C.unidade ? (comodoDe(nc.desc) || C.comodo) : null,
-      tipo: C.modelo.tipo, disciplina: C.modelo.oficio, prioridade: 'media', seguranca: false,
-      descricao: it.txt + ': ' + nc.desc, observacoes: 'Registrada na conferência por voz (' + C.modelo.nome + ').' };
-    const { error } = nc.gravada ? {} : await sb.from('pendencias').insert(row); if (error && !jaTem(error)) throw error; nc.gravada = true;
-    for (const f of nc.fotos) { if (f.ok) continue; const fid = f.id || (f.id = uuid()); const cam = 'pendencias/' + OBRA + '/' + id + '/' + fid + '.jpg';
-      const up = await sb.storage.from('arquivos').upload(cam, f.blob, { contentType: 'image/jpeg', upsert: false }); if (up.error && !jaTem(up.error)) throw up.error;
-      const fr = Object.assign({ id: fid, pendencia: id, tipo: 'antes', caminho: cam }, f.geo || {});
-      let { error: e2 } = await sb.from('pendencia_fotos').insert(fr);
-      if (e2 && f.geo && /tirada_em|lat|lng|precisao|endereco|column/i.test(e2.message || '')) { ['tirada_em', 'lat', 'lng', 'precisao', 'endereco'].forEach(k => delete fr[k]); ({ error: e2 } = await sb.from('pendencia_fotos').insert(fr)); }
-      if (e2 && !jaTem(e2)) throw e2; f.ok = true; }
-    const { data } = await sb.from('pendencias').select('numero').eq('id', id).maybeSingle();
-    return { ok: true, id, numero: data && data.numero };
-  } catch (e) { console.error(e); return { ok: false, erro: (e && e.message) || 'sem conexão' }; }
+  const id = uuid(), fotos = [];
+  for (const f of nc.fotos) { const fid = uuid(); await PendFila.idbPut('blobs', fid, f.blob); fotos.push(Object.assign({ fid, tipo: 'antes' }, f.geo || {})); }
+  await PendFila.enfileirar(OBRA, { op: 'criar', k: 'criar:' + id, id, fotos,
+    row: { pavimento: C.pavimento, local_tipo: C.unidade ? 'Apartamento' : 'Outro', unidade: C.unidade, comodo: C.unidade ? (comodoDe(nc.desc) || C.comodo) : null,
+      tipo: C.modelo.tipo, disciplina: C.modelo.oficio, prioridade: 'media', seguranca: false, bloqueios: [],
+      descricao: it.txt + ': ' + nc.desc, observacoes: 'Registrada na conferência por voz (' + C.modelo.nome + ').' } });
+  return id;
 }
+// as que já chegaram ganham o número; as outras continuam na fila
+async function conferirFila() {
+  const c = C; if (!c) return; const espera = new Map((await PendFila.minhas()).map(o => [o.id, o])); let mudou = false;
+  for (const it of itens()) { const x = c.res[it.id]; if (!x || !x.naFila) continue; const o = espera.get(x.pend);
+    if (o) { x.pendErro = o.erro || ''; continue; }
+    mudou = true; delete x.naFila; delete x.pendErro; const { data } = await sb.from('pendencias').select('numero').eq('id', x.pend).maybeSingle(); if (data) x.pnum = data.numero; }
+  if (mudou && C === c) salvar(MODO === 'fim');
+}
+document.addEventListener('pend-fila', async () => { if (C && MODO === 'fim') { await conferirFila(); if (C && MODO === 'fim') resumo(); } });
 
 /* ---------- fim ---------- */
 function finalizar(pre) {
@@ -430,18 +429,17 @@ function resumo() {
     <div class="barra"><div class="t"><b>${esc(C.modelo.nome)} · ${esc([C.pavimento, C.unidade ? 'Apto ' + C.unidade : '', C.comodo].filter(Boolean).join(' · '))}</b><span class="muted">${fmtDH(C.inicio)}</span></div>${barraProg()}
       <span class="muted">${c.ok} conforme${c.ok === 1 ? '' : 's'} · ${c.nc} não conforme${c.nc === 1 ? '' : 's'} · ${c.na} não se aplica${c.vz ? ' · ' + c.vz + ' sem resposta' : ''}</span></div>
     <div class="res">${itens().map(itemRes).join('')}</div>
-    ${itens().some(it => resp(it) && resp(it).pendErro) ? '<button class="btn" type="button" id="rePend">Registrar as pendências que falharam</button>' : ''}
+    ${itens().some(it => resp(it) && resp(it).naFila) ? '<p class="muted" style="margin:0">Há pendência guardada neste celular. Ela vai sozinha quando o sinal voltar, mesmo com esta página fechada, na próxima vez que o site for aberto.</p><button class="btn" type="button" id="rePend">Enviar agora</button>' : ''}
     <div class="go"><button class="btn" type="button" id="nova">Nova conferência</button>${itens().some(it => !respondido(it)) && edita() ? '<button class="btn ghost" type="button" id="cont">Responder os que faltam</button>' : ''}</div>`;
   if ($('voltaIni')) $('voltaIni').onclick = ev => { ev.preventDefault(); recarregarInicio(); };
   $('nova').onclick = () => recarregarInicio();
   if ($('cont')) $('cont').onclick = () => { MODO = 'pergunta'; C.fim = null; telaConversa(); perguntar('Vamos nos que faltam. '); };
-  if ($('rePend')) $('rePend').onclick = async () => { $('rePend').disabled = true; for (const it of itens()) { const x = resp(it); if (!x || !x.pendErro) continue;
-    const r = await criarPendencia(it, x.ncPend); if (r.ok) { x.pend = r.id; x.pnum = r.numero; delete x.pendErro; delete x.ncPend; } else if (x.ncPend.gravada) x.pend = x.ncPend.id; } salvar(true); resumo(); };
+  if ($('rePend')) $('rePend').onclick = async () => { $('rePend').disabled = true; await PendFila.enviar(); if ($('rePend')) $('rePend').disabled = false; };
 }
 function itemRes(it) {
   const x = resp(it) || {}; const st = x.st || 'vz'; const ic = { ok: '✓', nc: '✗', na: '—', vz: '?' }[st];
   return `<div class="ri ${st}"><span class="ic">${ic}</span><span>${it.id.includes('.') ? '<b>' + esc(it.id) + '</b> ' : ''}${esc(it.txt)}</span>
-    <small>${st === 'ok' ? (x.valor != null ? num(x.valor) + ' ' + it.unidade + ' · ' : '') + (x.lote ? 'conforme (no “resto tudo ok”)' : x.semMedida ? 'conforme, dentro da tolerância' : 'conforme') : st === 'na' ? 'não se aplica' : st === 'nc' ? esc(x.desc || 'não conforme') + (x.pnum ? ' · <a href="pendencias.html?obra=' + encodeURIComponent(OBRA) + '">pendência #' + x.pnum + '</a>' : x.pend ? (x.pendErro ? ' · <b style="color:var(--bad)">pendência aberta, falta a foto</b>' : ' · pendência aberta') : x.pendErro ? ' · <b style="color:var(--bad)">pendência não registrada</b>' : ' · só anotado') : 'sem resposta'}</small></div>`;
+    <small>${st === 'ok' ? (x.valor != null ? num(x.valor) + ' ' + it.unidade + ' · ' : '') + (x.lote ? 'conforme (no “resto tudo ok”)' : x.semMedida ? 'conforme, dentro da tolerância' : 'conforme') : st === 'na' ? 'não se aplica' : st === 'nc' ? esc(x.desc || 'não conforme') + (x.pnum ? ' · <a href="pendencias.html?obra=' + encodeURIComponent(OBRA) + '">pendência #' + x.pnum + '</a>' : x.naFila ? ' · <b style="color:var(--bad)">pendência ainda não enviada' + (x.pendErro ? ': ' + esc(x.pendErro) : '') + '</b>' : x.pend ? ' · pendência aberta' : ' · só anotado') : 'sem resposta'}</small></div>`;
 }
 async function recarregarInicio() { C = null; try { await carregar(); } catch (e) {} inicio(); }
 
@@ -604,7 +602,7 @@ function verHist(id) {
   const h = (HIST || []).find(x => x.id === id); if (!h) return;
   if (TELA) return TELA.guardada(h);
   openSheet(h.modelo_nome, `<p class="muted" style="margin:0">${esc([h.pavimento, h.unidade ? 'Apto ' + h.unidade : '', h.comodo].filter(Boolean).join(' · '))} · ${fmtDH(h.inicio)} · ${esc(nomeDe(h.por))} · ${h.modo === 'voz' ? 'por voz' : 'na tela'}</p>
-    <div class="res">${(h.itens || []).map(x => { const st = x.st || 'vz'; return `<div class="ri ${st}"><span class="ic">${{ ok: '✓', nc: '✗', na: '—', vz: '?' }[st]}</span><span>${esc(x.txt)}</span><small>${st === 'ok' ? (x.valor != null ? num(x.valor) + ' ' + (x.unidade || '') + ' · ' : '') + 'conforme' + (x.lote ? ' (no “resto tudo ok”)' : '') : st === 'na' ? 'não se aplica' : st === 'nc' ? esc(x.desc || '') + (x.pnum ? ' · pendência #' + x.pnum : ' · só anotado') : 'sem resposta'}</small></div>`; }).join('')}</div>`);
+    <div class="res">${(h.itens || []).map(x => { const st = x.st || 'vz'; return `<div class="ri ${st}"><span class="ic">${{ ok: '✓', nc: '✗', na: '—', vz: '?' }[st]}</span><span>${esc(x.txt)}</span><small>${st === 'ok' ? (x.valor != null ? num(x.valor) + ' ' + (x.unidade || '') + ' · ' : '') + 'conforme' + (x.lote ? ' (no “resto tudo ok”)' : '') : st === 'na' ? 'não se aplica' : st === 'nc' ? esc(x.desc || '') + (x.pnum ? ' · pendência #' + x.pnum : x.pend ? ' · pendência aberta' : ' · só anotado') : 'sem resposta'}</small></div>`; }).join('')}</div>`);
 }
 function openSheet(t, body, foot) { const o = $('ovl'); $('ovlT').textContent = t; $('ovlB').innerHTML = body; $('ovlF').innerHTML = foot || ''; o.hidden = false; }
 function closeSheet() { $('ovl').hidden = true; $('ovlB').innerHTML = ''; }
@@ -618,7 +616,7 @@ window.addEventListener('beforeunload', ev => { if (C && MODO !== 'fim') { salva
     get C() { return C; }, get NC() { return NC; }, get MODO() { return MODO; }, get HIST() { return HIST; }, get CFG() { return CFG; }, salvar: () => { if (C && MODO !== 'fim') { salvar(true); return salvando; } } });
   NV = await (window.NUVEM_PRONTA || Promise.resolve(null));
   if (!NV) { $('main').innerHTML = '<div class="vazio"><h3>Precisa do banco online</h3></div>'; return; }
-  sb = NV.cliente; OBRA = NV.obraId;
+  sb = NV.cliente; OBRA = NV.obraId; PendFila.ligar(NV, true);
   try { await carregar(); }
   catch (e) {
     if (e.naoTem) { $('main').innerHTML = '<div class="vazio"><h3>Obra não encontrada</h3><a class="btn" href="index.html" style="text-decoration:none">Ver as obras</a></div>'; return; }

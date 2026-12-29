@@ -16,7 +16,7 @@ window.CONF_NOVA = function (M) {
       return `<div class="aviso">${ic('alerta')}<div class="corpo"><b>Neste pavimento há ${pl(l.length, 'apartamento modificado', 'apartamentos modificados')}</b><p>${l.sort().map(u => `<span class="modif">${esc(u)}</span>`).join(' ')}</p></div></div>`; }
     const m = mod(un); if (!m) return ''; const s = [...new Map(m.servicos.map(x => [x.servico + x.texto, x])).values()];
     return `<div class="aviso">${ic('alerta')}<div class="corpo"><b>${m.situacao === 'a_aprovar' ? `O ${esc(un)} tem modificação esperando aprovação` : `O ${esc(un)} é modificado: não confira pela planta padrão`}</b>
-      ${s.length ? `<ul>${s.map(x => `<li><b>${esc(x.servico)}:</b> ${esc(x.texto)}</li>`).join('')}</ul>` : ''}<p><a href="${Casca.link('apartamento.html' + q(obra) + '&ap=' + encodeURIComponent(un))}" target="_blank" rel="noopener">Ver o que muda no ${esc(un)}</a></p></div></div>`;
+      ${s.length ? `<ul>${s.map(x => `<li>${x.servico ? `<b>${esc(x.servico)}:</b> ` : ''}${esc(x.texto)}</li>`).join('')}</ul>` : ''}<p><a href="${Casca.link('apartamento.html' + q(obra) + '&ap=' + encodeURIComponent(un))}" target="_blank" rel="noopener">Ver o que muda no ${esc(un)}</a></p></div></div>`;
   }
   const linhaItem = (nome, st, detalhe) => `<li><span class="sit" style="color:${COR[st]}">${SIT[st]}</span><b>${nome}</b>${detalhe ? `<p>${detalhe}</p>` : ''}</li>`;
 
@@ -80,16 +80,16 @@ window.CONF_NOVA = function (M) {
       const C = M.C, I = M.itens();
       Casca.topo({ titulo: C.modelo.nome, selo: C.unidade, sub: [onde(C), quando(C.inicio)].filter(Boolean).join(', '), voltar: { texto: 'Conferências', onclick: M.recarregarInicio } });
       return `<div class="placar">${[['ok', 'conforme', 'conformes'], ['nc', 'não conforme', 'não conformes'], ['na', 'não se aplica', 'não se aplica'], ['vz', 'sem resposta', 'sem resposta']].filter(x => c[x[0]] || x[0] < 'nd' && x[0] !== 'na').map(x => `<span style="color:${COR[x[0]]}"><b>${c[x[0]]}</b>${c[x[0]] === 1 ? x[1] : x[2]}</span>`).join('')}</div>${M.barraProg()}
-        ${I.some(it => (M.resp(it) || {}).pendErro) ? `<div class="aviso pare-f" style="margin-top:16px">${ic('alerta')}<span class="corpo">${I.some(it => (M.resp(it) || {}).pendErro && !M.resp(it).pend) ? 'Há pendência que não foi registrada.' : 'Falta enviar foto de pendência.'}</span><button class="bt" type="button" id="rePend">Tentar de novo</button></div>` : ''}
+        ${I.some(it => (M.resp(it) || {}).naFila) ? `<div class="aviso pare-f" style="margin-top:16px">${ic('alerta')}<span class="corpo">Há pendência guardada neste celular. Ela vai sozinha quando o sinal voltar, na próxima vez que o site for aberto.</span><button class="bt" type="button" id="rePend">Enviar agora</button></div>` : ''}
         <ul class="lista itens" style="margin-top:14px">${I.map(it => { const x = M.resp(it) || {}, st = x.st || 'vz';
           return linhaItem((it.id.includes('.') ? esc(it.id) + ' ' : '') + esc(it.txt), st, st === 'ok' ? [x.valor != null ? M.num(x.valor) + ' ' + esc(it.unidade) : '', x.lote ? 'marcado no “resto tudo ok”' : x.semMedida ? 'dentro da tolerância' : ''].filter(Boolean).join(', ')
-            : st === 'nc' ? esc(x.desc || '') + (x.pnum ? `. <a href="${Casca.link('pendencias.html' + q(obra))}">Pendência ${x.pnum}</a>` : x.pend ? (x.pendErro ? '. <b style="color:var(--pare)">Pendência aberta, falta a foto</b>' : '. Pendência aberta') : x.pendErro ? '. <b style="color:var(--pare)">Pendência não registrada</b>' : '. Só anotado') : ''); }).join('')}</ul>
+            : st === 'nc' ? esc(x.desc || '') + (x.pnum ? `. <a href="${Casca.link('pendencias.html' + q(obra))}">Pendência ${x.pnum}</a>` : x.naFila ? '. <b style="color:var(--pare)">Pendência ainda não enviada' + (x.pendErro ? ': ' + esc(x.pendErro) : '') + '</b>' : x.pend ? '. Pendência aberta' : '. Só anotado') : ''); }).join('')}</ul>
         <div class="comeca" style="max-width:560px"><button class="bt principal" type="button" id="nova">Nova conferência</button>${I.some(it => !M.respondido(it)) && M.edita() ? '<button class="bt" type="button" id="cont">Responder os que faltam</button>' : ''}</div>`;
     },
 
     guardada(h) {
       Casca.folha({ titulo: h.modelo_nome, larga: true, html: `<p>${h.unidade ? Casca.selo(h.unidade) + ' ' : ''}${esc(onde(h))}<br><span class="fraco">${quando(h.inicio)}, ${esc(M.nomeDe(h.por))}, ${h.modo === 'voz' ? 'por voz' : 'na tela'}</span></p>
-        <ul class="lista itens">${(h.itens || []).map(x => { const st = x.st || 'vz'; return linhaItem(esc(x.txt), st, st === 'ok' ? [x.valor != null ? M.num(x.valor) + ' ' + esc(x.unidade || '') : '', x.lote ? 'marcado no “resto tudo ok”' : ''].filter(Boolean).join(', ') : st === 'nc' ? esc(x.desc || '') + (x.pnum ? '. Pendência ' + x.pnum : '. Só anotado') : ''); }).join('')}</ul>` });
+        <ul class="lista itens">${(h.itens || []).map(x => { const st = x.st || 'vz'; return linhaItem(esc(x.txt), st, st === 'ok' ? [x.valor != null ? M.num(x.valor) + ' ' + esc(x.unidade || '') : '', x.lote ? 'marcado no “resto tudo ok”' : ''].filter(Boolean).join(', ') : st === 'nc' ? esc(x.desc || '') + (x.pnum ? '. Pendência ' + x.pnum : x.pend ? '. Pendência aberta' : '. Só anotado') : ''); }).join('')}</ul>` });
     }
   };
 };
