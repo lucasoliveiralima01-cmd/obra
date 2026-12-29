@@ -1456,6 +1456,722 @@ $p39$;
 end $passo$;
 
 -- =====================================================================
+-- Passo 40: correções da varredura. Pendência de segurança é da Segurança; modificação alterada avisa de novo; frente liberada
+-- olha pendência e modificação em aprovação; saldo não fica negativo; quem perde o acesso para de receber avisos.
+-- =====================================================================
+do $passo$ begin
+  if (select versao from public.banco_versao) >= 40 then return; end if;
+  execute $p40$
+-- ---------------------------------------------------------------------
+-- 1. Pendências de segurança
+-- ---------------------------------------------------------------------
+create or replace function public.pend_ao_criar() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare pf text := public.perfil_atual();
+begin
+  perform pg_advisory_xact_lock(hashtext('pend:' || new.obra));
+  select coalesce(max(numero), 0) + 1 into new.numero from public.pendencias where obra = new.obra;
+  new.criado_por := lower(auth.jwt() ->> 'email');
+  new.atualizado_por := new.criado_por;
+  if pf = 'seguranca' then new.seguranca := true; end if;
+  -- a de segurança só nasce aberta pela Segurança ou pelo administrador
+  new.status := case when pf = 'campo' or new.status = 'avaliacao' or (new.seguranca and pf not in ('admin', 'seguranca')) then 'avaliacao' else 'aberta' end;
+  if new.criado_em is null or new.criado_em > now() then new.criado_em := now(); end if;
+  new.atualizado_em := now();
+  return new;
+end $$;
+
+create or replace function public.pend_ao_alterar() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare pf text := public.perfil_atual(); eu text := lower(auth.jwt() ->> 'email');
+begin
+  if new.status is distinct from old.status and coalesce(current_setting('app.mudanca_status', true), '') <> '1' then
+    raise exception 'Use os botões de status do painel para mudar o status.';
+  end if;
+  if new.excluida_em is distinct from old.excluida_em and pf is not null and not public.pend_decide(old.obra, old.seguranca) then
+    raise exception 'Você não pode excluir esta pendência.' using errcode = '42501';
+  end if;
+  if new.seguranca is distinct from old.seguranca and pf not in ('admin', 'seguranca') then
+    if old.seguranca then raise exception 'Só a Segurança do Trabalho tira a marca de segurança.' using errcode = '42501'; end if;
+    if old.status = 'fechada' then raise exception 'Reabra a pendência antes de marcar como de segurança.'; end if;
+    -- virou de segurança: quem avalia passa a ser a Segurança (o evento gera o aviso)
+    if old.status <> 'avaliacao' then
+      new.status := 'avaliacao';
+      insert into public.pendencia_eventos (pendencia, por, acao, de, para, comentario)
+      values (old.id, eu, 'status', old.status, 'avaliacao', 'Marcada como de segurança');
+    end if;
+  end if;
+  new.numero := old.numero; new.obra := old.obra;
+  new.criado_por := old.criado_por; new.criado_em := old.criado_em;
+  new.atualizado_em := now(); new.atualizado_por := eu;
+  return new;
+end $$;
+
+-- a Segurança entrega a pendência para a Engenharia. O comentário avisa quem passa a decidir
+create or replace function public.pendencia_tirar_seguranca(p_id uuid, p_motivo text) returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.pendencias;
+begin
+  select * into p from public.pendencias where id = p_id and excluida_em is null for update;
+  if not found then raise exception 'Pendência não encontrada.'; end if;
+  if not public.pend_decide(p.obra, true) then raise exception 'Só a Segurança do Trabalho tira a marca de segurança.' using errcode = '42501'; end if;
+  if coalesce(trim(p_motivo), '') = '' then raise exception 'Escreva o motivo.'; end if;
+  if not p.seguranca then return; end if;
+  update public.pendencias set seguranca = false where id = p_id;
+  insert into public.pendencia_eventos (pendencia, por, acao, para, comentario)
+  values (p_id, lower(auth.jwt() ->> 'email'), 'comentario', p.status, 'Deixou de ser de segurança: ' || left(trim(p_motivo), 1900));
+end $$;
+revoke all on function public.pendencia_tirar_seguranca(uuid, text) from public, anon;
+grant execute on function public.pendencia_tirar_seguranca(uuid, text) to authenticated;
+
+create or replace function public.pendencia_excluir(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.pendencias;
+begin
+  select * into p from public.pendencias where id = p_id;
+  if not found then return; end if;
+  if not public.pend_decide(p.obra, p.seguranca) then
+    raise exception '%', case when p.seguranca then 'Só a Segurança do Trabalho exclui esta pendência.' else 'Você não pode excluir esta pendência.' end using errcode = '42501';
+  end if;
+  update public.pendencias set excluida_em = now(), excluida_por = lower(auth.jwt() ->> 'email') where id = p_id;
+  insert into public.pendencia_eventos (pendencia, por, acao, comentario) values (p_id, lower(auth.jwt() ->> 'email'), 'excluida', 'enviada para a lixeira');
+end $$;
+-- apagar de vez: só a limpeza dos 30 dias (função "usuarios", com a chave do servidor)
+drop policy if exists "apaga pendencias" on public.pendencias;
+
+-- fotos e histórico: compara pelo número (usa o índice; comparando como texto, lia a tabela inteira para cada foto) e não mostra as da lixeira
+create or replace function public.pend_visivel_id(p_id text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.pendencias p
+                 where p.id = case when p_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then p_id::uuid end
+                   and p.excluida_em is null
+                   and public.pend_ve(p.obra, p.seguranca, p.disciplina, p.status, p.criado_por))
+$$;
+
+-- reinspeção com código: o envio repetido (resposta perdida) não registra duas vezes
+alter table public.pendencia_eventos add column if not exists codigo uuid;
+create unique index if not exists pendencia_eventos_codigo on public.pendencia_eventos (codigo) where codigo is not null;
+drop function if exists public.pendencia_reinspecionar(uuid, text, text, date);
+create or replace function public.pendencia_reinspecionar(p_id uuid, p_resultado text, p_comentario text default null, p_prazo date default null, p_codigo uuid default null)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.pendencias; eu text := lower(auth.jwt() ->> 'email'); novo text;
+begin
+  select * into p from public.pendencias where id = p_id and excluida_em is null for update;
+  if not found then raise exception 'Pendência não encontrada.'; end if;
+  if not public.pend_decide(p.obra, p.seguranca) then
+    raise exception '%', case when p.seguranca then 'Quem reinspeciona esta pendência é a Segurança do Trabalho.' else 'Quem reinspeciona é a Engenharia.' end using errcode = '42501';
+  end if;
+  if exists (select 1 from public.pendencia_eventos where codigo = p_codigo and pendencia = p_id) then return; end if;
+  if p.status not in ('aberta', 'em_correcao', 'corrigida') then raise exception 'Só dá para reinspecionar pendência em aberto, em correção ou corrigida.'; end if;
+  if p_resultado not in ('continua', 'resolvida', 'sem_correcao') then raise exception 'Resultado inválido.'; end if;
+  if p_resultado = 'sem_correcao' and coalesce(trim(p_comentario), '') = '' then raise exception 'Escreva a justificativa da aceitação.'; end if;
+  novo := case when p_resultado in ('resolvida', 'sem_correcao') then 'fechada' when p.status = 'corrigida' then 'aberta' else p.status end;
+  insert into public.pendencia_eventos (pendencia, por, acao, de, para, comentario, codigo)
+  values (p_id, eu, 'reinspecao', p.status, p_resultado, nullif(trim(coalesce(p_comentario, '')), ''), p_codigo);
+  if novo <> p.status then
+    perform set_config('app.mudanca_status', '1', true);
+    update public.pendencias set status = novo, sem_correcao = (p_resultado = 'sem_correcao') where id = p_id;
+    perform set_config('app.mudanca_status', '', true);
+    insert into public.pendencia_eventos (pendencia, por, acao, de, para, comentario)
+    values (p_id, eu, 'status', p.status, case when p_resultado = 'sem_correcao' then 'sem_correcao' else novo end,
+            case when p_resultado = 'sem_correcao' then 'Fechada sem correção na reinspeção' when novo = 'fechada' then 'Resolvida na reinspeção' else 'Continua pendente na reinspeção' end);
+  end if;
+  if p_resultado = 'continua' and p_prazo is not null and p_prazo is distinct from p.prazo then
+    perform set_config('app.renomeando', '1', true);
+    update public.pendencias set prazo = p_prazo where id = p_id;
+    perform set_config('app.renomeando', '', true);
+  end if;
+end $$;
+grant execute on function public.pendencia_reinspecionar(uuid, text, text, date, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 2. Modificações: mudou, avisa de novo
+-- ---------------------------------------------------------------------
+alter table public.personalizacoes add column if not exists versao int not null default 1;
+-- o que mudou em cada versão e as ciências que caíram: [{em, por, versao, acao, servicos, ciencias}]
+alter table public.personalizacoes add column if not exists historico jsonb not null default '[]';
+-- uma ciência por pessoa (era uma por serviço: a de um tirava o aviso dos outros). Para liberar, basta uma
+alter table public.pers_ciencias drop constraint if exists pers_ciencias_personalizacao_servico_key;
+create unique index if not exists pers_ciencias_pessoa on public.pers_ciencias (personalizacao, servico, por);
+
+-- serviços em que mudou o que a equipe tem de fazer (saiu = a equipe não tem mais nada ali)
+create or replace function public.pers_mudou(a public.personalizacoes, b public.personalizacoes)
+returns table (servico text, oficio text, instrucao text, antes text, saiu boolean)
+language sql stable set search_path = public as $$
+  with l as (  -- mudou de lugar: vale para todos os serviços (a ordem dos cômodos não conta)
+    select a.pavimento is distinct from b.pavimento or a.unidade is distinct from b.unidade
+      or array(select distinct trim(x) from unnest(string_to_array(a.comodo, ',')) x order by 1) is distinct from array(select distinct trim(x) from unnest(string_to_array(b.comodo, ',')) x order by 1) as lugar),
+  o as (select i ->> 'servico' sv, i ->> 'oficio' ofi, coalesce(nullif(trim(i ->> 'instrucao'), ''), concat_ws(E'\n', trim(a.titulo), nullif(trim(a.descricao), ''))) txt from jsonb_array_elements(a.itens) i),
+  n as (select i ->> 'servico' sv, i ->> 'oficio' ofi, coalesce(nullif(trim(i ->> 'instrucao'), ''), concat_ws(E'\n', trim(b.titulo), nullif(trim(b.descricao), ''))) txt from jsonb_array_elements(b.itens) i)
+  select n.sv, n.ofi, n.txt, o.txt, false from n cross join l left join o on o.sv = n.sv
+   where l.lugar or o.sv is null or o.ofi is distinct from n.ofi or regexp_replace(o.txt, '\s+', ' ', 'g') <> regexp_replace(n.txt, '\s+', ' ', 'g')
+  union all
+  select o.sv, o.ofi, null, o.txt, true from o where not exists (select 1 from n where n.sv = o.sv and n.ofi is not distinct from o.ofi)
+$$;
+revoke all on function public.pers_mudou(public.personalizacoes, public.personalizacoes) from public, anon, authenticated;
+
+create or replace function public.pers_ao_gravar() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare mud jsonb := '[]'; cs jsonb := '[]'; ac text;
+begin
+  if tg_op = 'INSERT' then
+    perform pg_advisory_xact_lock(hashtext('pers:' || new.obra));
+    select coalesce(max(numero), 0) + 1 into new.numero from public.personalizacoes where obra = new.obra;
+    new.criado_por := lower(coalesce(auth.jwt() ->> 'email', new.criado_por)); new.criado_em := now();
+    new.versao := 1; new.historico := '[]';
+  else
+    new.numero := old.numero; new.obra := old.obra; new.criado_por := old.criado_por; new.criado_em := old.criado_em;
+    new.versao := old.versao; new.historico := old.historico;
+    -- trocar o nome de um serviço ou ofício nas Listas não muda o que fazer
+    if coalesce(current_setting('app.renomeando', true), '') <> '1' then
+      if old.status <> 'solicitada' then select coalesce(jsonb_agg(to_jsonb(m)), '[]') into mud from public.pers_mudou(old, new) m; end if;
+      ac := case when new.status = 'cancelada' and old.status <> 'cancelada' then 'cancelada' when old.status = 'cancelada' and new.status <> 'cancelada' then 'reativada'
+                 when mud = '[]' then null when coalesce(current_setting('app.unificando', true), '') = '1' then 'unificada' else 'alterada' end;
+      if mud <> '[]' then new.versao := old.versao + 1; end if;
+      if ac is not null then
+        if ac <> 'unificada' then   -- ao unificar, quem decide a ciência é pers_unificar
+          with d as (delete from public.pers_ciencias c where c.personalizacao = old.id and (ac in ('cancelada', 'reativada') or c.servico in (select x ->> 'servico' from jsonb_array_elements(mud) x))
+                     returning c.servico, c.por, c.em, c.obs)
+          select coalesce(jsonb_agg(to_jsonb(d)), '[]') into cs from d;
+        end if;
+        new.historico := old.historico || jsonb_build_object('em', now(), 'por', lower(auth.jwt() ->> 'email'), 'versao', new.versao, 'acao', ac, 'servicos', mud, 'ciencias', cs);
+      end if;
+    end if;
+  end if;
+  new.atualizado_por := lower(coalesce(auth.jwt() ->> 'email', new.atualizado_por)); new.atualizado_em := now();
+  return new;
+end $$;
+
+create or replace function public.push_pers() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare h jsonb;
+begin
+  if new.status = 'aprovada' and (tg_op = 'INSERT' or old.status is distinct from 'aprovada') then
+    perform public.push_chamar(jsonb_build_object('tipo', 'personalizacao', 'p', to_jsonb(new) - 'historico'));
+  elsif tg_op = 'UPDATE' and new.historico is distinct from old.historico and new.status <> 'solicitada' and old.status <> 'solicitada' then
+    h := new.historico -> -1;
+    if h ->> 'acao' in ('alterada', 'cancelada') then
+      perform public.push_chamar(jsonb_build_object('tipo', case h ->> 'acao' when 'cancelada' then 'pers_cancelada' else 'personalizacao' end,
+        'p', to_jsonb(new) - 'historico', 'mudou', h -> 'servicos', 'leitores', (select coalesce(jsonb_agg(distinct c ->> 'por'), '[]') from jsonb_array_elements(h -> 'ciencias') c)));
+    end if;
+  end if;
+  return null;
+end $$;
+
+create or replace function public.pers_ciente(p_id uuid, p_servico text, p_obs text default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.personalizacoes; m public.membros; ok boolean;
+begin
+  select * into p from public.personalizacoes where id = p_id for share;   -- a ciência não entra no meio de uma alteração
+  if not found then raise exception 'Personalização não encontrada.'; end if;
+  if p.status <> 'aprovada' then raise exception 'Só dá para confirmar ciência de personalização aprovada.'; end if;
+  if not exists (select 1 from jsonb_array_elements(p.itens) i where i ->> 'servico' = p_servico) then raise exception 'Este serviço não está na personalização.'; end if;
+  select * into m from public.membros where lower(email) = lower(auth.jwt() ->> 'email');
+  ok := public.pers_edita(p.obra) or (public.obra_ok(p.obra) and m.perfil in ('campo', 'seguranca')
+        and exists (select 1 from jsonb_array_elements(p.itens) i where i ->> 'servico' = p_servico and i ->> 'oficio' = any(m.disciplinas)));
+  if not ok then raise exception 'Você não é da equipe deste serviço.' using errcode = '42501'; end if;
+  insert into public.pers_ciencias (personalizacao, servico, por, obs)
+  values (p_id, p_servico, lower(auth.jwt() ->> 'email'), nullif(trim(coalesce(p_obs, '')), ''))
+  on conflict (personalizacao, servico, por) do nothing;
+end $$;
+
+-- unificar: igual ao passo 32, com as ciências de todas as pessoas e sem derrubar as que valem
+create or replace function public.pers_unificar(p_manter uuid, p_juntar uuid[], p_dados jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.personalizacoes; ids uuid[]; sv text; falta boolean;
+begin
+  select * into p from public.personalizacoes where id = p_manter for update;
+  if not found then raise exception 'Modificação não encontrada.'; end if;
+  if not public.pers_edita(p.obra) then raise exception 'Só a Engenharia unifica modificações.' using errcode = '42501'; end if;
+  p_juntar := array(select distinct x from unnest(coalesce(p_juntar, '{}')) x where x <> p_manter);
+  if cardinality(p_juntar) = 0 then raise exception 'Escolha ao menos uma modificação para juntar.'; end if;
+  if (select count(*) from public.personalizacoes where id = any(p_juntar) and obra = p.obra and pavimento = p.pavimento
+        and unidade = p.unidade and status = p.status) <> cardinality(p_juntar) then
+    raise exception 'Só dá para unificar modificações do mesmo apartamento e na mesma situação.'; end if;
+  if jsonb_typeof(p_dados -> 'itens') <> 'array' or jsonb_array_length(p_dados -> 'itens') = 0 then raise exception 'A modificação precisa de ao menos um serviço.'; end if;
+  if nullif(trim(coalesce(p_dados ->> 'titulo', '')), '') is null then raise exception 'Falta o título.'; end if;
+  ids := p_manter || p_juntar;
+
+  -- ciências: por serviço da modificação unificada
+  for sv in select distinct i ->> 'servico' from jsonb_array_elements(p_dados -> 'itens') i loop
+    select exists (select 1 from public.personalizacoes x where x.id = any(ids)
+        and exists (select 1 from jsonb_array_elements(x.itens) i where i ->> 'servico' = sv)
+        and not exists (select 1 from public.pers_ciencias k where k.personalizacao = x.id and k.servico = sv)) into falta;
+    if falta then
+      delete from public.pers_ciencias where personalizacao = p_manter and servico = sv;
+    else
+      insert into public.pers_ciencias (personalizacao, servico, por, em, obs)
+        select distinct on (c.por) p_manter, sv, c.por, c.em, c.obs from public.pers_ciencias c where c.personalizacao = any(p_juntar) and c.servico = sv order by c.por, c.em desc
+        on conflict (personalizacao, servico, por) do nothing;
+    end if;
+  end loop;
+  delete from public.pers_ciencias where personalizacao = p_manter
+    and servico not in (select i ->> 'servico' from jsonb_array_elements(p_dados -> 'itens') i);
+
+  perform set_config('app.unificando', '1', true);
+  update public.personalizacoes set
+    comodo = nullif(trim(coalesce(p_dados ->> 'comodo', '')), ''),
+    titulo = trim(p_dados ->> 'titulo'),
+    descricao = nullif(trim(coalesce(p_dados ->> 'descricao', '')), ''),
+    solicitante = nullif(trim(coalesce(p_dados ->> 'solicitante', '')), ''),
+    itens = p_dados -> 'itens',
+    arquivos = coalesce(p_dados -> 'arquivos', '[]')
+  where id = p_manter;
+  perform set_config('app.unificando', '', true);
+  delete from public.personalizacoes where id = any(p_juntar);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 3. Frentes: o que impede e quem fica de fora
+-- ---------------------------------------------------------------------
+-- apartamentos que ficaram de fora na liberação: [{unidade, motivo: ciencia|aprovacao, id, numero, titulo}]
+alter table public.frentes add column if not exists fora jsonb not null default '[]';
+
+create or replace function public.frente_impedimentos(p_obra text, p_servico text default null, p_pavimento text default null)
+returns table (servico text, pavimento text, tipo text, id uuid, numero int, unidade text, titulo text, status text, seguranca boolean, desde timestamptz)
+language sql stable security definer set search_path = public as $$
+  select * from (
+    -- pendência não fechada que trava o serviço. O pavimento é o dela, ou o do local escrito, se citar outro pavimento ou apartamento da obra
+    select distinct b ->> 'servico' as servico, coalesce(o.pav, p.pavimento) as pavimento, 'pendencia' as tipo, p.id, p.numero, coalesce(o.un, p.unidade) as unidade, p.tipo as titulo, p.status, p.seguranca, p.atualizado_em as desde
+    from public.pendencias p cross join lateral jsonb_array_elements(p.bloqueios) b
+    left join lateral (
+      select x ->> 'nome' pav, u.un from public.pend_config c cross join lateral jsonb_array_elements(c.pavimentos) x
+        left join lateral (select v un from jsonb_array_elements_text(coalesce(x -> 'unidades', '[]')) v where v = any(regexp_split_to_array(b ->> 'local', '\W+')) limit 1) u on true
+      where c.obra = p.obra and (u.un is not null or lower(trim(b ->> 'local')) = lower(x ->> 'nome')) limit 1) o on true
+    where p.obra = p_obra and p.excluida_em is null and p.status <> 'fechada' and coalesce(b ->> 'servico', '') <> ''
+      and public.pend_ve(p.obra, p.seguranca, p.disciplina, p.status, p.criado_por)
+    union all
+    select distinct i ->> 'servico', p.pavimento, case p.status when 'aprovada' then 'ciencia' else 'aprovacao' end, p.id, p.numero, p.unidade, p.titulo, p.status, false, p.atualizado_em
+    from public.personalizacoes p cross join lateral jsonb_array_elements(p.itens) i
+    where p.obra = p_obra and coalesce(i ->> 'servico', '') <> ''
+      and (p.status = 'solicitada' or (p.status = 'aprovada' and not exists (select 1 from public.pers_ciencias c where c.personalizacao = p.id and c.servico = i ->> 'servico')))
+  ) t
+  where public.obra_ok(p_obra) and (p_servico is null or t.servico = p_servico) and (p_pavimento is null or t.pavimento = p_pavimento)
+  order by t.servico, t.pavimento, t.tipo, t.unidade, t.numero
+$$;
+revoke all on function public.frente_impedimentos(text, text, text) from public, anon;
+grant execute on function public.frente_impedimentos(text, text, text) to authenticated;
+
+-- pendência que trava: pede justificativa. Modificação sem ciência ou em aprovação: só aquele apartamento fica de fora
+create or replace function public.frente_liberar(p_obra text, p_servico text, p_pavimento text, p_justificativa text default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare lista text; de_fora jsonb;
+begin
+  if not public.pers_edita(p_obra) then raise exception 'Só a Engenharia libera frentes.' using errcode = '42501'; end if;
+  select string_agg('#' || i.numero || coalesce(' (apto ' || i.unidade || ')', ''), ', ') filter (where i.tipo = 'pendencia'),
+         coalesce(jsonb_agg(jsonb_build_object('unidade', i.unidade, 'motivo', i.tipo, 'id', i.id, 'numero', i.numero, 'titulo', i.titulo)) filter (where i.tipo <> 'pendencia'), '[]')
+    into lista, de_fora from public.frente_impedimentos(p_obra, p_servico, p_pavimento) i;
+  if lista is not null and coalesce(trim(p_justificativa), '') = '' then
+    raise exception 'Falta a justificativa: há pendência que trava este serviço: %. Se a tela não mostrar onde escrever, recarregue a página.', lista;
+  end if;
+  insert into public.frentes (obra, servico, pavimento, liberada_em, liberada_por, justificativa, fora)
+  values (p_obra, p_servico, p_pavimento, now(), lower(auth.jwt() ->> 'email'), nullif(trim(coalesce(p_justificativa, '')), ''), de_fora)
+  on conflict (obra, servico, pavimento) do update set liberada_em = now(), liberada_por = excluded.liberada_por,
+    justificativa = excluded.justificativa, fora = excluded.fora, atualizado_em = now();
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 4. Almoxarifado: saldo certo também ao desfazer, devolver e contar
+-- ---------------------------------------------------------------------
+alter table public.alm_movs add column if not exists contado numeric check (contado >= 0);   -- contagem: quanto tinha na prateleira
+
+-- o que está fora do almoxarifado: entregue menos devolvido
+create or replace function public.alm_fora(p_material uuid, p_exceto uuid) returns numeric
+language sql stable security definer set search_path = public as $$
+  select coalesce(sum(case tipo when 'saida' then qtd when 'devolucao' then -qtd else 0 end), 0) from public.alm_movs where material = p_material and id <> p_exceto
+$$;
+create or replace function public.num_txt(n numeric) returns text
+language sql immutable as $$ select replace(trim_scale(round(n, 3))::text, '.', ',') $$;
+
+create or replace function public.alm_mov_ao_gravar() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare s numeric; d numeric; x numeric; un text; nm text; f record; p record; dup public.alm_movs;
+begin
+  perform 1 from public.alm_materiais where id = new.material for update;
+  -- a mesma gravação mandada de novo (a resposta se perdeu): não grava duas vezes
+  if tg_op = 'INSERT' then
+    select * into dup from public.alm_movs where id = new.id;
+    if found then
+      if dup.material = new.material and dup.tipo = new.tipo and (dup.qtd = new.qtd or dup.contado = new.contado) then return null; end if;
+      raise exception 'Este registro já tinha sido salvo com outra quantidade. Confira o histórico antes de tentar de novo.';
+    end if;
+  elsif new.material <> old.material then raise exception 'Não dá para trocar o material de um movimento. Desfaça e registre de novo.';
+  end if;
+  select obra, unidade, nome into new.obra, un, nm from public.alm_materiais where id = new.material;
+  if tg_op = 'INSERT' then
+    new.por := lower(coalesce(auth.jwt() ->> 'email', new.por)); new.em := now();
+    s := public.alm_saldo(new.material);
+    if new.tipo = 'ajuste' and new.contado is not null then
+      new.qtd := new.contado - s;
+      if new.qtd = 0 then return null; end if;   -- a contagem bateu
+    end if;
+  else
+    new.por := old.por; new.em := old.em;
+    s := public.alm_saldo(new.material) - case when old.tipo in ('entrada', 'devolucao', 'ajuste') then old.qtd else -old.qtd end;
+  end if;
+  if new.tipo = 'ajuste' then
+    if new.qtd = 0 then raise exception 'O ajuste não muda nada (diferença zero).'; end if;
+  elsif new.qtd is null or new.qtd <= 0 then raise exception 'Informe a quantidade.'; end if;
+  if tg_op = 'INSERT' or new.tipo <> old.tipo or new.qtd <> old.qtd then
+    d := case when new.tipo in ('entrada', 'devolucao', 'ajuste') then new.qtd else -new.qtd end;
+    if s + d < 0 then raise exception 'Saldo insuficiente: há só % % de %.', public.num_txt(s), un, nm; end if;
+    x := public.alm_fora(new.material, new.id);
+    if x + (case new.tipo when 'saida' then new.qtd when 'devolucao' then -new.qtd else 0 end) < 0 and (new.tipo = 'devolucao' or tg_op = 'UPDATE') then
+      raise exception 'Só saíram % % de % (já descontadas as devoluções). Para acrescentar ao estoque, use o recebimento ou a contagem.', public.num_txt(greatest(x, 0)), un, nm;
+    end if;
+  end if;
+  if new.tipo = 'saida' and new.funcionario is null and new.pessoa is null and coalesce(trim(new.pessoa_nome), '') = '' then
+    raise exception 'Diga para quem é a entrega.';
+  end if;
+  if new.funcionario is not null then
+    select nome, equipe into f from public.pend_funcionarios where id = new.funcionario;
+    new.pessoa_nome := coalesce(nullif(trim(coalesce(new.pessoa_nome, '')), ''), f.nome);
+  elsif new.pessoa is not null then
+    select nome, empresa into p from public.alm_pessoas where id = new.pessoa;
+    new.pessoa_nome := coalesce(nullif(trim(coalesce(new.pessoa_nome, '')), ''), p.nome);
+    new.empresa := coalesce(nullif(trim(coalesce(new.empresa, '')), ''), p.empresa);
+  end if;
+  return new;
+end $$;
+
+create or replace function public.alm_mov_ao_apagar() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare s numeric; un text;
+begin
+  -- material ou obra sendo apagados: os movimentos vão junto
+  select m.unidade into un from public.alm_materiais m where m.id = old.material and exists (select 1 from public.obras where id = m.obra) for update;
+  if not found then return old; end if;
+  if old.tipo in ('entrada', 'devolucao') or (old.tipo = 'ajuste' and old.qtd > 0) then
+    s := public.alm_saldo(old.material) - old.qtd;
+    if s < 0 then raise exception 'Não dá para desfazer: já saiu material deste recebimento. O saldo ficaria em % %.', public.num_txt(s), un; end if;
+  elsif old.tipo = 'saida' and public.alm_fora(old.material, old.id) < 0 then
+    raise exception 'Não dá para desfazer: parte deste material já foi devolvida. Desfaça a devolução antes.';
+  end if;
+  return old;
+end $$;
+drop trigger if exists alm_mov_ao_apagar on public.alm_movs;
+create trigger alm_mov_ao_apagar before delete on public.alm_movs for each row execute function public.alm_mov_ao_apagar();
+
+-- ---------------------------------------------------------------------
+-- 5. Cerâmicas: o mesmo, e o que passa do previsto fica marcado
+-- ---------------------------------------------------------------------
+alter table public.cer_movs add column if not exists motivo text;    -- por que passou do previsto
+alter table public.cer_movs add column if not exists excesso int;    -- peças acima do previsto em caixa fechada
+alter table public.cer_movs add column if not exists situacao text;  -- aviso (a Engenharia deve ver) | liberada (pela Engenharia) | conferida
+alter table public.cer_movs drop constraint if exists cer_movs_situacao;
+alter table public.cer_movs add constraint cer_movs_situacao check (situacao is null or situacao in ('aviso', 'liberada', 'conferida'));
+
+create or replace function public.cer_qtd_txt(p_pecas int, p_cx int) returns text
+language sql immutable as $$ select p_pecas / p_cx || ' caixa(s)' || case when p_pecas % p_cx > 0 then ' e ' || (p_pecas % p_cx) || ' peça(s)' else '' end $$;
+
+-- entregue menos devolvido de um pallet (de um local, se ele for dito)
+create or replace function public.cer_fora(p_pallet uuid, p_exceto uuid, p_pavimento text default null, p_unidade text default null, p_ambiente text default null) returns int
+language sql stable security definer set search_path = public as $$
+  select coalesce(sum(case tipo when 'entrega' then pecas when 'devolucao' then -pecas else 0 end), 0)::int from public.cer_movs
+  where pallet = p_pallet and id <> p_exceto and (p_pavimento is null or pavimento = p_pavimento) and (p_unidade is null or unidade = p_unidade) and (p_ambiente is null or ambiente = p_ambiente)
+$$;
+
+-- peças previstas para um local: a mesma conta da tela (ceramicas.html, totalEst). Sem estimativa: nulo
+create or replace function public.cer_previsto(p_obra text, p_unidade text, p_ambiente text, p_produto uuid) returns int
+language plpgsql stable security definer set search_path = public as $$
+declare e public.cer_estimativas; a numeric; b numeric; tot numeric;
+begin
+  with l as (select * from public.cer_estimativas x where x.obra = p_obra
+              and case when coalesce(p_unidade, '') <> '' then x.local = 'apto' and x.final = substring(trim(p_unidade) from '(\d{2})$') else x.local = 'pavimento' end)
+  select l.* into e from l where l.ambiente = p_ambiente and (l.produto = p_produto or not exists (select 1 from l y where y.produto = p_produto)) order by l.ordem limit 1;
+  if not found then return null; end if;
+  select larg_cm, comp_cm into a, b from public.cer_produtos where id = e.produto;
+  a := coalesce(nullif(a, 0), 60); b := coalesce(nullif(b, 0), 60);
+  select sum(case when nullif(p ->> 'pecas', '') is not null then (p ->> 'pecas')::numeric
+      when p ->> 'tipo' = 'linear' then ceil((p ->> 'medida')::numeric / (greatest(1, floor(least(a, b) / coalesce(nullif((p ->> 'altura_cm')::numeric, 0), 10))) * greatest(a, b) / 100) - 1e-9)
+      else ceil((p ->> 'medida')::numeric / (a * b / 10000) - 1e-9) end) into tot from jsonb_array_elements(e.partes) p;
+  return ceil(tot * (1 + e.perda / 100) - 1e-9);
+exception when invalid_text_representation then return null;   -- estimativa com texto no lugar do número: não segura a entrega
+end $$;
+
+create or replace function public.cer_mov_ao_gravar() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare s int; pc int; x int; prod uuid; est int; ja int; outra record; v_em timestamptz; v_por text; dup public.cer_movs;
+  eng boolean := coalesce(public.perfil_atual() in ('admin', 'engenharia'), false); mudou boolean := true;
+begin
+  perform 1 from public.cer_pallets where id = new.pallet for update;
+  select pl.obra, pl.produto, pr.pecas_cx into new.obra, prod, pc from public.cer_pallets pl join public.cer_produtos pr on pr.id = pl.produto where pl.id = new.pallet;
+  -- uma gravação por vez na obra: dois pallets ao mesmo tempo não misturam partida nem passam do previsto
+  perform pg_advisory_xact_lock(hashtext('cer:' || new.obra));
+  if tg_op = 'INSERT' then   -- a mesma gravação mandada de novo (a resposta se perdeu): não grava duas vezes
+    select * into dup from public.cer_movs where id = new.id;
+    if found then
+      if (dup.pallet, dup.tipo, dup.pecas) = (new.pallet, new.tipo, new.pecas) and (dup.pavimento, dup.unidade, dup.ambiente) is not distinct from (new.pavimento, new.unidade, new.ambiente) then return null; end if;
+      raise exception 'Este registro já tinha sido salvo com outra quantidade. Confira o histórico antes de tentar de novo.';
+    end if;
+  else
+    if new.pallet <> old.pallet then raise exception 'Não dá para trocar o pallet de um movimento. Desfaça e registre de novo.'; end if;
+    mudou := (new.tipo, new.pecas, new.pavimento, new.unidade, new.ambiente) is distinct from (old.tipo, old.pecas, old.pavimento, old.unidade, old.ambiente);
+  end if;
+  if new.tipo <> 'ajuste' and new.pecas <= 0 then raise exception 'Informe a quantidade.'; end if;
+  if tg_op = 'INSERT' then
+    new.por := lower(coalesce(auth.jwt() ->> 'email', new.por)); new.em := now();
+    -- local incluído numa entrega já feita (correção da Engenharia): fica com a data e a pessoa da entrega
+    if new.entrega is not null and eng then
+      select em, por into v_em, v_por from public.cer_movs where entrega = new.entrega and id <> new.id order by em limit 1;
+      if found then new.em := v_em; new.por := v_por; end if;
+    end if;
+    s := public.cer_saldo(new.pallet);
+  else
+    new.por := old.por; new.em := old.em;
+    s := public.cer_saldo(new.pallet) + case when old.tipo in ('entrega', 'quebra') then old.pecas else -old.pecas end;
+  end if;
+  if mudou and ((new.tipo in ('entrega', 'quebra') and new.pecas > s) or (new.tipo in ('ajuste', 'devolucao') and s + new.pecas < 0)) then
+    raise exception 'O pallet tem só % no saldo.', public.cer_qtd_txt(greatest(s, 0), pc);
+  end if;
+  if mudou and new.tipo = 'devolucao' then
+    x := least(public.cer_fora(new.pallet, new.id), public.cer_fora(new.pallet, new.id, new.pavimento, new.unidade, new.ambiente));
+    if new.pecas > x then
+      raise exception 'Só saíram % deste pallet% (já descontadas as devoluções).', public.cer_qtd_txt(greatest(x, 0), pc), case when new.pavimento is not null then ' para esse local' else '' end;
+    end if;
+  end if;
+  -- uma partida por andar: outra tonalidade/tamanho/lote do mesmo produto não entra
+  -- (só a Engenharia libera, com justificativa)
+  new.excecao := nullif(trim(coalesce(new.excecao, '')), '');
+  if new.tipo = 'entrega' and new.pavimento is not null then
+    select * into outra from public.cer_outras_partidas(new.obra, new.pavimento, new.pallet, case when tg_op = 'UPDATE' then old.id end) limit 1;
+    if found then
+      if new.excecao is null or not eng then
+        raise exception 'O % já recebeu outra partida deste produto (TON % · TAM % · Lote %). Não é permitido misturar partidas no mesmo andar.',
+          new.pavimento, coalesce(outra.tonalidade, '—'), coalesce(outra.tamanho, '—'), coalesce(outra.lote, '—');
+      end if;
+    else
+      new.excecao := null;
+    end if;
+  else
+    new.excecao := null;
+  end if;
+  -- acima do previsto (total do local, em caixa fechada). O excesso de uma etapa (piso ou parede) quem calcula é a tela, junto com o motivo
+  new.motivo := nullif(trim(coalesce(new.motivo, '')), '');
+  if mudou then
+    if new.motivo is null or new.tipo <> 'entrega' or new.excesso < 0 then new.excesso := null; end if;
+    new.situacao := null;
+    if new.tipo = 'entrega' then
+      if new.ambiente is not null then est := public.cer_previsto(new.obra, new.unidade, new.ambiente, prod); end if;
+      if est is not null then
+        select coalesce(sum(case tipo when 'entrega' then pecas else -pecas end), 0) into ja from public.cer_movs
+         where obra = new.obra and tipo in ('entrega', 'devolucao') and id <> new.id and coalesce(pavimento, '') = coalesce(new.pavimento, '') and coalesce(unidade, '') = coalesce(new.unidade, '') and ambiente = new.ambiente;
+        est := ceil(est::numeric / pc) * pc;
+        new.excesso := nullif(greatest(coalesce(new.excesso, 0), ja + new.pecas - est), 0);
+      end if;
+      if new.excesso > pc and not eng then
+        raise exception 'Passa de 1 caixa acima do previsto em % %: a Engenharia precisa liberar. Podem sair até % caixa(s) agora.',
+          coalesce(new.unidade, new.pavimento), new.ambiente, greatest(0, new.pecas - new.excesso + pc) / pc;
+      end if;
+      if new.excesso is not null or new.motivo is not null then new.situacao := case when eng then 'liberada' else 'aviso' end; end if;
+    end if;
+  end if;
+  if new.funcionario is not null and coalesce(new.funcionario_nome, '') = '' then
+    select nome into new.funcionario_nome from public.pend_funcionarios where id = new.funcionario;
+  end if;
+  return new;
+end $$;
+
+create or replace function public.cer_mov_ao_apagar() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare pc int; s int;
+begin
+  select pr.pecas_cx into pc from public.cer_pallets pl join public.cer_produtos pr on pr.id = pl.produto
+   where pl.id = old.pallet and exists (select 1 from public.obras where id = pl.obra) for update of pl;
+  if not found then return old; end if;   -- pallet ou obra sendo apagados
+  if old.tipo = 'devolucao' or (old.tipo = 'ajuste' and old.pecas > 0) then
+    s := public.cer_saldo(old.pallet) - old.pecas;
+    if s < 0 then raise exception 'Não dá para desfazer: estas peças já saíram de novo. O saldo ficaria em −%.', public.cer_qtd_txt(-s, pc); end if;
+  -- corrigir uma entrega apaga uma linha e aumenta outra: só confere quando sai a última linha dela
+  elsif old.tipo = 'entrega' and not exists (select 1 from public.cer_movs where entrega = old.entrega and id <> old.id) and public.cer_fora(old.pallet, old.id) < 0 then
+    raise exception 'Não dá para desfazer: parte destas peças já foi devolvida. Desfaça a devolução antes.';
+  end if;
+  return old;
+end $$;
+drop trigger if exists cer_mov_ao_apagar on public.cer_movs;
+create trigger cer_mov_ao_apagar before delete on public.cer_movs for each row execute function public.cer_mov_ao_apagar();
+
+create or replace function public.cer_pallet_ao_gravar() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare pc int; saiu int;
+begin
+  if tg_op = 'INSERT' then new.recebido_por := lower(coalesce(auth.jwt() ->> 'email', new.recebido_por));
+  else new.recebido_por := old.recebido_por; new.obra := old.obra; end if;
+  new.serie := nullif(trim(coalesce(new.serie, '')), '');
+  if (select obra from public.cer_produtos where id = new.produto) is distinct from new.obra then
+    raise exception 'Produto de outra obra.'; end if;
+  if tg_op = 'UPDATE' and (new.caixas <> old.caixas or new.produto <> old.produto) then
+    select pecas_cx into pc from public.cer_produtos where id = new.produto;
+    select coalesce(sum(case when tipo in ('entrega', 'quebra') then pecas else -pecas end), 0) into saiu from public.cer_movs where pallet = new.id;
+    if saiu > new.caixas * pc then raise exception 'Já saíram % deste pallet: as caixas não podem ser menos que isso.', public.cer_qtd_txt(saiu, pc); end if;
+  end if;
+  return new;
+end $$;
+
+create or replace function public.cer_pallet_ao_apagar() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from public.obras where id = old.obra) and exists (select 1 from public.cer_movs where pallet = old.id) then
+    raise exception 'Este pallet já tem movimentos e não pode ser excluído.';
+  end if;
+  return old;
+end $$;
+drop trigger if exists cer_pallet_ao_apagar on public.cer_pallets;
+create trigger cer_pallet_ao_apagar before delete on public.cer_pallets for each row execute function public.cer_pallet_ao_apagar();
+
+-- peças por caixa do produto: vale para os pallets que já existem
+create or replace function public.cer_produto_ao_alterar() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.pecas_cx <> old.pecas_cx and exists (select 1 from public.cer_pallets p where p.produto = new.id and p.caixas * (new.pecas_cx - old.pecas_cx) + public.cer_saldo(p.id) < 0) then
+    raise exception 'Com % peça(s) por caixa, há pallet que ficaria com saldo negativo.', new.pecas_cx;
+  end if;
+  return new;
+end $$;
+drop trigger if exists cer_produto_ao_alterar on public.cer_produtos;
+create trigger cer_produto_ao_alterar before update on public.cer_produtos for each row execute function public.cer_produto_ao_alterar();
+
+-- pallet: quem cuida do estoque cadastra e edita; excluir é da Engenharia
+drop policy if exists "grava cer_pallets" on public.cer_pallets;
+drop policy if exists "cria cer_pallets" on public.cer_pallets;
+drop policy if exists "edita cer_pallets" on public.cer_pallets;
+drop policy if exists "apaga cer_pallets" on public.cer_pallets;
+create policy "cria cer_pallets" on public.cer_pallets for insert to authenticated with check (public.cer_estoque(obra));
+create policy "edita cer_pallets" on public.cer_pallets for update to authenticated using (public.cer_estoque(obra)) with check (public.cer_estoque(obra));
+create policy "apaga cer_pallets" on public.cer_pallets for delete to authenticated using (public.cer_edita(obra));
+
+-- contas usadas só pelas regras acima: respondiam a qualquer um, até sem login
+revoke all on function public.cer_saldo(uuid), public.cer_partida(uuid), public.cer_outras_partidas(text, text, uuid, uuid), public.alm_saldo(uuid),
+  public.alm_fora(uuid, uuid), public.cer_fora(uuid, uuid, text, text, text), public.cer_previsto(text, text, text, uuid) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------
+-- 6. Acesso: quem sai para de receber avisos; bloquear guarda obras e ofícios
+-- ---------------------------------------------------------------------
+create table if not exists public.membros_bloqueados (
+  email       text primary key,
+  perfil      text,
+  disciplinas text[] not null default '{}',   -- shortcut: não acompanha o ofício renomeado nas Listas; conferir ao devolver o acesso
+  obras       text[] not null default '{}',
+  em          timestamptz not null default now(),
+  por         text
+);
+alter table public.membros_bloqueados enable row level security;
+drop policy if exists "admins veem bloqueados" on public.membros_bloqueados;
+create policy "admins veem bloqueados" on public.membros_bloqueados for select to authenticated using (public.eh_admin());
+
+create or replace function public.membros_funcionarios() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.membro_funcionarios(case when tg_op = 'DELETE' then old.email else new.email end);
+  if tg_op = 'DELETE' then delete from public.push_inscricoes where lower(email) = lower(old.email); end if;
+  return null;
+end $$;
+-- aparelhos de quem já tinha perdido o acesso
+delete from public.push_inscricoes s where not exists (select 1 from public.membros m where lower(m.email) = lower(s.email));
+
+create or replace function public.admin_definir_perfil(alvo text, novo_perfil text, novos_oficios text[] default null, novas_obras text[] default null)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  e text := lower(trim(alvo));
+  m public.membros;
+  b public.membros_bloqueados;
+  rot jsonb := '{"admin":"Administrador","engenharia":"Engenharia","seguranca":"Segurança","campo":"Campo","consulta":"Consulta","almoxarifado":"Almoxarifado"}';
+  antes text; depois text;
+begin
+  if not public.eh_admin() then raise exception 'Só administradores podem mudar o perfil das pessoas.' using errcode = '42501'; end if;
+  if e is null or e = '' or position('@' in e) = 0 then raise exception 'E-mail inválido.'; end if;
+  if novo_perfil not in ('admin', 'engenharia', 'seguranca', 'campo', 'consulta', 'almoxarifado', 'nenhum') then raise exception 'Perfil inválido.'; end if;
+  select * into m from public.membros where lower(email) = e;
+  if m.perfil = 'admin' and novo_perfil <> 'admin' and (select count(*) from public.membros where perfil = 'admin') <= 1 then
+    raise exception 'Esta é a única conta de administrador. Torne outra pessoa administradora antes.';
+  end if;
+  antes := case when m.email is null then 'sem acesso' else
+             coalesce(rot ->> m.perfil, m.perfil)
+             || case when m.perfil in ('campo', 'seguranca') and array_length(m.disciplinas, 1) > 0 then ' (' || array_to_string(m.disciplinas, ', ') || ')' else '' end
+             || case when m.perfil <> 'admin' then ' · obras: ' || coalesce(nullif(array_to_string(m.obras, ', '), ''), 'nenhuma') else '' end end;
+  if novo_perfil = 'nenhum' then
+    if m.email is not null then
+      insert into public.membros_bloqueados (email, perfil, disciplinas, obras, por) values (e, m.perfil, m.disciplinas, m.obras, lower(auth.jwt() ->> 'email'))
+      on conflict (email) do update set perfil = excluded.perfil, disciplinas = excluded.disciplinas, obras = excluded.obras, em = now(), por = excluded.por;
+    end if;
+    delete from public.membros where lower(email) = e;
+    depois := 'sem acesso';
+  else
+    if m.email is null then   -- volta de um bloqueio: com as obras (que ainda existem) e os ofícios de antes
+      select * into b from public.membros_bloqueados where email = e;
+      if found then
+        novos_oficios := coalesce(novos_oficios, b.disciplinas);
+        novas_obras := coalesce(novas_obras, array(select o from unnest(b.obras) o where exists (select 1 from public.obras where id = o)));
+      end if;
+    end if;
+    if novo_perfil = 'campo' and array_length(coalesce(novos_oficios, m.disciplinas, '{}'), 1) is null then
+      raise exception 'Marque ao menos um ofício para quem é de campo.';
+    end if;
+    -- Almoxarifado não tem ofício
+    if novo_perfil = 'almoxarifado' then novos_oficios := '{}'; end if;
+    if m.email is null then
+      insert into public.membros (email, perfil, disciplinas, obras)
+      values (e, novo_perfil, coalesce(novos_oficios, '{}'), coalesce(novas_obras, '{}'));
+      delete from public.membros_bloqueados where email = e;
+    else
+      update public.membros set perfil = novo_perfil,
+             disciplinas = coalesce(novos_oficios, disciplinas),
+             obras = coalesce(novas_obras, obras)
+      where lower(email) = e;
+    end if;
+    select * into m from public.membros where lower(email) = e;
+    depois := coalesce(rot ->> m.perfil, m.perfil)
+              || case when m.perfil in ('campo', 'seguranca') and array_length(m.disciplinas, 1) > 0 then ' (' || array_to_string(m.disciplinas, ', ') || ')' else '' end
+              || case when m.perfil <> 'admin' then ' · obras: ' || coalesce(nullif(array_to_string(m.obras, ', '), ''), 'nenhuma') else '' end;
+  end if;
+  if antes is distinct from depois then
+    insert into public.admin_log (por, alvo, acao, detalhe) values (lower(auth.jwt() ->> 'email'), e, 'perfil', antes || ' → ' || depois);
+  end if;
+end $$;
+
+drop function if exists public.admin_usuarios();
+create or replace function public.admin_usuarios()
+returns table (email text, nome text, perfil text, oficios text[], obras text[], papel text, admin boolean, cargo text, disciplinas text[],
+               criado_em timestamptz, ultimo_acesso timestamptz, tem_conta boolean, confirmado boolean, avisos int, pendencias int, bloqueado_em timestamptz)
+language plpgsql stable security definer set search_path = public, auth as $$
+begin
+  if not public.eh_admin() then
+    raise exception 'Só administradores podem ver a lista de usuários.' using errcode = '42501';
+  end if;
+  return query
+    select x.email, x.nome, x.perfil, x.disciplinas, x.obras, x.papel, x.admin, x.cargo, x.disciplinas,
+           x.criado_em, x.ultimo_acesso, x.tem_conta, x.confirmado,
+           (select count(*)::int from public.push_inscricoes s where lower(s.email) = x.email),
+           (select count(*)::int from public.pendencias pd where lower(pd.criado_por) = x.email), x.bloqueado_em
+    from (
+      select lower(u.email)::text as email, p.nome, m.perfil, coalesce(m.disciplinas, b.disciplinas, '{}') as disciplinas,
+             coalesce(m.obras, b.obras, '{}') as obras, m.papel, coalesce(m.admin, false) as admin, m.cargo,
+             u.created_at as criado_em, u.last_sign_in_at as ultimo_acesso, true as tem_conta,
+             (u.email_confirmed_at is not null) as confirmado, case when m.email is null then b.em end as bloqueado_em
+      from auth.users u
+      left join public.membros m on lower(m.email) = lower(u.email)
+      left join public.membros_bloqueados b on b.email = lower(u.email)
+      left join public.perfis  p on lower(p.email) = lower(u.email)
+      where u.email is not null
+      union all
+      select lower(m.email)::text, p.nome, m.perfil, coalesce(m.disciplinas, '{}'), coalesce(m.obras, '{}'),
+             m.papel, m.admin, m.cargo, m.criado_em, null::timestamptz, false, false, null::timestamptz
+      from public.membros m
+      left join public.perfis p on lower(p.email) = lower(m.email)
+      where not exists (select 1 from auth.users u where lower(u.email) = lower(m.email))
+    ) x
+    order by x.email;
+end $$;
+revoke all on function public.admin_usuarios() from public, anon;
+grant execute on function public.admin_usuarios() to authenticated;
+$p40$;
+  update public.banco_versao set versao = 40, atualizado_em = now();
+  raise notice 'Passo 40 aplicado: correções da varredura';
+end $passo$;
+
+-- =====================================================================
 -- Conferência final
 -- =====================================================================
 do $fim$ begin

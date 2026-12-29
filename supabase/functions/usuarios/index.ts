@@ -54,9 +54,9 @@ async function apagarArquivos(caminhos: string[]) {
 
 // cópia de todas as tabelas (os arquivos ficam no armazenamento; a cópia guarda a lista). De fora, de propósito: push_config
 // (guarda o segredo dos avisos) e push_inscricoes (chaves dos aparelhos). O testes/banco.sh acusa tabela nova que faltar aqui.
-const TABELAS = ['obras', 'registros', 'pendencias', 'pendencia_fotos', 'pendencia_eventos', 'pend_listas', 'pend_config', 'pend_plantas', 'pend_funcionarios', 'membros', 'perfis', 'admin_log', 'lixeira_paineis', 'banco_versao', 'personalizacoes', 'pers_ciencias', 'frentes', 'cer_produtos', 'cer_pallets', 'cer_movs', 'cer_estimativas', 'alm_materiais', 'alm_codigos', 'alm_pessoas', 'alm_movs', 'plan_versoes', 'plan_atividades', 'plan_mapa', 'plan_pcp', 'plan_hist', 'fvq_conferencias', 'feriados', 'avisos_config'];
+const TABELAS = ['obras', 'registros', 'pendencias', 'pendencia_fotos', 'pendencia_eventos', 'pend_listas', 'pend_config', 'pend_plantas', 'pend_funcionarios', 'membros', 'membros_bloqueados', 'perfis', 'admin_log', 'lixeira_paineis', 'banco_versao', 'personalizacoes', 'pers_ciencias', 'frentes', 'cer_produtos', 'cer_pallets', 'cer_movs', 'cer_estimativas', 'alm_materiais', 'alm_codigos', 'alm_pessoas', 'alm_movs', 'plan_versoes', 'plan_atividades', 'plan_mapa', 'plan_pcp', 'plan_hist', 'fvq_conferencias', 'feriados', 'avisos_config'];
 // chave das que não usam "id": a leitura vai de mil em mil e, sem ordem, uma linha poderia faltar ou repetir
-const CHAVE: Record<string, string> = { registros: 'painel,colecao,id', membros: 'email', perfis: 'email', pend_listas: 'tipo,valor', pend_config: 'obra', pend_plantas: 'obra,pavimento', plan_mapa: 'obra,tipo,origem', feriados: 'data' };
+const CHAVE: Record<string, string> = { registros: 'painel,colecao,id', membros: 'email', membros_bloqueados: 'email', perfis: 'email', pend_listas: 'tipo,valor', pend_config: 'obra', pend_plantas: 'obra,pavimento', plan_mapa: 'obra,tipo,origem', feriados: 'data' };
 async function montarBackup() {
   const tabelas: Record<string, unknown[]> = {};
   for (const t of TABELAS) {
