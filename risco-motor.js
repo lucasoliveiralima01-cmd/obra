@@ -78,7 +78,7 @@ const Store={
   leu(q){ this.falta.delete(q); if(this.pronto) this.travar() },
   travar(){ const f=this.falta.size>0; if(f===!!S.semLer) return; S.semLer=f; if(f){ S.leitor=S.readOnly; S.readOnly=true } else S.readOnly=S.leitor
     let b=$('semLer'); if(!b){ b=document.createElement('div'); b.id='semLer'; b.setAttribute('role','alert'); b.style.cssText='position:sticky;top:0;z-index:40;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center;padding:9px 12px;background:var(--warn-soft);border-bottom:2px solid var(--warn);color:var(--ink);font-size:.92rem;text-align:center'; document.body.prepend(b);
-      b.innerHTML='<span><b>Os dados desta obra não carregaram por completo.</b> Não dá para editar até eles abrirem.</span><button class="btn sm" type="button">Tentar de novo</button>'; b.querySelector('button').onclick=()=>location.reload() }
+      const em=window.Nuvem&&Nuvem.copiaEm; b.innerHTML='<span>'+(em?'<b>Sem sinal.</b> Este é o mapa guardado neste aparelho em '+new Date(em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'. Dá para consultar. Para alterar, espere o sinal voltar.':'<b>Os dados desta obra não carregaram por completo.</b> Não dá para editar até eles abrirem.')+'</span><button class="btn sm" type="button">Tentar de novo</button>'; b.querySelector('button').onclick=()=>location.reload() }
     b.hidden=!f; b.style.display=f?'flex':'none';
     ['bNew','bNewP','bSym','bSug','bBg','bBgM','bRev'].forEach(id=>{ const e=$(id); if(e) e.hidden=f||S.leitor }) },
   // troca um conjunto por outro de uma vez: grava tudo num envio só (ou entra tudo, ou nada muda) e só depois tira o que sobrou
@@ -98,12 +98,12 @@ const Store={
       try{ S.obra=await nv.obras.obter(nv.obraId) }catch(e){ console.error(e); S.obra=undefined }
       if(!S.obra) return false;
       this.falta=new Set(['config','fundos',...Object.keys(COLK)]);
-      try{ const c=await db.doc('config/obra').get(); if(c.exists) Object.assign(S.cfg,c.data()); this.falta.delete('config') }catch(e){ console.warn('config',e) }
+      try{ const c=await db.doc('config/obra').get(); if(c.exists) Object.assign(S.cfg,c.data()); if(!c.copia) this.falta.delete('config') }catch(e){ console.warn('config',e) }
       S.cfg.obra=S.obra.nome;
-      try{ const q=await db.collection('fundos').get(); q.docs.forEach(d=>S.bgs[d.id]=d.data()); this.falta.delete('fundos') }catch(e){ console.warn('fundos',e) }
+      try{ const q=await db.collection('fundos').get(); q.docs.forEach(d=>S.bgs[d.id]=d.data()); if(!q.copia) this.falta.delete('fundos') }catch(e){ console.warn('fundos',e) }
       await Promise.all(Object.entries(COLK).map(([col,key])=>new Promise(res=>{let first=true;
         db.collection(col).onSnapshot(snap=>{
-          S[key]=snap.docs.map(d=>clone(d.data())); if(this.falta.has(col)) this.leu(col);
+          S[key]=snap.docs.map(d=>clone(d.data())); if(this.falta.has(col)&&!snap.copia) this.leu(col);
           if(first){first=false; res()} else afterDataChange();
         },err=>{ toast('A conexão com os dados compartilhados caiu. Recarregue a página.'); if(first){first=false; res()} });
         setTimeout(()=>{ if(first){first=false; res()} },8000);
@@ -155,7 +155,7 @@ const Store={
       <p class="muted">A tela já mostra a versão de ${esc(quem)}. Você pode manter essa versão ou gravar a sua por cima dela.</p>`,
       `<button class="btn ghost" id="cfMinha">Gravar a minha por cima</button><button class="btn" id="cfDele">Manter a de ${esc(quem)}</button>`);
     $('cfDele').onclick=()=>{ closeSheet(); toast('Mantida a versão de '+quem+'.') };
-    $('cfMinha').onclick=async()=>{ closeSheet(); const o=clone(minha); if(await Store.put(col,o,true)){ afterDataChange(); toast('Sua versão foi gravada.') } };
+    $('cfMinha').onclick=async()=>{ $('cfMinha').disabled=true; const o=clone(minha); if(await Store.put(col,o,true)){ closeSheet(); afterDataChange(); toast('Sua versão foi gravada.') } else if($('cfMinha')) $('cfMinha').disabled=false };   // sem sinal: a escolha continua na tela
   },
   async del(col,id){ const key=COLK[col]; const era=S[key].find(x=>x.id===id);
     S[key]=S[key].filter(x=>x.id!==id);
@@ -939,7 +939,7 @@ function openSymPalette(){ if(!canEdit()) return; if(!S.res){ toast('Carregue um
 async function placeSym(x,y){ const m=S.mode; const d=SYMBY[m.t]; const ab=m2abs([x,y]);
   const s={id:uid('s-'),pav:S.pav,t:m.t,x:ab[0],y:ab[1],rot:normRot(m.rot),esc:1,txt:d.txt||'',criado:new Date().toISOString()};
   if(m.t==='texto'){ openSheet('Texto na planta',`<div class="fld"><label for="txT">Texto</label><textarea id="txT" placeholder="Ex.: Poço"></textarea></div>`,`<button class="btn ghost" id="txC">Cancelar</button><button class="btn" id="txOk">Colocar</button>`);
-    $('txC').onclick=closeSheet; $('txOk').onclick=async()=>{ const t=$('txT').value.trim(); closeSheet(); if(!t) return; s.txt=t; if(await Store.put('simbolos',s)) afterDataChange() }; return }
+    $('txC').onclick=closeSheet; $('txOk').onclick=async()=>{ const t=$('txT').value.trim(); if(!t){ closeSheet(); return } s.txt=t; $('txOk').disabled=true; const ok=await Store.put('simbolos',s); if(ok){ closeSheet(); afterDataChange() } else if($('txOk')) $('txOk').disabled=false }; return }
   if(await Store.put('simbolos',s)){ afterDataChange(); toast(d.n+' colocado. Clique de novo para colocar outro, ou Concluir.',2200) } }
 async function delSym(id){ if(!canEdit()) return; const y=symById(id); if(!y) return; if(S.sel&&S.sel.id===id) S.sel=null; await Store.del('simbolos',id); afterDataChange(); toast((SYMBY[y.t]||{n:'Símbolo'}).n+' excluído.',1800) }
 let symSaveT=null; function symLive(y){ const i=S.syms.findIndex(x=>x.id===y.id); if(i>=0) S.syms[i]=y; invalidateData(); reqPlan(); clearTimeout(symSaveT); symSaveT=setTimeout(()=>{ Store.put('simbolos',y).then(()=>{ build3DLabels() }) },600) }

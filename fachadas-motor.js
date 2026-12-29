@@ -132,13 +132,13 @@ const FALTA = new Set();
 function travar() {
   const f = FALTA.size > 0; if (f === !!S.semLer) return; if (f) S.leitor = S.ro; S.semLer = f; S.ro = f || S.leitor;
   let b = $('semLer'); if (!b) { b = document.createElement('div'); b.id = 'semLer'; b.setAttribute('role', 'alert'); b.style.cssText = 'position:sticky;top:0;z-index:40;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center;padding:9px 12px;background:var(--warn-soft,#fdf3dc);border-bottom:2px solid var(--warn,#b7791f);color:var(--ink);font-size:.92rem;text-align:center'; document.body.prepend(b);
-    b.innerHTML = '<span><b>Os dados desta obra não carregaram por completo.</b> Não dá para editar até eles abrirem.</span><button class="btn sm" type="button">Tentar de novo</button>'; b.querySelector('button').onclick = () => location.reload(); }
+    const em=window.Nuvem&&Nuvem.copiaEm; b.innerHTML = '<span>'+(em?'<b>Sem sinal.</b> Este é o mapa guardado neste aparelho em '+new Date(em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'. Dá para consultar. Para alterar, espere o sinal voltar.':'<b>Os dados desta obra não carregaram por completo.</b> Não dá para editar até eles abrirem.')+'</span><button class="btn sm" type="button">Tentar de novo</button>'; b.querySelector('button').onclick = () => location.reload(); }
   b.style.display = f ? 'flex' : 'none'; aplicarRO();
 }
 function ouvir(col, fn) {
   return new Promise(res => { let first = true;
     FALTA.add(col);
-    NV.db.collection(col).onSnapshot(snap => { fn(snap.docs.map(d => d.data())); mudou(); if (FALTA.delete(col) && S.semLer) travar(); if (first) { first = false; res(); } else depoisDados(); },
+    NV.db.collection(col).onSnapshot(snap => { fn(snap.docs.map(d => d.data())); mudou(); if (!snap.copia && FALTA.delete(col) && S.semLer) travar(); if (first) { first = false; res(); } else depoisDados(); },
       () => { if (first) { first = false; res(); } });
     setTimeout(() => { if (first) { first = false; res(); } }, 8000); });
 }
