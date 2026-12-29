@@ -34,3 +34,11 @@ test('PCP fechado × médio prazo', () => {
 test('texto do PCP vira frase, e sigla continua sigla', () => {
   assert.equal(S.frase('INSTALAÇÃO DE ÁGUA FRIA EM PPR NO 9º PAVIMENTO'), 'Instalação de água fria em PPR no 9º pavimento'); assert.equal(S.frase('Já em frase'), 'Já em frase');
 });
+
+test('faixa de pavimentos se lê de uma vez', () => {
+  const f = (...l) => S.faixa(l); assert.equal(f('5º'), '5º'); assert.equal(f('8º', '7º'), '7º e 8º'); assert.equal(f('2º', '3º', '4º', '5º'), '2º ao 5º'); assert.equal(f('2º', '3º', '4º', '7º'), '2º ao 4º e 7º'); assert.equal(f('Térreo', '2º'), 'Térreo e 2º'); assert.equal(f(), '');
+});
+test('na folha, só divide a linha quem não se cruza nos dias', () => {
+  const i = (n, ...dias) => ({ n, dias }), r = S.raias([i(1, 0, 1), i(2, 1, 2), i(3, 2, 3), i(4, 4), i(5, 0, 1, 2, 3, 4)]).map(l => l.map(x => x.n));
+  assert.deepEqual(r, [[1, 3, 4], [2], [5]]);
+});

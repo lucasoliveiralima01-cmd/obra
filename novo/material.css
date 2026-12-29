@@ -193,3 +193,4 @@ table.es .mut{color:var(--tinta2)}
 .p .etq-i{grid-template-columns:29mm minmax(0,1fr)}.g .etq-i{grid-template-columns:52mm minmax(0,1fr);padding:4mm;gap:4mm}
 .g .etq-i .c{font-size:8mm}.g .etq-i .nm{font-size:5mm;-webkit-line-clamp:4}.g .etq-i .in{font-size:3.6mm}.g .etq-i .ob{font-size:2.8mm}
 #impresso .rel tr{break-inside:avoid}
+@media print{#impresso .tab td{padding:1.2mm 3mm;line-height:1.2}#impresso .tab td:first-child{padding-left:0}#impresso .tab tr{break-inside:avoid}}

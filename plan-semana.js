@@ -90,6 +90,20 @@
   // PPC da semana pelo que está marcado: feitos ÷ combinados
   const ppc = (itens, marcas) => { const n = itens.length, ok = itens.filter(i => fechar(i, marcas).ok === 'OK').length; return { ok, n, pct: n ? Math.round(ok / n * 100) : 0 }; };
 
-  const API = { chave, equipeDe, semMais, frase, fechar, doDia, montar, ordenar, comparar, cruzar, ppc, segunda, somaDias };
+  // "2º ao 5º", "7º e 8º", "2º ao 4º e 7º"; o que não tem número vai pelo nome
+  function faixa(ps) {
+    const num = p => { const m = /^(\d+)º$/.exec(p); return m ? +m[1] : null; }, us = [...new Set(ps)], com = us.filter(p => num(p) != null).sort((a, b) => num(a) - num(b)), g = [];
+    com.forEach(p => { const u = g[g.length - 1]; if (u && num(p) === num(u[u.length - 1]) + 1) u.push(p); else g.push([p]); });
+    const l = [...us.filter(p => num(p) == null), ...g.flatMap(u => u.length > 2 ? [u[0] + ' ao ' + u[u.length - 1]] : u)];
+    return l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : l[0] || '';
+  }
+  // serviços que não se cruzam nos dias dividem a mesma linha da folha: [[item, item], [item]]
+  function raias(itens) {
+    const rs = []; itens.map((i, n) => ({ i, n, a: Math.min(...i.dias), b: Math.max(...i.dias) })).sort((x, y) => x.a - y.a || x.n - y.n)
+      .forEach(x => { const r = rs.find(r => r[r.length - 1].b < x.a); if (r) r.push(x); else rs.push([x]); });
+    return rs.sort((x, y) => x[0].n - y[0].n).map(r => r.map(x => x.i));
+  }
+
+  const API = { faixa, raias, chave, equipeDe, semMais, frase, fechar, doDia, montar, ordenar, comparar, cruzar, ppc, segunda, somaDias };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.PlanoSemana = API;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -66,12 +66,13 @@ dl.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px}.kv dt{
 .antes{padding:12px 0 7px;border-bottom:2px solid var(--tinta);max-width:900px}
 .dodia>li{padding:16px 0;border-bottom:1px solid var(--linha)}
 .dodia .ab{display:block;width:100%;border:0;background:none;padding:0;text-align:left;color:inherit}
-.cab{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:start}.cab .p,.serv .p{font:700 23px/1.1 var(--f-titulo)}.cab .p small,.serv .p small{display:block;font:400 14px/1.1 var(--f);color:var(--tinta2)}.cab .p .i{color:var(--tinta2)}
+.cab{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:start}.cab .p,.serv .p{font:700 23px/1.1 var(--f-titulo)}.p .fx{display:block;font-size:17px;line-height:1.15;padding-right:6px}.cab .p .i{color:var(--tinta2)}
 .cab .t{display:block;font-size:18px;line-height:1.25;overflow-wrap:anywhere}
 .md{margin:8px 0 0 52px}.nao{background:var(--pare);color:var(--fundo);border-radius:3px;padding:1px 7px;text-decoration:line-through}
 .par{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 0 52px;max-width:480px}.par .bt{min-height:48px}
 .dodia .ja{margin:4px 0 -8px 44px}
 .res2{margin:8px 0 0 52px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 12px}.res2 .mt{display:block;color:var(--tinta2)}.res2 .bt{min-height:48px}
+.espera{display:flex;gap:10px;align-items:flex-start;margin-top:-8px}.espera .i,.falta .i{flex:none;margin-top:3px}.falta{display:flex;gap:8px;font-weight:600;color:var(--atencao)}
 .dodia li.ok .cab .t{font-weight:600}
 .motivos{display:grid;gap:0}.motivos h3{margin:18px 0 2px}.motivos p+p{margin-top:10px}
 .motivos button{display:flex;width:100%;align-items:center;gap:12px;min-height:48px;padding:6px 0;border:0;border-bottom:1px solid var(--linha);background:none;text-align:left;font-size:18px;color:inherit}.motivos button span{flex:1}.motivos button em{font-style:normal;color:var(--tinta2);font-size:16px}.motivos button:hover{background:var(--recuo)}
@@ -106,17 +107,17 @@ dl.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px}.kv dt{
 
 /* ---------- folha da semana (meia A4 deitada) e folha do empreiteiro (A4): preto em papel branco ---------- */
 .fsem,.femp{color:#000;background:#fff;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;print-color-adjust:exact;-webkit-print-color-adjust:exact;font-family:var(--f)}
-.fsem{width:210mm;height:147.5mm;padding:7mm 9mm 5mm;font-size:10.5pt;line-height:1.1}
-.fsem header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2mm}.fsem h1{font-size:18pt}.fsem header p{font-size:11.5pt}
+.fsem{width:210mm;height:148mm;padding:4.5mm 8mm 3.5mm 9mm;font-size:var(--corpo);line-height:1.02}.fsem.a4{height:296mm}.fsem+.fsem{border-top:.2mm dashed #7d8f9c}
+.fsem header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:.4mm}.fsem h1{font-size:14pt;line-height:1}.fsem header p{font-size:10.5pt}
 .fsem .corpo{flex:1;display:flex;flex-direction:column;min-height:0}
-.fsem .g{display:grid;grid-template-columns:35mm minmax(0,1fr);border-bottom:.3mm solid #7d8f9c;align-items:center;max-height:34mm}
-.fsem .cb{flex:none;grid-template-columns:35mm repeat(var(--n),1fr);border-bottom:.7mm solid #000;padding-bottom:1mm}.fsem .cb b{font:700 12pt var(--f-titulo);padding-left:2mm}
-.fsem .e{hyphens:auto;font:700 11pt/1.05 var(--f-titulo);padding-right:1.5mm;overflow-wrap:anywhere}
-.fsem .fx{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:.8mm 0;padding:.8mm 0;height:100%;align-content:center;background:linear-gradient(90deg,#c9d3da .25mm,transparent 0) 0 0/calc(100%/var(--n)) 100%}
-.fsem .s{margin:0 .8mm 0 1mm;background:#e6e6e6;padding:0 1.6mm;min-height:6.6mm;display:flex;gap:1.6mm;align-items:center;line-height:1;border-radius:.6mm;min-width:0}.fsem .s b{font:700 12pt/1 var(--f-titulo)}.fsem .s span{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.fsem i,.fsem em{font-style:normal;font-weight:700;padding:0 1.1mm;border-radius:.5mm;line-height:1.3;white-space:nowrap}.fsem i{background:#fff;border:.5mm solid #000}.fsem em{background:#000;color:#fff;text-decoration:line-through}
-.fsem .um{font-size:9pt;gap:.9mm;padding:0 .9mm}.fsem .um i,.fsem .um em{padding:0 .5mm;font-size:8.5pt}
-.fsem footer{display:flex;justify-content:space-between;padding-top:2mm;font-size:10pt}
+.fsem .g{display:grid;grid-template-columns:36mm minmax(0,1fr);border-bottom:.3mm solid #7d8f9c;align-items:center;box-sizing:border-box}
+.fsem .cb{flex:none;grid-template-columns:36mm repeat(var(--n),1fr);border-bottom:.6mm solid #000;padding-bottom:.3mm}.fsem .cb b{font:700 10.5pt/1.1 var(--f-titulo);padding-left:2mm}
+.fsem .e{font:700 1em/1.05 var(--f-titulo);padding-right:1.5mm;overflow-wrap:anywhere}
+.fsem .fx{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));row-gap:.35mm;padding:.25mm 0;height:100%;box-sizing:border-box;background:linear-gradient(90deg,#c9d3da .25mm,transparent 0) 0 0/calc(100%/var(--n)) 100%}
+.fsem .s{margin:0 .8mm 0 1mm;background:#e6e6e6;padding:0 1.3mm;display:flex;gap:1.4mm;align-items:center;border-radius:.6mm;min-width:0}.fsem .s b{font:700 calc(1em + 1pt)/1 var(--f-titulo);white-space:nowrap}.fsem .s span{flex:1;min-width:0;overflow-wrap:anywhere}
+.fsem .s.esq{justify-content:flex-end}.fsem .esq span{flex:none}
+.fsem i,.fsem em{font-style:normal;font-weight:700;padding:0 .8mm;border-radius:.5mm;line-height:1;white-space:nowrap}.fsem i{background:#fff;border:.3mm solid #000}.fsem em{background:#000;color:#fff;text-decoration:line-through}.fsem .s span i,.fsem .s span em{display:inline-block;margin:.3mm .8mm 0 0}
+.fsem footer{display:flex;justify-content:space-between;padding-top:.9mm;font-size:9pt;line-height:1.1}
 .femp{width:210mm;min-height:296.5mm;overflow:visible;padding:12mm 13mm 9mm;font-size:13pt;line-height:1.25}
 .femp header{display:flex;justify-content:space-between;align-items:flex-end;gap:8mm;border-bottom:1mm solid #000;padding-bottom:3mm}.femp h1{font-size:28pt;line-height:1}.femp header p{font-size:14pt;margin-top:1.5mm}.femp .r{text-align:right;white-space:nowrap}
 .femp .lg{display:flex;gap:10mm;padding:3mm 0 0}.femp .lg em{font:700 13pt var(--f-titulo);border:.45mm solid #000;padding:.3mm 2mm;margin-right:1.5mm}.femp .b{background:#000;color:#fff;text-decoration:line-through;text-decoration-thickness:.7mm}
