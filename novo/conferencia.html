@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Conferências</title>
+<link rel="stylesheet" href="sistema.css">
+<style>
+.dupla{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0 56px;align-items:start}
+.entra{width:100%}
+.fichas{display:grid;border-top:1px solid var(--linha)}
+.fichas button{display:grid;grid-template-columns:28px minmax(0,1fr);gap:0 12px;align-items:center;padding:12px 8px;min-height:60px;border:0;border-bottom:1px solid var(--linha);background:none;text-align:left}
+.fichas button::before{content:"";width:22px;height:22px;border:2px solid var(--contorno);border-radius:50%;grid-row:1/3}
+.fichas button[aria-pressed=true]{background:var(--escolhido)} .fichas button[aria-pressed=true]::before{border:7px solid var(--acao)}
+.fichas b{font-size:18px;line-height:1.25} .fichas small{grid-column:2;font-size:16px;color:var(--tinta2)}
+.onde3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:20px}
+.comeca{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}.comeca .bt{min-height:56px;font-size:18px}
+.aviso ul{list-style:none;margin-top:4px}.aviso p{margin-top:2px}
+#cVozCfg,.ajuda{border-top:1px solid var(--linha);margin-top:20px} summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-weight:600;color:var(--acao)}
+.ajuda{margin-top:0;border-bottom:1px solid var(--linha)}.ajuda ul{padding:0 0 14px 20px;display:grid;gap:4px}
+.voz{display:grid;gap:14px;padding-bottom:16px;justify-items:start}.voz .campo{width:100%}.voz input[type=range]{width:100%;min-height:44px;accent-color:var(--acao)}
+.marca{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600} .marca input{width:22px;height:22px;accent-color:var(--acao);flex:none}
+.feitas button{display:flex;gap:14px;align-items:center;width:100%;border:0;border-bottom:1px solid var(--linha);background:none;text-align:left;padding:12px 0;min-height:60px} .feitas button:hover{background:var(--recuo)}
+.feitas .corpo{flex:1;min-width:0}.feitas .corpo b{display:block;font-size:17px;line-height:1.3}.feitas .ap{font-size:20px}
+/* conversa: a pergunta fica sempre à mão; a conversa rola */
+.conv{display:grid;grid-template-columns:minmax(0,1fr) 440px;grid-template-rows:auto minmax(0,1fr);gap:16px 40px;height:calc(100dvh - 190px);min-height:440px}
+.estado{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
+#prog{flex:1;min-width:180px}.prog{display:flex;height:10px;border-radius:5px;background:var(--linha);overflow:hidden}.prog i{display:block;height:100%}.prog .ok{background:var(--certo)}.prog .nc{background:var(--pare)}.prog .na{background:var(--contorno)}
+.ctl{display:flex;gap:8px}.ctl [aria-pressed=true]{background:var(--escolhido);border-color:var(--acao)}
+.mic{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--tinta2);width:100%}.mic .d{width:12px;height:12px;border-radius:50%;background:var(--contorno);flex:none}
+.mic.ouv{color:var(--pare)}.mic.ouv .d{background:var(--pare);animation:pul 1s infinite}.mic.fal .d{background:var(--acao)}
+@keyframes pul{50%{transform:scale(1.5);opacity:.5}}
+.chat{display:flex;flex-direction:column;gap:8px;overflow:auto;min-height:0}
+.bal{max-width:86%;padding:9px 13px;border-radius:8px;line-height:1.35;overflow-wrap:break-word}
+.bal.a{align-self:flex-start;background:var(--recuo)}.bal.u{align-self:flex-end;background:var(--escolhido);font-weight:600}.bal.int{opacity:.6}
+.atual{display:grid;gap:12px;align-content:start;overflow:auto;border-left:1px solid var(--linha);padding-left:40px}
+.atual .q{display:block;font:700 23px/1.25 var(--f-titulo)}.atual .meta{color:var(--tinta2)}
+.bts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.bts .bt{min-height:56px;font-size:18px;white-space:normal}.bts .bt.sim{background:var(--certo);border-color:var(--certo);color:var(--fundo)}.bts .bt.nc{background:var(--pare);border-color:var(--pare);color:var(--fundo)}
+.junto{display:flex;gap:8px}.junto .entra{flex:1;min-width:0}
+.cam{border-radius:6px;overflow:hidden;background:#000;aspect-ratio:4/3;max-height:40dvh}.cam video{width:100%;height:100%;object-fit:cover;display:block}
+.fts{display:flex;gap:6px;flex-wrap:wrap}.fts img{width:64px;height:64px;object-fit:cover;border-radius:4px}
+.itens li{display:grid;grid-template-columns:132px minmax(0,1fr);gap:2px 16px;padding:12px 0;border-bottom:1px solid var(--linha)}.itens p{grid-column:2;color:var(--tinta2)}
+.placar{display:flex;flex-wrap:wrap;gap:8px 32px;margin:18px 0 6px}.placar b{font:700 30px/1 var(--f-titulo);margin-right:7px}
+@media (max-width:1100px){.dupla{grid-template-columns:minmax(0,1fr)} .conv{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}.atual{border:solid var(--tinta);border-width:2px 0 0;padding:16px 0 0}}
+/* o recado sobe: embaixo ficam os botões da resposta */
+body:has(.conv) .recado{top:76px;bottom:auto}
+.bts .bt:nth-child(3):last-child{grid-column:1/-1} .aviso p a,.itens p a{display:inline-block;padding:10px 0}
+@media (max-width:760px){
+  .onde3{grid-template-columns:1fr 1fr}.onde3 .campo:first-child{grid-column:1/-1}.comeca{grid-template-columns:1fr}
+  .conv{display:flex;flex-direction:column;gap:10px;height:auto;min-height:0}.estado{gap:8px}.ctl{width:100%}.ctl .bt{flex:1;padding:0 6px}#prog{order:3;flex-basis:100%}.mic{order:4}
+  .chat{height:24dvh;min-height:110px}
+  .atual{position:sticky;bottom:calc(72px + env(safe-area-inset-bottom));background:var(--fundo);border:solid var(--tinta);border-width:2px 0 0;padding:12px 0;overflow:visible;z-index:2}
+  .itens li{grid-template-columns:minmax(0,1fr)}.itens p{grid-column:1}
+}
+@media (prefers-reduced-motion:reduce){.mic.ouv .d{animation:none}}
+</style></head>
+<body data-ferramenta="conferencia">
+<main id="pagina"><div id="main"><p class="fraco">Carregando…</p></div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="../versao.js"></script>
+<script src="../app.js"></script>
+<script src="../config.js"></script>
+<script src="../nuvem.js"></script>
+<script src="../listas-comum.js"></script>
+<script src="../fvq-modelos.js"></script>
+<script src="../fvq-voz.js"></script>
+<script src="../foto-geo.js"></script>
+<script src="casca.js"></script>
+<script src="conferencia.js"></script>
+<script src="../conferencia-motor.js"></script>
+</body></html>

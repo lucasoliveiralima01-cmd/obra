@@ -115,6 +115,7 @@ dl.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px}.kv dt{
 .fsem .fx{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:.8mm 0;padding:.8mm 0;height:100%;align-content:center;background:linear-gradient(90deg,#c9d3da .25mm,transparent 0) 0 0/calc(100%/var(--n)) 100%}
 .fsem .s{margin:0 .8mm 0 1mm;background:#e6e6e6;padding:0 1.6mm;min-height:6.6mm;display:flex;gap:1.6mm;align-items:center;line-height:1;border-radius:.6mm;min-width:0}.fsem .s b{font:700 12pt/1 var(--f-titulo)}.fsem .s span{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .fsem i,.fsem em{font-style:normal;font-weight:700;padding:0 1.1mm;border-radius:.5mm;line-height:1.3;white-space:nowrap}.fsem i{background:#fff;border:.5mm solid #000}.fsem em{background:#000;color:#fff;text-decoration:line-through}
+.fsem .um{font-size:9pt;gap:.9mm;padding:0 .9mm}.fsem .um i,.fsem .um em{padding:0 .5mm;font-size:8.5pt}
 .fsem footer{display:flex;justify-content:space-between;padding-top:2mm;font-size:10pt}
 .femp{width:210mm;min-height:296.5mm;overflow:visible;padding:12mm 13mm 9mm;font-size:13pt;line-height:1.25}
 .femp header{display:flex;justify-content:space-between;align-items:flex-end;gap:8mm;border-bottom:1mm solid #000;padding-bottom:3mm}.femp h1{font-size:28pt;line-height:1}.femp header p{font-size:14pt;margin-top:1.5mm}.femp .r{text-align:right;white-space:nowrap}
