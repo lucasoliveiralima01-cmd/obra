@@ -14,10 +14,11 @@ const srv = http.createServer((q, r) => { const f = path.join(SITE, decodeURICom
 const REG = new Map(), ARQ = new Map(); let nArq = 0;
 // o jsonb do Postgres devolve as chaves noutra ordem (as mais curtas primeiro)
 const jsonb = o => Array.isArray(o) ? o.map(jsonb) : o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).filter(k => o[k] !== undefined).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).map(k => [k, jsonb(o[k])])) : o;
+let intruso = null;   // outra pessoa gravando no instante de uma gravação
 const banco = (op, a, b, base) => {
   if (op === 'get') return REG.has(a) ? REG.get(a) : null;
   // como no nuvem.js: com base, só grava se ninguém gravou depois (null = só se ainda não existe)
-  if (op === 'set') { const at = REG.get(a); if (base !== undefined && (base === null ? at : !at || at.atualizado !== base)) return { conflito: at || null }; REG.set(a, jsonb(b)); return null; }
+  if (op === 'set') { if (intruso) intruso(a, b); const at = REG.get(a); if (base !== undefined && (base === null ? at : !at || at.atualizado !== base)) return { conflito: at || null }; REG.set(a, jsonb(b)); return null; }
   if (op === 'list') return [...REG].filter(([k]) => k.startsWith(a + '/')).map(([k, v]) => [k.slice(a.length + 1), v]);
   if (op === 'up') { const id = 'asbuilt/teste/' + (++nArq); ARQ.set(id, b); return id; }
   if (op === 'del') { ARQ.delete(a); return null; }
@@ -65,7 +66,7 @@ srv.listen(0, async () => {
     if (noBanco().medidas[id1] !== 251 || noBanco().reg['m|' + id1][1] !== 'ana@teste') falha('a correção da ana foi desfeita: ' + JSON.stringify(noBanco())); else console.log('correção mantida, com quem mediu:', noBanco().reg['m|' + id1].join(' '));
     // as duas editam a Base ao mesmo tempo: finais diferentes se somam; no mesmo final, a que ficou de fora vai para as versões anteriores
     const zlib = require('zlib'), tipoBanco = () => JSON.parse(zlib.gunzipSync(Buffer.from(ARQ.get(REG.get('ab2/tipoA').asset)))), rot = f => (tipoBanco().finais.find(g => g.final === f).rotulo || {}).x;
-    const titulo = async (p, f, vezes) => { await p.click('[data-aba=base]'); await p.click(`[data-fin="${f}"]`); if (!await p.isVisible('[data-ferr=titulo]')) await p.click('[data-pasta=mais]'); await p.click('[data-ferr=titulo]'); const r = await p.locator('#cv').boundingBox(); await p.mouse.click(r.x + r.width * (0.4 + 0.05 * vezes), r.y + r.height / 2); };   // muda o lugar do título: é de cada final
+    const titulo = async (p, f, vezes) => { await p.click('[data-aba=base]'); await p.click(`[data-fin="${f}"]`); if (!await p.isVisible('[data-ferr=titulo]')) await p.click('[data-pasta=mais]'); await p.click('[data-ferr=titulo]'); let r; await espera(async () => r = await p.locator('#cv').boundingBox(), 'a planta não apareceu na Base'); await p.mouse.click(r.x + r.width * (0.4 + 0.05 * vezes), r.y + r.height / 2); };   // muda o lugar do título: é de cada final
     await titulo(ana, '01', 1); await titulo(bia, '02', 2);
     if (await espera(() => rot('01') != null && rot('02') != null, 'as edições das duas em finais diferentes não se somaram: ' + rot('01') + ' ' + rot('02'))) console.log('Base: edições das duas no banco');
     await titulo(bia, '01', 3); await titulo(ana, '01', 2);
@@ -77,6 +78,10 @@ srv.listen(0, async () => {
     // digitar com uma pausa no meio (o campo sobe e volta do banco): o resto do texto não se perde
     await ana.click('#m_endereco'); await ana.keyboard.type('Rua Um'); await espera(() => REG.get('ab2/modelo').endereco === 'Rua Um', 'o endereço não subiu'); await ana.waitForTimeout(900);
     await ana.keyboard.type(', 10'); await espera(() => REG.get('ab2/modelo').endereco === 'Rua Um, 10', 'o texto digitado depois da pausa se perdeu: ' + JSON.stringify(REG.get('ab2/modelo')));
+    // aparelho lento para gravar: o que é digitado enquanto o salvamento anterior termina não some
+    await ana.evaluate(() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v, k) { const r = put.call(this, v, k); if (k === 'modelo' && !window.__rapido) { const fim = performance.now() + 2500, gira = () => { if (performance.now() < fim) this.get('nada').onsuccess = gira; }; gira(); } return r; }; });
+    await ana.fill('#m_endereco', 'Rua Um, 1'); await ana.waitForTimeout(3000); await ana.fill('#m_registro', 'CREA 1'); await espera(() => REG.get('ab2/modelo').registro === 'CREA 1', 'o digitado durante o salvamento se perdeu', 9000);
+    await ana.evaluate(() => { window.__rapido = true; }); await ana.fill('#m_endereco', 'Rua Um, 10'); await espera(() => REG.get('ab2/modelo').endereco === 'Rua Um, 10', 'o endereço não voltou');
     // a bia, sem internet, mexe em outro campo com uma cópia antiga: o que a ana escreveu nesse meio-tempo fica
     await bia.click('[data-aba=modelo]'); await bia.evaluate(() => { window.__fora = true; }); await bia.fill('#m_revisao', 'R01'); await ana.fill('#m_registro', 'CREA 123'); await espera(() => REG.get('ab2/modelo').registro === 'CREA 123', 'o registro não subiu');
     await bia.evaluate(() => { window.__fora = false; dispatchEvent(new Event('online')); });
@@ -107,8 +112,9 @@ srv.listen(0, async () => {
     await espera(() => Object.keys(noBanco().medidas).length === antes + 1, 'a medição feita sem rede não subiu quando a rede voltou');
     console.log('sem rede:', antes, '→', Object.keys(noBanco().medidas).length, 'medidas no banco');
     // outra pessoa grava no instante entre a leitura e a gravação: o banco recusa, junta e tenta de novo; as medidas das duas ficam
-    let uma = 0; const get0 = REG.get.bind(REG); REG.get = k => { const v = get0(k); if (k === 'ab2u/' + apto && !uma++) { const n = JSON.parse(JSON.stringify(v)); n.medidas.outraCota = 199; n.reg['m|outraCota'] = [new Date().toISOString(), 'caio@teste']; n.por = 'caio@teste'; n.atualizado = 'agora'; setTimeout(() => REG.set(k, n), 0); } return v; };
-    await medir(bia, 252); await espera(() => { const m = get0('ab2u/' + apto).medidas; return m.outraCota === 199 && Object.values(m).includes(252); }, 'a medição de duas pessoas no mesmo instante não foi juntada: ' + JSON.stringify(get0('ab2u/' + apto).medidas)); REG.get = get0;
+    intruso = (k, novo) => { if (k !== 'ab2u/' + apto || novo.por !== 'bia@teste' || !Object.values(novo.medidas).includes(252)) return; intruso = null;
+      const n = JSON.parse(JSON.stringify(REG.get(k))); n.medidas.outraCota = 199; n.reg['m|outraCota'] = [new Date().toISOString(), 'caio@teste']; n.por = 'caio@teste'; n.atualizado = 'agora'; REG.set(k, n); };
+    await medir(bia, 252); await espera(() => { const m = REG.get('ab2u/' + apto).medidas; return m.outraCota === 199 && Object.values(m).includes(252); }, 'a medição de duas pessoas no mesmo instante não foi juntada: ' + JSON.stringify(REG.get('ab2u/' + apto).medidas));
     if (!/juntadas/.test(await bia.textContent('#toast'))) falha('sem aviso de medições juntadas'); else console.log('duas pessoas no mesmo instante:', JSON.stringify(noBanco().medidas));
     if (erros.length) falha('erros na página: ' + erros.join(' | '));
   } catch (e) { falha(e.stack || e.message); }
