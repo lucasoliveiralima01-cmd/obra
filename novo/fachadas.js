@@ -47,8 +47,8 @@ function topo() {
     ...(f ? [{ id: 'imagem', texto: 'Baixar a fachada em imagem', icone: 'imagem', onclick: clicar('bPng') }, { id: 'planilha', texto: 'Baixar a planilha', icone: 'exportar', onclick: clicar('bCsv') }] : []),
     ...(ed ? [{ id: 'gerar', texto: 'Gerar as fachadas do projeto (IFC)', icone: 'projeto', onclick: clicar('bGerar') }, { id: 'img', texto: 'Nova fachada por imagem', icone: 'camera', onclick: clicar('bImgF') }] : []),
     ...(ed && f ? [{ id: 'nomes', texto: 'Mudar o nome ou excluir fachadas', icone: 'editar', onclick: clicar('bFach') }] : []),
-    { id: 'cheia', texto: 'Tela cheia', icone: 'telacheia', onclick: Mapas.cheia },
-    ...(ed ? [{ id: 'desfazer', texto: 'Desfazer a última mudança', icone: 'desfazer', onclick: Mapas.desfazer }] : [])] });
+    { id: 'cheia', soCel: true, texto: 'Tela cheia', icone: 'telacheia', onclick: Mapas.cheia },
+    ...(ed ? [{ id: 'desfazer', soCel: true, texto: 'Desfazer a última mudança', icone: 'desfazer', onclick: Mapas.desfazer }] : [])] });
 }
 
 /* ---------------- aplicação antes da cura: a explicação ---------------- */

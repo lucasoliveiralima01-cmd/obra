@@ -185,7 +185,7 @@ const CASOS = {
     await abrir(p.context(), '/ceramicas.html?obra=modelo'); await p.locator('button:visible', { hasText: 'Estoque' }).first().click(); await p.waitForTimeout(300); const s = (await p.innerText('#main')).replace(/\s+/g, ' '); exige(/MIL.{0,80}\b300\b/.test(s), 'cerâmicas: esperadas 300 caixas no pallet MIL, apareceu ' + (s.match(/MIL.{0,80}/) || [s.slice(0, 300)])[0]); }
 };
 (async () => {
-  L = await require('./lab/usar.js').ligar(9); let ruins = 0;
+  L = await require('./lab/usar.js').ligar(+process.env.LAB || 9); let ruins = 0;
   for (const [nome, caso] of Object.entries(CASOS)) { if (process.argv[2] && !nome.includes(process.argv[2])) continue;
     try { await caso(); console.log('ok      ' + nome); } catch (e) { ruins++; console.log('FALHOU  ' + nome + ': ' + e.message.split('\n')[0]); } finally { await L.fecharTudo(); } }
   await L.desligar(); if (ruins) process.exitCode = 1; else console.log('Perda de dados: nenhum caso falhou.');

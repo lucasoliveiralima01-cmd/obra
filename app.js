@@ -289,7 +289,7 @@
     const l = [...naVolta]; naVolta.clear(); l.forEach(f => { try { f(); } catch (e) { console.warn(e); } });
   });
 
-  window.AppObra = { ehIOS, instalado, registro: null, paraMenu, itemMenu, aplicarTema, pinca, lib, quandoVisivel, emUso, instalar, podeInstalar: () => !!pedido && !instalado() };
+  window.AppObra = { ehIOS, instalado, registro: null, paraMenu, itemMenu, doMenu: () => itens.concat(extras).filter(b => !b.hidden && b.id !== 'bSair'), aplicarTema, pinca, lib, quandoVisivel, emUso, instalar, podeInstalar: () => !!pedido && !instalado() };
   if ('serviceWorker' in navigator) window.AppObra.registro = navigator.serviceWorker.register(RAIZ + 'sw.js', { scope: RAIZ }).catch(e => { console.warn('sw', e); return null; });
 
   /* ---------------- versão nova do site (versao.js) ---------------- */

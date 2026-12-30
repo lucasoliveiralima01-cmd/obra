@@ -282,10 +282,10 @@ function drawCircle(ctx,x,y,r,cols,ring){
   ctx.beginPath(); ctx.arc(x,y,r,0,TAU); ctx.lineWidth=Math.max(.5,r*.07); ctx.strokeStyle=ring; ctx.stroke() }
 // desenha o bloco centrado em (cx,cy) em pixels do canvas; dpx = diâmetro do círculo pequeno em px
 function drawLabel(ctx,a,cx,cy,dpx,o){
-  const rs=risksOf(a,o.filter); const cs=circlesOf(rs,dpx); const gap=dpx*.35;
+  const rs=risksOf(a,o.filter); const cs=o.ponto?rs.slice().sort((x,y)=>IORD[y.i]-IORD[x.i]).slice(0,1).map(x=>({D:dpx,cols:[GBY[x.g].c]})):circlesOf(rs,dpx); const gap=dpx*.35;
   const rowW=cs.reduce((s,c)=>s+c.D,0)+gap*Math.max(0,cs.length-1); const rowH=cs.length?Math.max(...cs.map(c=>c.D)):0;
-  const fs=dpx*.62; ctx.font='600 '+fs+'px "Source Sans 3","Segoe UI",Arial,sans-serif';
-  const lines=fs>=2.5?wrapText(ctx,a.titulo||'',Math.max(o.larg||dpx*9,rowW)):[]; const lh=fs*1.12; const tH=lines.length*lh; const tW=lines.reduce((m,l)=>Math.max(m,ctx.measureText(l).width),0);
+  const fs=Math.max(dpx*.62,o.fs||0); ctx.font='600 '+fs+'px "Source Sans 3","Segoe UI",Arial,sans-serif';
+  const lines=fs>=2.5&&!o.ponto?wrapText(ctx,a.titulo||'',Math.max(o.larg||dpx*9,rowW)):[]; const lh=fs*1.12; const tH=lines.length*lh; const tW=lines.reduce((m,l)=>Math.max(m,ctx.measureText(l).width),0);
   const sp=(cs.length&&lines.length)?dpx*.32:0; const H=rowH+sp+tH; const W=Math.max(rowW,tW,dpx);
   const top=cy-H/2; const above=S.cfg.tituloPos==='acima';
   const rowY=above?top+tH+sp+rowH/2:top+rowH/2, textY=above?top:top+rowH+sp;
@@ -322,10 +322,10 @@ function drawAreas(ctx,st,V,pal,o){
   ctx.setTransform(1,0,0,1,0,0);
   const dpx=symD()*V.s*V.D, min=(o.min||0)*V.D; const boxes=[]; if(dpx<1.2&&!min) return boxes;
   for(const it of items){ const lp=(S.lblTmp&&S.lblTmp.id===it.a.id)?S.lblTmp.lp:it.lp; const X=V.D*(lp[0]*V.s+V.tx), Y=V.D*(-lp[1]*V.s+V.ty);
-    // o.min (página nova): na tela, círculo e título nunca menores que isto, sem sair da área
-    const aw=(it.bb[2]-it.bb[0])*V.s*V.D, rs=risksOf(it.a,o.filter), un=Math.max(4.6,rs.reduce((s,r)=>s+INT[r.i].m+.35,.3)), d=min?Math.max(dpx,Math.min(min,aw/un,(it.bb[3]-it.bb[1])*V.s*V.D/4)):dpx;
+    // o.min (página nova): na tela o círculo pequeno fica entre 14 e 26 px; se nem assim cabe na área, vira um ponto só, com a cor do risco maior
+    const aw=(it.bb[2]-it.bb[0])*V.s*V.D, rs=risksOf(it.a,o.filter), un=Math.max(4.6,rs.reduce((s,r)=>s+INT[r.i].m+.35,.3)), ponto=!!min&&(aw/un<min||(it.bb[3]-it.bb[1])*V.s*V.D/4.5<min), d=!min?dpx:ponto?min:Math.max(min,Math.min(dpx,26*V.D));
     const mx=d>dpx?V.D*((it.bb[0]+it.bb[2])/2*V.s+V.tx):0;
-    const b=drawLabel(ctx,it.a,d>dpx&&it.a.lx==null&&aw<d*9?mx:X,Y,d,{filter:o.filter,title:pal.title,ring:pal.ring,larg:d>dpx?aw*.94:0}); boxes.push({id:it.a.id,b:b.map(v=>v/V.D)}) }
+    const b=drawLabel(ctx,it.a,d>dpx&&!ponto&&it.a.lx==null&&aw<d*9?mx:X,Y,d,{filter:o.filter,title:pal.title,ring:pal.ring,larg:min?aw*.94:0,ponto,fs:min?14*V.D:0}); boxes.push({id:it.a.id,b:b.map(v=>v/V.D)}) }
   return boxes;
 }
 function screenPal(){ return {bg:css('--plan-bg'),slab:css('--slab'),mid:css('--beam'),solid:css('--col'),edge:css('--edge'),lw:P.dpr,area:css('--area'),title:css('--area-ink'),ring:css('--ring')} }

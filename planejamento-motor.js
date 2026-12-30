@@ -489,7 +489,7 @@ function renderMP() {
     ${[...G.entries()].sort((a, b) => ordem.get(a[0]) - ordem.get(b[0])).map(([g, L2]) => { const ns = notas.filter(n => n.grupo === g);
       return `<section class="gr"><h3>${esc(g)}<small>${plural(L2.length, 'atividade')}</small></h3>
         ${ns.length ? `<details><summary>${plural(ns.length, 'cuidado', 'cuidados')} desta disciplina</summary><div class="notas" style="margin-top:6px">${ns.map(n => `<div class="nota">${esc(n.texto)}</div>`).join('')}</div></details>` : ''}
-        ${L2.map(a => { const [k, t] = situacao(a); return linhaAtv(a, `<span class="sit sit-${k}">${t}</span>`); }).join('')}</section>`; }).join('') || '<div class="vazio"><h3>Nada com estes filtros</h3></div>'}`;
+        ${L2.slice().sort((a, b) => a.concluida - b.concluida).map(a => { const [k, t] = situacao(a); return linhaAtv(a, `<span class="sit sit-${k}">${t}</span>`); }).join('')}</section>`; }).join('') || '<div class="vazio"><h3>Nada com estes filtros</h3></div>'}`;
   $('fQ').oninput = e => { F.q = e.target.value; clearTimeout(renderMP.t); renderMP.t = setTimeout(() => { renderMP(); const x = $('fQ'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 250); };
   $('fG').onchange = e => { F.grupo = e.target.value; renderMP(); };
   $('fP').onchange = e => { F.pav = e.target.value; renderMP(); };

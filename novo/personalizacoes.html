@@ -7,19 +7,22 @@
 <link rel="stylesheet" href="sistema.css">
 <link rel="stylesheet" href="formas.css">
 <style>
-.colunas{grid-template-columns:minmax(0,1fr) 288px;gap:28px} .filtros .busca{flex:1 1 180px;min-width:0} .filtros select{max-width:150px} .ap1 .colunas{grid-template-columns:minmax(0,1fr) 300px;gap:32px}
+.colunas{grid-template-columns:minmax(0,1fr) 340px} .filtros .busca{flex:1 1 180px;min-width:0} .filtros select{max-width:150px} .ap1 .colunas{grid-template-columns:minmax(0,1fr) 340px}
 .abas a{cursor:pointer}
-.secao>header{align-items:center;flex-wrap:wrap} .secao>header .bts{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.secao>header .bts{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.mlin{display:grid;grid-template-columns:64px minmax(140px,1.1fr) minmax(0,1.6fr) 210px 20px;gap:14px;align-items:center;min-height:56px;margin:0 -18px;padding:8px 18px;color:inherit} .modl>li:has(>.mlin){display:block;padding:0} .mlin:hover{background:var(--escolhido)} .mlin>.i{color:var(--tinta2)} .mlin .sit{justify-self:end} .mlin .ap{font-size:21px;min-width:0} .mlin .o{overflow-wrap:anywhere} .ets{display:flex;flex-wrap:wrap;gap:5px}
+.andar .abre,summary{display:flex;align-items:center;gap:6px;min-height:44px} .andar .abre{border:0;background:none;padding:0;font:inherit;color:inherit} .andar .abre .i,summary .i{color:var(--tinta2);transition:transform .15s} .andar[data-fechado]>:not(header){display:none} .andar[data-fechado]>header{border-bottom:0} .andar[data-fechado] .abre .i,details:not([open])>summary .i{transform:rotate(-90deg)}
+details.caixa>summary{cursor:pointer;list-style:none;padding:4px 18px;background:var(--recuo);gap:8px} details.caixa>summary::-webkit-details-marker{display:none} details.caixa[open]>summary{border-bottom:1px solid var(--linha)} details.caixa>:not(summary){margin-inline:18px} summary .fraco{margin-left:6px}
 .modl>li{display:grid;grid-template-columns:78px minmax(0,1fr);gap:14px;padding:14px 0;border-bottom:1px solid var(--linha)}
 .modl .nums{display:grid;gap:2px;align-content:start} .modl .nums a{color:inherit;display:flex;align-items:center;min-height:44px;min-width:44px;margin-top:-8px} .nums .ap{min-width:0}
-.modl dl{display:grid;gap:9px} .modl dl>div{display:grid;grid-template-columns:112px minmax(0,1fr) 150px;gap:14px;align-items:start}
+.modl>li:last-child{border-bottom:0} .modl dl{display:grid} .modl dl>div{display:grid;grid-template-columns:112px minmax(0,1fr) 170px;gap:14px;align-items:start;padding:10px 0;border-top:1px solid var(--linha)} .modl dl>div:first-child{border-top:0;padding-top:0}
 .modl dt{font-weight:700;overflow-wrap:anywhere} .modl dd{overflow-wrap:anywhere;white-space:pre-line} .modl .acts{margin-top:10px}
-.lat{position:sticky;top:20px;align-self:start;padding-top:22px} .lat .predio button{overflow:hidden;display:grid;place-items:center;line-height:1;font-size:14px} .lat .predio button.nome{grid-column:2/span 3;width:max-content;min-height:18px;padding:0 4px;aspect-ratio:auto}
+.lat{position:sticky;top:0;align-self:start} .lat .predio{margin-block:14px} .lat .legenda{margin-bottom:16px} .lat .secao>p{margin-block:12px} .lat .predio button{overflow:hidden;display:grid;place-items:center;line-height:1;font-size:14px} .lat .predio button.nome{grid-column:2/-1;width:max-content;min-height:18px;padding:0 4px;aspect-ratio:auto}
 .busca input{border:0;background:none;color:inherit;font:inherit;flex:1;min-width:0;width:100%;min-height:40px;outline:0} .busca:focus-within{outline:3px solid var(--acao);outline-offset:1px} .sit.fraco{font-weight:400}
 .predio .conf{background:var(--fundo);color:var(--certo);font-weight:700;box-shadow:none;border:2px dashed var(--certo)}
 /* apartamento */
-.sv{display:grid;grid-template-columns:140px minmax(0,1fr) 170px;gap:20px;padding:18px 0;border-bottom:1px solid var(--linha)} .sv h3{font-size:19px;overflow-wrap:anywhere}
-.sv .st{display:grid;gap:9px;justify-items:start;align-content:start} .sv .tx{display:grid;gap:9px} .sv .tx-c{display:block;font-weight:700} .sv ul{list-style:disc;padding-left:20px} .sv .tx,.sv .tx-p{overflow-wrap:anywhere}
+.sv h3{font-size:19px;overflow-wrap:anywhere} .sv>.o{padding:14px 18px} .sv>header .sit{margin-left:auto}
+.sv .st{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 18px;border-top:1px solid var(--linha)} .sv .st:not(:has(*)){display:none} .sv .tx{display:grid;gap:9px} .sv .tx-c{display:block;font-weight:700} .sv ul{list-style:disc;padding-left:20px} .sv .tx,.sv .tx-p{overflow-wrap:anywhere}
 .planta{width:100%;display:block;border:1px solid var(--linha);background:#fff;min-height:90px} .planta.g{max-height:460px;object-fit:contain} img.planta{cursor:zoom-in} .prj+.prj{margin-top:20px} .pl2 .prj+.prj{margin:0}
 .prj figcaption{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-top:4px} .prj figcaption b{overflow-wrap:anywhere;min-width:0}
 .pl2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px} .papel{display:grid;place-items:center;color:#4a5a68;min-height:120px;text-align:center;padding:10px}
@@ -41,9 +44,9 @@
 .rsm .l{display:grid;grid-template-columns:34mm 1fr;gap:6mm;padding:4mm 0;border-bottom:.3mm solid #000;break-inside:avoid} .rsm .n{font:700 34pt/1 var(--f-titulo);border:1mm solid #000;text-align:center;padding:2.5mm 0 1.5mm;align-self:start} .rsm .l p+p{margin-top:2mm} .rsm .l p{white-space:pre-line}
 .rsm .orig{margin-top:5mm} .rsm .orig b{font:700 16pt/1.3 var(--f-titulo)}
 @media (max-width:1100px){.colunas,.ap1 .colunas{display:block} .lat{position:static}}
-@media (max-width:1000px){.modl dl>div{display:block} .modl dl{gap:14px} .modl dd+dd{margin-top:3px} .sv{display:block} .sv>div+div{margin-top:12px} .aviso{flex-wrap:wrap}}
+@media (max-width:1000px){.modl dl>div{display:block} .modl dl{gap:14px} .modl dd+dd{margin-top:3px} .mlin{grid-template-columns:58px minmax(0,1fr) auto} .mlin .ets{grid-area:2/2/3/-1} .mlin .sit{justify-self:end} .mlin>.i{display:none} .aviso{flex-wrap:wrap}}
 @media (max-width:760px){
-  .lat .predio button{aspect-ratio:auto;height:44px;font-size:15px} .predio>div{grid-template-columns:34px repeat(min(6,var(--por-andar,6)),minmax(0,1fr))} .predio>div+div{margin-top:7px} .predio>div>b{grid-row:span var(--fila,1)} .modl>li{grid-template-columns:58px minmax(0,1fr);padding:16px 0} .modl .nums a{min-width:52px}
+  .lat .predio button{aspect-ratio:auto;height:44px;font-size:15px} .predio>div{grid-template-columns:34px repeat(min(6,var(--por-andar,6)),minmax(0,1fr))} .predio>div+div{margin-top:7px} .predio>div>b{grid-row:span var(--fila,1)} .mlin{margin:0 -14px;padding:12px 14px;grid-template-columns:52px minmax(0,1fr)} .mlin .ets{grid-row:3} .mlin .sit{grid-area:2/2;justify-self:start} .modl>li{grid-template-columns:58px minmax(0,1fr);padding:16px 0} .modl .nums a{min-width:52px}
    .filtros select{flex:1 1 40%;min-width:0;max-width:none} .filtros .chip,.filtros .busca{flex:1 1 100%} .lado2{grid-template-columns:minmax(0,1fr)} .reg dl{grid-template-columns:minmax(0,1fr);gap:0} .reg dd{margin-bottom:8px} .aviso{flex-wrap:wrap} .aviso>.bt{width:100%}
 }
 </style>

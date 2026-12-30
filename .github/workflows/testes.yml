@@ -49,4 +49,4 @@ jobs:
         run: node testes/cargos-ui.js && node testes/conferencia-ui.js && node testes/almox-ui.js
       - name: Os três mapas nas duas versões
         if: always() && matrix.parte == 2
-        run: node testes/mapas-ui.js
+        run: node testes/padrao-ui.js && node testes/mapas-ui.js

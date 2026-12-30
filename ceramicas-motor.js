@@ -238,7 +238,7 @@ function renderAptos() {
   const B = $('tabBody'); const n = +((PROD[0] || PROD0).pecas_cx) || 6;
   const pavs = CFG.pavimentos.filter(p => (p.unidades || []).some(u => ambientesDe(u).length) || ambientesDe(null).length);
   let nOk = 0, nPar = 0, nAc = 0, nMist = 0, nTot = 0;
-  const html = pavs.map(p => {
+  const html = pavs.slice().reverse().map(p => {   // de cima para baixo, como nas outras telas
     const cel = [];
     for (const u of p.unidades || []) for (const e of ambientesDe(u)) { const s = situacao(p.nome, u, e); nTot++; if (s.k === 'ok') nOk++; else if (s.k === 'parcial') nPar++; else if (s.k === 'acima') nAc++; if (s.mist) nMist++;
       const np = pcx({ produto: e.produto });

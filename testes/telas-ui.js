@@ -11,7 +11,7 @@ const NOVAS = eval(require('fs').readFileSync(require('path').join(__dirname, '.
 const mais = { apartamento: '&ap=402', andar: '&pav=' + encodeURIComponent('4º pavimento') };
 const quais = process.argv.slice(2), so = (l, x) => !quais.some(q => l.includes(q)) || quais.includes(x);
 (async () => {
-  const L = await require('./lab/usar.js').ligar(8), falhas = [], fila = []; let abertas = 0;
+  const L = await require('./lab/usar.js').ligar(+process.env.LAB || 8), falhas = [], fila = []; let abertas = 0;
   for (const ver of VERSOES) for (const [pg, pode] of Object.entries(PAGINAS)) if (so(VERSOES, ver) && (ver === 'nova' ? NOVAS.includes(pg) : !SO_NOVA.includes(pg))) for (const q of PESSOAS) for (const cel of [true, false]) if (so(Object.keys(PAGINAS), pg) && so(PESSOAS, q)) fila.push([pg, q, cel, pode.includes(q), ver]);
   const [parte, de] = (process.env.PARTE || '1/1').split('/'); fila.splice(0, Infinity, ...fila.filter((_, i) => i % de === parte - 1));
   const abrir = async ([pg, q, cel, pode, ver]) => {

@@ -1,28 +1,25 @@
 /* As-built na versão nova: a barra, o alto e as cores são da casca; o miolo é o asbuilt2.css da raiz.
    Aqui ficam só a separação entre os dois (nomes de classe iguais) e a altura da planta dentro da casca. */
-body{font:400 16px/1.42 var(--f);background:var(--fundo)}
+body{font:400 16px/1.42 var(--f)}
 html{scrollbar-gutter:auto}
-:root{--bg:var(--fundo);--r:6px}
+:root{--bg:var(--chao);--r:6px}
 
 /* o alto da casca não é o ".topo" dos painéis, nem o ".lado" da casca é o painel do editor */
-.miolo>.topo{display:flex;gap:12px;padding:6px 16px 6px 24px;min-height:0;align-items:center}
-.miolo>.topo h1{font-size:24px}
-.miolo>.topo>div:first-child{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:18px;align-items:center}.miolo>.topo .volta{grid-row:1/3;min-height:44px}
-.miolo>.topo .acoes{display:flex;gap:8px}.acoes>*{min-height:44px}
-#pagina .topo{display:grid;align-items:stretch;padding:0;min-height:0}
+.miolo>.topo{display:flex;justify-content:space-between;gap:16px;padding:0 32px;margin:0;flex:none}.miolo>.topo .acoes{width:auto;margin:0 0 0 auto}.miolo>.topo .hctl{display:flex;width:auto;flex:none;gap:10px;margin:0;padding:0}.hctl>*{min-height:44px}
+.hctl :is(.quem,#bMais,#bInstalar){display:none!important}   /* conta, tema e sair: na engrenagem da casca e em Mais, como nas outras páginas */
+#pagina .topo{display:grid;align-items:stretch;padding:0;min-height:0;margin:0;border:0;background:none}
 #pagina .lado{background:var(--panel);color:inherit;position:static;height:auto;display:grid;overflow:auto}
 #pagina>.vazio,#corpo>.vazio{max-width:none}
 .sub,#sub{color:var(--tinta2)}#sinc:not(:empty){border-left-color:var(--contorno)}
 
 /* a página rola aqui dentro; a barra e o alto ficam parados */
 .casca.mapa .miolo{padding:0;height:100vh;height:100dvh}
-#pagina{flex:1;min-height:0;overflow:auto;width:100%;max-width:none;margin:0;padding:12px 16px 12px 24px;align-content:start;border-top:1px solid var(--linha)}
+#pagina{flex:1;min-height:0;overflow:auto;width:100%;max-width:none;margin:0;padding:12px 32px;align-content:start}
 @media (min-width:761px){.edcorpo>.lado{max-height:calc(var(--pag) - 278px)}.campo .plano{height:calc(var(--pag) - 60px)}}
 .ed-plano{height:calc(var(--pag) - 278px)}
 @media (min-width:1200px){.ed{height:calc(var(--pag) - 78px)}.edcorpo>.lado{max-height:none}.ed-plano{height:auto}}
 
 /* botões do alto */
-body .hctl .quem,body .hctl .quem:hover{color:var(--tinta2)} .cel-topo .hctl .quem,.cel-topo .hctl .quem:hover{color:#fff}   /* o nuvem.js pinta para o topo escuro da clássica */
 .hctl .hbtn{background:var(--fundo);color:var(--acao);border:1.5px solid var(--contorno);border-radius:var(--canto);font-weight:600;font-size:16px}.hctl .hbtn:hover{background:var(--escolhido)}
 .passos>.hbtn{border-radius:var(--canto) 0 0 var(--canto)}.passos summary.hbtn{border-radius:0 var(--canto) var(--canto) 0}.passos .hbtn:focus-visible{outline-color:var(--acao)}
 
@@ -45,5 +42,5 @@ body .hctl .quem,body .hctl .quem:hover{color:var(--tinta2)} .cel-topo .hctl .qu
 }
 /* medindo na obra: tela inteira, sem a casca */
 html.medindo :is(.casca>.lado,.cel-topo,.baixo,.miolo>.topo){display:none}
-/* a barra da casca tira 104 px da linha das abas e dos finais (até 12) */
-@media (min-width:1200px) and (max-width:1330px){.tabs{width:372px}.tabs .tab{padding:5px 2px;gap:4px}.selfin{left:404px}.selfin .fld{font-size:0}.selfin .fld select{font-size:.9rem}}
+/* a barra da casca tira 232 px da linha das abas e dos finais (até 12) */
+@media (min-width:1200px) and (max-width:1460px){.tabs{width:372px}.tabs .tab{padding:5px 2px;gap:4px}.selfin{left:404px;right:0;max-width:calc(100% - 404px)}.selfin .fld{font-size:0}.selfin .fld select{font-size:.9rem}}

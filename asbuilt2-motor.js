@@ -31,9 +31,9 @@ const DB = (() => { let p = null; const mem = new Map();
   }; })();
 
 const S = { aba: 'base', tipo: null, modelo: {}, sel: null, verTodo: false, editar: false, view: null, unis: {}, apto: null, cotaSel: null, camada: 'cotas', pr: { pav: null, apto: '', disc: '', escala: 0 } };
-const salvarTipo = async () => { mostrarPasso(); await DB.gravar('tipoA', S.tipo); marcar('tipo'); };
+const salvarTipo = async () => { mostrarPasso(); marcar('tipo'); await DB.gravar('tipoA', S.tipo); };   // a marca do que falta subir vem antes: sem ela, a resposta do banco passa por cima do que acabou de ser digitado
 // modelo da obra (selo, folha e notas): sobem só os campos mexidos neste aparelho; sem dizer quais, todos
-const salvarModelo = async (...ks) => { if (!podeEditar()) return; mostrarPasso(); for (const k of ks.length ? ks : Object.keys(S.modelo)) NV.pend.campos[k] = 1; await DB.gravar('modelo', S.modelo); marcar('modelo'); };
+const salvarModelo = async (...ks) => { if (!podeEditar()) return; mostrarPasso(); for (const k of ks.length ? ks : Object.keys(S.modelo)) NV.pend.campos[k] = 1; marcar('modelo'); await DB.gravar('modelo', S.modelo); };
 // o que veio do banco (com os campos noutra ordem); diz se algo mudou aqui
 const receberModelo = (r = {}) => { if (NV.pend.modelo || Object.keys({ ...r, ...S.modelo }).every(k => r[k] === S.modelo[k])) return false; S.modelo = r; DB.gravar('modelo', r); return true; };
 

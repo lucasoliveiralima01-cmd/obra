@@ -122,12 +122,18 @@ async function urlFoto(f) {
   if (!u && f.caminho && navigator.onLine) { try { u = await NV.blobUrl(f.caminho); } catch (e) { u = null; } }
   if (u) URLS.set(k, u); return u;
 }
+// só baixa a foto que está na tela ou perto dela; a que falhou tenta de novo ao voltar para a tela
+const olhoFotos = new IntersectionObserver(l => l.forEach(e => { if (!e.isIntersecting) return; const img = e.target.querySelector('img[data-foto]'); if (img) pintarFoto(img).then(ok => { if (ok) olhoFotos.unobserve(e.target); }); }), { rootMargin: '400px' });
 function pintarFotos(raiz) {
-  (raiz || document).querySelectorAll('img[data-foto]').forEach(async img => {
+  (raiz || document).querySelectorAll('img[data-foto]').forEach(img => {
     if (img.dataset.ok) return; img.dataset.ok = '1';
-    const f = JSON.parse(img.dataset.foto); const u = await urlFoto(f);
-    if (u) { img.src = u; img.hidden = false; const ph = img.parentElement.querySelector('.ph'); if (ph) ph.hidden = true; }
+    if (img.parentElement.querySelectorAll('img[data-foto]').length === 1) olhoFotos.observe(img.parentElement); else pintarFoto(img);
   });
+}
+async function pintarFoto(img) {
+  const f = JSON.parse(img.dataset.foto), u = await urlFoto(f);
+  if (u) { img.src = u; img.hidden = false; const ph = img.parentElement.querySelector('.ph'); if (ph) ph.hidden = true; }
+  return !!u;
 }
 // foto aberta em tela cheia: pinça amplia, um dedo arrasta a foto ampliada, toque fecha
 const VZ = { s: 1, x: 0, y: 0 }; const vzAplica = () => { $('viewerImg').style.transform = `translate(${VZ.x}px,${VZ.y}px) scale(${VZ.s})`; };
@@ -767,10 +773,9 @@ const rascGravar = (k, x) => { try { if (x) localStorage.setItem(rascK(k), JSON.
 const rascFotos = novas => novas.map(x => ({ fid: x.fid, geo: x.geo || null }));
 const rascLargar = (k, novas) => { rascGravar(k, null); novas.forEach(x => { URL.revokeObjectURL(x.url); idbDel('blobs', x.fid).catch(() => {}); }); };
 // volta ao formulário que ficou aberto; devolve se abriu algum
+const rascVer = () => { const pre = rascK(''); try { for (let i = 0; i < localStorage.length; i++) { const c = localStorage.key(i); if (c.startsWith(pre)) return { k: c.slice(pre.length), x: JSON.parse(localStorage.getItem(c)) }; } } catch (e) {} return null; };
 async function voltarRasc() {
-  let k = null, x = null; const pre = rascK('');
-  try { for (let i = 0; i < localStorage.length; i++) { const c = localStorage.key(i); if (c.startsWith(pre)) { k = c.slice(pre.length); x = JSON.parse(localStorage.getItem(c)); break; } } } catch (e) {}
-  if (!x) return false;
+  const { k, x } = rascVer() || {}; if (!x) return false;
   const novas = []; for (const f of x.fotos || []) { const b = await idbGet('blobs', f.fid).catch(() => null); if (b) novas.push({ fid: f.fid, blob: b, url: URL.createObjectURL(b), geo: f.geo }); }
   const p = x.id ? itens().find(q => q.id === x.id) : null;
   // já registrada, fechada ou sem acesso: o rascunho não serve mais
@@ -1641,7 +1646,7 @@ if (NOVA) TELA = window.PEND_NOVA({
   F, F_PADRAO, SIT, ANDAMENTO, ST, ST_ORD, PRI, PRI_ORD, A_DEFINIR, EQUIPE, COR_ST, FSTATUS, ORDENS, $, esc, toast, hoje, iso, somaDias, fmtD, fmtDH, uuid, semAc, euEmail, perfil, engenharia, registraObra, podeCriar, sugere, editor, avalia, fecha, producao, minha, doMeu, paraMim, nomeDe, funcsDe, obrig, prazoDe, ehSegTipo, ativos,
   itens, completar, pedirFech, buscarPor, nFechadas, avisoFech, enfileirar, sincronizar, idbPut, idbGet, idbDel, URLS, urlFoto, pintarFotos, fotoNova, geoDe, preparar, esperarFotos, fimPreparo, editarFoto,
   vencida, incompleta, stK, stTxt, rotLocal, rotQuemCorrige, rotResp, lugarDe, ordReinsp, ultReinsp, reinspHoje, podeReinsp, diaLocal, riLer, riGravar, iPav, aptoNum, locaisDe, comodosDe, opcoesDo, plantaDe, persDoApto, plantaBox, pintarPlantas,
-  filtrar, filtrosAtivos, sitAtual, abrirFiltros, ligarFiltros, rapidosHtml, selectsHtml, ordemHtml, renderPlanta, renderResumo, openSheet, closeSheet, detalhe, formPend, formRelatorio, formDuvida, formAvisos, modoPend, faltaPend, linhaPend, nomeDoFunc, rascGravar, rascK, rascFotos, voltarRasc, LO, gerarRelPadrao, lsLer, reabrirDetalhe
+  filtrar, filtrosAtivos, sitAtual, abrirFiltros, ligarFiltros, rapidosHtml, selectsHtml, ordemHtml, renderPlanta, renderResumo, openSheet, closeSheet, detalhe, formPend, formRelatorio, formDuvida, formAvisos, modoPend, faltaPend, linhaPend, nomeDoFunc, rascGravar, rascK, rascFotos, rascVer, rascLargar, voltarRasc, LO, gerarRelPadrao, lsLer, reabrirDetalhe
 });
 
 /* ======================= início ======================= */
@@ -1675,7 +1680,7 @@ if (NOVA) TELA = window.PEND_NOVA({
   if (TELA && TELA.abriu()) ;   // veio de um botão (#rapido, #pavimento, #reinspecao): a tela já está aberta
   else { const ses = TELA ? null : riLer();   // na nova ela fica guardada, com o aviso 'não terminada'
      if (ses && ses.i < ses.ids.length && (ses.pav || Date.now() - ses.em < 18e5) && itens().some(x => x.id === ses.ids[ses.i])) { toast('Voltando à reinspeção de onde parou…', 3000); formReinsp(ses.ids, ses.i); }
-    else if (!new URLSearchParams(location.search).get('p')) await voltarRasc(); }
+    else if (!TELA && !new URLSearchParams(location.search).get('p')) await voltarRasc(); }   // na nova a lista avisa e a pessoa escolhe continuar ou descartar
   // atualização do app não recarrega a tela com uma janela aberta (reinspeção, formulário…)
   window.paginaOcupada = () => TELA && TELA.ocupada() || !$('ovl').hidden || !!document.querySelector('.anot');
   // veio de um aviso: abre a pendência direto
