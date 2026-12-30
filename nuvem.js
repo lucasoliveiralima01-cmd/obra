@@ -77,18 +77,32 @@
   /* ---------------- sinal preso: conecta e não responde ----------------
      Leitura: 9 s sem chegar nada (nem o começo, nem o resto) e desiste, para a página usar a cópia; durante 30 s as seguintes
      desistem em 4 s, senão uma tela com várias leituras em fila esperaria todas. Baixar arquivo grande não é cortado enquanto
-     vier algum pedaço. Envio: 25 s mais o tempo do tamanho a 5 KB por segundo. Função do servidor (cópia de segurança…): 3 min.
-     shortcut: o navegador não conta quanto já subiu num fetch; se um envio grande for cortado em rede lenta, trocar por XMLHttpRequest.
+     vier algum pedaço. Envio de registro: 25 s mais o tempo do tamanho a 5 KB por segundo. Função do servidor (cópia de segurança…): 3 min.
+     Envio de arquivo: só é cortado com 40 s sem andar. O navegador conta como enviado o que ainda está na fila do aparelho; por isso,
+     se o arquivo andou e parou, a próxima tentativa dele espera o dobro, até dar tempo de subir tudo a 2 KB por segundo.
      O nome AbortError evita as 3 tentativas a mais do Supabase; o texto é o que as páginas já entendem como falta de sinal. */
   const cru = window.fetch.bind(window), travou = () => new DOMException('Failed to fetch: o sinal não respondeu a tempo', 'AbortError'); let presoAte = 0;
   const LE_RPC = /\/rpc\/(modificados|inicio|inicio_obras|meu_acesso|papel_atual|eh_admin|meu_cargo|quem_sou|banco_versao|frente_impedimentos|rompimentos_resumo|alm_resumo|plan_resumo|feriados_do_ano)\b/;
   const espera = () => Date.now() < presoAte ? 4000 : 9000;
   const tamanho = b => typeof b === 'string' ? b.length : b instanceof Blob ? b.size : b instanceof FormData ? [...b.values()].reduce((s, v) => s + (v.size || String(v).length), 0) : (b && b.byteLength) || 0;
+  const paciencia = new Map();   // endereço do arquivo -> espera da próxima tentativa
+  // o fetch não conta quanto já subiu; o XMLHttpRequest conta
+  const sobe = (u, m, o, sinal) => new Promise((ok, nao) => {
+    const x = new XMLHttpRequest(), ms = paciencia.get(u) || 40000; let t, andou = 0;
+    const fim = e => { clearTimeout(t); nao(e); }, parar = () => { fim(sinal.reason || travou()); x.abort(); };
+    const conta = () => { clearTimeout(t); t = setTimeout(() => { if (andou) paciencia.set(u, Math.min(ms * 2, 40000 + tamanho(o.body) / 2)); presoAte = Date.now() + 30000; fim(travou()); x.abort(); }, ms); };
+    x.open(m, u); new Headers(o.headers).forEach((v, k) => x.setRequestHeader(k, v));
+    x.upload.onprogress = e => { if (e.loaded > andou) { andou = e.loaded; conta(); } }; x.onerror = () => fim(travou());
+    x.onload = () => { clearTimeout(t); paciencia.delete(u); ok(new Response([204, 205, 304].includes(x.status) ? null : x.responseText, { status: x.status, statusText: x.statusText, headers: { 'content-type': x.getResponseHeader('content-type') || 'application/json' } })); };
+    if (sinal) { if (sinal.aborted) return parar(); sinal.addEventListener('abort', parar, { once: true }); }
+    conta(); x.send(o.body);
+  });
   async function rede(url, o) {
     o = o || {}; const u = String(url.url || url), m = String(o.method || url.method || 'GET').toUpperCase(), le = m === 'GET' || m === 'HEAD' || LE_RPC.test(u) || /\/auth\/v1\/token\?grant_type=refresh/.test(u);
     // a sessão não se renovou a tempo e o pedido sairia sem a pessoa: o banco responderia "nada" ou "sem acesso"
     if (usuario && /\/(rest|storage)\/v1\//.test(u) && new Headers(o.headers).get('authorization') === 'Bearer ' + C.supabaseAnonKey) throw travou();
     if (!navigator.onLine) throw travou();   // sem rede não há o que esperar
+    if (m !== 'GET' && /\/storage\/v1\/object\//.test(u) && o.body && typeof o.body !== 'string') return sobe(u, m, o, o.signal);
     const ctl = new AbortController(); let t; if (o.signal) { if (o.signal.aborted) ctl.abort(o.signal.reason); else o.signal.addEventListener('abort', () => ctl.abort(o.signal.reason), { once: true }); }
     const conta = ms => { clearTimeout(t); t = setTimeout(() => { presoAte = Date.now() + 30000; ctl.abort(travou()); }, ms); };
     conta(le ? espera() : /\/functions\/v1\//.test(u) ? 180000 : 25000 + tamanho(o.body) / 5);

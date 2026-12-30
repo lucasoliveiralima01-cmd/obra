@@ -73,7 +73,7 @@ const Store={
     if(db){
       this.kind='db'; this.db=db; this.assets=nv.assets; this.downloads=null;
       // quem só visualiza (perfil Consulta) não vê os botões de edição
-      if(nv.papel==='leitor'){ S.readOnly=true; ['bNewC','bBg','bRev'].forEach(id=>{ const b=document.getElementById(id); if(b) b.hidden=true }) }
+      if(nv.papel==='leitor'){ S.readOnly=true; ['bNewC','bBg','bRev','bIfc','eIfc'].forEach(id=>{ const b=document.getElementById(id); if(b) b.hidden=true }); document.querySelector('#empty span').textContent='A Engenharia ainda não importou o modelo da estrutura.' }
       // a obra (nome e modelo IFC) vem do cadastro de obras, comum a todas as ferramentas
       try{ S.obra=await nv.obras.obter(nv.obraId) }catch(e){ console.error(e); S.obra=undefined }
       if(!S.obra) return false;

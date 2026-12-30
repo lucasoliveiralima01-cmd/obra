@@ -180,7 +180,7 @@ table.tab{width:100%;border-collapse:collapse}
   .cel-topo b{display:block;font:700 20px/1.15 var(--f-titulo)}
   .cel-topo div>span{color:var(--barra-fraca);font-size:16px;line-height:1.2;display:block}
   .baixo{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--fundo);border-top:1px solid var(--linha);z-index:6;justify-content:space-between;padding:0 4px env(safe-area-inset-bottom)}
-  .baixo a{display:grid;justify-items:center;align-content:center;gap:2px;min-height:64px;min-width:52px;padding:0 3px;color:var(--tinta2);font-size:16px;font-weight:500;letter-spacing:-.015em;box-shadow:inset 0 0 0 transparent}
+  .baixo a{display:grid;justify-items:center;align-content:center;gap:2px;min-height:64px;flex:1 0 auto;min-width:52px;padding:0 3px;color:var(--tinta2);font-size:16px;font-weight:500;letter-spacing:-.015em;box-shadow:inset 0 0 0 transparent}
   .baixo a[aria-current]{color:var(--acao);font-weight:700;box-shadow:inset 0 3px 0 var(--acao)}
   .acoes-baixo{display:flex;gap:10px;position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:var(--fundo);border-top:1px solid var(--linha);z-index:6}
   .acoes-baixo .bt{flex:1;min-height:56px;font-size:18px}
@@ -193,7 +193,7 @@ table.tab{width:100%;border-collapse:collapse}
   .janela{place-items:end stretch;padding:0}
   .janela>div{border-radius:14px 14px 0 0;width:100%;padding:20px 16px 24px}
 }
-@media (max-width:390px){.baixo a{font-size:min(14px,3.4vw);min-width:0;padding:0 1px}.bt{white-space:normal}}
+@media (max-width:390px){.baixo a{font-size:min(14px,3.4vw);min-width:44px;padding:0 1px}.bt{white-space:normal}}
 
 /* 12 --------- mapa: a barra ao lado afina, mas continua com nome; o resto da tela é do mapa */
 .casca.mapa{grid-template-columns:104px minmax(0,1fr);background:linear-gradient(90deg,var(--barra) 104px,transparent 0)}

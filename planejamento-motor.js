@@ -51,7 +51,7 @@ const edita = () => NV && ['admin', 'engenharia'].includes(NV.perfil);
 const ativos = t => LO.ativos(L[t] || []).map(x => x.valor);
 const pavNomes = () => CFG.pavimentos.map(x => x.nome);
 const nomeDe = e => NV && NV.pessoas ? NV.pessoas.nome(e) : String(e || 'alguém').split('@')[0];
-const erroMsg = e => String((e && (e.message || e.error_description)) || e).replace(/^.*?:\s*(?=Falta|Só|Você|O PDF)/, '');
+const erroMsg = e => { const t = PendFila.emPortugues(String((e && (e.message || e.error_description)) || e).replace(/^.*?:\s*(?=Falta|Só|Você|O PDF)/, '')); return t.charAt(0).toUpperCase() + t.slice(1); };   // nada em inglês na tela
 const ultimaMP = () => VERS.find(v => v.tipo === 'mp') || null;
 
 /* ---------------- dados ---------------- */
@@ -105,7 +105,7 @@ async function carregarNova() {
   catch (e) { const c = (!navigator.onLine || /fetch|network|load failed/i.test(String(e.message || e))) && await NOVA.copia(NV); if (!c) return lendo; usarCopia(c); lendo.then(() => render(), () => {}); }
   finally { clearTimeout(prazo); }
 }
-async function recarregar() { if (NOVA && !navigator.onLine) return; try { await carregar(); render(); } catch (e) { toast('Não foi possível atualizar: ' + (e.message || e)); } }
+async function recarregar() { if (NOVA && !navigator.onLine) return; try { await carregar(); render(); } catch (e) { toast('Não foi possível atualizar: ' + erroMsg(e)); } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && NV && $('ovl').hidden) recarregar(); });
 
 /* ---------------- situação de uma atividade (sempre em relação a hoje) ---------------- */
@@ -626,7 +626,7 @@ function renderHist() {
 }
 async function abrirPDF(caminho) {
   try { const { data, error } = await sb.storage.from('arquivos').download(caminho); if (error) throw error; window.open(URL.createObjectURL(data), '_blank'); }
-  catch (e) { toast('Não foi possível abrir o PDF: ' + (e.message || e)); }
+  catch (e) { toast('Não foi possível abrir o PDF: ' + erroMsg(e)); }
 }
 function fichaVersao(id) {
   const v = VERS.find(x => x.id === id); if (!v) return; const r = v.resumo || {};
@@ -708,7 +708,7 @@ $('arqPdf').onchange = async e => {
     else if (t === 'pcp') revisarPCP(PP.lerPCP(pags), f.name);
     else { toast('Este PDF não parece ser um médio prazo nem um PCP.', 6000); return; }
     if (!NOVA) $('toast').hidden = true;
-  } catch (err) { console.error(err); toast('Não foi possível ler o PDF: ' + (err.message || err), 8000); }
+  } catch (err) { console.error(err); toast('Não foi possível ler o PDF: ' + erroMsg(err), 8000); }
 };
 // serviço sugerido: o nome do serviço aparece na disciplina (1º) ou na atividade
 // palavras do médio prazo que querem dizer o mesmo serviço (com outro nome)
@@ -960,7 +960,7 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !NOVA &&
   catch (e) {
     if (e.naoTem) { $('main').innerHTML = '<div class="vazio"><h3>Obra não encontrada</h3><a class="btn" href="index.html" style="text-decoration:none">Ver as obras</a></div>'; return; }
     if (e.banco) { $('main').innerHTML = '<div class="vazio"><h3>Falta preparar o banco</h3><p class="muted" style="margin:0">Rode o arquivo <b>banco.sql</b> no Supabase (SQL Editor) e recarregue a página.</p></div>'; return; }
-    $('main').innerHTML = `<div class="vazio"><h3>Não foi possível carregar</h3><p class="muted" style="margin:0">${esc(e.message || e)}</p><button class="btn" onclick="location.reload()">Recarregar</button></div>`; return;
+    $('main').innerHTML = `<div class="vazio"><h3>Não foi possível carregar</h3><p class="muted" style="margin:0">${esc(erroMsg(e))}</p><button class="btn" onclick="location.reload()">Recarregar</button></div>`; return;
   }
   if (NOVA) await NOVA.pronta({ get VERS() { return VERS; }, get ATV() { return ATV; }, get PCP() { return PCP; }, get PERS() { return PERS; }, get PAVS() { return pavNomes(); }, get pavimentos() { return CFG.pavimentos; }, get copia() { return tirarCopia(); }, get TAB() { return TAB; }, get SEM() { return SEM; }, get AVISO_LEITURA() { return AVISO_LEITURA; },
     hoje, segunda, fmtD, edita, nomeDe, erroMsg, ultimaMP, avisosAtuais, situacao, rotAtv, datas, periodo, util, estadoFrente, ligacaoPCP, get servicos() { return ativos('servico'); }, concluir, recarregar, ligacoes, desfazerImportacao, zerar, fichaPCP,
