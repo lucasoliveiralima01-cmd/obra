@@ -210,7 +210,7 @@ function setupModel(res,name,isDemo){
   S.byGid=new Map(S.els.map(e=>[e.gid,e]));
   $('empty').hidden=true; invalidateData(); build3D(); fillPavSelect();
   if(!S.pav||!S.stByName.get(S.pav)){ const cnt=new Map(); for(const a of S.areas) cnt.set(a.pav,(cnt.get(a.pav)||0)+1); let best=null; for(const s of S.storeys){ const n=cnt.get(s.name)||0; if(n&&(!best||n>best.n)) best={s,n} } S.pav=(best?best.s:(S.storeys.find(s=>/terreo|térreo/i.test(s.name))||S.storeys[0]||{})).name||null }
-  $('selPav').value=S.pav||'';
+  $('selPav').value=S.pav||''; applyCut();
 }
 function geo2(e){
   if(e.g2) return e.g2;
@@ -605,7 +605,7 @@ function renderDrawbar(){ const b=$('drawbar'); const m=S.mode; if(!m||m.k==='bg
     const hadF=document.activeElement&&document.activeElement.id==='dLen'; const keep=hadF?$('dLen').value:'';
     const a=m.aid?areaById(m.aid):null; const n=m.pts.length;
     b.innerHTML=`<div class="who">${a?'Redesenhando o contorno de “'+esc(a.titulo||'área')+'”':'Nova área'} · ${esc(S.pav)}</div>
-      <span class="muted dh" style="font-size:.8rem;width:100%;text-align:center">Clique nos cantos da área. Os pontos encaixam nos cantos e bordas da estrutura e das áreas vizinhas · ${n} ponto${n===1?'':'s'}</span>
+      <span class="muted dh${n<3?' comeco':''}" style="font-size:.8rem;width:100%;text-align:center">${matchMedia('(pointer:coarse)').matches?'Toque nos cantos da área, um de cada vez.'+(n?'':' Dois dedos movem e aproximam.'):'Clique nos cantos da área. Os pontos encaixam nos cantos e bordas da estrutura e das áreas vizinhas'} · ${n} ponto${n===1?'':'s'}</span>
       <div class="seg" role="group" aria-label="Modo de desenho"><button data-o="0" aria-pressed="${!S.orto}" title="Pontos livres">Livre</button><button data-o="90" aria-pressed="${S.orto==90}" title="Segmentos na horizontal e na vertical (F8)">Orto 90°</button><button data-o="45" aria-pressed="${S.orto==45}" title="Segmentos a cada 45°">45°</button></div>
       <input id="dLen" class="lenin" inputmode="decimal" autocomplete="off" placeholder="comprimento (m)" aria-label="Comprimento do próximo segmento, em metros" ${n?'':'disabled'}>
       <button class="ibtn" id="dUndo" ${n?'':'disabled'}>Desfazer ponto</button><button class="btn sm" id="dClose" ${n>=3?'':'disabled'}>Fechar área</button>
@@ -776,19 +776,20 @@ function areaForm(aid,geo){
     if(h.p){ $('hCor').value=h.c||'risco'; $('hEsp').value=String(h.e??.5).replace('.',','); $('hAng').value=String(h.ang??0); $('hAng').disabled=h.p==='pontos'||h.p==='solido'; $('hEsp').disabled=h.p==='solido'; $('hOp').value=Math.round((h.op??.85)*100) } };
   const syncH=()=>drawH();
   const readRs=()=>{ box.querySelectorAll('.rk').forEach((row,i)=>{ if(rs[i]) rs[i].ag=row.querySelector('input').value.trim() }) };
+  const foca=(i,b)=>{ const e=box.querySelector('.rk[data-i="'+i+'"] [data-'+b+']'); if(e) e.focus() };   // a lista foi refeita: o teclado segue o risco
   const draw=()=>{ box.innerHTML=rs.length?rs.map((r,i)=>{ const g=GBY[r.g]; return `<div class="rk" data-i="${i}">
       <span class="gname" style="color:${g.t}">${g.n} · ${INT[r.i].n}</span>
       <span class="gpick" role="group" aria-label="Grupo">${GR.map(x=>`<button type="button" data-g="${x.k}" aria-pressed="${x.k===r.g}" title="${x.n}" aria-label="${x.n}" style="background:${x.c}"></button>`).join('')}</span>
       <span class="ipick" role="group" aria-label="Intensidade">${['P','M','G'].map(k=>`<button type="button" data-in="${k}" aria-pressed="${k===r.i}" title="${INT[k].n}">${k}</button>`).join('')}</span>
       <input list="dl_${r.g}" value="${esc(r.ag||'')}" placeholder="Agente: ${esc(g.ex[0])}" aria-label="Agente de risco">
-      <span class="rm"><button type="button" data-up title="Subir">↑</button><button type="button" data-dn title="Descer">↓</button><button type="button" data-rm title="Remover">✕</button></span></div>` }).join('')+GR.map(g=>`<datalist id="dl_${g.k}">${g.ex.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`).join('')
+      <span class="rm"><button type="button" data-up title="Subir" aria-label="Subir ${esc(r.ag||g.n)}">↑</button><button type="button" data-dn title="Descer" aria-label="Descer ${esc(r.ag||g.n)}">↓</button><button type="button" data-rm title="Remover" aria-label="Remover ${esc(r.ag||g.n)}">✕</button></span></div>` }).join('')+GR.map(g=>`<datalist id="dl_${g.k}">${g.ex.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`).join('')
       :'<p class="muted" style="margin:0">Nenhum risco ainda. Use “+ Risco” ou escolha um modelo de área.</p>';
     box.querySelectorAll('.rk').forEach(row=>{ const i=+row.dataset.i;
       row.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{ readRs(); rs[i].g=b.dataset.g; draw() });
       row.querySelectorAll('[data-in]').forEach(b=>b.onclick=()=>{ readRs(); rs[i].i=b.dataset.in; draw() });
       row.querySelector('[data-rm]').onclick=()=>{ readRs(); rs.splice(i,1); draw() };
-      row.querySelector('[data-up]').onclick=()=>{ readRs(); if(i>0){ [rs[i-1],rs[i]]=[rs[i],rs[i-1]] } draw() };
-      row.querySelector('[data-dn]').onclick=()=>{ readRs(); if(i<rs.length-1){ [rs[i+1],rs[i]]=[rs[i],rs[i+1]] } draw() }; }); drawH() };
+      row.querySelector('[data-up]').onclick=()=>{ readRs(); if(i>0){ [rs[i-1],rs[i]]=[rs[i],rs[i-1]] } draw(); foca(Math.max(0,i-1),'up') };
+      row.querySelector('[data-dn]').onclick=()=>{ readRs(); if(i<rs.length-1){ [rs[i+1],rs[i]]=[rs[i],rs[i+1]] } draw(); foca(Math.min(rs.length-1,i+1),'dn') }; }); drawH() };
   draw();
   $('hCor').onchange=()=>{ h.c=$('hCor').value; drawH() };
   $('hEsp').onchange=()=>{ const v=parseFloat($('hEsp').value.replace(',','.')); if(v>0) h.e=Math.max(.05,Math.min(10,v)); drawH() };

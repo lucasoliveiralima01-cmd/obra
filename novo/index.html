@@ -22,6 +22,7 @@
 .obras li{position:relative;min-width:0}
 .retrato{display:block;position:relative;aspect-ratio:16/7;border-radius:8px;overflow:hidden;background:#264a64;color:#7fa3bb}
 .retrato img{position:absolute;inset:0;width:100%;height:100%}
+.retrato:has(img:not([hidden]))>:is(.i,span){display:none}
 .retrato .i{position:absolute;right:18px;bottom:-14px;width:128px;height:128px;stroke-width:.7}
 .retrato span{position:absolute;left:18px;bottom:12px;font:700 40px/1 var(--f-titulo);color:#d7e6f0}
 .obras a.nome{display:block;color:#fff;padding:14px 56px 0 0;font:700 25px/1.2 var(--f-titulo)}
@@ -66,14 +67,16 @@ input[type=file]::file-selector-button{border:0;background:none;color:var(--acao
 .leg b{border-bottom:5px solid var(--pare);padding:0 4px;color:var(--tinta)}
 .tres{display:flex}.tres button{flex:1}
 .mais-dois{display:grid;grid-template-columns:1fr 1fr;gap:0 56px}
+@media (max-width:1100px){
+  .corte li{grid-template-columns:var(--rot-cel,46px) minmax(0,1fr);padding:9px 0 7px}.corte .cs{grid-column:1/3}.sv1{padding:0;grid-template-columns:minmax(0,1fr) auto}
+}
 @media (max-width:760px){
   .escolher{padding:calc(24px + env(safe-area-inset-top)) 16px 40px}.escolher h1{font-size:30px}.obras{gap:30px;margin-top:22px}.escolher header .bt{width:100%}
   .ir{width:100%;margin-top:10px}.ir input{height:45px}
   .res li{display:grid;grid-template-columns:28px minmax(0,1fr) 24px;gap:0 12px;padding:14px 0;position:relative}.res li:first-child{align-items:start}
   .res li:first-child .bt{grid-column:2;justify-self:start;margin-top:10px}.res li:first-child .vv{display:none}
   .res .vv{display:block}.res li:not(:first-child) .bt{position:absolute;inset:0;opacity:0;min-height:0}
-  .corte li{grid-template-columns:var(--rot-cel,46px) minmax(0,1fr);padding:9px 0 7px}.corte .cs{grid-column:1/3;gap:3px;pointer-events:none}
-  .cs a{height:38px}.sv1{padding:0;grid-template-columns:minmax(0,1fr) auto}
+  .corte .cs{gap:3px;pointer-events:none}.cs a{height:38px}
   .secao>header.pr{display:block}
   .mais-dois{display:block}
 }
@@ -177,7 +180,7 @@ async function enviarModelo(id, m, prog) { prog('Enviando o modelo (' + mb(m.up.
 const mb = b => (b / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' MB', dia = s => s ? new Date(s).toLocaleDateString('pt-BR') : '';
 async function prepararFoto(arq) {
   const url = URL.createObjectURL(arq), img = new Image(); try { await new Promise((ok, ruim) => { img.onload = ok; img.onerror = () => ruim(erroMsg('Não deu para abrir essa imagem. Escolha um JPG ou PNG.')); img.src = url; }); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
-  const e = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(img.naturalWidth * e)); cv.height = Math.max(1, Math.round(img.naturalHeight * e)); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  const e = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(img.naturalWidth * e)); cv.height = Math.max(1, Math.round(img.naturalHeight * e)); const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
   return { blob: await new Promise(r => cv.toBlob(r, 'image/jpeg', .85)), prop: img.naturalWidth / img.naturalHeight };
 }
 async function enviarFoto(id, arq, ajuste) { const { blob, prop } = await prepararFoto(arq), r = await NV.obras.enviarModelo(id, blob); return Object.assign({ asset: r.id, em: new Date().toISOString(), modo: prop < 1.6 ? 'inteira' : 'cobrir', x: 50, y: 50, zoom: 100 }, ajuste); }
@@ -223,8 +226,9 @@ function formFoto(o) {
   // quanto a foto sobra para fora do quadro: arrastar 1 px move 1 px
   quadro.onpointermove = ev => { if (!p) return; const W = quadro.clientWidth, H = quadro.clientHeight, k = Math.max(W / img.naturalWidth, H / img.naturalHeight), z = a.zoom / 100, sx = img.naturalWidth * k * z - W, sy = img.naturalHeight * k * z - H; mover(sx > 1 ? (ev.clientX - p[0]) / sx * 100 : 0, sy > 1 ? (ev.clientY - p[1]) / sy * 100 : 0); p = [ev.clientX, ev.clientY]; };
   quadro.onkeydown = ev => { const d = { ArrowLeft: [4, 0], ArrowRight: [-4, 0], ArrowUp: [0, 4], ArrowDown: [0, -4] }[ev.key]; if (d) { ev.preventDefault(); mover(...d); } };
-  q('#foto').onchange = ev => { arq = ev.target.files[0]; if (!arq) return; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(arq); img.onload = () => { img.onload = null; Object.assign(a, { modo: img.naturalWidth / img.naturalHeight < 1.6 ? 'inteira' : 'cobrir', x: 50, y: 50, zoom: 100 }); des(); }; img.src = url; img.hidden = false; };
-  if (tem) { NV.blobUrl(o.foto.asset).then(u => { if (arq) return; img.src = u; img.hidden = false; des(); }).catch(() => {});
+  q('#foto').onchange = ev => { arq = ev.target.files[0]; if (!arq) return; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(arq); img.onload = () => { img.onload = null; Object.assign(a, { modo: img.naturalWidth / img.naturalHeight < 1.6 ? 'inteira' : 'cobrir', x: 50, y: 50, zoom: 100 }); des(); }; img.onerror = () => { img.onload = img.onerror = null; arq = null; ev.target.value = ''; img.hidden = true; des(); x.msg('Este arquivo não é uma foto. Escolha um JPG ou PNG.'); if (tem) antiga(); }; x.msg(''); img.src = url; img.hidden = false; };
+  const antiga = () => NV.blobUrl(o.foto.asset).then(u => { if (arq) return; Object.assign(a, o.foto); img.src = u; img.hidden = false; des(); }).catch(() => {});
+  if (tem) { antiga();
     const r = document.createElement('button'); r.type = 'button'; r.className = 'bt perigo'; r.style.marginRight = 'auto'; r.textContent = 'Tirar a foto'; q('.pes').prepend(r); r.onclick = async () => { if (!await Casca.pergunta({ titulo: 'Tirar a foto da obra?', sim: 'Tirar', perigo: true })) return; try { await NV.obras.alterar(o.id, { foto: null }, o.atualizado_em); NV.obras.apagarArquivo(o.foto.asset).catch(() => {}); x.f.fechar(true); Casca.aviso('Foto tirada.'); recarregarObras(); } catch (e) { x.msg('Não deu para tirar: ' + msgErro(e)); } }; }
   des();
 }
@@ -264,7 +268,7 @@ async function telaInicio() {
   function desenhar(g, velho) {
     const l = Inicio.itens(g.j, C.perfil, g.fora), n = g.j.contagens || {};
     $('#res').innerHTML = (velho ? `<p class="atual">Como estava em ${new Date(g.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}.</p>` : '') + (l.length ? `<ul class="lista res">${l.map((x, k) => `<li>${icone(x.icone)}<div class="corpo"><b class="t">${esc(x.titulo)}</b><span class="fraco">${esc(x.texto)}</span></div><a class="bt${k ? '' : ' principal'}" href="${esc(aobra(x.href))}" aria-label="${esc(x.botao + ': ' + x.titulo)}">${esc(x.botao)}</a><span class="vv">${icone('avancar')}</span></li>`).join('')}</ul>` : '<div class="vazio"><h2>Nada para resolver agora</h2><p>Quando algo depender de você, aparece aqui.</p></div>');
-    Casca.contar('pendencias', (C.perfil === 'campo' ? (g.j.minhas || {}).abertas : n.vencidas) || 0); Casca.contar('personalizacao', (g.j.avisar ? new Set(g.j.avisar.filter(a => !a.avisado).map(a => a.unidade)).size : 0) + (n.aprovar || 0));
+    Casca.contar('pendencias', (C.perfil === 'campo' ? (g.j.minhas || {}).abertas : n.vencidas) || 0); Casca.contar('personalizacao', g.j.avisar ? new Set(g.j.avisar.filter(a => !a.avisado).map(a => a.unidade)).size + (n.aprovar || 0) : 0);
     predio(g.j.predio || []);
   }
   function predio(p) {

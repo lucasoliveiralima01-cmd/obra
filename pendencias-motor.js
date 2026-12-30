@@ -298,7 +298,7 @@ const avisoPers = (pav, un) => { const ps = persDoApto(pav, un); if (!ps.length)
 
 // planta do IFC de cada pavimento (nomes diferentes são ligados pela ordem de altura; ver ListasObra.mapaPlantas)
 let MAPA_PL = {};
-function ligarPlantas() { MAPA_PL = LO.mapaPlantas(CFG.pavimentos, Object.values(PLANTAS)); }
+function ligarPlantas() { const pl = Object.values(PLANTAS), pv = CFG.pavimentos.filter(p => !p.nivel); MAPA_PL = LO.mapaPlantas(pv, pl); CFG.pavimentos = LO.comNiveis(pv, pl); }
 const plantaDe = pav => MAPA_PL[pav] || (PLANTAS[pav] ? pav : null);
 // o que perguntar depois do local: apartamentos, opções do local (Elevador: Esquerda/Direita) ou nada
 const opcoesDo = local => ((L.local.find(x => x.valor === local) || {}).extra || {}).opcoes || [];

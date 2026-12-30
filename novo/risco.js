@@ -62,8 +62,8 @@ function ficha(d, s) {
   let ac = d.querySelector('.acts'); if (!ac) { ac = D.createElement('div'); ac.className = 'acts'; d.append(ac); }
   const bt = (t, ic, f, c) => { const b = D.createElement('button'); b.type = 'button'; b.className = 'btn sm ' + (c || ''); b.innerHTML = icone(ic, 'p') + esc(t); b.onclick = f; return b; };
   // o mais usado primeiro; copiar, centralizar e excluir ficam juntos embaixo
-  const mais = ['dLbl', 'dCopy', 'dDel'].map($).filter(Boolean); ac.prepend(bt(edita() && !S.rev ? 'Placa: editar e imprimir' : 'Imprimir a placa', 'imprimir', () => EditorPlaca.abrir(ctxPlaca(), a.id), 'primeiro'));
-  const mu = Placa.atual(a, PROT).mudou; if (mu.length) { const x = D.createElement('div'); x.className = 'pe-aviso'; x.innerHTML = `<b>O mapa mudou depois desta placa</b><ul>${mu.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`; ac.before(x); }
+  const mais = ['dLbl', 'dCopy', 'dDel'].map($).filter(Boolean); { const x = D.createElement('div'); x.className = 'acts alto'; x.append(bt(edita() && !S.rev ? 'Placa: editar e imprimir' : 'Imprimir a placa', 'imprimir', () => EditorPlaca.abrir(ctxPlaca(), a.id), 'primeiro')); d.querySelector('.fhead').after(x); }
+  const mu = Placa.atual(a, PROT).mudou; if (mu.length) { const x = D.createElement('div'); x.className = 'pe-aviso'; x.innerHTML = `<b>O mapa mudou depois desta placa</b><ul>${mu.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`; d.querySelector('.acts.alto').after(x); }
   if (mais.length) { const x = D.createElement('details'); x.innerHTML = '<summary>Mais opções da área</summary><div class="acts"></div>'; x.lastElementChild.append(...mais); ac.append(x); }
   const l = LIG.filter(p => p.risco_ponto === a.id), abre = podeAbrir() && !S.rev;
   if (l.length || abre) { const x = D.createElement('section'); x.className = 'ligadas'; x.innerHTML = `<h2 style="margin-top:22px">Pendências deste ponto</h2>${l.length ? `<div class="linhas">${l.map(p => `<a href="${esc(Casca.link('pendencias.html?obra=' + encodeURIComponent(C.obra.id) + '&p=' + encodeURIComponent(p.id)))}"><span>${p.numero ? '#' + p.numero + ' ' : ''}${esc(p.descricao || p.tipo)}<small>${esc(SIT[p.status] || p.status)}${p.prazo ? ', prazo ' + dBR(p.prazo) : ''}</small></span>${icone('avancar', 'p')}</a>`).join('')}</div>` : '<p class="fraco">Nenhuma pendência aberta aqui.</p>'}<div class="acts"></div>`;
@@ -85,26 +85,25 @@ async function novaPend(a) {
   if (r[0].error || r[1].error) { Casca.aviso('Não deu para abrir o registro. Confira a internet e tente de novo.', { erro: true }); return; }
   const tipos = LO.ativos((r[0].data || []).map(x => Object.assign({ ativo: (x.extra || {}).ativo }, x))), ehSeg = t => { const e = t.extra || {}; return e.seguranca === true || e.disciplina === 'Segurança'; };
   const segs = tipos.filter(ehSeg), risco = Placa.ordenados(a)[0], lista = [...(segs.length ? segs.map(t => t.valor) : ['Segurança: ' + (risco ? M.GBY[risco.g].n.toLowerCase() : 'risco na área')]), ...tipos.filter(t => !ehSeg(t)).map(t => t.valor)], prazos = Object.assign({}, LO.PRAZOS, ((r[1].data || {}).regras || {}).prazos);
-  const cfg = (r[1].data || {}).pavimentos || [], lig = LO.mapaPlantas(cfg, S.storeys.map(s => ({ pavimento: s.name, elevacao: s.elev }))), pavs = cfg.map(p => p.nome), pav = pavs.find(n => lig[n] === a.pav) || '', id = crypto.randomUUID(), fid = crypto.randomUUID();
+  const cfg = (r[1].data || {}).pavimentos || [], lig = LO.mapaPlantas(cfg, S.storeys.map(s => ({ pavimento: s.name, elevacao: s.elev }))), pav = Object.keys(lig).find(n => lig[n] === a.pav) || a.pav, id = crypto.randomUUID(), fid = crypto.randomUUID();
   let foto = null, url = '', feita = false, prio = 'alta', temTexto = false;
   const f = Casca.folha({ titulo: 'Pendência em ' + (a.titulo || 'área sem título'), aoFechar: () => url && URL.revokeObjectURL(url), html: `
     <label class="bt largo" style="min-height:56px"><input type="file" id="npFoto" accept="image/*" capture="environment" class="so-leitor">${icone('camera')}<span id="npFotoT">Tirar a foto</span></label><img id="npVer" alt="Foto tirada" hidden style="max-height:180px;border-radius:6px;justify-self:start">
     <div class="fld"><label for="npTxt">O que está errado</label><textarea id="npTxt" rows="3"></textarea></div>
     <div class="fld"><label for="npTipo">Tipo</label><select id="npTipo">${lista.map(t => `<option>${esc(t)}</option>`).join('')}</select></div>
-    ${pav ? '' : `<div class="fld"><label for="npPav">Andar nas pendências</label><select id="npPav"><option value="">Escolha</option>${pavs.map(p => `<option>${esc(p)}</option>`).join('') || `<option>${esc(a.pav)}</option>`}</select></div>`}
     <div class="fld"><span class="l">Prioridade</span><div class="conta" role="group" aria-label="Prioridade">${[['media', 'Média'], ['alta', 'Alta'], ['critica', 'Crítica']].map(([k, t]) => `<button type="button" data-p="${k}" aria-pressed="${k === prio}">${t}</button>`).join('')}</div></div>
-    <p class="fraco">Andar e local já vão preenchidos: ${esc(pav || a.pav)}, ${esc(a.titulo || 'área sem título')}.${C.perfil === 'producao' ? ' A Segurança avalia e acompanha.' : ''}</p>
+    <p class="fraco">Andar e local já vão preenchidos: ${esc(pav)}, ${esc(a.titulo || 'área sem título')}.${C.perfil === 'producao' ? ' A Segurança avalia e acompanha.' : ''}</p>
     <p class="msg err" id="npMsg" role="alert"></p><div class="pes"><button type="button" class="bt" id="npNao">Cancelar</button><button type="button" class="bt principal" id="npOk">Registrar pendência</button></div>` });
   const q = s => f.el.querySelector(s); q('#npNao').onclick = () => f.fechar(); q('#npTxt').oninput = () => { temTexto = !!q('#npTxt').value.trim(); };
   f.el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { prio = b.dataset.p; f.el.querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
   q('#npFoto').onchange = async e => { const arq = e.target.files[0]; if (!arq) return; q('#npMsg').textContent = ''; try { foto = await menor(arq); if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(foto); q('#npVer').src = url; q('#npVer').hidden = false; q('#npFotoT').textContent = 'Trocar a foto'; } catch (x) { q('#npMsg').textContent = 'Esta foto não abriu. Tire outra.'; } };
   q('#npOk').onclick = async () => {
-    const txt = q('#npTxt').value.trim(), pv = pav || q('#npPav').value, falta = [!foto && 'a foto', !txt && 'dizer o que está errado', !pv && 'o andar'].filter(Boolean); if (falta.length) { q('#npMsg').textContent = 'Falta: ' + falta.join(', ') + '.'; return; }
+    const txt = q('#npTxt').value.trim(), falta = [!foto && 'a foto', !txt && 'dizer o que está errado'].filter(Boolean); if (falta.length) { q('#npMsg').textContent = 'Falta: ' + falta.join(', ') + '.'; return; }
     const ok = q('#npOk'), diz = t => { q('#npMsg').textContent = t; }; ok.disabled = true; ok.textContent = 'Registrando…'; diz('');
     try {
       if (!feita) {
         const it = M.areaItems(a.pav).find(i => i.a.id === a.id), o = S.res.origin, hoje = new Date(), avalia = ['campo', 'producao'].includes(C.perfil); hoje.setDate(hoje.getDate() + (+prazos[prio] || 3));
-        const row = { id, obra: C.obra.id, pavimento: pv, local_tipo: 'Outro', unidade: a.titulo || 'Área de risco', tipo: q('#npTipo').value, disciplina: avalia ? 'A definir' : 'Segurança', prioridade: prio, seguranca: true, descricao: txt, risco_ponto: a.id,
+        const row = { id, obra: C.obra.id, pavimento: pav, local_tipo: 'Outro', unidade: a.titulo || 'Área de risco', tipo: q('#npTipo').value, disciplina: avalia ? 'A definir' : 'Segurança', prioridade: prio, seguranca: true, descricao: txt, risco_ponto: a.id,
           prazo: `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`, ponto: it ? { pav: a.pav, x: +(it.lp[0] + o[0]).toFixed(3), y: +(it.lp[1] + o[1]).toFixed(3) } : null };
         if (avalia) row.status = 'avaliacao';
         const { error } = await sb.from('pendencias').insert(row); if (error && error.code !== '23505') throw error; feita = true; }

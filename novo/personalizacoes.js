@@ -110,11 +110,11 @@ window.PERS_NOVA = function (M) {
   const regDe = id => M.PERS.find(p => p.id === id);
 
   /* ---------------- dados ---------------- */
+  const inicioDe = (s, p) => { const a = ATIV.filter(x => x.servico === s && (x.pavimentos || []).includes(p)).map(x => x.inicio || x.termino).filter(Boolean).sort()[0]; const f = M.FRENTES.find(x => x.servico === s && x.pavimento === p); const d = a || (f && f.previsto) || null, l = f && f.liberada_em && localDe(f.liberada_em); return l && (!d || d > hoje()) ? l : d; };   // liberada: a equipe já está no andar, a mesma conta do Início
   async function carregou() {
-    const pav = (s, p) => { const a = ATIV.filter(x => x.servico === s && (x.pavimentos || []).includes(p)).map(x => x.inicio).filter(Boolean).sort()[0]; const f = M.FRENTES.find(x => x.servico === s && x.pavimento === p); const d = a || (f && f.previsto) || null, l = f && f.liberada_em && localDe(f.liberada_em); return l && (!d || d > hoje()) ? l : d; };   // liberada: a equipe já está no andar, a mesma conta do Início
-    const [m, at, ap] = await Promise.all([Casca.modificados(C.obra.id), C.ver('planejamento') ? C.nv.todas(() => C.sb.from('plan_atividades').select('id,servico,pavimentos,inicio').eq('obra', C.obra.id).eq('ativa', true).eq('concluida', false).order('id')) : { data: [] }, C.nv.todas(() => C.sb.from('pers_aptos').select('unidade,mudou_em').eq('obra', C.obra.id).order('unidade'))]);
+    const [m, at, ap] = await Promise.all([Casca.modificados(C.obra.id), C.ver('planejamento') ? C.nv.todas(() => C.sb.from('plan_atividades').select('id,servico,pavimentos,inicio,termino').eq('obra', C.obra.id).eq('ativa', true).eq('concluida', false).order('id')) : { data: [] }, C.nv.todas(() => C.sb.from('pers_aptos').select('unidade,mudou_em').eq('obra', C.obra.id).order('unidade'))]);
     MODS = m; ATIV = at.data || []; MUDOU = Object.fromEntries((ap.data || []).map(x => [x.unidade, x.mudou_em])); SEM = false;
-    APTOS = aptos(MODS, M.PERS); for (const x of APTOS.values()) for (const s of x.sv) if (s.servico) s.ini = pav(s.servico, x.pav);
+    APTOS = aptos(MODS, M.PERS); for (const x of APTOS.values()) for (const s of x.sv) if (s.servico) s.ini = inicioDe(s.servico, x.pav);
     if (AP) await extras();
     try { localStorage.setItem('mod_cfg_' + C.obra.id, JSON.stringify(M.CFG.pavimentos)); } catch (e) {}
   }
@@ -152,7 +152,7 @@ window.PERS_NOVA = function (M) {
       { id: 'pdf', texto: 'PDF do prédio', icone: 'exportar', onclick: () => { Casca.aviso('Gerando o PDF…'); M.pdfPainel(); } }].filter(Boolean) });
   }
   function telaLista() {
-    const eq = produz() ? paraAvisar([...APTOS.values()], hoje()) : [], meus = produz() ? [] : [...APTOS.values()].flatMap(x => x.sv.filter(meu)), refaz = M.FRENTES.filter(f => M.mudouDepois(f).length), risco = M.frentesEmRisco();
+    const eq = produz() ? paraAvisar([...APTOS.values()], hoje()) : [], meus = produz() ? [] : [...APTOS.values()].flatMap(x => x.sv.filter(meu)), refaz = M.FRENTES.filter(f => M.mudouDepois(f).length), risco = M.frentesEmRisco(f => inicioDe(f.servico, f.pavimento));
     const servs = [...new Set([...APTOS.values()].flatMap(x => x.sv.map(s => s.servico)).filter(Boolean))].sort(natural), pavs = deck([...new Set([...APTOS.values()].map(x => x.pav))]), nA = conta.aprovar(), nC = conta.canc();
     const rasc = M.edita() && !SEM ? M.RASC.ler() : null, aba = (k, t) => `<a href="#${k === 'ap' ? '' : k}" data-aba="${k}" ${F.aba === k ? 'aria-current="true"' : ''}>${t}</a>`, foco = document.activeElement && document.activeElement.id === 'fQ' ? $('fQ').selectionStart : null, rol = scrollY;
     pg.className = ''; pg.innerHTML = `<nav class="abas" aria-label="Vistas">${aba('ap', 'Por apartamento')}${aba('sv', 'Por serviço')}${aba('aprovar', 'A aprovar' + (nA ? ` (${nA})` : ''))}${aba('feitas', 'Já executadas')}${nC ? aba('canceladas', 'Canceladas') : ''}</nav>

@@ -30,7 +30,7 @@
 /* folha deitada: risco e proteção à esquerda, o que fazer à direita */
 .placa.deit header{padding:5.5mm 11mm 5mm}.placa.deit .tri{width:25mm;height:25mm}.placa.deit .col+.col{border-left:1mm solid #000}.placa.deit .col:first-child:not(:last-child){flex:1.42}
 .placa.deit .col{display:flex;flex-direction:column}.placa.deit .ri{padding:6mm 9mm 6mm 11mm}.placa.deit .pq{grid-template-columns:repeat(auto-fit,minmax(30%,1fr))}.placa.deit .ob{margin-top:0;padding:5mm 9mm 5mm 11mm;border-bottom:0;flex:1 0 auto}.placa.deit .ob:last-child{margin-bottom:0}.placa.deit .ob>div{grid-template-columns:repeat(6,minmax(0,1fr));gap:3.5mm}.placa.deit .ob.sete>div{grid-template-columns:repeat(7,minmax(0,1fr));gap:2.5mm}.placa.deit .ob.sete figcaption{font-size:11pt}
-.placa.deit .co,.placa.deit .li{padding:6mm 11mm 0 8mm}.placa.deit ol{gap:5mm}.placa.deit .im{margin:6mm 11mm 0 8mm}.placa.deit footer{padding:3mm 0 5mm}
+.placa.deit .co,.placa.deit .li{padding:6mm 11mm 0 8mm}.placa.deit .co:last-child,.placa.deit .li:last-child{padding-bottom:6mm}.placa.deit ol{gap:5mm}.placa.deit .im{margin:6mm 11mm 0 8mm}.placa.deit footer{padding:3mm 0 5mm}
 
 /* cartaz do andar: a menor letra é 17,5 pt, que dá 4 mm de altura na maiúscula */
 .cartaz{width:297mm;height:419.9mm;display:flex;flex-direction:column;overflow:hidden;font-size:17.5pt;line-height:1.2}.cartaz.a4{width:210mm;height:296.8mm}

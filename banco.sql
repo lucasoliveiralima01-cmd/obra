@@ -3321,7 +3321,7 @@ begin
         exists (select 1 from public.pers_avisos v where v.personalizacao = p.id and v.servico = i ->> 'servico') avisado   -- já saiu o aviso: falta só a equipe confirmar
       from public.personalizacoes p cross join lateral jsonb_array_elements(p.itens) i left join public.frentes f on f.obra = p.obra and f.pavimento = p.pavimento and f.servico = i ->> 'servico'
         -- a data do planejamento vale mais que a prevista na frente, como em Modificações
-        left join lateral (select min(x.inicio) inicio from public.plan_atividades x where x.obra = p.obra and x.ativa and not x.concluida and x.servico = i ->> 'servico' and p.pavimento = any(x.pavimentos)) a on true
+        left join lateral (select min(coalesce(x.inicio, x.termino)) inicio from public.plan_atividades x where x.obra = p.obra and x.ativa and not x.concluida and x.servico = i ->> 'servico' and p.pavimento = any(x.pavimentos)) a on true
       where p.obra = p_obra and p.status = 'aprovada' and (f.liberada_em is not null or coalesce(a.inicio, f.previsto) <= hj + 7)
         and not exists (select 1 from public.pers_ciencias c where c.personalizacao = p.id and c.servico = i ->> 'servico')
         and not exists (select 1 from public.pers_conferencias c where c.personalizacao = p.id and c.servico = i ->> 'servico' and c.caiu_em is null) limit 500) x;

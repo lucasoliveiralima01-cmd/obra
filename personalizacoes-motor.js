@@ -125,9 +125,9 @@ const mudouDepois = f => f && f.liberada_em ? impedDe(f.servico, f.pavimento).fi
 const rotImped = i => (i.tipo === 'pendencia' ? 'pendência ' : '') + '#' + i.numero + (i.unidade ? ' do apto ' + i.unidade : '');
 const lista = a => a.join(', ').replace(/, ([^,]*)$/, ' e $1');
 // frentes que começam em breve (ou já deviam ter começado) e ainda têm ciência faltando
-function frentesEmRisco() {
+function frentesEmRisco(inicio) {   // inicio(f): a data do médio prazo, na nova; sem ela, a prevista na frente
   const lim = somaDias(hoje(), AVISO_DIAS), r = [];
-  for (const f of FRENTES) { if (f.liberada_em || !f.previsto || f.previsto > lim) continue; const fa = faltasFrente(f.servico, f.pavimento); if (fa.length) r.push({ f, fa }); }
+  for (const f0 of FRENTES) { const f = inicio ? Object.assign({}, f0, { previsto: inicio(f0) }) : f0; if (f.liberada_em || !f.previsto || f.previsto > lim) continue; const fa = faltasFrente(f.servico, f.pavimento); if (fa.length) r.push({ f, fa }); }
   return r.sort((a, b) => a.f.previsto.localeCompare(b.f.previsto));
 }
 
