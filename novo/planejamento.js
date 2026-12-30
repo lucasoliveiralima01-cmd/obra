@@ -32,7 +32,7 @@ Promise.all([espera, Casca.pronta]).then(async ([m, c]) => { if (!c || !m) retur
   await extras(); pronto = true; desenhar();
   addEventListener('online', voltou); addEventListener('offline', () => render());
   for (const t of ['plan_dia', 'plan_lista']) try { sb.channel('novo-' + t + '-' + OBRA).on('postgres_changes', { event: '*', schema: 'public', table: t, filter: 'obra=eq.' + OBRA }, () => { clearTimeout(extras.t); extras.t = setTimeout(() => AppObra.quandoVisivel(async () => { await extras(); render(); }), 600); }).subscribe(); } catch (e) {}
-}).catch(e => { console.error(e); $('main').innerHTML = `<div class="vazio"><h2>Não foi possível abrir o planejamento</h2><p>${esc(e.message || e)}</p><button class="bt principal" type="button" onclick="location.reload()">Tentar de novo</button></div>`; });
+}).catch(e => { console.error(e); $('main').innerHTML = `<div class="vazio"><h2>Não foi possível abrir o planejamento</h2><p>${esc(M ? M.erroMsg(e) : PendFila.emPortugues(e))}</p><button class="bt principal" type="button" onclick="location.reload()">Tentar de novo</button></div>`; });
 // as marcas do dia e a lista da reunião das últimas semanas (o motor chama de novo sempre que recarrega)
 async function extras() { if (!sb) return; const de = S.somaDias(S.segunda(M.hoje()), -63), ler = t => EU.nv.todas(() => sb.from(t).select('*').eq('obra', OBRA).gte('semana', de).order('semana').order('id'));
   const [a, b] = COPIA && !navigator.onLine ? [{ error: Error('fetch') }, { error: Error('fetch') }] : await Promise.all([ler('plan_dia'), ler('plan_lista')]), e = a.error || b.error;
