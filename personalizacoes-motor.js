@@ -38,7 +38,7 @@ const PAV_PADRAO = ['Térreo', 'Pavimento 02', 'Pavimento 03', 'Pavimento 04', '
 let NV = null, sb = null, OBRA = null, OBRA_NOME = '';
 let L = { servico: [], disciplina: [], comodo: [] }, CFG = { pavimentos: [] };
 // IMPED: o que impede cada frente ('ciencia', 'aprovacao', 'pendencia'); NOVO: o banco já tem o passo 40 (sem ele, a tela segue a regra antiga)
-let PERS = [], FRENTES = [], IMPED = [], NOVO = false, ENVIANDO = false, TAB = 'lista';
+let PERS = [], FRENTES = [], IMPED = [], ATIV = [], NOVO = false, ENVIANDO = false, TAB = 'lista';
 const F = { q: '', pav: '', sit: 'ativas', falta: false };
 
 /* ---------------- quem pode o quê (o banco confere de novo) ---------------- */
@@ -111,6 +111,7 @@ async function carregar() {
   IMPED = NOVO ? li.data || [] : PERS.flatMap(p => (p.itens || []).filter(i => p.status === 'solicitada' || (p.status === 'aprovada' && !ciencia(p, i.servico)))
     .map(i => ({ servico: i.servico, pavimento: p.pavimento, tipo: p.status === 'aprovada' ? 'ciencia' : 'aprovacao', id: p.id, numero: p.numero, unidade: p.unidade, titulo: p.titulo, desde: p.atualizado_em })));
   if (NOVA) await TELA.carregou();
+  else { const at = NV.podeVer('planejamento') ? await NV.todas(() => sb.from('plan_atividades').select('id,servico,pavimentos,inicio,termino').eq('obra', OBRA).eq('ativa', true).eq('concluida', false).order('id')).catch(e => ({ error: e })) : {}; if (at.error) console.warn('médio prazo', at.error); ATIV = at.data || []; }
 }
 async function recarregar() { try { await carregar(); render(); const o = $('ovl'); if (!o.hidden && o.dataset.det) ficha(o.dataset.det, true); if (!o.hidden && o.dataset.fr) { const [s, p] = JSON.parse(o.dataset.fr); fichaFrente(s, p); } } catch (e) { console.warn(e); } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && NV) recarregar(); });
@@ -125,9 +126,11 @@ const mudouDepois = f => f && f.liberada_em ? impedDe(f.servico, f.pavimento).fi
 const rotImped = i => (i.tipo === 'pendencia' ? 'pendência ' : '') + '#' + i.numero + (i.unidade ? ' do apto ' + i.unidade : '');
 const lista = a => a.join(', ').replace(/, ([^,]*)$/, ' e $1');
 // frentes que começam em breve (ou já deviam ter começado) e ainda têm ciência faltando
-function frentesEmRisco(inicio) {   // inicio(f): a data do médio prazo, na nova; sem ela, a prevista na frente
+// a data do médio prazo; sem atividade nele, a prevista na frente
+const inicioMedio = f => ATIV.filter(a => a.servico === f.servico && (a.pavimentos || []).includes(f.pavimento)).map(a => a.inicio || a.termino).filter(Boolean).sort()[0] || f.previsto;
+function frentesEmRisco(inicio = inicioMedio) {
   const lim = somaDias(hoje(), AVISO_DIAS), r = [];
-  for (const f0 of FRENTES) { const f = inicio ? Object.assign({}, f0, { previsto: inicio(f0) }) : f0; if (f.liberada_em || !f.previsto || f.previsto > lim) continue; const fa = faltasFrente(f.servico, f.pavimento); if (fa.length) r.push({ f, fa }); }
+  for (const f0 of FRENTES) { const f = Object.assign({}, f0, { previsto: inicio(f0) }); if (f.liberada_em || !f.previsto || f.previsto > lim) continue; const fa = faltasFrente(f.servico, f.pavimento); if (fa.length) r.push({ f, fa }); }
   return r.sort((a, b) => a.f.previsto.localeCompare(b.f.previsto));
 }
 
@@ -325,7 +328,7 @@ function ficha(id, manter) {
   $('ovlB').querySelectorAll('[data-desf]').forEach(b => b.onclick = async () => { if (!confirm('Desfazer a ciência de ' + b.dataset.desf + '? A equipe vai precisar confirmar de novo.')) return;
     const { error } = await sb.rpc('pers_ciente_desfazer', { p_id: p.id, p_servico: b.dataset.desf }); if (error) { msg('Não foi possível: ' + erroMsg(error)); return; } await recarregar(); });
   const mudar = (st, txt) => mudarSituacao(p, st, txt, msg);
-  if ($('dProx')) $('dProx').onclick = () => mudar(prox[0], prox[0] === 'aprovada' ? 'Aprovada. As equipes dos serviços afetados foram avisadas.' : 'Situação atualizada.');
+  if ($('dProx')) $('dProx').onclick = () => mudar(prox[0], prox[0] === 'aprovada' ? 'Aprovada. O aviso foi enviado, falta a equipe confirmar que leu.' : 'Situação atualizada.');
   if ($('dEd')) $('dEd').onclick = () => formPers(p.id);
   if ($('dDup')) $('dDup').onclick = () => duplicar(p.id);
   if ($('dUni')) $('dUni').onclick = () => unificar(p.id);
@@ -383,7 +386,7 @@ function duplicar(id) {
     }
     ENVIANDO = false;
     delete $('ovl').dataset.form; closeSheet(); await recarregar();
-    toast('Duplicada para ' + feitos + ' apartamento(s): ' + nums.join(', ') + (aprovar ? '. As equipes foram avisadas.' : '. Aguardando aprovação.'), 6000);
+    toast('Duplicada para ' + feitos + ' apartamento(s): ' + nums.join(', ') + (aprovar ? '. O aviso foi enviado, falta a equipe confirmar que leu.' : '. Aguardando aprovação.'), 6000);
   };
 }
 
@@ -557,7 +560,7 @@ function formPers(id, ini) {
       const cam = tirar.map(a => a.caminho).filter(c => !emUso(c, pid)); if (cam.length) sb.storage.from('arquivos').remove(cam).catch(() => {});
       novos.forEach(a => a.url && URL.revokeObjectURL(a.url));
       ENVIANDO = false; if (RASC.novo) RASC.limpar(); const aberto = !!$('pOk'); delete $('ovl').dataset.form; await carregar(); render(); if (aberto) ficha(pid);
-      toast(ed ? 'Modificação salva.' : aprovar ? (NOVA ? 'Registrada e aprovada. O aviso saiu pelo site, falta a equipe confirmar a leitura.' : 'Registrada e aprovada: as equipes foram avisadas.') : 'Registrada: aguardando aprovação.', 5000);
+      toast(ed ? 'Modificação salva.' : aprovar ? 'Registrada e aprovada. O aviso foi enviado, falta a equipe confirmar que leu.' : 'Registrada: aguardando aprovação.', 5000);
     } catch (e) { console.error(e); ENVIANDO = false; if ($('pOk')) $('pOk').disabled = false; msg('Não foi possível salvar: ' + erroMsg(e)); }
   };
 }
