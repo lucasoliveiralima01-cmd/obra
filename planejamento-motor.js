@@ -744,6 +744,8 @@ function naoImporta(motivos, nomeArq) {
 }
 // avisos que pedem um "conferi" antes de liberar o botão Importar
 const confirmaHtml = L2 => L2.length ? `<div class="alerta"><span class="ic">!</span><span><b>Confira antes de importar</b><small>${L2.map(esc).join('<br>')}</small><label class="chk" style="margin-top:6px"><input type="checkbox" id="rConf"> Conferi, é para importar mesmo assim</label></span></div>` : '';
+// redesenho por "change": espera o mouse ou o dedo soltar, para o toque não cair num botão que acabou de ser trocado
+function aoSoltar(f) { let foi = false; const vai = () => { if (!foi) { foi = true; f(); } }; addEventListener('pointerup', () => setTimeout(vai), { once: true }); setTimeout(() => { if (!document.querySelector('button:active,input:active,select:active,a:active')) vai(); }); }
 function ligarConfirma(ST) { const c = $('rConf'); if (!c) return; c.checked = !!ST.conferi; $('rOk').disabled = !c.checked; c.onchange = () => { ST.conferi = c.checked; $('rOk').disabled = !c.checked; }; }
 const chaveAtv = (g, a) => norm(g) + '|' + norm(a);
 function revisarMP(R, nomeArq) {
@@ -816,8 +818,8 @@ function desenharRevisao(ST) {
   $('ovlB').scrollTop = rolar; ligarConfirma(ST);
   const B = $('ovlB');
   B.querySelectorAll('[data-li]').forEach(x => x.onchange = () => { const r = linhas[+x.dataset.li]; r[x.dataset.c] = x.value || null; r.ajuste = 'Datas corrigidas na importação (no PDF: ' + (r.inicioTxt || '—') + ' → ' + (r.terminoTxt || '—') + ')';
-    r.correcao = { pdf_inicio: r.pdf_inicio || null, pdf_termino: r.pdf_termino || null, inicio: r.inicio || null, termino: r.termino || null }; desenharRevisao(ST); });
-  B.querySelectorAll('[data-ign]').forEach(x => x.onchange = () => { linhas[+x.dataset.ign].ignorar = x.checked; desenharRevisao(ST); });
+    r.correcao = { pdf_inicio: r.pdf_inicio || null, pdf_termino: r.pdf_termino || null, inicio: r.inicio || null, termino: r.termino || null }; aoSoltar(() => desenharRevisao(ST)); });
+  B.querySelectorAll('[data-ign]').forEach(x => x.onchange = () => { linhas[+x.dataset.ign].ignorar = x.checked; aoSoltar(() => desenharRevisao(ST)); });
   B.querySelectorAll('[data-sv]').forEach(x => x.onchange = () => { const s = servs.get(x.dataset.sv); s.sv = x.value; s.mexeu = true; s.salvo = false; });
   B.querySelectorAll('[data-lp]').forEach(x => x.onchange = () => { const k = x.dataset.lp; const sel = [...B.querySelectorAll('[data-lp="' + CSS.escape(k) + '"]:checked')].map(c => c.value);
     const l = locais.get(k); l.v = { pavs: sel, geral: !sel.length }; l.mexeu = true; });

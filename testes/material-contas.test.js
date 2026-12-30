@@ -35,3 +35,13 @@ test('relatório: período, categoria, estoque de hoje e as três abas', () => {
   R = C.relatorio(D, '2026-11-01', '2026-11-30', ''); assert.equal(R.itens.find(i => i.cat === 'Cerâmica').saiu, 2.5); assert.equal(R.itens.find(i => i.cat === 'Cerâmica').estoque, 37.5);
   const A = C.abas(R, e => e || ''); assert.deepEqual(A.map(a => a.nome), ['Por item', 'Por empresa', 'Cada retirada']); assert.equal(A[2].linhas.length, 5); assert.ok(A.every(a => a.linhas.every(l => l.length === a.larg.length)));
 });
+test('números do Brasil: milhar, vírgula, ponto do teclado e por extenso', () => {
+  for (const [t, v] of [['1.000', 1000], ['1.250,5', 1250.5], ['1,5', 1.5], ['2.5', 2.5], ['0.500', 0.5], ['1,000', 1], ['10,05', 10.05], ['abc', null], ['1.2.3', null], ['', null], [2.125, 2.125]]) assert.equal(C.num(t), v, String(t));
+  assert.equal(C.extenso(1000), 'mil'); assert.equal(C.extenso(2350), 'dois mil trezentos e cinquenta'); assert.equal(C.extenso(1.05), 'um vírgula zero cinco'); assert.equal(C.extenso(100), 'cem');
+  assert.equal(C.lido('12', 'kg'), ''); assert.equal(C.lido('1.000', 'kg'), 'Entendi: 1.000 kg (mil)'); assert.match(C.lido('1.2.3', 'kg'), /Não entendi/);
+});
+test('relatório: a mesma empresa escrita de dois jeitos é uma só; nada previsto não vira -0', () => {
+  const m = (id, e) => ({ id, material: 'l', tipo: 'saida', qtd: 1, em: '2026-08-10T12:00:00', e }), D = { MAT: [{ id: 'l', nome: 'Luva', unidade: 'par' }], MOV: [m(1, 'Gesso Sul'), m(2, 'GESSO  SUL '), m(3, '')], empresaDe: x => x.e, empresaCer: () => '' };
+  assert.deepEqual(C.relatorio(D, '2026-08-01', '2026-08-31', '').empresas.map(e => [e.nome, e.qtd]), [['Gesso Sul', 2], ['Sem empresa', 1]]);
+  assert.ok(Object.is(C.totalEst({ partes: [], perda: 10 }, pr), 0));
+});
