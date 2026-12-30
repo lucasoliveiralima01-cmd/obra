@@ -76,11 +76,19 @@ window.PEND_NOVA = function (M) {
     return `<li>${capa(p)}<span class="num">${aptoHtml(p)}</span><div class="corpo"><b class="t"><button type="button" class="abre" data-p="${esc(p.id)}">${esc(tituloDe(p))}</button></b><span class="lo">${pri}${esc(lo)}<span class="so-med" style="display:none">, ${esc(quemDe(p))}</span></span><span class="so-cel">${pri}${esc(lo)}. ${esc(quemDe(p))}${p.prazo && p.status !== 'fechada' ? ', ' + prazoHtml(p).replace('Venceu', 'venceu') : ''}</span></div><span class="q">${esc(quemDe(p))}</span><span class="z">${prazoHtml(p)}</span><span class="s">${k ? `<b class="${k}">${esc(s)}</b>` : esc(s)}</span></li>`;
   }
   const ligarLinhas = r => { r.querySelectorAll('[data-p]').forEach(b => b.onclick = () => M.detalhe(b.dataset.p)); M.pintarFotos(r); };
-  const avisos = () => `${M.FILA.some(o => o.erro) ? '<p class="aviso">Algumas alterações não foram aceitas. Abra a pendência marcada com "Não foi enviada" para ver o motivo.</p>' : ''}
+  const avisos = () => `${faixaReinsp()}
     ${M.DUVIDA.length ? `<div class="aviso">Este aparelho guarda ${new Set(M.DUVIDA.map(o => o.id)).size} registro(s) não enviado(s), sem dizer de quem é ou de qual obra. <button type="button" class="lnk" data-duv>Conferir</button></div>` : ''}
     ${M.DE_OUTROS.length ? `<p class="aviso info">Há registros de ${esc([...new Set(M.DE_OUTROS.map(o => M.nomeDe(o.por)))].join(', '))} neste aparelho. Eles são enviados quando essa pessoa entrar aqui.</p>` : ''}`;
+  // só o que é dela: a Segurança vê as de segurança; diga isso onde o número é só dela
+  const DELA = () => M.perfil() === 'seguranca' ? ' de segurança' : '';
+  // reinspeção começada e não terminada: fica guardada no aparelho e avisa, sem tomar a tela
+  function faixaReinsp() {
+    const s = M.riLer(); if (!s) return ''; const n = Object.keys(s.feitos || {}).length, r = Object.values(s.rascs || {}).concat(s.rasc || []).some(x => x && (x.res || (x.fotos || []).length));
+    if (s.pav ? n >= s.ids.length : !r) return '';
+    return `<div class="aviso" id="riFica" style="margin-bottom:16px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap"><span class="corpo"><b>Reinspeção${s.pav ? ' do ' + esc(s.pav) : ''} não terminada.</b>${s.pav ? ` ${n} de ${s.ids.length} feitas.` : ''}</span><button type="button" class="bt" id="bCont">Continuar</button></div>`;
+  }
   const ABAS = () => `<nav class="abas" aria-label="Vistas">${[['#', 'Lista', 'lista'], ['#pavimentos', 'Por pavimento', 'pavs'], [Casca.link('painel.html' + obraQ), 'Painel da obra', ''], ['#fechadas', 'Fechadas', 'fechadas']].map(([h, r, v]) => `<a href="${h}" ${v && v === VISTA ? 'aria-current="true"' : ''}>${r}</a>`).join('')}</nav>`;
-  const ligarTopo = () => { const m = $('main'); m.querySelectorAll('[data-duv]').forEach(b => b.onclick = M.formDuvida); };
+  const ligarTopo = () => { const m = $('main'); m.querySelectorAll('[data-duv]').forEach(b => b.onclick = M.formDuvida); if ($('bCont')) $('bCont').onclick = () => { const s = M.riLer(); if (s) reinspecionar(s.pav, s.pav ? undefined : s.ids[0]); }; };
   function topoLista() {
     topo('Pendências', M.OBRA_NOME, null, [
       M.podeCriar() && { id: 'rap', texto: M.sugere() ? 'Sugerir pendência' : 'Registro rápido', icone: 'camera', principal: true, onclick: () => ir('#rapido') },
@@ -105,10 +113,10 @@ window.PEND_NOVA = function (M) {
     const st0 = F.st; if (fech) F.st = new Set(['fechada']);
     const vis = M.filtrar(its), dePadrao = o => { const g = { venc: F.venc, segur: F.segur }; Object.assign(F, { venc: false, segur: false }, o); const st = F.st; if (o.st) F.st = o.st; else F.st = new Set(M.ANDAMENTO); const n = M.filtrar(its).length; F.st = st; Object.assign(F, g); return n; };
     const so = [...F.st].join(), corr = so === 'corrigida', aberto = !F.venc && !F.segur && F.st.size === M.ANDAMENTO.length && !F.st.has('fechada');
-    const contas = fech ? '' : `<div class="conta" role="group" aria-label="Mostrar">${[['', 'abertas', dePadrao({}), aberto, ''], ['venc', 'vencidas', dePadrao({ venc: true }), F.venc, 'pare'], ['corr', 'para reinspecionar', dePadrao({ st: new Set(['corrigida']) }), corr && !F.venc && !F.segur, ''], ['segur', 'de segurança', dePadrao({ segur: true }), F.segur, ''], ...(its.some(p => p.status === 'avaliacao' && (!F.meu || M.doMeu(p))) || so === 'avaliacao' ? [['aval', its.some(p => p.status === 'avaliacao' && M.avalia(p)) ? 'para avaliar' : 'em avaliação', dePadrao({ st: new Set(['avaliacao']) }), so === 'avaliacao', '']] : [])].map(([k, t, n, on, cor]) => `<button type="button" data-conta="${k}" aria-pressed="${!!on}"><b class="${n && cor}">${n}</b>${t}</button>`).join('')}</div>`;
+    const contas = fech ? '' : `<div class="conta" role="group" aria-label="Mostrar">${[['', DELA() ? DELA().trim() + ' abertas' : 'abertas', dePadrao({}), aberto, ''], ['venc', 'vencidas', dePadrao({ venc: true }), F.venc, 'pare'], ['corr', 'para reinspecionar', dePadrao({ st: new Set(['corrigida']) }), corr && !F.venc && !F.segur, ''], ['segur', 'de segurança', dePadrao({ segur: true }), F.segur, ''], ...(its.some(p => p.status === 'avaliacao' && (!F.meu || M.doMeu(p))) || so === 'avaliacao' ? [['aval', its.some(p => p.status === 'avaliacao' && M.avalia(p)) ? 'para avaliar' : 'em avaliação', dePadrao({ st: new Set(['avaliacao']) }), so === 'avaliacao', '']] : [])].map(([k, t, n, on, cor]) => `<button type="button" data-conta="${k}" aria-pressed="${!!on}"><b class="${n && cor}">${n}</b>${t}</button>`).join('')}</div>`;
     F.st = st0;
     const resp = [...new Set(its.map(p => p.responsavel_nome).filter(Boolean))].sort(), outros = M.filtrosAtivos().filter(([k]) => !['resp', 'venc', 'segur'].includes(k) && !(k === 'st' && (corr || fech || so === 'avaliacao'))).length;
-    const lin = F.ord === 'pri' && !fech, ses = M.riLer(), sesP = ses && ses.pav && Object.keys(ses.feitos || {}).length < ses.ids.length;
+    const lin = F.ord === 'pri' && !fech;
     // muitas: mostra aos poucos, para o aparelho simples não travar
     const grupos = lin ? pavsCom(vis).map(n => [n, vis.filter(p => p.pavimento === n)]) : [['', vis]], porVez = F.pav || F.q || grupos.length < 3 ? N : 5;
     $('main').innerHTML = `${avisos()}${ABAS()}
@@ -116,7 +124,6 @@ window.PEND_NOVA = function (M) {
         <select class="entra so-pc" id="fResp" aria-label="Responsável"><option value="">Todos os responsáveis</option>${resp.map(v => `<option ${v === F.resp ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
         <button type="button" class="bt" id="bFil">${IC('filtro')}Mais filtros${outros ? ' (' + outros + ')' : ''}</button></div>
       ${outros || F.resp ? `<p style="padding-top:10px"><button type="button" class="lnk" data-limpar>Limpar os filtros</button></p>` : ''}
-      ${sesP ? `<div class="aviso" style="margin-top:16px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap"><span class="corpo">A reinspeção do <b>${esc(ses.pav)}</b> está aberta: ${Object.keys(ses.feitos || {}).length} de ${ses.ids.length} feitas.</span><button type="button" class="bt" id="bCont">Continuar</button></div>` : ''}
       ${pediuFech ? M.avisoFech() : ''}
       ${grupos.map(([n, ps]) => { const todas = n ? its.filter(p => p.pavimento === n && aberta(p)) : [], cor = todas.filter(p => p.status === 'corrigida').length, u = n ? ultInsp(its.filter(p => p.pavimento === n)) : '', tudo = ABERTOS.has(n), mostra = ps.slice(0, tudo ? Math.max(N, porVez) : porVez), rei = todas.some(M.podeReinsp);
         if (!ps.length) return '';
@@ -131,7 +138,7 @@ window.PEND_NOVA = function (M) {
     m.querySelectorAll('[data-limpar]').forEach(b => b.onclick = () => { Object.assign(F, M.F_PADRAO(), { q: '' }); zera(); });
     m.querySelectorAll('[data-mais]').forEach(b => b.onclick = () => { if (ABERTOS.has(b.dataset.mais) || porVez !== 5) N += 60; ABERTOS.add(b.dataset.mais); render(); });
     m.querySelectorAll('[data-ri]').forEach(b => b.onclick = () => reinspecionar(b.dataset.ri)); m.querySelectorAll('[data-cada]').forEach(b => b.onclick = () => cadaDoAndar(b.dataset.cada));
-    if ($('bCont')) $('bCont').onclick = () => reinspecionar(ses.pav); if ($('bNasFech')) $('bNasFech').onclick = () => { F.st = new Set(M.ST_ORD); zera(); };
+    if ($('bNasFech')) $('bNasFech').onclick = () => { F.st = new Set(M.ST_ORD); zera(); };
     // fechadas chegam sem foto nem histórico: completa só as que estão na tela
     const ids = new Set([...m.querySelectorAll('[data-p]')].map(b => b.dataset.p)), falta = its.filter(p => p._leve && ids.has(p.id) && !COMPL.has(p.id));
     if (falta.length && navigator.onLine) { falta.forEach(p => COMPL.add(p.id)); M.completar(falta).then(render).catch(e => { console.warn(e); falta.forEach(p => COMPL.delete(p.id)); }); }
@@ -153,13 +160,13 @@ window.PEND_NOVA = function (M) {
     const conta = (arr, k) => { const m = new Map(); for (const p of arr) { if (!m.has(p[k])) m.set(p[k], []); m.get(p[k]).push(p); } return m; };
     const porO = conta(its, 'disciplina'), porP = conta(its, 'pavimento'), n = (a, f) => a.filter(f).length || '', cab = ['Abertas', 'Vencidas', 'Em correção', 'Dizem que corrigiram', 'Para avaliar', 'Fechadas'];
     const tab = (m, ord, t) => `<div class="rolar"><table class="tab"><thead><tr><th>${t}</th>${cab.map(c => `<th class="n">${c}</th>`).join('')}</tr></thead><tbody>${ord.filter(k => m.has(k)).map(k => { const a = m.get(k), v = n(a, M.vencida); return `<tr><td>${esc(k)}</td><td class="n"><b>${n(a, aberta)}</b></td><td class="n">${v ? `<b class="pare">${v}</b>` : ''}</td>${['em_correcao', 'corrigida', 'avaliacao', 'fechada'].map(s => `<td class="n">${n(a, p => p.status === s)}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>`;
-    const NUM = [['', ab.length, 'abertas'], ['venc', ab.filter(M.vencida).length, 'vencidas', 'pare'], ...[['em_correcao', 'em correção'], ['corrigida', 'dizem que corrigiram']].map(([s, t]) => ['st:' + s, ab.filter(p => p.status === s).length, t]), ['st:avaliacao', aval.length, 'para avaliar'], ['st:fechada', M.nFechadas(its), 'fechadas'], ['inc', ab.filter(M.incompleta).length, 'sem descrição'], ['blq', blq.length, 'frentes travadas', 'pare']];
+    const NUM = [['', ab.length, DELA() ? DELA().trim() + ' abertas' : 'abertas'], ['venc', ab.filter(M.vencida).length, 'vencidas', 'pare'], ...[['em_correcao', 'em correção'], ['corrigida', 'dizem que corrigiram']].map(([s, t]) => ['st:' + s, ab.filter(p => p.status === s).length, t]), ['st:avaliacao', aval.length, 'para avaliar'], ['st:fechada', M.nFechadas(its), 'fechadas'], ['inc', ab.filter(M.incompleta).length, 'sem descrição'], ['blq', blq.length, 'frentes travadas', 'pare']];
     $('main').innerHTML = `${avisos()}${ABAS()}${M.FECH_OK ? '' : M.avisoFech()}
       <div class="nums" style="margin-top:18px">${NUM.map(([k, v, t, c]) => `<button type="button" data-num="${k}"><b class="${v && c || ''}">${v}</b><span>${t}</span></button>`).join('')}</div>
       <div class="pav2"><section><header style="margin-bottom:10px"><h2>O prédio</h2><p class="fraco">Quantas pendências abertas em cada apartamento. Em vermelho, alguma venceu.</p></header>
         <div class="predio p12" style="--n:${nMax}">${pavs.slice().reverse().map(nm => { const aps = aptosDe(nm), do_ = ab.filter(p => p.pavimento === nm); return `<button type="button" data-pav="${esc(nm)}" aria-pressed="${nm === PAV}" aria-label="${esc(nm)}: ${pl(do_.length, 'aberta', 'abertas')}, ${pl(do_.filter(M.vencida).length, 'vencida', 'vencidas')}"><b>${esc((/\d+/.exec(nm) || [])[0] ? (/\d+/.exec(nm))[0].replace(/^0+/, '') + (/º/.test(nm) ? 'º' : '') : nm.slice(0, 4))}</b>${aps.map(a => { const q = do_.filter(p => p.local_tipo === 'Apartamento' && String(p.unidade).trim() === a); return `<i class="${!q.length ? 'zero' : q.some(M.vencida) ? 'venc' : ''}" title="${esc(a)}">${q.length || '0'}</i>`; }).join('')}${aps.length ? '' : `<span style="grid-column:2/-1;text-align:left" class="fraco">${do_.length ? pl(do_.length, 'aberta', 'abertas') : 'sem pendência'}</span>`}</button>`; }).join('')}
         <div class="fin" aria-hidden="true"><span></span>${Array.from({ length: nMax }, (_, i) => `<span>${String(i + 1).padStart(2, '0')}</span>`).join('')}</div></div></section>
-        <section data-pav="${esc(PAV)}"><header><h2>${esc(PAV)}</h2><p class="fraco">${ps.length ? pl(ps.length, 'aberta', 'abertas') + ', ' + pl(ps.filter(M.vencida).length, 'vencida', 'vencidas') + '. ' : 'Nenhuma pendência aberta. '}${avA ? 'Mais ' + pl(avA, 'sugestão', 'sugestões') + ' para avaliar. ' : ''}${(u => u ? 'Reinspecionado em ' + dm(M.diaLocal(u)) + '.' : 'Ainda não foi reinspecionado.')(ultInsp(its.filter(p => p.pavimento === PAV)))}</p></header>
+        <section data-pav="${esc(PAV)}"><header><h2>${esc(PAV)}</h2><p class="fraco">${ps.length ? pl(ps.length, 'aberta', 'abertas') + ', ' + pl(ps.filter(M.vencida).length, 'vencida', 'vencidas') + '. ' : 'Nenhuma pendência' + DELA() + ' aberta. '}${avA ? 'Mais ' + pl(avA, 'sugestão', 'sugestões') + ' para avaliar. ' : ''}${(u => u ? 'Reinspecionado em ' + dm(M.diaLocal(u)) + '.' : 'Ainda não foi reinspecionado.')(ultInsp(its.filter(p => p.pavimento === PAV)))}</p></header>
           <div class="acts" style="margin:12px 0">${ps.some(M.podeReinsp) ? `<button type="button" class="bt principal" id="pRi">${IC('mapa')}Reinspecionar o andar</button>` : ''}${ps.length ? '<button type="button" class="bt" id="pCada">PDF de cada responsável</button>' : ''}${M.podeCriar() ? `<button type="button" class="bt" id="pConf">Conferir este andar</button>` : ''}</div>
           ${KEY ? `<div style="margin-bottom:14px">${M.plantaBox(KEY, noPl.map(p => ({ u: p.ponto.u, v: p.ponto.v, cor: M.COR_ST[M.stK(p)], id: p.id, rot: p.numero ? String(p.numero) : '?', tit: tituloDe(p) + ', ' + M.rotLocal(p) })), false)}<p class="legenda">${M.ANDAMENTO.map(s => `<span><i style="background:${M.COR_ST[s]}"></i>${M.ST[s]}</span>`).join('')}</p>${semPl.length ? `<p class="fraco">${pl(semPl.length, 'pendência sem', 'pendências sem')} lugar marcado na planta: veja na lista abaixo.</p>` : ''}</div>` : ''}
           <ul class="lista">${lug.filter(([, l]) => l.ps.length).map(([, l]) => `<li style="align-items:start"><span style="min-width:74px">${aptoHtml(l.ps[0])}</span><div class="corpo">${l.ps.map(p => `<button type="button" class="lnk" style="display:block;text-align:left;padding:4px 0" data-p="${esc(p.id)}">${esc(tituloDe(p))}<span class="fraco" style="font-weight:400">, ${esc(quemDe(p))}${M.vencida(p) ? ', <b class="pare">venceu ' + dm(p.prazo) + '</b>' : ''}</span></button>`).join('')}</div></li>`).join('')}</ul></section></div>
@@ -300,14 +307,14 @@ window.PEND_NOVA = function (M) {
       const row = M.linhaPend(f, null, m, null), fotos = R.novas.map(x => Object.assign({ fid: x.fid, tipo: 'antes' }, M.geoDe(x))); R.novas.forEach(x => M.URLS.set(x.fid, x.url));
       await M.enfileirar({ op: 'criar', k: 'criar:' + R.novoId, id: R.novoId, row, fotos }); M.rascGravar('nova', null);
       concluiu(R.novoId);
-    } catch (e) { console.error(e); diz('Não foi possível registrar: ' + (e.message || e) + '. Tente de novo.', 'err'); }
+    } catch (e) { console.error(e); diz('Não foi possível registrar: ' + PendFila.emPortugues(e) + '. Tente de novo.', 'err'); }
     finally { salvando = false; if ($('rOk')) $('rOk').disabled = false; }
   }
   function concluiu(id) {
     const f = R.f; try { localStorage.setItem(PK(), f.pavimento); } catch (e) {}
     const ult = { descricao: f.descricao, tipo: f.tipo, disciplina: f.disciplina, responsavel: f.responsavel, equipe: f.equipe, prioridade: f.prioridade, fixo: R.fixo };
     if (R.conf) { const c = R.conf; c.feitas.push(id); gravaConf(c); novoReg(c, f); R.ant = ult; desenharR(); scrollTo(0, 0); M.toast('Registrada no ' + (f.unidade || f.local_tipo) + '. ' + pl(c.feitas.length, 'pendência', 'pendências') + ' neste andar.', 3500); }
-    else { R = null; const mostra = () => { const p = M.itens().find(x => x.id === id); if (p) telaPronta(p); return !!p; }; if (!mostra()) FIM = () => { if (mostra()) FIM = null; }; }
+    else { R = null; const mostra = () => { const p = M.itens().find(x => x.id === id); if (p) { telaPronta(p); FIM = () => { const x = M.itens().find(z => z.id === id); if (x && $('pQuem')) $('pQuem').textContent = quemTxt(x); }; } return !!p; }; if (!mostra()) FIM = mostra; }
   }
   // o formulário completo foi salvo ou fechado: volta para a sequência
   function depoisDaJanela() {
@@ -316,10 +323,13 @@ window.PEND_NOVA = function (M) {
     let tem = null; try { tem = localStorage.getItem(M.rascK('nova')); } catch (e) {} if (!tem) R.novas = [];   // descartou lá: as fotos foram junto
     desenharR();
   }
+  // só o que é verdade: na fila ainda não saiu; no banco, só recebe pelo site quem tem acesso
+  const entrega = p => p._fila ? navigator.onLine && !PendFila.parada ? 'Enviando para o sistema. Não precisa esperar.' : 'Vai para o sistema quando o sinal voltar.' : 'Está no sistema, com ' + quemDe(p) + '. Quem não usa o site recebe pelo PDF.';
+  const quemTxt = p => p.status === 'avaliacao' ? (p.seguranca ? 'A Segurança do Trabalho vai avaliar.' : 'A Engenharia vai avaliar.') : entrega(p) + (p.prazo ? ' Prazo ' + diaTxt(p.prazo) + '.' : '');
   function telaPronta(p) {
     topo('Registro rápido', 'Uma pendência só', paraLista); const sv = M.editor(p) && p.status === 'aberta' && !(p.bloqueios || []).length ? M.LO.ativos(M.L.servico).filter(s => (s.extra || {}).oficio === p.disciplina).map(s => s.valor) : [], lug = p.unidade || M.lugarDe(p);
-    const quem = p.status === 'avaliacao' ? (p.seguranca ? 'A Segurança do Trabalho vai avaliar.' : 'A Engenharia vai avaliar.') : (navigator.onLine ? quemDe(p) + ' já recebeu.' : 'Vai para ' + quemDe(p) + ' quando o sinal voltar.') + (p.prazo ? ' Prazo ' + diaTxt(p.prazo) + '.' : '');
-    $('main').innerHTML = `<div class="fim" data-pronta="${esc(p.id)}"><span class="certo">${IC('ok', 'g')}</span><h1 tabindex="-1">${navigator.onLine ? p.status === 'avaliacao' ? 'Enviada' : 'Registrada' : 'Guardada neste aparelho'}</h1><p style="font-size:19px">${esc(quem)}</p>
+    const quem = quemTxt(p);
+    $('main').innerHTML = `<div class="fim" data-pronta="${esc(p.id)}"><span class="certo">${IC('ok', 'g')}</span><h1 tabindex="-1">${navigator.onLine ? p.status === 'avaliacao' ? 'Enviada' : 'Registrada' : 'Guardada neste aparelho'}</h1><p style="font-size:19px" id="pQuem" role="status">${esc(quem)}</p>
       <ul class="lista" style="margin-top:22px;border-top:2px solid"><li>${capa(p)}<div class="corpo">${aptoHtml(p)}<b class="t" style="margin-top:6px">${esc(tituloDe(p))}</b><span class="fraco">${esc([p.comodo, p.pavimento].filter(Boolean).join(', '))}</span></div><button type="button" class="bt limpo" data-p="${esc(p.id)}">Abrir</button></li></ul>
       ${sv.length ? `<div id="trava"><p class="aviso" style="margin-top:20px">Esta pendência trava ${sv.length === 1 ? `<b>${esc(sv[0].toLowerCase())}</b>` : 'algum serviço'} no ${esc(lug)}?</p><div class="esc" style="margin-top:12px">${sv.map(s => `<button type="button" data-tv="${esc(s)}">${sv.length === 1 ? 'Trava' : esc(s)}</button>`).join('')}<button type="button" data-tv="">Não trava</button></div></div>` : ''}
       <div class="rod fixo"><button type="button" class="bt" id="rOutra">${IC('camera')}Registrar outra</button><button type="button" class="bt principal" id="rPronto">Pronto</button></div></div>`;
@@ -331,9 +341,9 @@ window.PEND_NOVA = function (M) {
     const c = lerConf(); gravaConf(null); R = null; if (!c || !c.feitas.length) return ir('#'); FIM = () => desenharFim(c); FIM();
   }
   function desenharFim(c) {
-    const ps = M.itens().filter(p => c.feitas.includes(p.id));
+    const naFila = M.itens().filter(p => c.feitas.includes(p.id) && p._fila).length, ps = M.itens().filter(p => c.feitas.includes(p.id));
     topo('Conferência do ' + c.pav, 'Terminada', paraLista); const quem = porResponsavel(ps);
-    $('main').innerHTML = `<div class="fim" style="max-width:820px"><span class="certo">${IC('ok', 'g')}</span><h1>${pl(c.feitas.length, 'pendência registrada', 'pendências registradas')}</h1><p style="font-size:19px">Em ${pl(new Set(ps.map(M.lugarDe)).size, 'lugar', 'lugares')} do ${esc(c.pav)}. ${navigator.onLine ? 'Os responsáveis já receberam.' : 'Elas são enviadas quando o sinal voltar.'}</p>
+    $('main').innerHTML = `<div class="fim" style="max-width:820px"><span class="certo">${IC('ok', 'g')}</span><h1>${pl(c.feitas.length, 'pendência registrada', 'pendências registradas')}</h1><p style="font-size:19px">Em ${pl(new Set(ps.map(M.lugarDe)).size, 'lugar', 'lugares')} do ${esc(c.pav)}. ${naFila ? pl(naFila, 'ainda está', 'ainda estão') + ' neste aparelho e ' + (naFila === 1 ? 'vai sozinha' : 'vão sozinhas') + ' quando houver sinal.' : 'Já estão no sistema. Quem não usa o site recebe pelo PDF.'}</p>
       <section class="secao"><header><h2>Por responsável</h2></header><ul class="lista">${quem.map(([q, a]) => `<li><div class="corpo"><b class="t">${esc(q)}</b><span class="fraco">${esc([...new Set(a.map(p => p.unidade || M.lugarDe(p)))].join(', '))}</span></div><b>${a.length}</b></li>`).join('')}</ul></section>
       <div class="rod"><button type="button" class="bt principal" id="cCada">PDF de cada responsável</button><button type="button" class="bt" id="cFim">Voltar para a lista</button></div></div>`;
     $('cCada').onclick = () => pdfsDeCada(ps.filter(p => p.status !== 'avaliacao'), 'aberto', { pav: c.pav }); $('cFim').onclick = () => ir('#');
@@ -342,7 +352,8 @@ window.PEND_NOVA = function (M) {
   /* ---------------- reinspeção no mapa do andar ----------------
      O andamento usa a mesma gravação da clássica ('reinsp:<obra>'): dá para trocar de versão no meio.
      feitos {id: resultado} e rascs {id: rascunho com as fotos}; ids em ordem, os feitos primeiro. */
-  let S = null, LUG = '', FOTOS = new Map();   // FOTOS: id -> fotos novas ainda não salvas
+  let S = null, LUG = '', FOTOS = new Map(); const VISTO = new Map();   // VISTO: id -> último registro do histórico quando a pessoa abriu, para saber se outra reinspecionou depois
+    // FOTOS: id -> fotos novas ainda não salvas
   async function reinspecionar(pav, id) {
     let ses = M.riLer(); const its = M.itens();
     if (!pav && id) { S = { pav: null, ids: [id], feitos: {}, rascs: ses && ses.rasc && ses.rasc.id === id ? { [id]: ses.rasc } : {} }; }
@@ -365,7 +376,7 @@ window.PEND_NOVA = function (M) {
     for (const i of S.ids) { const r = S.rascs[i]; if (r) r.fotos = (FOTOS.get(i) || []).map(x => ({ fid: x.fid, geo: x.geo })); }
     M.riGravar({ pav: S.pav, ids: S.ids, i: f.length, feitos: S.feitos, rasc: S.rascs[n[0]] || null, rascs: S.rascs });
   }
-  const rascDe = id => S.rascs[id] || (S.rascs[id] = { id, res: '', prazo: 'manter', data: '', com: '', fotos: [] });
+  const rascDe = id => S.rascs[id] || (S.rascs[id] = { id, visto: VISTO.get(id), res: '', prazo: 'manter', data: '', com: '', fotos: [] });
   function telaReinsp() {
     if (!S) { const ses = M.riLer(); if (!ses) return ir('#'); return void reinspecionar(ses.pav, ses.pav ? undefined : ses.ids[0]); }
     const its = M.itens(), ps = S.ids.map(i => its.find(p => p.id === i)).filter(Boolean), so = !S.pav, lug = so ? [] : lugaresDe(S.pav, ps), feitos = ps.filter(p => S.feitos[p.id]).length;
@@ -381,6 +392,7 @@ window.PEND_NOVA = function (M) {
   }
   const RES = { resolvida: 'Resolvida', continua: 'Continua', sem_correcao: 'Aceita sem correção' };
   function inspHtml(p) {
+    if (!VISTO.has(p.id)) VISTO.set(p.id, Math.max(0, ...(p.eventos || []).map(e => +e.id || 0)));
     const feito = S.feitos[p.id], r = S.rascs[p.id] || { res: '', prazo: 'manter', com: '', data: '' }, novas = FOTOS.get(p.id) || [], ur = M.ultReinsp(p), dt = f => f && (f.tirada_em || f.em) ? dm(M.diaLocal(f.tirada_em || f.em)) : '';
     const antes = p.fotos.filter(x => x.tipo === 'antes'), ri = p.fotos.filter(x => x.tipo === 'reinspecao'), dep = p.fotos.filter(x => x.tipo === 'depois'), img = f => `<span class="ph">carregando</span><img data-zoom alt="Foto" data-foto='${esc(JSON.stringify(f))}' hidden>`;
     const outras = antes.slice(1).concat(ri, dep), cab = `<div><h3>${esc(tituloDe(p))}</h3><p>${esc([p.comodo, quemDe(p), p.numero ? 'nº ' + p.numero : ''].filter(Boolean).join(', '))}. ${p.status === 'corrigida' ? 'Diz que corrigiu.' : M.vencida(p) ? '<b class="pare">Venceu ' + dm(p.prazo) + '.</b>' : p.prazo && p.status !== 'fechada' ? 'Prazo ' + dm(p.prazo) + '.' : ''}</p>${ur && !feito ? `<p class="${M.diaLocal(ur.em) === hoje() ? 'atencao' : 'fraco'}">${M.diaLocal(ur.em) === hoje() ? 'Já reinspecionada hoje' : 'Reinspecionada em ' + dm(M.diaLocal(ur.em))}: ${ur.para === 'continua' ? 'continua' : esc(RES[ur.para] || ur.para)}${ur.comentario ? '. ' + esc(ur.comentario) : ''}</p>` : ''}</div>`;
@@ -414,13 +426,19 @@ window.PEND_NOVA = function (M) {
     if (!novas.length) return erro(r.res === 'resolvida' ? 'Tire a foto: ela é a prova de que ficou pronto.' : r.res === 'sem_correcao' ? 'Tire a foto de como vai ficar.' : 'Tire a foto de como está hoje.');
     if (r.res === 'sem_correcao' && !com) return erro('Escreva por que fica assim.'); if (r.res === 'continua' && r.prazo === 'data' && !r.data) return erro('Escolha a data do prazo.');
     const prazo = r.res !== 'continua' || r.prazo === 'manter' ? null : r.prazo === 'data' ? r.data : M.somaDias(hoje(), +r.prazo);
+    const visto = r.visto ?? VISTO.get(id) ?? 0, outra = navigator.onLine ? await PendFila.comPrazo(PendFila.outraReinsp(id, visto), 6000, 'conferir').catch(() => null) : null;   // sem resposta: o envio confere de novo
+    if (outra && !await Casca.pergunta({ titulo: M.nomeDe(outra.por) + ' já marcou ' + (PendFila.RESULTADO[outra.para] || outra.para), texto: 'Foi em ' + M.fmtDH(outra.em) + ', depois que você abriu esta pendência. Gravar "' + RES[r.res] + '" mesmo assim?', sim: 'Gravar a minha', nao: 'Deixar como está' })) {
+      for (const x of novas) M.idbDel('blobs', x.fid).catch(() => {}); return feita(id, outra.para === 'fechada' ? 'resolvida' : outra.para); }
     try { for (const x of novas) M.URLS.set(x.fid, x.url);
-      await M.enfileirar({ op: 'reinspecao', id, resultado: r.res, comentario: com || null, prazo, fotos: novas.map(x => Object.assign({ fid: x.fid, tipo: r.res === 'resolvida' ? 'depois' : 'reinspecao' }, M.geoDe(x))) }); }
-    catch (e) { return erro('Não foi possível salvar: ' + (e.message || e)); }
-    S.feitos[id] = r.res; delete S.rascs[id]; FOTOS.delete(id);
+      await M.enfileirar({ op: 'reinspecao', id, visto, forcar: !!outra, resultado: r.res, comentario: com || null, prazo, fotos: novas.map(x => Object.assign({ fid: x.fid, tipo: r.res === 'resolvida' ? 'depois' : 'reinspecao' }, M.geoDe(x))) }); }
+    catch (e) { return erro('Não foi possível salvar: ' + PendFila.emPortugues(e)); }
+    feita(id, r.res);
+  }
+  function feita(id, res) {
+    VISTO.delete(id); S.feitos[id] = res; delete S.rascs[id]; FOTOS.delete(id);
     if (!S.pav) { S = null; M.riGravar(null); ir('#'); M.detalhe(id); return M.toast('Reinspeção salva.'); }
     gravarS(); const its = M.itens(), falta = S.ids.filter(i => !S.feitos[i]).map(i => its.find(p => p.id === i)).filter(Boolean);
-    M.toast((RES[r.res] || '') + '. ' + (falta.length ? pl(falta.length, 'falta', 'faltam') + ' neste andar.' : 'Andar completo.'), 3000);
+    M.toast((RES[res] || '') + '. ' + (falta.length ? pl(falta.length, 'falta', 'faltam') + ' neste andar.' : 'Andar completo.'), 3000);
     if (!falta.length) return fimReinsp(0);
     if (!falta.some(p => M.lugarDe(p) === LUG)) { LUG = M.lugarDe(falta[0]); telaReinsp(); if (innerWidth <= 760) $('main').querySelector('.ri2>div').scrollIntoView(); else scrollTo(0, 0); } else telaReinsp();
   }
@@ -451,7 +469,7 @@ window.PEND_NOVA = function (M) {
         feitos.push(Object.assign(r, { quem: q.quem, n: arr.length })); if (!vivo()) return; const x = r, li = document.createElement('li'), arq = new File([x.blob], x.nome, { type: 'application/pdf' }), pode = navigator.canShare && navigator.canShare({ files: [arq] });
         li.innerHTML = `<div class="corpo"><b class="t">${esc(q.quem)}</b><span class="fraco">${pl(arr.length, 'pendência', 'pendências')}${x.falhas ? ', <b class="pare">' + pl(x.falhas, 'imagem não carregou', 'imagens não carregaram') + '</b>' : ''}</span></div><button type="button" class="bt" data-b>${IC('exportar')}Baixar</button>${pode ? `<button type="button" class="bt" data-e>${IC('enviar')}Enviar</button>` : ''}`;
         li.querySelector('[data-b]').onclick = () => baixar(x); if (pode) li.querySelector('[data-e]').onclick = () => navigator.share({ files: [arq], title: x.nome }).catch(() => {}); $('arqL').appendChild(li);
-      } catch (e) { console.error(e); if (vivo()) $('arqL').insertAdjacentHTML('beforeend', `<li><div class="corpo"><b class="t">${esc(q.quem)}</b><span class="pare">Não foi possível gerar: ${esc(e.message || e)}</span></div></li>`); } }
+      } catch (e) { console.error(e); if (vivo()) $('arqL').insertAdjacentHTML('beforeend', `<li><div class="corpo"><b class="t">${esc(q.quem)}</b><span class="pare">Não foi possível gerar: ${esc(PendFila.emPortugues(e))}</span></div></li>`); } }
     if (!vivo()) return; $('arqP').textContent = pl(feitos.length, 'arquivo pronto.', 'arquivos prontos, um para cada.'); $('arqB').style.width = '100%';
     if (feitos.length > 1) { $('arqT').hidden = false; $('arqT').onclick = async () => { for (const x of feitos) { baixar(x); await new Promise(r => setTimeout(r, 400)); } }; }   // espaço entre um e outro: o navegador bloqueia vários de uma vez
   }

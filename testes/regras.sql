@@ -84,7 +84,7 @@ select pg_temp.ciente('pedr', 'Reboco'); select pg_temp.eu('en'); select pg_temp
 select pg_temp.ciente('pedr', 'Reboco'); select pg_temp.eu('en'); select pg_temp.da('projeto tirado', pg_temp.muda($$arquivos = '[]'$$)); select pg_temp.t('projeto tirado derruba', $$pg_temp.ver() = '6 0'$$);
 select pg_temp.ciente('pedr', 'Reboco'); select pg_temp.eu('en');
 select pg_temp.da('cancela', pg_temp.muda($$status = 'cancelada'$$)); select pg_temp.t('avisa quem leu', $$pg_temp.avisos('pers_cancelada') = 1 and pg_temp.ver() = '6 0'$$);
-select pg_temp.da('reativa', pg_temp.muda($$status = 'aprovada', versao = 1, historico = '[]'$$)); select pg_temp.t('sem ciência antiga, e o histórico não se apaga', $$pg_temp.ver() = '6 0' and (select jsonb_array_length(historico) = 7 from public.personalizacoes where id = pg_temp.i('m1'))$$);
+select pg_temp.da('reativa', pg_temp.muda($$status = 'aprovada', versao = 1, historico = '[]'$$)); select pg_temp.t('sem ciência antiga, e o histórico não se apaga', $$pg_temp.ver() = '6 0' and (select jsonb_array_length(historico) = 8 and historico -> 0 ->> 'acao' = 'aprovada' from public.personalizacoes where id = pg_temp.i('m1'))$$);
 -- unificar: o que os dois já leram continua valendo
 insert into public.personalizacoes (id, obra, pavimento, unidade, titulo, itens, status) select pg_temp.i(k), 'mod', '4º pavimento', '401', k, '[{"servico": "Reboco", "oficio": "Pedreiro", "instrucao": "x"}]', 'aprovada' from unnest('{m3,m4}'::text[]) k;
 select pg_temp.eu('pedr'); select public.pers_ciente(pg_temp.i('m3'), 'Reboco'), public.pers_ciente(pg_temp.i('m4'), 'Reboco'); select pg_temp.eu('en');
@@ -169,6 +169,7 @@ select pg_temp.eu('en'); insert into public.personalizacoes (id, obra, pavimento
   (pg_temp.i('n2'), 'mod', '5º pavimento', '503', 'TV', null, null, '[{"servico": "Pintura", "oficio": "Pintor", "instrucao": "Azul"}]', 'solicitada');
 create function pg_temp.ap(c text) returns boolean language plpgsql as $$ declare r boolean; begin execute 'select ' || c || ' from public.modificados(''mod'') m where unidade = ''503''' into r; return r; end $$;
 select pg_temp.t('uma linha por apartamento, com os três serviços', $$pg_temp.ap('situacao = ''valendo'' and versao = 1 and jsonb_array_length(servicos) = 3')$$);
+select pg_temp.eu(''); select pg_temp.t('aprovar já registra o aviso de cada serviço', $$(select count(*) = 2 and bool_and(em <= now()) from public.pers_avisos where personalizacao = pg_temp.i('n1'))$$);
 select pg_temp.eu('alm'); select pg_temp.t('qualquer pessoa da obra vê, sem o comprador', $$pg_temp.ap('servicos::text not like ''%Fulano%'' and servicos -> 0 ->> ''frase'' = ''Fechar a porta''')$$);
 select pg_temp.eu('mest'); select pg_temp.da('mestre pendura a placa', $$select public.pers_placa('mod', '503', 1)$$); select pg_temp.nao('versão que não existe', $$select public.pers_placa('mod', '503', 9)$$, 'versão'); select pg_temp.eu('pedr2'); select pg_temp.nao('Campo não', $$select public.pers_placa('mod', '503', 1)$$, 'Engenharia');
 select pg_temp.eu('en'); select pg_temp.da('salvar pela clássica, sem a frase', $$update public.personalizacoes set itens = '[{"servico": "Reboco", "oficio": "Pedreiro", "instrucao": "Fechar  com bloco"}, {"servico": "Elétrica", "oficio": "Eletricista"}]' where id = pg_temp.i('n1')$$);

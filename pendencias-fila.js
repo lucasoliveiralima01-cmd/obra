@@ -13,6 +13,8 @@ if (window.PendFila) return;
 let NV = null, sb = null;
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
 const semRede = e => !navigator.onLine || /Failed to fetch|NetworkError|network|fetch|Load failed|conex/i.test(String((e && (e.message || e.error_description)) || e));
+// o que a pessoa lê quando algo falha: o texto do banco ou do navegador vem em inglês e fica só no console
+const emPortugues = e => { const t = String((e && (e.message || e.error_description)) || e || ''); return semRede(e) ? 'sem sinal. Confira a internet e tente de novo' : /violates|permission denied|jwt|invalid|not found|undefined|is not|cannot|can't|timeout|timed out|failed|error|exceed/i.test(t) ? 'o sistema não aceitou. Recarregue a página e tente de novo; se continuar, avise a Engenharia' : t.replace(/\.$/, ''); };
 const euEmail = () => String((NV && NV.usuario && NV.usuario.email) || '').toLowerCase();
 const nomeDe = e => NV && NV.pessoas ? NV.pessoas.nome(e) : String(e || 'alguém').split('@')[0];
 
@@ -130,6 +132,12 @@ async function comCodigo(op, fn, dados) {
   const r = await sb.rpc(fn, Object.assign({ p_codigo: op.k }, dados));
   return r.error && r.error.code === 'PGRST202' ? sb.rpc(fn, dados) : r;   // banco ainda sem o código
 }
+// reinspeção de outra pessoa depois do que esta viu na tela (op.visto = último evento conhecido): ninguém grava por cima calado
+async function outraReinsp(id, visto) {
+  const { data, error } = await sb.from('pendencia_eventos').select('id,por,em,acao,para').eq('pendencia', id).gt('id', visto).order('id', { ascending: false }); if (error) throw error;
+  return data.find(e => String(e.por).toLowerCase() !== euEmail() && (e.acao === 'reinspecao' || e.acao === 'status' && ['fechada', 'sem_correcao'].includes(e.para))) || null;
+}
+const RESULTADO = { continua: 'Continua', resolvida: 'Resolvida', sem_correcao: 'Aceita sem correção', fechada: 'Fechada' };
 async function executar(op) {
   if (op.op === 'criar') {
     if (!op.criada) { const row = Object.assign({ id: op.id, obra: op.obra, criado_em: op.em }, op.row);
@@ -139,7 +147,11 @@ async function executar(op) {
     await enviarFotos(op);
   } else if (op.op === 'fotos') await enviarFotos(op);
   else if (op.op === 'editar') await enviarEdicao(op);
-  else if (op.op === 'reinspecao') { await enviarFotos(op); if (await jaEntrou(op, 'reinspecao', op.resultado, op.comentario)) return;
+  else if (op.op === 'reinspecao') {
+    // shortcut: a conferência é daqui, não do banco: duas gravações no mesmo segundo ainda passam; se acontecer, levar para pendencia_reinspecionar
+    if (op.visto != null && !op.forcar && !await jaEntrou(op, 'reinspecao', op.resultado, op.comentario)) { const o = await outraReinsp(op.id, op.visto);
+      if (o) { op.conflito = true; throw new Error(nomeDe(o.por) + ' já marcou ' + (RESULTADO[o.para] || o.para) + ' nesta pendência depois que você abriu.'); } }
+    await enviarFotos(op); if (await jaEntrou(op, 'reinspecao', op.resultado, op.comentario)) return;
     const pr = { p_id: op.id, p_resultado: op.resultado, p_comentario: op.comentario || null, p_prazo: op.prazo || null };
     const { error } = await comCodigo(op, 'pendencia_reinspecionar', pr);
     if (error) { if (/pendencia_reinspecionar|reinspecao|schema cache/i.test(error.message || '')) error.message = 'Falta atualizar o banco (rode o banco.sql no Supabase) para registrar reinspeções.'; throw error; } }
@@ -148,9 +160,11 @@ async function executar(op) {
     if (error) { if (/pendencia_fechar_sem_correcao|schema cache/i.test(error.message || '')) error.message = 'Falta atualizar o banco (rode o banco.sql no Supabase) para fechar sem correção.'; throw error; } }
   else if (op.op === 'tirarseg') { const { error } = await sb.rpc('pendencia_tirar_seguranca', { p_id: op.id, p_motivo: op.comentario }); if (error) { if (error.code === 'PGRST202') error.message = 'Falta atualizar o banco (rode o banco.sql no Supabase) para tirar a marca de segurança.'; throw error; } }
   else if (op.op === 'comentario') { if (await jaEntrou(op, 'comentario', null, op.texto)) return; const { error } = await comCodigo(op, 'pendencia_comentar', { p_id: op.id, p_texto: op.texto }); if (error) throw error; }
+  // confirmação de leitura de modificação: repetir não duplica (o banco ignora a segunda da mesma pessoa)
+  else if (op.op === 'ciente') { const { error } = await sb.rpc('pers_ciente', op.args); if (error) throw error; }
   else if (op.op === 'excluir') { const { error } = await sb.rpc('pendencia_excluir', { p_id: op.id }); if (error) throw error; }   // vai para a lixeira (30 dias)
 }
-let envio = null;
+let envio = null, parada = false;   // parada: a última tentativa não chegou, mesmo com o aparelho dizendo que tem sinal
 const enviar = aoFalhar => envio = envio || mandar(aoFalhar).finally(() => { envio = null; });   // devolve os que foram
 async function mandar(aoFalhar) {
   const foram = [], travadas = new Set(); if (!NV || !navigator.onLine) return foram;
@@ -163,9 +177,9 @@ async function mandar(aoFalhar) {
       try {
         const g = await noIdb((d, res, rej) => { const q = d.transaction('fila').objectStore('fila').getKey(op.k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
         if (!g.ok || g.v != null) { delete op.erro; delete op.conflito; await executar(op); }   // sem a chave: outra aba já enviou
-        SAIU.add(op.k); foram.push(op); await idbDel('fila', op.k);
+        parada = false; SAIU.add(op.k); foram.push(op); await idbDel('fila', op.k);
       } catch (e) {
-        if (semRede(e)) break;
+        if (semRede(e)) { parada = true; break; } parada = false;
         op.erro = (e && e.message) || 'erro'; await idbPut('fila', op.k, op); travadas.add(op.id); console.warn('envio', op, e); if (aoFalhar) aoFalhar(op);
       }
     }
@@ -181,5 +195,5 @@ function ligar(nv, sozinha) {
   const tenta = () => enviar(); tenta(); addEventListener('online', tenta); document.addEventListener('visibilitychange', () => { if (!document.hidden) tenta(); });
   setInterval(async () => { if ((await minhas()).some(o => !o.erro)) tenta(); }, 20000);   // com sinal fraco o aparelho não avisa que o sinal voltou
 }
-window.PendFila = { ligar, enfileirar, minhas, enviar, semRede, comPrazo, idbPut, idbGet, idbDel, idbAll, URLS, SAIU, canon, JUNTOS, CAMPO };
+window.PendFila = { get parada() { return parada; }, emPortugues, outraReinsp, RESULTADO, ligar, enfileirar, minhas, enviar, semRede, comPrazo, idbPut, idbGet, idbDel, idbAll, URLS, SAIU, canon, JUNTOS, CAMPO };
 })();
