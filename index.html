@@ -308,7 +308,7 @@ function meuDiaHtml() {
   const hoje = hojeIso(), eu = String(NV.usuario.email || '').toLowerCase(), nomeObra = id => ((lista || []).find(o => o.id === id) || { nome: id }).nome;
   const venc = p => (p.status === 'aberta' || p.status === 'em_correcao') && p.prazo && p.prazo < hoje;
   const ordem = (a, b) => (+venc(b) - +venc(a)) || PRI_ORD_MD.indexOf(a.prioridade) - PRI_ORD_MD.indexOf(b.prioridade) || String(a.prazo || '9').localeCompare(String(b.prazo || '9'));
-  const onde = p => [p.pavimento, p.local_tipo === 'Apartamento' && p.unidade ? 'Apto ' + p.unidade : [p.local_tipo, p.unidade].filter(Boolean).join(' '), p.comodo, p.numero ? '#' + p.numero : ''].filter(Boolean).join(' · ');
+  const onde = p => [p.pavimento, p.local_tipo === 'Apartamento' && p.unidade ? 'Apto ' + p.unidade : [p.local_tipo === 'Outro' && p.unidade ? '' : p.local_tipo, p.unidade].filter(Boolean).join(' '), p.comodo, p.numero ? '#' + p.numero : ''].filter(Boolean).join(' · ');
   const cartao = p => `<a class="md-c" href="pendencias.html?obra=${encodeURIComponent(p.obra)}&p=${encodeURIComponent(p.id)}"><span class="md-t"><b>${esc(p.tipo || 'Pendência')}</b><small>${esc(onde(p))}${venc(p) && mdAba ? ' · <b class="ruim">em atraso</b>' : ''}</small></span>${PRI_MD[p.prioridade] ? `<span class="md-pri pri-${p.prioridade}">${PRI_MD[p.prioridade]}</span>` : ''}<span class="md-ch" aria-hidden="true">›</span></a>`;
   // agrupa por obra; no máximo 6 por obra, o resto num link para a obra
   const grupos = arr => { const por = {}; arr.forEach(p => (por[p.obra] = por[p.obra] || []).push(p));

@@ -92,7 +92,7 @@ function quadroHtml(v, cabe, papel) {
       ${v.semana ? `<section><h2>Semana ${D.semanaDe && PS.segunda(D.semanaDe) === PS.somaDias(PS.segunda(hoje()), -7) ? 'passada' : 'de ' + dm(D.semanaDe)}: ${v.semana.ok} de ${v.semana.n} feitos</h2><div class="sm" aria-hidden="true"><i style="flex:${v.semana.ok}"></i>${v.semana.n > v.semana.ok ? `<i class="n" style="flex:${v.semana.n - v.semana.ok}"></i>` : ''}</div>${mot.length ? `<p>Faltou: ${esc(mot.map(([m, n]) => m + ' ' + n).join(', '))}</p>` : ''}</section>` : ''}</aside></div>`;
 }
 function desenhar() {
-  if (!D) return; const hj = hoje(), v = montar(D, hj), tv = TV(), obraQ = '?obra=' + encodeURIComponent(EU.obra.id), P = h => Casca.link('pendencias.html' + obraQ + h), lug = p => p.unidade && p.local_tipo === 'Apartamento' ? Casca.selo(String(p.unidade)) : esc(p.local_tipo || '');
+  if (!D) return; const hj = hoje(), v = montar(D, hj), tv = TV(), obraQ = '?obra=' + encodeURIComponent(EU.obra.id), P = h => Casca.link('pendencias.html' + obraQ + h), lug = p => p.unidade && p.local_tipo === 'Apartamento' ? Casca.selo(String(p.unidade)) : esc(p.local_tipo === 'Outro' && p.unidade || p.local_tipo || '');
   const li = (x, dir) => `<li><span style="min-width:62px">${lug(x)}</span><span class="corpo"><a href="${P('&p=' + encodeURIComponent(x.id))}">${esc(String(x.descricao || x.tipo || '').split('\n')[0].slice(0, 90))}</a><br><span class="fraco">${esc(quem(x))}</span></span>${dir}</li>`;
   const cx = (t, l) => l.length ? `<section class="secao"><header><h2>${t}</h2></header><ul>${l.slice(0, 8).join('')}</ul>${l.length > 8 ? `<p class="fraco" style="padding-top:8px">E mais ${l.length - 8}.</p>` : ''}</section>` : '';
   document.body.classList.toggle('tv', tv); const semPlano = !D.atv.length;
