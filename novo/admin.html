@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Administração</title>
+<link rel="stylesheet" href="sistema.css">
+<style>
+.grupo{margin-top:24px}
+.grupo>h2{padding-bottom:8px;border-bottom:2px solid var(--tinta)}
+.gente{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.5fr) minmax(0,1fr);gap:4px 20px;align-items:center;width:100%;min-height:60px;padding:8px 0;border:0;border-bottom:1px solid var(--linha);background:none;text-align:left}
+.gente:hover{background:var(--recuo)}
+.gente b{font-size:17px}
+.gente small{display:block;font-size:15px;color:var(--tinta2);overflow-wrap:anywhere}
+.gente>span:last-child{text-align:right}
+.ficha{max-width:760px;display:grid;gap:26px;padding-top:4px}
+.ficha h2{margin-bottom:10px}
+#det:empty,#muda:empty{display:none!important}
+.ficha fieldset{border:0;margin:0;padding:0;min-width:0}
+.ficha legend{font:700 21px/1.18 var(--f-titulo);padding:0;margin-bottom:10px}
+.cargo{display:flex;gap:12px;align-items:flex-start;min-height:var(--toque);padding:10px 0;border-bottom:1px solid var(--linha);cursor:pointer}
+.cargo input,.marca input{width:22px;height:22px;margin:1px 0 0;flex:none;accent-color:var(--acao)}
+.cargo span{color:var(--tinta2)} .cargo b{color:var(--tinta);display:block;font-weight:600}
+.cargo:has(:checked) b{font-weight:700}
+.marca{display:flex;gap:10px;align-items:center;min-height:var(--toque);cursor:pointer}
+.muda{padding:14px 16px;border-radius:var(--canto);background:var(--escolhido);display:grid;gap:12px}
+.muda ul{display:grid;gap:4px}
+.uso{display:grid;gap:6px;margin-top:14px} .uso>div:first-child{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.uso i{display:block;height:10px;border-radius:5px;background:var(--acao);min-width:2px} .uso .tr{background:var(--linha);border-radius:5px;overflow:hidden}
+.uso .cheio i{background:var(--pare)}
+.tab .nao{color:var(--tinta2)} .tab small{display:block;color:var(--tinta2);font-weight:400;font-size:15px}
+.rolar{overflow-x:auto}
+.texto{max-width:680px;margin-top:10px}
+.linha-campos{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-top:12px} .linha-campos .campo{flex:1 1 150px}
+.falha{color:var(--pare);font-weight:600}
+@media (max-width:760px){
+  .gente{grid-template-columns:minmax(0,1fr) auto;padding:10px 0}
+  .gente>span:nth-child(2){grid-column:1;grid-row:2} .gente>span:last-child{grid-row:1/3;grid-column:2;max-width:140px}
+  .ficha{padding-top:16px}
+  .abas{flex-wrap:wrap;overflow:visible;row-gap:0}
+  .filtros .busca{flex:1 1 100%} .filtros select.entra{flex:1 1 40%;min-width:0}
+  .lista>li{flex-wrap:wrap;gap:8px 16px} .lista>li>.corpo{flex:1 1 220px}
+}
+</style></head>
+<body><main id="pagina"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="../versao.js"></script>
+<script>
+// a casca precisa de uma obra para montar o menu: sem ela no endereço, usa a última aberta neste aparelho
+(function () { const q = new URLSearchParams(location.search); if (q.get('obra')) return; let o = null; try { o = localStorage.getItem('obra-ultima'); } catch (e) {} if (o) { q.set('obra', o); history.replaceState(null, '', '?' + q + location.hash); } })();
+</script>
+<script src="../config.js"></script><script src="../nuvem.js"></script><script src="../app.js"></script>
+<script src="casca.js"></script>
+<script>
+'use strict';
+window.TUTORIAL = [
+  { alvo: '.abas', titulo: 'Administração', texto: 'Cada aba cuida de uma coisa: as pessoas, o que cada cargo pode, os dias com aviso, as cópias e o que já foi mudado.' },
+  { alvo: '#lista', titulo: 'Pessoas', texto: 'Uma linha por pessoa, separadas por cargo. Quem precisa de você aparece primeiro. Toque no nome para mudar o cargo ou as obras.' },
+  { alvo: '[data-acao=convidar]', titulo: 'Convidar', texto: 'Escreva o e-mail, escolha o cargo e a obra. A pessoa recebe o convite para criar a senha.' }
+];
+(async () => {
+const { obra: OB, nv: NV, sb, email: EU } = await Casca.pronta, { esc } = Casca, $ = s => document.querySelector(s), OBRA = OB.id, P = $('#pagina');
+const BANCO_ESPERADO = 41;   // versão do banco.sql que esta tela espera
+
+/* ---------------- cargos: nome, o que faz e a tabela do que cada um pode ---------------- */
+const CARGOS = [
+  ['admin', 'Administrador', 'Tudo, em todas as obras, e esta Administração.'],
+  ['engenharia', 'Engenharia', 'Engenheiro, assistente e estagiário. Registra, avalia e fecha pendências, aprova modificações, importa o planejamento e libera as frentes.'],
+  ['seguranca', 'Segurança', 'Técnico de segurança. Registra direto, avalia e fecha as pendências de segurança. Edita os Riscos e vê o Planejamento.'],
+  ['producao', 'Produção', 'Mestre e encarregado. Vê a obra toda. Registra, avalia sugestão e marca pendência como corrigida, mas não fecha. Marca os serviços do dia.'],
+  ['campo', 'Campo', 'Equipes que executam. Vê e corrige as pendências do seu ofício, sugere novas e confirma que leu as modificações.'],
+  ['almoxarifado', 'Almoxarifado', 'Recebe e entrega material e cerâmica. Vê o Planejamento.'],
+  ['consulta', 'Consulta', 'Só vê, sem mudar nada.']
+];
+const TITULOS = { engenharia: ['Engenheiro', 'Assistente', 'Estagiário'], producao: ['Mestre', 'Encarregado'] };
+// e edita, v vê, n não; na ordem de CARGOS. As ferramentas seguem VE e EDITA do nuvem.js (testes/cargos.test.js confere)
+const PODE = [['Ferramentas'],
+  ['Pendências', 'e', 'e', 'e|as de segurança', 'e|sem fechar', 'e|as do seu ofício', 'n', 'v'], ['Modificações', 'e', 'e', 'n', 'v|e confirma que avisou', 'v|as do seu ofício', 'n', 'v'],
+  ['Planejamento', 'e', 'e', 'v', 'v|e marca o dia', 'v', 'v', 'v'], ['Almoxarifado', 'e', 'e', 'n', 'v', 'n', 'e|recebe e entrega', 'v'], ['Cerâmicas', 'e', 'e', 'n', 'v', 'n', 'e|recebe e entrega', 'v'],
+  ['Riscos', 'e', 'e', 'e', 'v', 'n', 'n', 'v'], ['Concretagem', 'e', 'e', 'n', 'v', 'n', 'n', 'v'], ['Fachadas', 'e', 'e', 'n', 'v', 'n', 'n', 'v'], ['As-built', 'e', 'e', 'n', 'v', 'n', 'n', 'v'], ['Conferências', 'e', 'n', 'n', 'n', 'n', 'n', 'n'],
+  ['Nas pendências'],
+  ['Registrar', 's|Direto', 's|Direto', 's|Direto, de segurança', 's|Direto', 's|Como sugestão', 'n', 'n'], ['Avaliar sugestão', 's', 's|As comuns', 's|As de segurança', 's|As comuns', 'n', 'n', 'n'],
+  ['Marcar como corrigida', 's', 's', 's', 's', 's|As suas', 'n', 'n'], ['Fechar, reprovar e reabrir', 's', 's|As comuns', 's|As de segurança', 'n', 'n', 'n', 'n'], ['Excluir', 's', 's|As comuns', 's|As de segurança', 'n', 'n', 'n', 'n']];
+const nomeCargo = v => (CARGOS.find(c => c[0] === v) || [, v || 'Sem cargo'])[1];
+
+/* ---------------- utilidades ---------------- */
+const plural = (n, um, mais) => n + ' ' + (n === 1 ? um : mais), lista = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : l[0] || '';
+const dia = s => s ? new Date(s).toLocaleDateString('pt-BR') : '', hora = s => new Date(s).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), dh = s => s ? dia(s) + ' às ' + hora(s) : '';
+const dIso = s => s.split('-').reverse().join('/'), haDias = s => Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(s).setHours(0, 0, 0, 0)) / 864e5);
+const quando = s => { const n = haDias(s); return n <= 0 ? 'hoje' : n === 1 ? 'ontem' : n < 30 ? 'há ' + n + ' dias' : 'em ' + dia(s); };
+const semAc = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const falha = (e, oque) => Casca.aviso((oque || 'Não deu certo') + ': ' + (e.message || e), { erro: true });
+const site = () => Casca.endereco('');
+
+let GENTE = [], OBRAS = [], OFICIOS = [], FUNCS = [], PRESAS = [], VERSAO = null, F = { q: '', obra: '', cargo: '' }, SUJO = false;
+const cargoDe = u => u.perfil || (u.papel ? (u.admin ? 'admin' : u.cargo === 'encarregado' ? 'campo' : u.cargo || (u.papel === 'editor' ? 'engenharia' : 'consulta')) : '');
+const nomeDe = e => { const u = GENTE.find(x => x.email === String(e || '').toLowerCase()); return u && u.nome || NV.pessoas.nome(e); };
+const chama = u => u.nome || u.email, primeiro = u => String(u.nome || u.email.split('@')[0]).split(' ')[0];
+const nomeObra = id => (OBRAS.find(o => o.id === id) || { nome: id }).nome, ofs = u => u.oficios || u.disciplinas || [];
+const presas = u => PRESAS.filter(p => p.email === u.email).length;
+const fora = u => !cargoDe(u) && !!(u.saiu_em || u.bloqueado_em);
+// quem precisa de uma decisão do administrador, e qual
+const pede = u => !cargoDe(u) && presas(u) ? 'Deixou ' + plural(presas(u), 'pendência', 'pendências') : u.tem_conta && !cargoDe(u) && !fora(u) ? 'Escolher o cargo' : cargoDe(u) && cargoDe(u) !== 'admin' && !(u.obras || []).length ? 'Escolher a obra' : '';
+
+async function carregar() {
+  const abertas = () => NV.todas(() => sb.from('pendencias').select('id,obra,responsavel').is('excluida_em', null).neq('status', 'fechada').not('responsavel', 'is', null).order('id'));
+  const [g, ob, of, fs, pr] = await Promise.all([NV.administracao.listar(), NV.obras.listar(), sb.from('pend_listas').select('valor').eq('tipo', 'disciplina').order('ordem'), NV.todas(() => sb.from('pend_funcionarios').select('*').order('id')), abertas(), NV.pessoas.carregar()]);
+  for (const r of [of, fs, pr]) if (r.error) throw r.error;
+  GENTE = g; OBRAS = ob; OFICIOS = [...new Set((of.data || []).map(x => x.valor))]; FUNCS = fs.data; const dono = new Map(FUNCS.filter(f => f.email).map(f => [f.id, f.email.toLowerCase()]));
+  PRESAS = pr.data.map(p => ({ ...p, email: dono.get(p.responsavel) })).filter(p => p.email);
+}
+async function funcao(acao, email) {
+  const { data, error } = await sb.functions.invoke('usuarios', { body: { acao, email, redirect: site() + 'index.html' } });
+  if (!error) return data;
+  const r = error.context, j = r && r.json ? await r.json().catch(() => ({})) : {};
+  throw Error(j.erro || j.message || (r && r.status === 404 ? 'a função "usuarios" ainda não foi publicada (veja o README)' : 'sem resposta do servidor'));
+}
+async function linkSenha(email) {
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: site() + 'index.html' }); if (error) throw error;
+  await sb.rpc('admin_registrar', { p_alvo: email, p_acao: 'senha', p_detalhe: 'link para criar/redefinir a senha' });
+}
+// botão que espera o servidor: trava enquanto trabalha e diz o que deu errado
+const faz = (b, oque, fn) => { if (b) b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { falha(e, oque); } b.disabled = false; }; };
+
+/* ---------------- caminho dentro da página ---------------- */
+const ABAS = [['pessoas', 'Pessoas'], ['cargos', 'Cargos'], ['avisos', 'Avisos'], ['registro', 'Registro'], ['dados', 'Cópias e lixeira']];
+const abas = a => `<nav class="abas" aria-label="Administração">${ABAS.map(([k, t]) => `<a href="#${k}"${a === k ? ' aria-current="page"' : ''}>${t}</a>`).join('')}<a href="${Casca.link('listas.html?obra=' + encodeURIComponent(OBRA))}">Ofícios e listas</a></nav>`
+  + (VERSAO === null || VERSAO < BANCO_ESPERADO ? `<div class="aviso pare-f" style="margin-top:16px">${Casca.icone('alerta')}<div class="corpo"><b>O banco de dados precisa ser atualizado${VERSAO ? ' (versão ' + VERSAO + ', a tela espera ' + BANCO_ESPERADO + ')' : ''}.</b><p>No Supabase, abra SQL Editor, New query, cole o arquivo banco.sql inteiro e clique em Run. Depois recarregue esta página.</p></div></div>` : '');
+const ir = h => { location.hash = h; };
+let AQUI = null;
+async function rotear() {
+  const h = decodeURIComponent(location.hash.slice(1)) || 'pessoas'; if (h === AQUI) return;
+  if (SUJO && AQUI && !await Casca.pergunta({ titulo: 'Sair sem salvar?', texto: 'O que você mudou nesta ficha ainda não foi salvo.', sim: 'Sair sem salvar', nao: 'Continuar aqui' })) { history.replaceState(null, '', '#' + encodeURIComponent(AQUI)); return; }
+  SUJO = false; AQUI = h; scrollTo(0, 0);
+  const u = h.startsWith('p=') ? GENTE.find(x => x.email === h.slice(2)) : null;
+  if (u) return ficha(u); if (h === 'convidar') return ficha(null);
+  Casca.topo({ titulo: 'Administração', acoes: [{ texto: 'Convidar pessoa', icone: 'pessoa', principal: true, id: 'convidar', onclick: () => ir('convidar') }] });
+  await ({ cargos: telaCargos, avisos: telaAvisos, dados: telaDados, registro: telaRegistro }[h] || telaPessoas)();
+}
+const depois = async (texto, h) => { SUJO = false; try { await carregar(); } catch (e) { falha(e, 'Salvou, mas a lista não atualizou'); } AQUI = null; if (texto) Casca.aviso(texto); if (h && location.hash !== '#' + h) ir(h); else rotear(); };
+
+/* ---------------- pessoas ---------------- */
+function telaPessoas() {
+  P.innerHTML = abas('pessoas') + `<div class="filtros"><input class="entra busca" type="search" id="q" placeholder="Nome, ofício ou e-mail" aria-label="Buscar pessoa" value="${esc(F.q)}">
+    <select class="entra" id="fO" aria-label="Obra"><option value="">Todas as obras</option>${OBRAS.map(o => `<option value="${esc(o.id)}"${F.obra === o.id ? ' selected' : ''}>${esc(o.nome)}</option>`).join('')}</select>
+    <select class="entra" id="fC" aria-label="Cargo"><option value="">Todos os cargos</option>${CARGOS.map(c => `<option value="${c[0]}"${F.cargo === c[0] ? ' selected' : ''}>${c[1]}</option>`).join('')}</select></div><div id="lista"></div>`;
+  $('#q').oninput = e => { F.q = e.target.value; linhas(); }; $('#fO').onchange = e => { F.obra = e.target.value; linhas(); }; $('#fC').onchange = e => { F.cargo = e.target.value; linhas(); };
+  linhas();
+}
+function estado(u) {
+  const p = pede(u); if (p) return `<span class="atencao">${p}</span>`;
+  if (u.email === EU) return 'Você';
+  if (fora(u)) return u.saiu_em ? 'Saiu em ' + dia(u.saiu_em) : 'Bloqueado em ' + dia(u.bloqueado_em);
+  if (!u.tem_conta) return '<span class="atencao">Sem convite ainda</span>'; if (!u.confirmado) return '<span class="atencao">Não aceitou o convite</span>';
+  return !u.ultimo_acesso ? 'Ainda não entrou' : (haDias(u.ultimo_acesso) < 30 ? 'Entrou ' : 'Último acesso ') + quando(u.ultimo_acesso);
+}
+function linhas() {
+  const q = semAc(F.q.trim()), bate = u => (!q || semAc([u.nome, u.email, u.titulo, nomeCargo(cargoDe(u)), ...ofs(u)].join(' ')).includes(q)) && (!F.obra || cargoDe(u) === 'admin' || (u.obras || []).includes(F.obra)) && (!F.cargo || cargoDe(u) === F.cargo);
+  const vis = GENTE.filter(bate).sort((a, b) => chama(a).localeCompare(chama(b), 'pt-BR')), pedem = vis.filter(pede), resto = vis.filter(u => !pede(u));
+  const linha = u => { const c = cargoDe(u), obs = (u.obras || []).map(nomeObra); return `<a class="gente" style="color:inherit" href="#${encodeURIComponent('p=' + u.email)}"><span><b>${esc(chama(u))}</b><small>${c === 'admin' ? 'Todas as obras' : c ? esc(obs.length > 2 ? plural(obs.length, 'obra', 'obras') : lista(obs) || 'Nenhuma obra') : esc(u.nome ? u.email : u.criado_em ? 'Criou a conta ' + quando(u.criado_em) : '')}</small></span>
+    <span>${esc([u.titulo || (c && pede(u) ? nomeCargo(c) : ''), c === 'campo' || c === 'seguranca' ? ofs(u).join(', ') : ''].filter(Boolean).join(', '))}</span><span>${estado(u)}</span></a>`; };
+  const grupo = (t, l) => l.length ? `<section class="grupo"><h2>${t} (${l.length})</h2>${l.map(linha).join('')}</section>` : '';
+  $('#lista').innerHTML = grupo('Precisam de você', pedem) + CARGOS.map(([v, t]) => grupo(t, resto.filter(u => cargoDe(u) === v))).join('') + grupo('Sem acesso', resto.filter(fora))
+    || `<div class="vazio"><h2>Ninguém encontrado</h2><p class="fraco">Mude a busca ou os filtros.</p></div>`;
+}
+
+/* ---------------- ficha da pessoa e convite: a mesma tela ---------------- */
+function ficha(u) {
+  const novo = !u, eu = !novo && u.email === EU, c0 = novo ? '' : cargoDe(u), sai = !novo && fora(u);
+  const A = { nome: novo ? '' : u.nome || '', cargo: c0, titulo: novo ? '' : u.titulo || '', obras: novo ? [] : (u.obras || []).slice(), ofs: novo ? [] : ofs(u).slice() }, X = JSON.parse(JSON.stringify(A));
+  const vai = novo || !eu;
+  Casca.topo({ titulo: novo ? 'Convidar pessoa' : chama(u), sub: novo ? '' : u.email, voltar: { texto: 'Pessoas', onclick: () => ir('pessoas') },
+    acoes: !novo && !eu && c0 ? [{ texto: 'Ver como ' + primeiro(u), icone: 'pessoa', onclick: () => verComo(u) }] : [] });
+  P.innerHTML = `<form class="ficha" novalidate>
+    ${novo ? `<p>A pessoa recebe um e-mail para criar a senha e já entra com o cargo e as obras escolhidos aqui.</p>
+      <label class="campo"><span>E-mail</span><input class="entra" id="email" type="email" autocomplete="off" inputmode="email"></label>`
+      : `<p class="fraco">${[sai ? (u.saiu_em ? 'Saiu da empresa em ' + dia(u.saiu_em) : 'Acesso bloqueado em ' + dia(u.bloqueado_em)) + '. O nome continua no histórico.' : '', !u.tem_conta ? 'Tem cargo, mas ainda não criou a conta.' : !u.confirmado ? 'Ainda não aceitou o convite.' : u.ultimo_acesso ? 'Último acesso em ' + dh(u.ultimo_acesso) + '.' : 'Ainda não entrou.', u.tem_conta && !sai ? (u.avisos ? 'Avisos ligados em ' + plural(u.avisos, 'aparelho', 'aparelhos') + '.' : 'Avisos desligados.') : '', u.pendencias ? 'Registrou ' + plural(u.pendencias, 'pendência', 'pendências') + '.' : ''].filter(Boolean).join(' ')}</p>
+      ${presas(u) && !c0 ? `<div class="aviso">${Casca.icone('alerta')}<div class="corpo"><b>${plural(presas(u), 'pendência continua', 'pendências continuam')} com ${esc(primeiro(u))}.</b></div><button type="button" class="bt" data-passar>Passar para outro</button></div>` : ''}`}
+    <label class="campo"><span>Nome</span><input class="entra" id="nome" maxlength="80" autocomplete="off" value="${esc(X.nome)}" placeholder="Como aparece para a equipe"></label>
+    ${vai ? `<fieldset><legend>${sai ? 'Devolver o acesso como' : 'Cargo'}</legend>${CARGOS.map(([v, t, d]) => `<label class="cargo"><input type="radio" name="cargo" value="${v}"${X.cargo === v ? ' checked' : ''}><span><b>${t}</b>${d}</span></label>`).join('')}</fieldset>` : '<p>Você é administrador. Para mudar o seu próprio cargo, peça a outro administrador.</p>'}
+    <div id="det" style="display:grid;gap:26px"></div>
+    ${novo ? '<label class="marca"><input type="checkbox" id="mandar" checked>Enviar o convite por e-mail agora</label>' : ''}
+    <div id="muda"></div>
+    ${novo ? '' : `<section class="secao"><header><h2>Acesso</h2></header><div class="linhas">
+      ${u.tem_conta && !eu ? `<button type="button" data-senha>${Casca.icone('enviar')}<span>Enviar link de senha<small>Para criar ou trocar a senha, por e-mail.</small></span></button>` : ''}
+      ${!eu && c0 && (!u.tem_conta || !u.confirmado) ? `<button type="button" data-convite>${Casca.icone('enviar')}<span>${u.tem_conta ? 'Enviar o convite de novo' : 'Enviar o convite'}</span></button>` : ''}
+      ${!eu && c0 && u.tem_conta ? `<button type="button" data-bloq>${Casca.icone('proibido')}<span>Bloquear por enquanto<small>Tira o acesso e os avisos. Obras e ofícios ficam guardados para quando voltar.</small></span></button>` : ''}
+      ${!eu && !u.saiu_em && (c0 || sai) ? `<button type="button" class="perigo" data-saiu>${Casca.icone('sair')}<span>Saiu da empresa<small>Tira o acesso e os avisos agora, guarda o nome no histórico e pergunta quem assume o que estava com ${esc(primeiro(u))}.</small></span></button>` : ''}
+      ${!eu ? `<button type="button" class="perigo" data-exc>${Casca.icone('excluir')}<span>${u.tem_conta ? 'Excluir a conta' : 'Tirar da lista'}<small>${u.tem_conta ? 'O login deixa de existir. O que a pessoa registrou continua.' : 'O e-mail deixa de estar liberado.'}</small></span></button>` : ''}
+    </div></section>`}</form>`;
+  const f = P.querySelector('form'); f.onsubmit = e => e.preventDefault();
+  const marca = (l, sel, attr) => `<div class="esc">${l.map(([v, t]) => `<button type="button" data-${attr}="${esc(v)}" aria-pressed="${sel.includes(v)}">${esc(t)}</button>`).join('')}</div>`;
+  const troca = (attr, l) => $('#det').querySelectorAll('[data-' + attr + ']').forEach(b => b.onclick = () => { const v = b.dataset[attr], k = l.indexOf(v); if (k >= 0) l.splice(k, 1); else l.push(v); b.setAttribute('aria-pressed', k < 0); mostra(); });
+  function detalhes() {
+    const tits = TITULOS[X.cargo] || [];
+    $('#det').innerHTML = !X.cargo || !vai ? '' : `<div class="campo"><span>Título (opcional)</span><p class="fraco">Aparece ao lado do nome. Não muda o que a pessoa pode fazer.</p>${tits.length ? `<div class="esc">${tits.map(t => `<button type="button" data-t="${t}" aria-pressed="${X.titulo === t}">${t}</button>`).join('')}</div>` : ''}<input class="entra" id="tit" maxlength="40" aria-label="Título" autocomplete="off" value="${esc(X.titulo)}" placeholder="${tits.length ? 'Ou escreva outro' : 'Ex.: Coordenador'}"></div>
+      ${X.cargo === 'admin' ? '<p>Administrador vê todas as obras.</p>' : `<section><h2>Obras</h2>${OBRAS.length ? marca(OBRAS.map(o => [o.id, o.nome]), X.obras, 'o') : '<p class="fraco">Nenhuma obra cadastrada ainda.</p>'}</section>`}
+      ${X.cargo === 'campo' || X.cargo === 'seguranca' ? `<section><h2>${X.cargo === 'campo' ? 'Ofícios' : 'Corrige pendência de algum ofício?'}</h2>${X.cargo === 'seguranca' ? '<p class="fraco" style="margin:-4px 0 10px">Só marque se também executa. As de segurança já chegam todas.</p>' : ''}${marca([...new Set([...OFICIOS, ...X.ofs])].map(o => [o, o]), X.ofs, 'f')}</section>` : ''}`;
+    troca('o', X.obras); troca('f', X.ofs);
+    const ti = $('#tit'); if (ti) { const pinta = () => $('#det').querySelectorAll('[data-t]').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === X.titulo)); ti.oninput = () => { X.titulo = ti.value; pinta(); mostra(); }; $('#det').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { X.titulo = X.titulo === b.dataset.t ? '' : b.dataset.t; ti.value = X.titulo; pinta(); mostra(); }); }
+  }
+  // o que vai mudar, em frases, antes de salvar
+  function mudancas() {
+    const l = [], q = novo ? 'A pessoa' : primeiro(u), dif = (a, b) => b.filter(x => !a.includes(x)), igual = (a, b) => !dif(a, b).length && !dif(b, a).length, temObras = X.cargo && X.cargo !== 'admin';
+    if (X.nome.trim() !== A.nome) l.push('O nome passa a ser ' + (X.nome.trim() || 'o começo do e-mail') + '.');
+    if (X.cargo !== A.cargo) l.push(A.cargo ? q + ' passa de ' + nomeCargo(A.cargo) + ' para ' + nomeCargo(X.cargo) + '.' : q + (sai ? ' volta como ' : ' entra como ') + nomeCargo(X.cargo) + '.');
+    if (X.cargo === 'admin' && A.cargo !== 'admin') l.push('Passa a ver todas as obras e pode mudar o cargo de qualquer pessoa.');
+    if (A.cargo === 'admin' && X.cargo !== 'admin') l.push('Deixa de ver esta Administração e as obras que não estiverem marcadas.');
+    if (X.titulo.trim() !== A.titulo) l.push(X.titulo.trim() ? 'O título passa a ser ' + X.titulo.trim() + '.' : 'Fica sem título.');
+    if (temObras) { const e = dif(A.obras, X.obras).map(nomeObra), s = dif(X.obras, A.obras).map(nomeObra); if (!A.cargo ? X.obras.length : e.length) l.push('Passa a ver ' + lista(A.cargo ? e : X.obras.map(nomeObra)) + '.'); if (A.cargo && s.length) l.push('Deixa de ver ' + lista(s) + '.'); }
+    if (['campo', 'seguranca'].includes(X.cargo) && (X.cargo !== A.cargo ? X.ofs.length : !igual(A.ofs, X.ofs))) l.push(X.ofs.length ? 'Recebe pendências e modificações de ' + lista(X.ofs) + '.' : 'Deixa de receber pendências por ofício.');
+    const falta = !X.cargo && (novo || l.length > 1) ? 'Escolha o cargo.' : temObras && !X.obras.length ? 'Marque ao menos uma obra.' : X.cargo === 'campo' && !X.ofs.length ? 'Marque ao menos um ofício.' : '';
+    return { l, falta };
+  }
+  function mostra() {
+    const { l, falta } = mudancas(); SUJO = novo ? !!(l.length || $('#email').value.trim()) : !!l.length;
+    $('#muda').innerHTML = novo || l.length ? `<div class="muda">${l.length ? `<div><b>${novo ? 'Confira' : 'O que vai mudar'}</b><ul>${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}${falta ? `<p class="fraco">${falta}</p>` : ''}<p class="falha" role="alert" hidden></p><div class="pes">${novo ? '' : '<button type="button" class="bt" data-volta>Desfazer</button>'}<button type="button" class="bt principal" data-ok${falta ? ' disabled' : ''}>${novo ? 'Convidar' : 'Salvar'}</button></div></div>` : '';
+    const ok = $('#muda [data-ok]'), v = $('#muda [data-volta]'); if (v) v.onclick = () => { SUJO = false; AQUI = null; rotear(); }; if (ok) ok.onclick = salvar;
+  }
+  async function salvar() {
+    const erro = t => { const p = $('#muda .falha'); p.hidden = false; p.textContent = t; }, email = novo ? $('#email').value.trim().toLowerCase() : u.email, b = $('#muda [data-ok]'), nome = X.nome.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return erro('Escreva um e-mail válido.');
+    const ja = novo && GENTE.find(x => x.email === email && cargoDe(x)); if (ja && ja.email === EU) return erro('Este é o seu próprio e-mail.');
+    if (ja && !await Casca.pergunta({ titulo: 'Esta pessoa já tem acesso', texto: `${chama(ja)} é ${nomeCargo(cargoDe(ja))}. Trocar o cargo e as obras pelo que está aqui?`, sim: 'Trocar' })) return;
+    b.disabled = true;
+    try {
+      if (X.cargo && (novo || JSON.stringify([X.cargo, X.titulo.trim(), X.obras, X.ofs]) !== JSON.stringify([A.cargo, A.titulo, A.obras, A.ofs])))
+        await NV.administracao.definirPerfil(email, X.cargo, ['campo', 'seguranca'].includes(X.cargo) ? X.ofs : null, X.cargo === 'admin' ? null : X.obras, X.titulo.trim());
+      if (novo ? nome : nome !== A.nome) await NV.pessoas.salvarNome(email, nome);
+      let t = novo ? 'Acesso liberado.' : 'Salvo.';
+      if (novo && $('#mandar').checked) try { const r = await funcao('convidar', email); t = r.existia ? 'Acesso liberado. A conta já existia: foi um link para criar a senha.' : 'Convite enviado para ' + email + '.'; } catch (e) { SUJO = false; await depois('', 'p=' + email); return falha(e, 'O acesso foi liberado, mas o convite não saiu'); }
+      await depois(t, novo ? 'pessoas' : 'p=' + email);
+    } catch (e) { b.disabled = false; erro('Não deu para salvar: ' + (e.message || e)); }
+  }
+  f.querySelectorAll('[name=cargo]').forEach(r => r.onchange = () => { X.cargo = r.value; detalhes(); mostra(); });
+  $('#nome').oninput = e => { X.nome = e.target.value; mostra(); }; if (novo) $('#email').oninput = () => { SUJO = true; };
+  const q = s => f.querySelector(s), certo = async (o, fn) => { if (await Casca.pergunta(o)) await fn(); };
+  faz(q('[data-senha]'), 'Não deu para enviar', () => certo({ titulo: 'Enviar link de senha?', texto: 'Vai um e-mail para ' + u.email + '.', sim: 'Enviar' }, async () => { await linkSenha(u.email); Casca.aviso('Link enviado para ' + u.email + '.'); }));
+  faz(q('[data-convite]'), 'O convite não saiu', async () => { const r = await funcao('convidar', u.email); await depois(r.existia ? 'A conta já existia: foi um link para criar a senha.' : 'Convite enviado para ' + u.email + '.'); });
+  faz(q('[data-bloq]'), 'Não deu para bloquear', () => certo({ titulo: 'Bloquear ' + chama(u) + '?', texto: 'Deixa de ver qualquer obra e de receber avisos até você escolher um cargo de novo. O que registrou continua.', sim: 'Bloquear', perigo: true }, async () => { await NV.administracao.definirPerfil(u.email, 'nenhum'); await depois('Acesso bloqueado.'); }));
+  faz(q('[data-exc]'), 'Não deu para excluir', () => certo({ titulo: u.tem_conta ? 'Excluir a conta?' : 'Tirar da lista?', texto: (u.tem_conta ? 'A conta de ' + u.email + ' deixa de existir. Para quem saiu da empresa, prefira "Saiu da empresa", que passa as pendências para outra pessoa.' : u.email + ' deixa de estar liberado.') + '\nO que a pessoa registrou continua.', sim: u.tem_conta ? 'Excluir conta' : 'Tirar', perigo: true }, async () => { if (u.tem_conta) await funcao('excluir', u.email); else await NV.administracao.definirPerfil(u.email, 'nenhum'); await depois(u.tem_conta ? 'Conta excluída.' : 'Tirado da lista.', 'pessoas'); }));
+  faz(q('[data-saiu]'), 'Não deu para concluir', () => saiu(u)); faz(q('[data-passar]'), 'Não deu para abrir', () => saiu(u));
+  detalhes(); mostra();
+}
+
+/* ---------------- saiu da empresa: quem assume ---------------- */
+async function saiu(u) {
+  const { data, error } = await sb.rpc('admin_pessoa_deixa', { p_email: u.email }); if (error) throw error;
+  const grupos = new Map(); for (const p of data) { const k = p.obra + '|' + p.disciplina; if (!grupos.has(k)) grupos.set(k, { obra: p.obra, oficio: p.disciplina, ps: [] }); grupos.get(k).ps.push(p); } const G = [...grupos.values()];
+  const podem = g => FUNCS.filter(f => f.ativo !== false && String(f.email || '').toLowerCase() !== u.email && (!f.obra || f.obra === g.obra)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const opc = g => { const l = podem(g), m = l.filter(f => (f.cargos || []).includes(g.oficio)), o = l.filter(f => !m.includes(f)), op = f => `<option value="${esc(f.id)}">${esc(f.nome)}</option>`;
+    return `<option value="">Escolha</option><option value="-">Ninguém: fica para todos de ${esc(g.oficio)}</option>${m.length ? `<optgroup label="${esc(g.oficio)}">${m.map(op).join('')}</optgroup>` : ''}${o.length ? `<optgroup label="Outros ofícios">${o.map(op).join('')}</optgroup>` : ''}`; };
+  const j = Casca.folha({ titulo: chama(u) + ' saiu da empresa', html: `<p>${cargoDe(u) ? 'O acesso e os avisos param agora. ' : ''}O nome continua em tudo o que foi registrado.</p>
+    ${G.length ? `<p><b>${plural(data.length, 'pendência aberta está', 'pendências abertas estão')} com ${esc(primeiro(u))}. Quem assume?</b></p>${G.map((g, i) => `<label class="campo"><span>${esc(g.oficio)}, ${esc(nomeObra(g.obra))}: ${plural(g.ps.length, 'pendência', 'pendências')}</span><select class="entra" data-g="${i}">${opc(g)}</select><small class="fraco">${esc(g.ps.slice(0, 8).map(p => '#' + p.numero).join(', '))}${g.ps.length > 8 ? ' e mais ' + (g.ps.length - 8) : ''}</small></label>`).join('')}<p class="fraco">Quem assumir recebe um aviso só, com todas.</p>` : '<p>Não há pendência aberta com esta pessoa.</p>'}
+    <p class="falha" role="alert" hidden></p><div class="pes"><button type="button" class="bt" data-n>Cancelar</button><button type="button" class="bt perigo" data-s${G.length ? ' disabled' : ''}>${cargoDe(u) ? 'Tirar o acesso' : 'Concluir'}</button></div>` });
+  const q = s => j.el.querySelector(s), sel = [...j.el.querySelectorAll('[data-g]')]; sel.forEach(s => s.onchange = () => { q('[data-s]').disabled = sel.some(x => !x.value); });
+  q('[data-n]').onclick = () => j.fechar(true);
+  q('[data-s]').onclick = async () => { q('[data-s]').disabled = true;
+    const { error } = await sb.rpc('admin_saiu', { p_email: u.email, p_fica: sel.map((s, i) => ({ pendencias: G[i].ps.map(p => p.pendencia), para: s.value === '-' ? null : s.value })) });
+    if (error) { q('[data-s]').disabled = false; const p = q('.falha'); p.hidden = false; p.textContent = 'Nada foi mudado: ' + error.message; return; }
+    j.fechar(true); await depois(primeiro(u) + ' não tem mais acesso.' + (data.length ? ' As pendências foram passadas adiante.' : ''), 'pessoas'); };
+}
+
+/* ---------------- ver como: só nesta aba, só para olhar ---------------- */
+async function verComo(u) {
+  if (!await Casca.pergunta({ titulo: 'Ver o site como ' + chama(u) + '?', texto: 'Você vê o que ' + primeiro(u) + ' vê. É só para olhar: nada é gravado. Para voltar, use "Voltar a ser eu", no alto da tela.', sim: 'Ver como ' + primeiro(u) })) return;
+  await NV.verComo(u.email);
+}
+
+/* ---------------- cargos ---------------- */
+function telaCargos() {
+  const n = v => GENTE.filter(u => cargoDe(u) === v).length, SEL = telaCargos.sel || 'engenharia', T = { e: 'Edita', v: 'Vê', n: 'Não vê', s: 'Sim' };
+  const cel = (x, sub) => { const [a, t] = x.split('|'); return a === 's' ? t || 'Sim' : a === 'n' ? `<span class="nao">${sub ? 'Não' : 'Não vê'}</span>` : T[a] + (t ? `<small>${t}</small>` : ''); };
+  const corpo = f => { let sub = 0; return PODE.map((r, i) => { if (r.length === 1) { sub = i > 0; return f(r[0]); } return f(r[0], r.slice(1).map(x => cel(x, sub))); }).join(''); };
+  P.innerHTML = abas('cargos') + `<p class="texto">O banco segue esta mesma tabela. Vale só nas obras marcadas em cada pessoa. Os ofícios não dão acesso a ferramenta nenhuma: só dizem quais pendências e modificações chegam para quem é de Campo.</p>
+    <div class="rolar so-pc" style="margin-top:16px"><table class="tab"><thead><tr><th><span class="so-leitor">O quê</span></th>${CARGOS.map(c => `<th>${c[1]}<small>${n(c[0]) ? plural(n(c[0]), 'pessoa', 'pessoas') : 'ninguém'}</small></th>`).join('')}</tr></thead><tbody>${corpo((t, l) => l ? `<tr><th scope="row" style="border-bottom-width:1px;border-color:var(--linha);color:inherit">${t}</th>${l.map(x => `<td>${x}</td>`).join('')}</tr>` : `<tr><td colspan="8" style="padding-top:22px"><h3>${t}</h3></td></tr>`)}</tbody></table></div>
+    <div class="so-cel" style="margin-top:16px"><div class="esc" role="group" aria-label="Cargo">${CARGOS.map(c => `<button type="button" data-c="${c[0]}" aria-pressed="${c[0] === SEL}">${c[1]}</button>`).join('')}</div><p style="margin-top:12px">${CARGOS.find(c => c[0] === SEL)[2]}</p>
+      ${corpo((t, l) => l ? `<div style="display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--linha)"><b style="font-weight:600">${t}</b><span style="text-align:right" class="tab">${l[CARGOS.findIndex(c => c[0] === SEL)]}</span></div>` : `<h2 style="margin-top:22px">${t}</h2>`)}</div>`;
+  P.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { telaCargos.sel = b.dataset.c; telaCargos(); P.querySelector(`[data-c="${b.dataset.c}"]`).focus(); });
+}
+
+/* ---------------- avisos: dias da semana, feriados e recessos ---------------- */
+let ANO = new Date().getFullYear();
+async function telaAvisos() {
+  P.innerHTML = abas('avisos') + '<p class="carregando">Carregando…</p>';
+  const [cf, fs] = await Promise.all([sb.from('avisos_config').select('dias').eq('id', 1).maybeSingle(), sb.rpc('feriados_do_ano', { p_ano: ANO })]);
+  if (cf.error || fs.error) return erroTela('avisos', cf.error || fs.error);
+  const dias = (cf.data && cf.data.dias) || [1, 2, 3, 4, 5], SEM = [[1, 'Segunda'], [2, 'Terça'], [3, 'Quarta'], [4, 'Quinta'], [5, 'Sexta'], [6, 'Sábado'], [7, 'Domingo']], G = [];
+  // dias seguidos com o mesmo nome viram um período só
+  for (const f of fs.data || []) { const g = G[G.length - 1], seg = g && new Date(new Date(g.ate + 'T12:00Z').getTime() + 864e5).toISOString().slice(0, 10); if (g && g.nome === f.nome && g.manual === f.manual && seg === f.data) g.ate = f.data; else G.push({ de: f.data, ate: f.data, nome: f.nome, manual: f.manual }); }
+  const per = g => dIso(g.de) + (g.ate !== g.de ? ' a ' + dIso(g.ate) : ''), a0 = new Date().getFullYear();
+  P.innerHTML = abas('avisos') + `<section class="secao"><header><h2>Dias com aviso</h2></header><p class="texto">Nos outros dias, e nos feriados e recessos abaixo, nenhum aviso é enviado para ninguém.</p><div class="esc" style="margin-top:12px">${SEM.map(([n, t]) => `<button type="button" data-d="${n}" aria-pressed="${dias.includes(n)}">${t}</button>`).join('')}</div></section>
+    <section class="secao"><header><h2>Recesso ou emenda</h2></header><p class="texto">Para um dia só, deixe "Até" vazio.</p><div class="linha-campos"><label class="campo"><span>De</span><input class="entra" type="date" id="de"></label><label class="campo"><span>Até</span><input class="entra" type="date" id="ate"></label><label class="campo" style="flex:2 1 220px"><span>Motivo</span><input class="entra" id="motivo" maxlength="80" autocomplete="off"></label><button type="button" class="bt" id="mais">Acrescentar</button></div><p class="falha" role="alert" id="erroF" hidden></p></section>
+    <section class="secao"><header><h2>Dias sem aviso</h2><select class="entra" id="ano" style="width:auto" aria-label="Ano">${[-1, 0, 1, 2].map(k => `<option${a0 + k === ANO ? ' selected' : ''}>${a0 + k}</option>`).join('')}</select></header><ul class="lista">${G.map((g, i) => `<li><b style="min-width:112px">${per(g)}</b><div class="corpo">${esc(g.nome)}<span class="fraco">${g.manual ? ', da empresa' : ''}</span></div>${g.manual ? `<button type="button" class="bt" data-tira="${i}">Tirar</button>` : ''}</li>`).join('') || '<li>Nenhum.</li>'}</ul><p class="fraco" style="margin-top:12px">Os feriados nacionais, do estado e da cidade entram sozinhos a cada ano.</p></section>`;
+  $('#ano').onchange = e => { ANO = +e.target.value; telaAvisos(); };
+  P.querySelectorAll('[data-d]').forEach(b => faz(b, 'Não deu para salvar', async () => { const n = +b.dataset.d, novos = dias.includes(n) ? dias.filter(x => x !== n) : [...dias, n].sort(); const { error } = await sb.from('avisos_config').upsert({ id: 1, dias: novos }); if (error) throw error;
+    dias.splice(0, 7, ...novos); b.setAttribute('aria-pressed', novos.includes(n)); Casca.aviso(novos.length ? 'Avisos: ' + lista(SEM.filter(d => novos.includes(d[0])).map(d => d[1].toLowerCase())) + '.' : 'Nenhum aviso será enviado.'); }));
+  faz($('#mais'), 'Não deu para salvar', async () => { const de = $('#de').value, ate = $('#ate').value || de, nome = $('#motivo').value.trim(), er = t => { $('#erroF').hidden = false; $('#erroF').textContent = t; }, l = [];
+    if (!de) return er('Escolha a data.'); if (ate < de) return er('A data final é antes da inicial.'); if (!nome) return er('Escreva o motivo.');
+    for (let d = new Date(de + 'T12:00Z'); d <= new Date(ate + 'T12:00Z') && l.length < 122; d = new Date(d.getTime() + 864e5)) l.push({ data: d.toISOString().slice(0, 10), nome });
+    if (l.length > 120) return er('Período longo demais: até 120 dias.'); const { error } = await sb.from('feriados').upsert(l); if (error) throw error; ANO = +de.slice(0, 4); Casca.aviso(plural(l.length, 'dia', 'dias') + ' sem aviso.'); await telaAvisos(); });
+  P.querySelectorAll('[data-tira]').forEach(b => faz(b, 'Não deu para tirar', async () => { const g = G[+b.dataset.tira]; if (!await Casca.pergunta({ titulo: 'Tirar ' + per(g) + '?', texto: g.nome + '. Os avisos voltam a sair nesses dias.', sim: 'Tirar' })) return;
+    const { error } = await sb.from('feriados').delete().gte('data', g.de).lte('data', g.ate).eq('nome', g.nome); if (error) throw error; await telaAvisos(); }));
+}
+function erroTela(a, e) { P.innerHTML = abas(a) + `<div class="vazio"><h2>Não deu para carregar</h2><p>${esc(e.message || e)}</p><button type="button" class="bt" data-de-novo>Tentar de novo</button></div>`; $('[data-de-novo]').onclick = () => { AQUI = null; rotear(); }; }
+
+/* ---------------- cópias, espaço e lixeira ---------------- */
+const tam = b => !b ? '0 MB' : b < 1048576 ? Math.round(b / 1024) + ' KB' : (b / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' MB';
+const baixar = (nome, blob) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = nome; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
+const TIPO = { obra: 'Obra', painel: 'Mapa' };
+async function telaDados() {
+  P.innerHTML = abas('dados') + '<p class="carregando">Carregando…</p>';
+  const [uso, lix] = await Promise.all([sb.rpc('admin_uso'), sb.rpc('admin_lixeira')]); if (uso.error || lix.error) return erroTela('dados', uso.error || lix.error);
+  const u = (uso.data || [])[0] || {}, L = lix.data || [], hoje = new Date().toISOString().slice(0, 10), barra = (v, lim, t) => { const p = Math.min(100, Math.round(v / lim * 100)); return `<div class="uso"><div><b>${t}</b><span>${tam(v)} de ${tam(lim)}, ${p}%</span></div><div class="tr${p > 85 ? ' cheio' : ''}"><i style="width:${p}%"></i></div></div>`; };
+  P.innerHTML = abas('dados') + `<section class="secao"><header><h2>Cópia de segurança</h2></header><p class="texto">Todo domingo de madrugada sai uma cópia dos dados. Ficam guardadas as 8 últimas. De vez em quando, baixe uma para o computador da empresa.</p>
+      <div class="esc" style="margin-top:14px"><button type="button" class="bt principal" id="bDados">Baixar os dados agora</button><button type="button" class="bt" id="bArq">Baixar as fotos e arquivos</button></div><p id="bMsg" role="status" style="margin-top:10px"></p><div id="copias"></div></section>
+    <section class="secao"><header><h2>Espaço usado</h2></header>${barra(+u.arquivos_bytes || 0, 1073741824, 'Fotos e arquivos')}${barra(+u.banco_bytes || 0, 524288000, 'Dados')}<p class="fraco" style="margin-top:12px">${plural(+u.arquivos_qtd || 0, 'arquivo', 'arquivos')}. Fotos de pendência: ${+u.fotos_qtd || 0}, com ${tam(+u.fotos_bytes || 0)}. Modelos IFC: ${tam(+u.modelos_bytes || 0)}.</p></section>
+    <section class="secao"><header><h2>Lixeira (${L.length})</h2></header><p class="texto">Fica aqui por 30 dias e depois some de vez. Trazer um mapa de volta não apaga o que foi feito depois.</p>${L.length ? `<ul class="lista">${L.map((x, i) => `<li><div class="corpo"><b class="t">${esc(x.titulo)}</b><span class="fraco">${TIPO[x.tipo] || 'Pendência'}${x.tipo !== 'obra' ? ', ' + esc(nomeObra(x.obra)) : ''}. Excluída em ${dh(x.excluida_em)}${x.excluida_por ? ' por ' + esc(nomeDe(x.excluida_por)) : ''}. Some em ${plural(Math.max(0, 30 - haDias(x.excluida_em)), 'dia', 'dias')}.</span></div><button type="button" class="bt" data-r="${i}">Trazer de volta</button></li>`).join('')}</ul>` : '<p class="fraco" style="margin-top:12px">A lixeira está vazia.</p>'}</section>`;
+  const msg = t => { if ($('#bMsg')) $('#bMsg').textContent = t; };
+  P.querySelectorAll('[data-r]').forEach(b => faz(b, 'Não deu para trazer de volta', async () => { const x = L[+b.dataset.r], { error } = await sb.rpc('admin_restaurar', { p_tipo: x.tipo, p_id: x.id }); if (error) throw error; Casca.aviso(x.titulo + ' está de volta.'); await telaDados(); }));
+  faz($('#bDados'), 'A cópia não saiu', async () => { msg('Montando a cópia…'); try { const j = await funcao('backup'); baixar('backup-obras-' + hoje + '.json', new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' })); msg('Cópia baixada, com ' + plural(Object.values(j.tabelas || {}).reduce((s, t) => s + t.length, 0), 'registro', 'registros') + '.'); await copias(); } catch (e) { msg(''); throw e; } });
+  faz($('#bArq'), 'Os arquivos não foram baixados', async () => { msg('Listando os arquivos…'); try { const { arquivos } = await funcao('arquivos'), total = arquivos.reduce((s, f) => s + (f.tamanho || 0), 0); msg('');
+    if (!await Casca.pergunta({ titulo: 'Baixar ' + plural(arquivos.length, 'arquivo', 'arquivos') + '?', texto: 'Cerca de ' + tam(total) + ', num arquivo ZIP. Pode demorar alguns minutos.', sim: 'Baixar' })) return;
+    if (!window.JSZip) await new Promise((ok, ruim) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; s.onload = ok; s.onerror = () => ruim(Error('sem internet')); document.head.append(s); });
+    const zip = new JSZip(), perdidos = []; let n = 0; for (const f of arquivos) { msg('Baixando ' + ++n + ' de ' + arquivos.length + '…'); try { const r = await fetch(f.url); if (!r.ok) throw 0; zip.file(f.nome, await r.blob()); } catch (e) { perdidos.push(f.nome); } }
+    msg('Juntando tudo…'); baixar('arquivos-obras-' + hoje + '.zip', await zip.generateAsync({ type: 'blob' })); msg(perdidos.length ? plural(perdidos.length, 'arquivo não veio', 'arquivos não vieram') + ' de ' + arquivos.length + '. Baixe de novo.' : 'Baixado, com ' + plural(n, 'arquivo', 'arquivos') + '.'); } catch (e) { msg(''); throw e; } });
+  copias();
+}
+async function copias() {
+  let h; try { const { backups: B } = await funcao('backups'), velha = B.length ? Math.floor((Date.now() - new Date(B[0].nome.slice(0, 10) + 'T00:00:00Z')) / 864e5) : 0;
+    h = (velha > 8 ? `<div class="aviso pare-f" style="margin-top:14px">${Casca.icone('alerta')}<div class="corpo"><b>A última cópia tem ${velha} dias.</b><p>A automática não está saindo. Baixe os dados agora e veja o motivo no Registro.</p></div></div>` : '') + (B.length ? `<ul class="lista" style="margin-top:8px">${B.map(b => `<li><div class="corpo"><b>${esc(/^\d{4}-\d\d-\d\d/.test(b.nome) ? dIso(b.nome.slice(0, 10)) : b.nome)}</b> <span class="fraco">${tam(b.tamanho)}</span></div><a class="bt" href="${esc(b.url)}" download="backup-obras-${esc(b.nome)}">Baixar</a></li>`).join('')}</ul>` : '<p class="fraco" style="margin-top:12px">Ainda não há cópia guardada. A primeira sai no domingo ou quando você baixar os dados.</p>');
+  } catch (e) { h = `<p class="falha" style="margin-top:12px">Não deu para ver as cópias guardadas: ${esc(e.message)}.</p>`; }
+  if ($('#copias')) $('#copias').innerHTML = h;
+}
+
+/* ---------------- registro ---------------- */
+async function telaRegistro() {
+  P.innerHTML = abas('registro') + '<p class="carregando">Carregando…</p>';
+  const { data, error } = await sb.from('admin_log').select('*').order('em', { ascending: false }).limit(300); if (error) return erroTela('registro', error);
+  const FEZ = { perfil: 'mudou o cargo de', acesso: 'mudou o acesso de', cargo: 'mudou o cargo de', convite: 'convidou', senha: 'enviou link de senha para', exclusao: 'excluiu', saiu: 'registrou a saída de', lixeira: 'mexeu na lixeira:', backup: 'fez cópia de segurança' }, dd = [...new Set(data.map(l => dia(l.em)))];
+  P.innerHTML = abas('registro') + (data.length ? '<p class="texto">As 300 últimas mudanças de acesso, convites, cópias e lixeira.</p>' + dd.map(d => `<section class="secao"><header><h2>${d}</h2></header><ul class="lista">${data.filter(l => dia(l.em) === d).map(l => `<li style="align-items:flex-start"><span class="fraco" style="min-width:48px">${hora(l.em)}</span><div class="corpo"><b>${esc(nomeDe(l.por))}</b> ${esc(FEZ[l.acao] || l.acao)} ${l.alvo ? '<b>' + esc(l.alvo.includes('@') ? nomeDe(l.alvo) : l.alvo) + '</b>' : ''}${l.detalhe ? `<br><span class="fraco">${esc(l.detalhe.replace(/ · /g, ', '))}</span>` : ''}</div></li>`).join('')}</ul></section>`).join('') : '<div class="vazio"><h2>Nada registrado ainda</h2><p class="fraco">Cada mudança de cargo, obra, convite e cópia aparece aqui.</p></div>');
+}
+
+/* ---------------- início ---------------- */
+if (!NV.admin) { Casca.topo({ titulo: 'Administração' }); P.innerHTML = '<div class="vazio"><h2>Só para administradores</h2><p>Peça a um administrador para mudar o seu acesso.</p></div>'; return; }
+Casca.topo({ titulo: 'Administração' });
+Casca.guardar(async () => !SUJO || await Casca.pergunta({ titulo: 'Sair sem salvar?', texto: 'O que você mudou nesta ficha ainda não foi salvo.', sim: 'Sair sem salvar', nao: 'Continuar aqui' }));
+addEventListener('beforeunload', e => { if (SUJO) e.preventDefault(); });
+const filtro = new URLSearchParams(location.search).get('filtro'); if (CARGOS.some(c => c[0] === filtro)) F.cargo = filtro;
+const abrir = async () => { P.innerHTML = '<p class="carregando">Carregando…</p>'; try { [VERSAO] = await Promise.all([NV.administracao.versaoBanco(), carregar()]); } catch (e) { P.innerHTML = `<div class="vazio"><h2>Não deu para carregar as pessoas</h2><p>${esc(e.message || e)}</p><button type="button" class="bt" id="dn">Tentar de novo</button></div>`; $('#dn').onclick = abrir; return; } addEventListener('hashchange', rotear); rotear(); };
+abrir();
+})();
+</script>
+</body></html>
