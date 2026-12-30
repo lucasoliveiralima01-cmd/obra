@@ -14,7 +14,7 @@ function consulta(M, t) {
 }
 function ligar(nome, M) {
   M.enviados = []; M.arquivos ||= {}; M.passos = []; M.chamadas = [];
-  const pasta = { list: async (px, { offset }) => { const v = new Map(); for (const c in M.arquivos) if (!px || c.startsWith(px + '/')) { const r = px ? c.slice(px.length + 1) : c, i = r.indexOf('/'); v.set(i < 0 ? r : r.slice(0, i), i < 0 ? { name: r, id: c, metadata: { size: 1 } } : { name: r.slice(0, i), id: null }); } return { data: [...v.values()].slice(offset, offset + 1000), error: null }; },
+  const pasta = { list: async (px, { offset }) => { const v = new Map(); for (const c in M.arquivos) if (!px || c.startsWith(px + '/')) { const r = px ? c.slice(px.length + 1) : c, i = r.indexOf('/'); v.set(i < 0 ? r : r.slice(0, i), i < 0 ? { name: r, id: c, created_at: (M.datas || {})[c] || '2020-01-01', metadata: { size: 1 } } : { name: r.slice(0, i), id: null }); } return { data: [...v.values()].slice(offset, offset + 1000), error: null }; },
     upload: async (c, b) => { M.passos.push('sobe ' + c); if (M.semEspaco) return { error: new Error('sem espaço') }; M.arquivos[c] = await b.text(); return { error: null }; }, remove: async cs => { M.passos.push('apaga ' + cs.join(' ')); cs.forEach(c => delete M.arquivos[c]); return { error: null }; } };
   const env = { AVISO_SEGREDO: 's', VAPID_PUBLIC: 'x', VAPID_PRIVATE: 'x' }; let atende;
   const src = stripTypeScriptTypes(fs.readFileSync(path.join(__dirname, '../supabase/functions', nome, 'index.ts'), 'utf8')).replace(/^import .*$/gm, '');
@@ -88,6 +88,12 @@ test('limpeza da lixeira: se não der para ler o mapa atual, não apaga imagem q
   const M = { tabelas: { lixeira_paineis: [{ id: 1, painel: 'risco:m', excluida_em: '2020-01-01', registros: [{ a: 'risco/m/uso.png', b: 'risco/m/velha.png' }] }], registros: [...Array(1100)].map((_, i) => ({ painel: 'risco:m', id: i, dados: i === 1050 ? { a: 'risco/m/uso.png' } : {} })) }, arquivos: { 'risco/m/uso.png': 'x', 'risco/m/velha.png': 'x' }, quebra: 'registros' };
   const f = ligar('usuarios', M); assert.strictEqual((await f({ acao: 'limpeza' })).status, 500); assert.strictEqual(Object.keys(M.arquivos).length, 2);
   M.quebra = null; assert.strictEqual((await f({ acao: 'limpeza' })).mapas, 1); assert.deepStrictEqual(Object.keys(M.arquivos), ['risco/m/uso.png']);
+});
+test('foto de conferência: vai na lista da cópia; a limpeza só tira a que nenhuma ficha usa há mais de 30 dias', async () => {
+  const c = n => 'obras/m/conferencias/f/' + n + '.jpg', M = { tabelas: { obras: [{ id: 'm' }], fvq_conferencias: [{ id: 'f', obra: 'm', itens: [{ fotos: [{ caminho: c('uso') }] }] }] }, arquivos: { [c('uso')]: 'x', [c('solta')]: 'x', [c('nova')]: 'x', 'obras/m/modelo.ifc': 'x' }, datas: { [c('nova')]: new Date().toISOString() }, quebra: 'fvq_conferencias' };
+  const f = ligar('usuarios', M); assert.strictEqual((await f({ acao: 'limpeza' })).status, 500); assert.strictEqual(Object.keys(M.arquivos).length, 4, 'sem ler as fichas, não apaga nada');
+  M.quebra = null; await f({ acao: 'backup' }); const b = JSON.parse(M.arquivos['backups/' + HOJE + '.json']); assert.ok(b.arquivos.some(a => a.name === c('uso'))); assert.strictEqual(b.tabelas.fvq_conferencias[0].itens[0].fotos[0].caminho, c('uso'));
+  assert.strictEqual((await f({ acao: 'limpeza' })).status, 200); assert.deepStrictEqual(Object.keys(M.arquivos).filter(a => /^obras/.test(a)), [c('uso'), c('nova'), 'obras/m/modelo.ifc']);
 });
 test('Lembrar às 14h: o sw.js acha o endereço e a chave no config.js publicado', () => {
   const ler = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), linha = ler('sw.js').match(/const txt = .*?, de = (k => .*);/)[1], w = {}; new Function('window', ler('config.js'))(w);

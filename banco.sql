@@ -3402,6 +3402,15 @@ language sql stable security definer set search_path = public as $$
   select o.id, coalesce(p.n, 0), coalesce(p.v, 0), (select count(distinct z.unidade)::int from public.personalizacoes z where z.obra = o.id and z.status = 'aprovada'), case when public.eng_ou_prod(o.id) then coalesce(f.faltam, 0) end
   from public.obras o left join p on p.obra = o.id left join f on f.obra = o.id where o.excluida_em is null and public.obra_ok(o.id) order by o.id
 $$;
+-- foto de conferência que ficou só anotada: obras/<obra>/conferencias/<conferência>/<foto>.jpg, com o caminho em itens[].fotos.
+-- Enquanto a ficha apontar para ela, ninguém apaga o arquivo pelo site
+create or replace function public.foto_de_ficha(p_nome text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select p_nome like 'obras/%/conferencias/%' and exists (select 1 from public.fvq_conferencias c where c.id::text = split_part(p_nome, '/', 4) and strpos(c.itens::text, '"' || p_nome || '"') > 0)
+$$;
+revoke all on function public.foto_de_ficha(text) from public, anon; grant execute on function public.foto_de_ficha(text) to authenticated;
+drop policy if exists "foto de ficha fica" on storage.objects;
+create policy "foto de ficha fica" on storage.objects as restrictive for delete to authenticated using (not public.foto_de_ficha(name));
 revoke all on function public.inicio(text), public.inicio_obras() from public, anon;
 grant execute on function public.inicio(text), public.inicio_obras() to authenticated;
 $p41$;

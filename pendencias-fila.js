@@ -94,7 +94,7 @@ const RECUSADA = new Set();   // o banco não aceitou: tenta de novo quando a re
 const soltarFicha = id => naVez(() => idbDel('cache', 'ficha:' + id));
 async function enviarFichas() {
   for (;;) {
-    const f = (await fichas()).find(x => !x.enviada && !RECUSADA.has(x.seq)); if (!f) return; let erro = '', base = f.base;
+    const f = (await fichas()).find(x => !x.enviada && !RECUSADA.has(x.seq)); if (!f) return; let erro = '', base = f.base; const fotos = f.row.itens.flatMap(x => x.fotos || []);
     try {
       const { data: at, error } = await sb.from('fvq_conferencias').select('itens,atualizado_em').eq('id', f.id).maybeSingle(); if (error) throw error;
       if (at && at.atualizado_em !== f.base) {   // continuada em outro aparelho: de cada item vale a resposta mais nova
@@ -103,6 +103,8 @@ async function enviarFichas() {
         if (novos.length) { f.row.resumo = f.row.itens.reduce((r, x) => (r[x.st || 'vz']++, r), { ok: 0, nc: 0, na: 0, vz: 0 }); document.dispatchEvent(new CustomEvent('ficha-juntou', { detail: { id: f.id, itens: novos } })); }
       }
       const r = await sb.from('fvq_conferencias').upsert(f.row).select('atualizado_em').maybeSingle(); if (r.error) throw r.error; base = r.data && r.data.atualizado_em;
+      // as fotos do que ficou só anotado sobem depois da ficha e só então saem do aparelho
+      for (const x of fotos) { const b = await idbGet('blobs', x.fid); if (!b) continue; const { error: e2 } = await sb.storage.from((window.MAPA_CONFIG || {}).bucket || 'arquivos').upload(x.caminho, b, { contentType: 'image/jpeg', upsert: false }); if (e2 && !jaExiste(e2)) throw e2; await idbDel('blobs', x.fid); }
     } catch (e) { if (semRede(e)) throw e; erro = (e && e.message) || 'erro'; RECUSADA.add(f.seq); console.warn('conferência', e); }
     await naVez(async () => { const k = 'ficha:' + f.id, x = await idbGet('cache', k); if (!x) return; const mesma = x.seq === f.seq; x.base = base; if (mesma) { x.enviada = !erro; x.erro = erro; x.row = f.row; } await idbPut('cache', k, x); });
   }
