@@ -74,7 +74,35 @@
   const soLeitura = (url, o) => { const u = String(url.url || url), m = String((o && o.method) || url.method || 'GET').toUpperCase();
     return m !== 'GET' && m !== 'HEAD' && (/\/functions\/v1\//.test(u) || /\/auth\/v1\/user/.test(u) || /\/storage\/v1\/object\/(?!sign|list|info)/.test(u))
       ? Promise.resolve(naoGrava()) : rede(url, o).then(async r => r.status >= 400 && (await r.clone().text()).includes('25006') ? naoGrava() : r); };   // 25006: o banco travou a gravação
-  const rede = window.fetch.bind(window); if (comoQuem) window.fetch = soLeitura;   // vale também para quem chama a função direto
+  /* ---------------- sinal preso: conecta e não responde ----------------
+     Leitura: 9 s sem chegar nada (nem o começo, nem o resto) e desiste, para a página usar a cópia; durante 30 s as seguintes
+     desistem em 4 s, senão uma tela com várias leituras em fila esperaria todas. Baixar arquivo grande não é cortado enquanto
+     vier algum pedaço. Envio: 25 s mais o tempo do tamanho a 5 KB por segundo. Função do servidor (cópia de segurança…): 3 min.
+     shortcut: o navegador não conta quanto já subiu num fetch; se um envio grande for cortado em rede lenta, trocar por XMLHttpRequest.
+     O nome AbortError evita as 3 tentativas a mais do Supabase; o texto é o que as páginas já entendem como falta de sinal. */
+  const cru = window.fetch.bind(window), travou = () => new DOMException('Failed to fetch: o sinal não respondeu a tempo', 'AbortError'); let presoAte = 0;
+  const LE_RPC = /\/rpc\/(modificados|inicio|inicio_obras|meu_acesso|papel_atual|eh_admin|meu_cargo|quem_sou|banco_versao|frente_impedimentos|rompimentos_resumo|alm_resumo|plan_resumo|feriados_do_ano)\b/;
+  const espera = () => Date.now() < presoAte ? 4000 : 9000;
+  const tamanho = b => typeof b === 'string' ? b.length : b instanceof Blob ? b.size : b instanceof FormData ? [...b.values()].reduce((s, v) => s + (v.size || String(v).length), 0) : (b && b.byteLength) || 0;
+  async function rede(url, o) {
+    o = o || {}; const u = String(url.url || url), m = String(o.method || url.method || 'GET').toUpperCase(), le = m === 'GET' || m === 'HEAD' || LE_RPC.test(u) || /\/auth\/v1\/token\?grant_type=refresh/.test(u);
+    // a sessão não se renovou a tempo e o pedido sairia sem a pessoa: o banco responderia "nada" ou "sem acesso"
+    if (usuario && /\/(rest|storage)\/v1\//.test(u) && new Headers(o.headers).get('authorization') === 'Bearer ' + C.supabaseAnonKey) throw travou();
+    if (!navigator.onLine) throw travou();   // sem rede não há o que esperar
+    const ctl = new AbortController(); let t; if (o.signal) { if (o.signal.aborted) ctl.abort(o.signal.reason); else o.signal.addEventListener('abort', () => ctl.abort(o.signal.reason), { once: true }); }
+    const conta = ms => { clearTimeout(t); t = setTimeout(() => { presoAte = Date.now() + 30000; ctl.abort(travou()); }, ms); };
+    conta(le ? espera() : /\/functions\/v1\//.test(u) ? 180000 : 25000 + tamanho(o.body) / 5);
+    try {
+      const r = await cru(url, Object.assign({}, o, { signal: ctl.signal })); if (le) presoAte = 0;
+      if (!r.body || !le || m === 'HEAD') { clearTimeout(t); return r; }
+      conta(9000); const vigia = new TransformStream({ transform(x, c) { conta(9000); c.enqueue(x); }, flush() { clearTimeout(t); } });
+      return new Response(r.body.pipeThrough(vigia), { status: r.status, statusText: r.statusText, headers: r.headers });
+    } catch (e) { clearTimeout(t); throw e; }
+  }
+  // sessão vencida com sinal preso: o Supabase tentaria renovar por 30 s antes de cada pedido
+  const P = window.supabase.SupabaseClient && window.supabase.SupabaseClient.prototype, daSessao = P && P._getAccessToken;
+  if (daSessao) P._getAccessToken = function () { let t; return Promise.race([daSessao.call(this), new Promise((_, nao) => { t = setTimeout(() => { presoAte = Date.now() + 30000; nao(travou()); }, espera() + 1000); })]).finally(() => clearTimeout(t)); };
+  if (comoQuem) window.fetch = soLeitura;   // vale também para quem chama a função direto
   const verComo = async e => { if (await naoEnviadas()) { alert('Há registros seus ainda não enviados. Espere enviar antes de ver como outra pessoa.'); return; }
     sessionStorage.setItem('obra-ver-como', String(e).trim().toLowerCase()); location.href = RAIZ + 'index.html'; };
   function pararDeVerComo(msg) {
@@ -89,7 +117,7 @@
   }
   const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
-    ...(comoQuem ? { global: { headers: { 'X-Client-Info': 'obra-ver-como/' + comoQuem }, fetch: soLeitura } } : {})
+    global: comoQuem ? { headers: { 'X-Client-Info': 'obra-ver-como/' + comoQuem }, fetch: soLeitura } : { fetch: rede }
   });
   const T = 'registros';
   const BUCKET = C.bucket || 'arquivos';
@@ -806,9 +834,9 @@
       // nomes antigos (as telas ainda usam): papel = edita a ferramenta desta página
       papel: ferramenta && ferramenta !== 'pendencias' ? (podeEditar(ferramenta) ? 'editor' : 'leitor') : papel,
       admin, cargo, disciplinas,
-      administracao, usuario, sair, todas, naoEnviadas, verComo, vendoComo: comoQuem, mudarNome: () => tNome(false), cliente: sb };
+      administracao, usuario, sair, todas, naoEnviadas, verComo, vendoComo: comoQuem, mudarNome: () => tNome(false), cliente: sb, modificados, modsAgora, naoSei, horaDe };
     mostrarQuem(); ligarAoVivo(); if (comoQuem) faixaVerComo();
-    pronto(window.Nuvem); enviarPendencias();
+    pronto(window.Nuvem); enviarPendencias(); guardarMods();
   }
 
   sb.auth.onAuthStateChange((ev, sessao) => {
@@ -826,7 +854,41 @@
   sb.auth.getSession().then(({ data }) => abrir(data.session || guardada()), () => abrir(guardada()));
 
   // leitura em páginas de 1000 (o Supabase corta a resposta aí); q() monta a consulta de novo a cada página, com uma ordem fixa
-  async function todas(q) { const out = []; for (let de = 0; ; de += 1000) { const { data, error } = await q().range(de, de + 999); if (error) return { error }; out.push(...(data || [])); if (!data || data.length < 1000) return { data: out }; } }
+  async function todas(q) { const out = []; for (let de = 0; ; de += 1000) { const { data, error } = await q().range(de, de + 999); if (error) return { error }; if (!Array.isArray(data)) return { error: { message: 'Failed to fetch: resposta incompleta' } }; out.push(...data); if (data.length < 1000) return { data: out }; } }
+
+  /* ---------------- apartamentos modificados, nas duas versões ----------------
+     Map apartamento → { situacao, versao, pavimento, placa, servicos }, com certo (o banco respondeu agora) e em (de quando é a
+     cópia deste aparelho; null: não há). Quem mostra NUNCA conclui "projeto original" quando certo é falso: diz que não sabe. */
+  const mods = {}, indo = {}, chaveMods = obra => 'casca_mod_' + obra;
+  const montarMods = (l, em, certo) => Object.assign(new Map((l || []).map(p => [String(p.unidade), { situacao: p.situacao, versao: p.versao, pavimento: p.pavimento, placa: p.placa || null, servicos: p.servicos || [] }])), { em: em || null, certo: !!certo });
+  const copiaMods = obra => { let c = null; try { c = JSON.parse(localStorage.getItem(chaveMods(obra))); } catch (e) {} return Array.isArray(c) ? montarMods(c) : montarMods(c && c.l, c && c.em); };   // a cópia antiga era só a lista, sem a hora
+  // banco ainda sem o passo 41: monta com a tabela, no mesmo formato. Só quem vê todas: para os outros a tabela responde pela metade
+  async function modsAntigo(obra) {
+    if (!['admin', 'engenharia'].includes(perfil)) throw new Error('falta atualizar o banco');
+    const SIT = { solicitada: 'a_aprovar', aprovada: 'valendo', executada: 'pronta', conferida: 'pronta' }, m = new Map();
+    const { data, error } = await todas(() => sb.from('personalizacoes').select('id,numero,pavimento,unidade,titulo,status,itens,versao,pers_ciencias(servico,por)').eq('obra', obra).in('status', Object.keys(SIT)).order('id')); if (error) throw error;
+    for (const p of data) { if (!p.unidade) continue; const s = SIT[p.status], x = m.get(p.unidade) || { unidade: p.unidade, pavimento: p.pavimento, situacao: s, versao: 1, servicos: [] }; m.set(p.unidade, x);
+      if (s === 'valendo' || (s === 'a_aprovar' && x.situacao === 'pronta')) x.situacao = s; x.versao = Math.max(x.versao, p.versao || 1);
+      for (const i of p.itens && p.itens.length ? p.itens : [{}]) x.servicos.push({ id: p.id, numero: p.numero, titulo: p.titulo, servico: i.servico, oficio: i.oficio, texto: i.instrucao || p.titulo, situacao: s, ciente: (p.pers_ciencias || []).some(c => c.servico === i.servico) }); }
+    return [...m.values()];
+  }
+  const modificados = obra => indo[obra] = indo[obra] || (async () => {
+    modsAgora(obra).indo = true;
+    if (navigator.onLine) try {
+      const r = await todas(() => sb.rpc('modificados', { p_obra: obra }).order('unidade')); if (r.error && r.error.code !== 'PGRST202') throw r.error;
+      const l = r.error ? await modsAntigo(obra) : r.data, em = new Date().toISOString(); if (!Array.isArray(l) || l.some(p => !p || p.unidade == null || !p.situacao)) throw new Error('resposta incompleta');
+      try { localStorage.setItem(chaveMods(obra), JSON.stringify({ em, l })); } catch (e) { console.warn('modificados', e); } return mods[obra] = montarMods(l, em, true);
+    } catch (e) { console.warn('modificados', e); }
+    const antes = mods[obra]; return mods[obra] = antes && antes.size ? Object.assign(antes, { certo: false, indo: false }) : copiaMods(obra);
+  })().finally(() => { delete indo[obra]; document.dispatchEvent(new CustomEvent('obra-mods', { detail: obra })); });
+  // o que se sabe agora, sem esperar
+  const modsAgora = obra => mods[obra] || (mods[obra] = copiaMods(obra));
+  const horaDe = em => new Date(em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às');
+  // '' quando o banco confirmou; senão, o que dizer de um apartamento que não aparece na lista
+  const naoSei = m => m.certo ? '' : (m.indo ? 'Conferindo se há modificação. Não comece ainda.' : `Não sei, ${navigator.onLine ? 'o banco não respondeu' : 'sem sinal'}. Não comece: pergunte à Engenharia.`) + (m.em ? ` Na cópia deste aparelho, de ${horaDe(m.em)}, não havia modificação aqui.` : ' Este aparelho ainda não tem a lista dos modificados.');
+  // guarda já ao entrar, em qualquer página: a obra aberta ou, na escolha de obra, todas as da pessoa
+  async function guardarMods() { const l = obraId ? [obraId] : ((await obras.listar().catch(() => [])) || []).map(o => o.id); for (const o of l) await modificados(o);
+    setInterval(() => { if (obraId && navigator.onLine && !document.hidden && !modsAgora(obraId).certo) modificados(obraId); }, 30000); addEventListener('online', () => { if (obraId) modificados(obraId); }); }
 
   function mostrarFalha(t) {
     const d = document.createElement('div');

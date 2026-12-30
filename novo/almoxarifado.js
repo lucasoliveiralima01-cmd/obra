@@ -196,7 +196,7 @@ function agrupar(l) { const m = new Map(); for (const x of l) { const k = x.entr
 
 /* =======================  ENTREGA DE CERÂMICA  ======================= */
 const textoMod = u => { const m = MODS.get(String(u)); if (!m || m.situacao === 'original') return ''; const s = m.servicos || [], d = s.filter(x => /cer[aâ]m|revest|piso|azulej|porcel|assent/i.test([x.servico, x.oficio].join(' '))); return (d.length ? d : s).map(x => x.texto || x.titulo).filter(Boolean).join('. '); };
-const selo = u => Casca.selo(u);
+const selo = u => Casca.selo(u), duvidaMod = u => u && !textoMod(u) ? Casca.naoSei(MODS) : '';
 function entregar(palId, pre) {
   const p = K.palDe(palId); if (!p) return; const pr = K.prodDe(p.produto), n = K.pcx(p); pre = pre || {};
   if (K.saldo(p) <= 0) { aviso(K.plt(p) + ' está vazio.'); return; }
@@ -233,7 +233,7 @@ function entregar(palId, pre) {
       ${o.length ? `<div class="aviso2 bad"><b>${esc(f.pav)} já recebeu outra partida:</b> ${o.map(y => esc(K.partidaTxt(y))).join(' e ')}. Este pallet é ${esc(K.partidaTxt(p))}. ${K.edita() ? `<label class="campo" style="margin-top:8px"><span>Liberar mesmo assim: por quê?</span><input class="entra" data-exc value="${esc(f.exc)}"></label>` : 'Use um pallet da mesma partida ou fale com a Engenharia.'}</div>` : ''}
       ${f.pav ? locais.length ? `<div class="fld"><span class="l">Para onde</span><div class="locais">${locais.map((d, i) => { const on = f.sel.some(y => Kd(y) === Kd(d)), pn = precisa(d), m = d.un && textoMod(d.un); return `<button type="button" data-loc="${i}" aria-pressed="${on}"${!on && o.length && !livreExc() ? ' disabled' : ''}><b${m ? ' class="modif"' : ''}>${esc(d.un || 'Área comum')}</b> ${esc(d.amb)}<br><span class="fraco">${pn ? 'falta ' + tx(pn) : 'completo'}</span></button>`; }).join('')}</div>${!o.length || livreExc() ? '<button type="button" class="bt limpo" data-tudo style="justify-self:start">Marcar todos os que faltam neste andar</button>' : ''}</div>`
         : `<p class="fraco">${uns.length ? 'Nenhuma área prevista com este produto neste andar. Veja em Cerâmicas, Quantitativos.' : 'Este pavimento não tem apartamentos no cadastro.'}</p>` : ''}
-      ${modsel.map(u => `<div class="aviso">${selo(u)}<div class="corpo">Modificado: ${esc(textoMod(u))}</div></div>`).join('')}
+      ${uns.some(duvidaMod) ? `<div class="aviso"><div class="corpo"><b>${esc(Casca.naoSei(MODS))}</b></div></div>` : ''}${modsel.map(u => `<div class="aviso">${selo(u)}<div class="corpo">Modificado: ${esc(textoMod(u))}</div></div>`).join('')}
       ${f.sel.length ? `<div class="fld"><span class="l">Quanto</span><div class="qtd"><button type="button" data-menos aria-label="Menos uma caixa">−</button><input data-cx inputmode="numeric" value="${f.cx ?? ''}" aria-label="Caixas"><button type="button" data-mais aria-label="Mais uma caixa">+</button><span>${f.cx === 1 ? 'caixa' : 'caixas'}</span><input data-pc inputmode="numeric" value="${f.pc || ''}" placeholder="0" aria-label="Peças soltas" style="width:66px"><span>peças</span></div>
         <span class="fraco">${f.sel.length === 1 ? 'Falta' : 'Faltam'} ${tx(N)} para ${f.sel.length === 1 ? 'completar ' + esc((um.un || um.pav) + ', ' + um.amb) : 'os ' + f.sel.length + ' locais marcados'}. Cada caixa tem ${n} peças.</span></div>` : ''}
       ${c.nao ? `<div class="aviso2 bad">${esc(c.nao)}</div>` : c.menos ? `<div class="aviso2">Ainda vai faltar ${tx(N - c.q)}.</div>` : ''}
@@ -303,7 +303,7 @@ function responder(p, sim) {
 }
 // na ficha de um local: o texto da modificação, o pedido em aberto e "assentamento pronto" (a estimativa aprende com os prontos)
 async function noDestino(pav, un, amb) {
-  const b = $('ovlB'), t = un && textoMod(un); if (t) b.insertAdjacentHTML('afterbegin', `<div class="aviso">${selo(un)}<div class="corpo">Modificado: ${esc(t)}</div></div>`);
+  const b = $('ovlB'), t = un && textoMod(un), nao = duvidaMod(un); if (nao) b.insertAdjacentHTML('afterbegin', `<div class="aviso">${selo(un)}<div class="corpo"><b>${esc(nao)}</b></div></div>`); if (t) b.insertAdjacentHTML('afterbegin', `<div class="aviso">${selo(un)}<div class="corpo">Modificado: ${esc(t)}</div></div>`);
   if (!un || !K.estoque()) return; const r = await sb.from('cer_prontos').select('em,por').eq('obra', OBRA).eq('unidade', un).eq('ambiente', amb).maybeSingle(); if (r.error || !$('ovlB').firstChild) return;
   b.insertAdjacentHTML('beforeend', `<label class="chk"><input type="checkbox" id="dPronto"${r.data ? ' checked' : ''}> <span>Assentamento pronto<br><span class="fraco">Com 3 apartamentos prontos, a perda prevista se ajusta ao que foi usado.</span></span></label>`);
   $('dPronto').onchange = async ev => { const i = ev.target; i.disabled = true; const { error } = i.checked ? await sb.from('cer_prontos').insert({ obra: OBRA, unidade: un, ambiente: amb }) : await sb.from('cer_prontos').delete().eq('obra', OBRA).eq('unidade', un).eq('ambiente', amb); i.disabled = false;

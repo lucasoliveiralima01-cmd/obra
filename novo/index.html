@@ -76,7 +76,7 @@ input[type=file]::file-selector-button{border:0;background:none;color:var(--acao
   .res li{display:grid;grid-template-columns:28px minmax(0,1fr) 24px;gap:0 12px;padding:14px 0;position:relative}.res li:first-child{align-items:start}
   .res li:first-child .bt{grid-column:2;justify-self:start;margin-top:10px}.res li:first-child .vv{display:none}
   .res .vv{display:block}.res li:not(:first-child) .bt{position:absolute;inset:0;opacity:0;min-height:0}
-  .corte .cs{gap:3px;pointer-events:none}.cs a{height:38px}
+  .corte .cs{gap:3px;pointer-events:none;grid-template-columns:repeat(var(--nc),minmax(0,1fr))}.cs a{height:44px}
   .secao>header.pr{display:block}
   .mais-dois{display:block}
 }
@@ -269,15 +269,16 @@ async function telaInicio() {
     const l = Inicio.itens(g.j, C.perfil, g.fora), n = g.j.contagens || {};
     $('#res').innerHTML = (velho ? `<p class="atual">Como estava em ${new Date(g.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}.</p>` : '') + (l.length ? `<ul class="lista res">${l.map((x, k) => `<li>${icone(x.icone)}<div class="corpo"><b class="t">${esc(x.titulo)}</b><span class="fraco">${esc(x.texto)}</span></div><a class="bt${k ? '' : ' principal'}" href="${esc(aobra(x.href))}" aria-label="${esc(x.botao + ': ' + x.titulo)}">${esc(x.botao)}</a><span class="vv">${icone('avancar')}</span></li>`).join('')}</ul>` : '<div class="vazio"><h2>Nada para resolver agora</h2><p>Quando algo depender de você, aparece aqui.</p></div>');
     Casca.contar('pendencias', (C.perfil === 'campo' ? (g.j.minhas || {}).abertas : n.vencidas) || 0); Casca.contar('personalizacao', g.j.avisar ? new Set(g.j.avisar.map(a => a.unidade)).size + (n.aprovar || 0) : 0);
-    predio(g.j.predio || []);
+    predio(g.j.predio || [], velho);
   }
-  function predio(p) {
+  function predio(p, duvida) {
+    if (duvida) { const M = NV.modsAgora(OBRA); p = p.map(x => ({ ...x, unidades: (x.unidades || []).map(u => ({ ...u, modificado: u.modificado || (M.get(String(u.unidade)) || { situacao: 'original' }).situacao !== 'original' })) })); }   // a cópia mais nova dos modificados também vale
     unidades = p.flatMap(x => (x.unidades || []).map(u => String(u.unidade))); $('#aptos').innerHTML = unidades.map(u => `<option value="${esc(u)}">`).join('');
     const s = $('#predio'); s.hidden = !p.length; if (!p.length) return; const N = Math.min(14, Math.max(4, ...p.map(x => (x.unidades || []).length))), longo = p.some(x => Inicio.curto(x.pavimento).length > 3);
     const venc = p.some(x => (x.unidades || []).some(u => u.vencida));
-    s.innerHTML = `<header class="pr"><h2>O prédio hoje</h2><span class="leg"><span><span class="modif">${esc(Inicio.final(unidades[0] || '01', p[p.length - 1].pavimento).slice(-2))}</span>modificado</span>${venc ? '<span><b>03</b>pendência vencida</span>' : ''}</span></header>
-      <ul class="corte" style="--n:${N};${longo ? '--rot:120px;--rot-cel:104px' : ''}">${p.map(x => { const c = Inicio.curto(x.pavimento), sv = x.servicos || [];
-        return `<li><a class="p${c.length > 3 ? ' longo' : ''}" href="${esc(aobra('andar.html?pav=' + encodeURIComponent(x.pavimento)))}" aria-label="${esc(x.pavimento)}">${esc(c)}</a><div class="sv1">${sv.length ? `<b title="${esc(sv.map(z => z.servico).join(', '))}">${esc(sv[0].servico)}${sv.length > 1 ? ' e mais ' + (sv.length - 1) : ''}</b><span>${esc(sv[0].equipe || '')}</span>` : '<span class="nenhum">Sem serviço esta semana</span>'}</div><div class="cs">${(x.unidades || []).map(u => `<a href="${esc(aobra('apartamento.html?ap=' + encodeURIComponent(u.unidade)))}" class="${u.modificado ? 'm' : ''}${u.vencida ? ' venc' : ''}" aria-label="${esc(u.unidade)}${u.modificado ? ', modificado' : ''}${u.vencida ? ', pendência vencida' : ''}">${esc(Inicio.final(u.unidade, x.pavimento))}</a>`).join('')}</div></li>`; }).join('')}</ul>`;
+    s.innerHTML = `<header class="pr"><h2>O prédio hoje</h2><span class="leg"><span><span class="modif">${esc(Inicio.final(unidades[0] || '01', p[p.length - 1].pavimento).slice(-2))}</span>modificado</span>${venc ? '<span><b>03</b>pendência vencida</span>' : ''}${duvida ? '<span>? não sei, pergunte à Engenharia</span>' : ''}</span></header>
+      <ul class="corte" style="--n:${N};${`--nc:${N > 7 ? Math.ceil(N / 2) : N};${longo ? '--rot:120px;--rot-cel:104px' : ''}`}">${p.map(x => { const c = Inicio.curto(x.pavimento), sv = x.servicos || [];
+        return `<li><a class="p${c.length > 3 ? ' longo' : ''}" href="${esc(aobra('andar.html?pav=' + encodeURIComponent(x.pavimento)))}" aria-label="${esc(x.pavimento)}">${esc(c)}</a><div class="sv1">${sv.length ? `<b title="${esc(sv.map(z => z.servico).join(', '))}">${esc(sv[0].servico)}${sv.length > 1 ? ' e mais ' + (sv.length - 1) : ''}</b><span>${esc(sv[0].equipe || '')}</span>` : '<span class="nenhum">Sem serviço esta semana</span>'}</div><div class="cs">${(x.unidades || []).map(u => { const mo = u.modificado, ns = !mo && duvida; return `<a href="${esc(aobra('apartamento.html?ap=' + encodeURIComponent(u.unidade)))}" class="${mo ? 'm' : ns ? 'nsei' : ''}${u.vencida ? ' venc' : ''}" aria-label="${esc(u.unidade)}${mo ? ', modificado' : ns ? ', não sei se é modificado' : ''}${u.vencida ? ', pendência vencida' : ''}">${esc(Inicio.final(u.unidade, x.pavimento))}${ns ? '?' : ''}</a>`; }).join('')}</div></li>`; }).join('')}</ul>`;
   }
   const guardado = (() => { try { return JSON.parse(localStorage.getItem(K)); } catch (e) { return null; } })(); if (guardado) desenhar(guardado, !navigator.onLine);
   async function ler() {

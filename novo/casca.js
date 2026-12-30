@@ -24,8 +24,9 @@
    Casca.folha({ titulo, html, larga, aoFechar })   → { el, fechar }; aoFechar que devolve false segura a folha aberta;
                           fechar(true) fecha sem chamar aoFechar (depois de salvar)
    await Casca.modificados(obra)         → Map apartamento → { situacao: 'a_aprovar'|'valendo'|'pronta'|'original', versao, pavimento, placa, servicos }
-                          (as colunas de modificados(), no CONTRATO, passo 41 C; sem sinal, a última cópia)
-   Casca.selo(apto)                      número do apartamento, em amarelo quando modificado (html)
+                          (as colunas de modificados(), no CONTRATO, passo 41 C), com .certo e .em: ver nuvem.js
+   Casca.naoSei(mapa)                    '' se o banco confirmou; senão "Não sei…". Sem isso, nunca escreva "projeto original"
+   Casca.selo(apto)                      número do apartamento, em amarelo quando modificado, com ? quando não dá para saber (html)
    await Casca.imprimir(html, { folha: 'A4'|'A5'|'meia'|'A3', deitada, margem: '10mm' })   várias folhas: <section class="folha-papel">
    await Casca.qr(texto, lado)           svg em texto (precisa do await)
    Casca.link('pendencias.html?obra=x')  endereço dentro do site (abre a clássica enquanto a nova não existir). Use em todo link
@@ -167,42 +168,34 @@ async function trocarVersao() { if (await largar('Trocar assim mesmo')) V.trocar
 async function sair() { if (await largar('Sair assim mesmo')) NV.sair(); }
 
 /* ---------------- sem sinal ---------------- */
+let conferiu = false; const semApto = () => ['risco', 'concretagem', 'fachada', 'asbuilt'].includes(FERRAMENTA);
 async function sinal() {
   if (!semEl || !NV) return; const fora = !navigator.onLine, n = NV.naoEnviadas ? await NV.naoEnviadas() : 0;
-  semEl.hidden = !fora && !n; if (semEl.hidden) return;
+  
+  // onde se fala de apartamento, a faixa diz quando não dá para saber quem foi modificado
+  const M = OBRA && !semApto() && sabe(), duvida = M && !M.certo && (fora || conferiu) ? (M.em ? ` Modificados como estavam em ${NV.horaDe(M.em)}.` : ' Este aparelho não tem a lista dos modificados.') + ' Antes de começar um serviço, pergunte à Engenharia.' : '';
+  semEl.hidden = !fora && !n && !duvida; if (semEl.hidden) return;
   const m = window.Marcas ? Marcas.minhas() : [], pede = m.filter(o => o.erro), so = m.length === n;
   // a marca recusada espera a pessoa: o aviso leva à obra e ao dia dela
   if (pede.length && !fora) { semEl.innerHTML = icone('alerta', 'p') + `<span>${pede.length === 1 ? 'Um serviço do dia precisa' : pede.length + ' serviços do dia precisam'} da sua resposta. <a href="${esc(link('planejamento.html?obra=' + encodeURIComponent(pede[0].obra) + '&aba=hoje&dia=' + pede[0].row.dia))}">Abrir Serviços do dia</a></span>`; return; }
   const reg = n === 1 ? '1 registro' : n + ' registros';
-  semEl.innerHTML = icone(fora ? 'alerta' : 'enviar', 'p') + `<span>${fora ? 'Sem sinal.' + (n ? ` ${reg} neste aparelho, ${n === 1 ? 'vai' : 'vão'} sozinho${n === 1 ? '' : 's'} quando o sinal voltar.` : '') : `${reg} esperando para ir. ${so || FERRAMENTA === 'pendencias' ? 'Enviando…' : 'Abra Pendências para enviar.'}`}</span>`;
+  semEl.innerHTML = icone(fora ? 'alerta' : 'enviar', 'p') + `<span>${fora ? 'Sem sinal.' + (n ? ` ${reg} neste aparelho, ${n === 1 ? 'vai' : 'vão'} sozinho${n === 1 ? '' : 's'} quando o sinal voltar.` : '') : !n ? 'O banco não respondeu.' : `${reg} esperando para ir. ${so || FERRAMENTA === 'pendencias' ? 'Enviando…' : 'Abra Pendências para enviar.'}`}${duvida}</span>`;
 }
 
 /* ---------------- apartamentos modificados ---------------- */
-const mods = {};   // obra → Map
-const montarMods = l => new Map((l || []).map(p => [String(p.unidade), { situacao: p.situacao, versao: p.versao, pavimento: p.pavimento, placa: p.placa || null, servicos: p.servicos || [] }]));
-// banco ainda sem o passo 41: monta com a tabela, no mesmo formato
-async function modsAntigo(obra) {
-  const SIT = { solicitada: 'a_aprovar', aprovada: 'valendo', executada: 'pronta', conferida: 'pronta' }, m = new Map();
-  const { data, error } = await NV.todas(() => NV.cliente.from('personalizacoes').select('id,numero,pavimento,unidade,titulo,status,itens,versao,pers_ciencias(servico,por)').eq('obra', obra).in('status', Object.keys(SIT)).order('id')); if (error) throw error;
-  for (const p of data) { if (!p.unidade) continue; const s = SIT[p.status], x = m.get(p.unidade) || { unidade: p.unidade, pavimento: p.pavimento, situacao: s, versao: 1, servicos: [] }; m.set(p.unidade, x);
-    if (s === 'valendo' || (s === 'a_aprovar' && x.situacao === 'pronta')) x.situacao = s; x.versao = Math.max(x.versao, p.versao || 1);
-    for (const i of p.itens && p.itens.length ? p.itens : [{}]) x.servicos.push({ id: p.id, numero: p.numero, titulo: p.titulo, servico: i.servico, oficio: i.oficio, texto: i.instrucao || p.titulo, situacao: s, ciente: (p.pers_ciencias || []).some(c => c.servico === i.servico) }); }
-  return [...m.values()];
-}
-async function modificados(obra) {
-  obra = obra || OBRA; const k = 'casca_mod_' + obra;
-  if (navigator.onLine) try {
-    const r = await NV.cliente.rpc('modificados', { p_obra: obra }), l = r.error ? await modsAntigo(obra) : r.data || []; por(k, l); return mods[obra] = montarMods(l);
-  } catch (e) { console.warn('modificados', e); }
-  return mods[obra] = montarMods(ler(k, []));   // sem sinal: a última cópia deste aparelho
-}
-function selo(apto, attr) { const m = mods[OBRA] || (EU ? mods[OBRA] = montarMods(ler('casca_mod_' + OBRA, [])) : new Map()), x0 = m.get(String(apto)), x = x0 && x0.situacao !== 'original' ? x0 : null; return `<b class="ap${x ? ' mod' : ''}" ${attr || ''}${x ? ' title="Apartamento modificado"' : ''}>${esc(apto)}${x ? '<span class="so-leitor">, modificado</span>' : ''}</b>`; }
+// a lista, a cópia do aparelho e o "não sei" são do nuvem.js, iguais nas duas versões
+const modificados = obra => NV.modificados(obra || OBRA), sabe = () => NV ? NV.modsAgora(OBRA) : Object.assign(new Map(), { certo: false });
+const naoSei = m => NV.naoSei(m || sabe());
+const seloDentro = apto => { const m = sabe(), x0 = m.get(String(apto)), x = x0 && x0.situacao !== 'original', nao = !x && !m.certo; return [x ? 'ap mod' : nao ? 'ap nsei' : 'ap', esc(apto) + (x ? '<span class="so-leitor">, modificado</span>' : nao ? '<span aria-hidden="true">?</span><span class="so-leitor">, não sei se é modificado</span>' : '')]; };
+function selo(apto, attr) { const [c, t] = seloDentro(apto); return `<b class="${c}" data-selo="${esc(apto)}" ${attr || ''}>${t}</b>`; }
+// a resposta chegou depois do desenho: acerta os números que já estão na tela
+D.addEventListener('obra-mods', ev => { if (ev.detail !== OBRA) return; D.querySelectorAll('[data-selo]').forEach(b => { const [c, t] = seloDentro(b.dataset.selo); if (b.classList.contains('mod') !== / mod/.test(c) || b.classList.contains('nsei') !== / nsei/.test(c)) { b.classList.toggle('mod', / mod/.test(c)); b.classList.toggle('nsei', / nsei/.test(c)); b.innerHTML = t; } }); sinal(); });
 
 /* ---------------- papel e QR ---------------- */
 const FOLHAS = { A4: '210mm 297mm', A3: '297mm 420mm', A5: '148mm 210mm', meia: '210mm 148mm' };
 async function imprimir(html, o) {
   o = o || {}; let t = (FOLHAS[o.folha] || FOLHAS.A4); if (o.deitada) t = t.split(' ').reverse().join(' ');
-  D.getElementById('impresso')?.remove(); const d = el('div', '', html), st = el('style'); d.id = 'impresso'; st.textContent = `@page{size:${t};margin:${o.margem || '10mm'}}`; d.append(st); corpo.append(d);
+  D.getElementById('impresso')?.remove(); const d = el('div', '', html + (OBRA && !semApto() && !sabe().certo ? `<p class="nsei-papel">Impresso sem confirmar os modificados${sabe().em ? ', como estavam em ' + NV.horaDe(sabe().em) : ''}. Antes de começar, pergunte à Engenharia.</p>` : '')), st = el('style'); d.id = 'impresso'; st.textContent = `@page{size:${t};margin:${o.margem || '10mm'}}`; d.append(st); corpo.append(d);
   await Promise.all([...d.querySelectorAll('img')].map(i => i.decode().catch(() => {}))); if (D.fonts) await D.fonts.ready;
   corpo.classList.add('imprimindo'); const titulo = D.title; if (o.nome) D.title = o.nome;
   await new Promise(ok => { const fim = () => { corpo.classList.remove('imprimindo'); D.title = titulo; ok(); }; window.addEventListener('afterprint', fim, { once: true }); window.print(); });
@@ -283,9 +276,10 @@ const pronta = (async () => {
   if (OBRA && !EU.obra) { quadro.querySelectorAll('.topo,.baixo').forEach(x => x.hidden = true); pagina.innerHTML = `<div class="vazio"><h2>Obra não encontrada</h2><p>Ela não existe mais ou não está liberada para você.</p><a class="bt principal" href="${link('index.html?obras=1')}">Ver as obras</a></div>`; return new Promise(() => {}); }
   if (!window.Marcas) { const m = el('script'); m.src = 'marcas.js'; m.onload = sinal; D.head.append(m); }   // manda de qualquer página as marcas do serviço do dia que esperavam sinal
   sinal(); addEventListener('online', sinal); addEventListener('offline', sinal); D.addEventListener('visibilitychange', () => { if (!D.hidden) sinal(); });
+  if (OBRA) NV.modificados(OBRA).then(() => { conferiu = true; sinal(); });
   setTimeout(primeiraVisita, 0); return EU;
 })();
 pronta.catch(e => console.warn('casca:', e.message));
 
-window.Casca = { pronta, topo, icone, aviso, pergunta, folha, modificados, selo, imprimir, qr, guardar, link, endereco: h => location.origin + V.raiz + h, contar, avisos, sair, trocarVersao, tutorial: () => tutorial(true), verTutoriais, sinal, esc, MENU };
+window.Casca = { pronta, topo, icone, aviso, pergunta, folha, modificados, naoSei, selo, imprimir, qr, guardar, link, endereco: h => location.origin + V.raiz + h, contar, avisos, sair, trocarVersao, tutorial: () => tutorial(true), verTutoriais, sinal, esc, MENU };
 })();

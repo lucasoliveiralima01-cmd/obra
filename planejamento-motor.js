@@ -90,7 +90,7 @@ async function carregar() {
   AVISO_LEITURA = [[lfr, 'as frentes'], [lpe, 'as modificações'], [lim, 'o que impede cada frente']].filter(x => x[0].error).map(x => x[1]);
   IMP = lim.error ? [] : (lim.data || []);
   PCP = (lpc.data || []).map(i => Object.assign(i, { v: VERS.find(v => v.id === i.versao) }));
-  FRENTES = lfr.error ? [] : (lfr.data || []); PERS = lpe.error ? [] : (lpe.data || []);
+  FRENTES = lfr.error ? [] : (lfr.data || []); PERS = lpe.error ? PERS : (lpe.data || []);   // falhou: fica com a lista de antes, nunca com "nenhuma"
   FERIADOS = {}; ((lfe && !lfe.error && lfe.data) || []).forEach(f => { FERIADOS[f.data] = f.nome; }); FER_CACHE = {};
   HIST = null; AV_CACHE = null;
   if (NOVA) await NOVA.carregou();
