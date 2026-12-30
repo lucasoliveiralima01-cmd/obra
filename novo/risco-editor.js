@@ -54,8 +54,15 @@ async function montarPlaca(ctx, a, blocos, papel, soltas) {
   // mede sempre a A4, que a A3 só amplia. Em pé, o tamanho desenhado é o maior; deitada, cada lado cresce até onde der
   m.firstElementChild.classList.remove('a3'); const cols = [...m.querySelectorAll('.col')], h1 = m.querySelector('h1'), cabe = c => c.scrollHeight <= c.clientHeight + 1, LETRAS = papel.deitada ? 40 : 26; let passou = [];
   if (h1 && h1.textContent.length > LETRAS) h1.style.fontSize = Math.max(24, 40 * LETRAS / h1.textContent.length) + 'pt';
-  for (const c of cols) { let z = papel.deitada ? 1.4 : 1; const poe = () => c.style.setProperty('--z', z); if (z !== 1) poe();
-    while (!cabe(c) && z > Z_MIN) { z = Math.max(Z_MIN, +(z - .04).toFixed(2)); poe(); }
+  // palavra nunca parte: o nome do símbolo diminui a letra; nos outros textos a coluna cresce menos. Só parte a que não cabe numa linha inteira
+  const parte = e => e.scrollWidth > e.clientWidth + 1, nomes = c => { for (const o of c.querySelectorAll('.ob')) { o.style.removeProperty('--n'); const l = [...o.querySelectorAll('figcaption')]; let n = parseFloat(getComputedStyle(l[0]).fontSize) * .75; while (l.some(parte) && n > 7) { n -= .5; o.style.setProperty('--n', n + 'pt'); } } };
+  const ajusta = c => { let z = papel.deitada ? 1.4 : 1; const poe = () => { c.style.setProperty('--z', z); nomes(c); }, menos = min => { z = Math.max(min, +(z - .04).toFixed(2)); poe(); }; c.classList.add('inteira'); poe();
+    while (z > 1 && [...c.querySelectorAll('b,h2,li span')].some(parte)) menos(1);
+    while (!cabe(c) && z > Z_MIN) menos(Z_MIN); c.classList.remove('inteira'); return cabe(c); };
+  // deitada e cheia: a coluna que não coube ganha largura da outra
+  const lados = papel.deitada && cols.length === 2 ? [1.42, 1.7, 2, 2.3, 1.2, 1] : [1.42]; let deu = false;
+  for (const l of lados) { cols[0].style.setProperty('--lado', l); if (deu = cols.map(ajusta).every(Boolean)) break; } if (!deu && lados.length > 1) { cols[0].style.setProperty('--lado', 1.42); cols.forEach(ajusta); }
+  for (const c of cols) {
     if (cabe(c)) continue; const fim = c.getBoundingClientRect().bottom + 1, todas = [...c.querySelectorAll('[data-p]')].filter(e => !e.querySelector('[data-p]')), l = todas.filter(e => e.getBoundingClientRect().bottom > fim); passou.push(...(l.length ? l : todas.slice(-1)).map(e => dizParte(blocos, e.dataset.p, d))); }
   if (papel.folha === 'A3') m.firstElementChild.classList.add('a3');
   const semFoto = blocos.some(b => !b.fora && (b.k === 'img' ? !img.has(b.asset) : b.k === 'sim' && Placa.vivos(b.itens).some(x => x.s === 'img' && !img.has(Placa.chaveIcone(x))))), html = m.innerHTML; m.remove(); return { html, cabe: !passou.length, passou, semFoto, img };
@@ -81,8 +88,8 @@ function abrir(ctx, id) {
   const q = s => f.el.querySelector(s), papel = () => Object.assign(ctx.lerPapel(f.el), { deitada: E.deitada }), dado = { GBY: M.GBY, obra: C.obra.nome, pav: a.pav, area: a, contato: ctx.PROT && ctx.PROT.contato };
 
   /* a placa à vista */
-  async function ver() { const n = ++vez, r = await montarPlaca(ctx, a, E.blocos, papel(), soltas); if (n !== vez || !f.el.isConnected) return; const rola = q('#plVer').scrollTop; q('#plVer').innerHTML = r.html; q('#plVer').scrollTop = rola; IMG = r.img; icones(); marcar(); coube = r.cabe && !r.semFoto;
-    q('#plMsg').textContent = r.passou.length ? `Não coube na folha: ${r.passou.join(', ')}. Encurte ou tire alguma parte${E.blocos.some(b => b.k === 'img' && !b.fora) ? ', ou diminua a imagem' : ''}.` : r.semFoto ? 'A imagem não carregou. Confira a internet e abra a placa de novo.' : ''; botoes(); }
+  async function ver() { const n = ++vez, r = await montarPlaca(ctx, a, E.blocos, papel(), soltas), outra = r.passou.length && (await montarPlaca(ctx, a, E.blocos, Object.assign(papel(), { deitada: !E.deitada }), soltas)).cabe; if (n !== vez || !f.el.isConnected) return; const rola = q('#plVer').scrollTop; q('#plVer').innerHTML = r.html; q('#plVer').scrollTop = rola; IMG = r.img; icones(); marcar(); coube = r.cabe && !r.semFoto;
+    q('#plMsg').textContent = r.passou.length ? `Não coube na folha: ${r.passou.join(', ')}. ${outra ? `Em ${E.deitada ? 'retrato' : 'paisagem'} cabe. Ou encurte` : 'Encurte'} ou tire alguma parte${E.blocos.some(b => b.k === 'img' && !b.fora) ? ', ou diminua a imagem' : ''}.` : r.semFoto ? 'A imagem não carregou. Confira a internet e abra a placa de novo.' : ''; botoes(); }
   const verJa = () => { clearTimeout(ver.t); ver.t = setTimeout(() => ver().catch(e => console.error('placa', e)), 180); };
   const icones = () => f.el.querySelectorAll('#plL [data-ic]').forEach(e => { const u = IMG.get(e.dataset.ic); if (u && !e.firstChild) { e.innerHTML = `<img src="${u.src}" alt="">`; if (u.cls) e.classList.add(u.cls); } });
   function botoes() { f.el.classList.toggle('deitada', E.deitada); f.el.querySelectorAll('[data-deit]').forEach(b => b.setAttribute('aria-pressed', !!b.dataset.deit === E.deitada)); q('[data-ok]').disabled = !coube; if (!ed) return; q('[data-salvar]').disabled = !(mudou() || at.mudou.length); q('[data-desf]').disabled = !antes.length; q('[data-aviso]').hidden = !E.sug; }

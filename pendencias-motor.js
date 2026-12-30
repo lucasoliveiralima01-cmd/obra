@@ -306,7 +306,9 @@ const plantaDe = pav => MAPA_PL[pav] || (PLANTAS[pav] ? pav : null);
 const opcoesDo = local => ((L.local.find(x => x.valor === local) || {}).extra || {}).opcoes || [];
 const EQUIPE = { proprio: 'Próprio', terceiro: 'Terceiro' };
 const rotResp = p => p.disciplina + (p.responsavel_nome ? ' → ' + p.responsavel_nome + (p.equipe ? ' (' + EQUIPE[p.equipe] + ')' : '') : p.equipe ? ' → ' + EQUIPE[p.equipe] : '');
-const rotLocal = p => [p.pavimento, p.local_tipo === 'Apartamento' ? (p.unidade ? 'Apto ' + p.unidade : 'Apartamento') : [p.local_tipo, p.unidade].filter(Boolean).join(' '), p.comodo].filter(Boolean).join(SEP);
+// "Outro" só aparece quando ninguém disse qual lugar
+const lugarTxt = p => p.local_tipo === 'Apartamento' && p.unidade ? 'Apto ' + p.unidade : [p.local_tipo === 'Outro' && p.unidade ? '' : p.local_tipo, p.unidade].filter(Boolean).join(' ');
+const rotLocal = p => [p.pavimento, lugarTxt(p), p.comodo].filter(Boolean).join(SEP);
 const TUDO = '*, pendencia_fotos(*), pendencia_eventos(*)';
 const incompleta = p => !String(p.descricao || '').trim();
 const vencida = p => !!p.prazo && (p.status === 'aberta' || p.status === 'em_correcao') && p.prazo < hoje();
@@ -1191,7 +1193,7 @@ function riGravar(x) { try { if (x) { x.em = Date.now(); localStorage.setItem(RI
 const diaLocal = s2 => { const d = new Date(s2); return isNaN(d) ? '' : iso(d); };
 const ultReinsp = p => (p.eventos || []).filter(e => e.acao === 'reinspecao').sort((a, c) => String(a.em).localeCompare(String(c.em))).pop() || null;
 const reinspHoje = p => { const r = ultReinsp(p); return !!r && diaLocal(r.em) === hoje(); };
-const lugarDe = x => x.local_tipo === 'Apartamento' && x.unidade ? 'Apto ' + x.unidade : [x.local_tipo, x.unidade].filter(Boolean).join(' ') || x.pavimento;
+const lugarDe = x => lugarTxt(x) || x.pavimento;
 const aptoN = x => { const m = /(\d+)/.exec(String(x.unidade || '')); return m ? +m[1] : 1e9; };
 const ordReinsp = (a, c) => aptoN(a) - aptoN(c) || String(a.comodo || '').localeCompare(String(c.comodo || '')) || (a.numero || 1e9) - (c.numero || 1e9);
 // "Reinspecionar o andar": continua a que parou, ou escolhe entre só as que faltam hoje e todas
@@ -1463,7 +1465,7 @@ async function prepararPend(p, comPlanta, contar) {
   const planta = comPlanta ? await plantaInteira(p).catch(() => ({ erro: true })) : null; if (planta && planta.erro) contar();
   return {
     numeroTxt: p.numero ? '#' + p.numero : '(nº pendente)', titulo: descTitulo ? desc : p.tipo, descricao: desc,
-    localTxt: [p.pavimento, p.local_tipo === 'Apartamento' && p.unidade ? 'Apto ' + p.unidade : [p.local_tipo, p.unidade].filter(Boolean).join(' '), p.comodo].filter(Boolean).join('  /  '),
+    localTxt: [p.pavimento, lugarTxt(p), p.comodo].filter(Boolean).join('  /  '),
     status: stK(p), statusTxt: stTxt(p), prioridade: p.prioridade, prioridadeTxt: (PRI[p.prioridade] || ['—'])[0],
     servico: p.tipo, responsavel: [p.disciplina && p.disciplina !== A_DEFINIR ? p.disciplina : '', p.responsavel_nome || (p.equipe ? EQUIPE[p.equipe] : '')].filter(Boolean).join(' · ') || 'A definir',
     bloqueia: (p.bloqueios || []).map(b => b.servico + (b.local ? ' (' + b.local + ')' : '')).join('; '),
