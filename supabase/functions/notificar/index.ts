@@ -115,7 +115,7 @@ async function enviar(emails: string[], aviso: Aviso): Promise<number> {
   return n;
 }
 
-const rotulo = (p: Record<string, string | null>) => [p.pavimento, p.local_tipo === 'Apartamento' ? (p.unidade ? 'Apto ' + p.unidade : 'Apartamento') : [p.local_tipo, p.unidade].filter(Boolean).join(' '), p.comodo].filter(Boolean).join(' · ');
+const rotulo = (p: Record<string, string | null>) => [p.pavimento, p.local_tipo === 'Apartamento' ? (p.unidade ? 'Apto ' + p.unidade : 'Apartamento') : [p.local_tipo === 'Outro' && p.unidade ? '' : p.local_tipo, p.unidade].filter(Boolean).join(' '), p.comodo].filter(Boolean).join(' · ');
 
 // um evento do histórico: nova pendência, sugestão, corrigida, reprovada, comentário
 async function evento(ev: Record<string, string>, site: string) {
