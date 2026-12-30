@@ -17,7 +17,7 @@ chromium.launch = async o => { const nav = await abrir(o), ctxNovo = nav.newCont
     // no versao-ui os arquivos vêm do aparelho (sw.js): ali a pessoa de mentira entra antes da página
     if (/versao-ui/.test(TESTE)) await c.addInitScript(NUVEM); else if (!/sinal-ui/.test(TESTE)) await c.route('**/nuvem.js', r => r.fulfill({ contentType: 'text/javascript', body: NUVEM }));
     c.on('page', p => { const ir = p.goto.bind(p); p.goto = (u, x) => ir(nova(u), x);
-      const ve = p.isVisible.bind(p), clica = p.click.bind(p), texto = p.textContent.bind(p), todos = p.$$eval.bind(p); p.click = (s, x) => clica(s === '#bMais' ? '[data-sobra]:visible' : s, x); p.textContent = (s, x) => texto(s === '.mo-painel' ? 'dialog[open]' : s, x);   // uma engrenagem só, a da casca
+      const ve = p.isVisible.bind(p), clica = p.click.bind(p), texto = p.textContent.bind(p), todos = p.$$eval.bind(p); p.click = (s, x) => clica(s === '#bMais' && /\/novo\//.test(p.url()) ? '[data-sobra]:visible' : s, x); p.textContent = (s, x) => texto(s === '.mo-painel' ? 'dialog[open]' : s, x);   // uma engrenagem só, a da casca
       p.$$eval = (s, ...a) => todos(s.replace('.mo-menu button', 'dialog.folha .linhas button'), ...a);
       p.isVisible = (s, x) => ve(s === '.brand' ? '.miolo>.topo:visible,.cel-topo:visible' : s, x); });   // o alto da página, na casca
     return c; };
