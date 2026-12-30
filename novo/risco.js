@@ -140,12 +140,12 @@ function editarLista() {
 
 /* ---------------- placa da área ---------------- */
 const lembrar = () => { try { return JSON.parse(localStorage.getItem('risco_placa')) || {}; } catch (e) { return {}; } }, guardar = o => { try { localStorage.setItem('risco_placa', JSON.stringify(o)); } catch (e) {} };
-const doPapel = () => { const l = lembrar(); return `<div class="fg"><div class="fld"><span class="l">Tamanho</span><div class="conta" role="group" aria-label="Tamanho" data-op="folha">${['A4', 'A3'].map(t => `<button type="button" data-v="${t}" aria-pressed="${(l.folha || 'A4') === t}">${t}</button>`).join('')}</div></div>
+const doPapel = (antes = '') => { const l = lembrar(); return `<div class="fg${antes && ' tres'}">${antes}<div class="fld"><span class="l">Tamanho</span><div class="conta" role="group" aria-label="Tamanho" data-op="folha">${['A4', 'A3'].map(t => `<button type="button" data-v="${t}" aria-pressed="${(l.folha || 'A4') === t}">${t}</button>`).join('')}</div></div>
   <div class="fld"><span class="l">Impressão</span><div class="conta" role="group" aria-label="Impressão" data-op="cor">${[['', 'Preto'], ['1', 'Cor']].map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${(l.cor || '') === v}">${t}</button>`).join('')}</div></div></div>`; };
 function ligarPapel(el) { el.querySelectorAll('[data-op] button').forEach(b => b.onclick = () => { b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); guardar(lerPapel(el)); }); }
 const lerPapel = el => Object.fromEntries([...el.querySelectorAll('[data-op]')].map(d => [d.dataset.op, d.querySelector('[aria-pressed=true]').dataset.v]));
 const quando = a => { const r = M.lastRev(a.pav), d = r && !M.changedSince(a.pav) ? r.data : a.atualizado || (r && r.data); return d ? (r && !M.changedSince(a.pav) ? 'Revisado em ' : 'Atualizado em ') + (d.length > 10 ? new Date(d).toLocaleDateString('pt-BR') : d.split('-').reverse().join('/')) : ''; };
-const ctxPlaca = () => ({ M, C, PROT, edita: edita() && !S.rev, quando, doPapel: doPapel(), ligarPapel, lerPapel, endereco: a => Casca.endereco(`risco.html?obra=${encodeURIComponent(C.obra.id)}&pav=${encodeURIComponent(a.pav)}&area=${encodeURIComponent(a.id)}`) });
+const ctxPlaca = () => ({ M, C, PROT, edita: edita() && !S.rev, quando, doPapel, ligarPapel, lerPapel, endereco: a => Casca.endereco(`risco.html?obra=${encodeURIComponent(C.obra.id)}&pav=${encodeURIComponent(a.pav)}&area=${encodeURIComponent(a.id)}`) });
 
 /* ---------------- cartaz do andar ---------------- */
 function plantaCartaz(st, cor) {   // a mesma estrutura do mapa, com cada área numerada como na lista
@@ -170,5 +170,5 @@ function cartaz() {
   ligarPapel(f.el); f.el.addEventListener('click', ev => { if (ev.target.closest('[data-op]')) ver(); }); ver(); q('[data-n]').onclick = () => f.fechar(); if (q('[data-prot]')) q('[data-prot]').onclick = () => { f.fechar(true); editarLista(); };
   q('[data-ok]').onclick = async () => { const p = lerPapel(f.el); f.fechar(true); await Casca.imprimir(html, { folha: p.folha, margem: '0', nome: 'Riscos, ' + S.pav }); };
 }
-window.RiscoNovo = { comecar, montarPlaca: (a, papel) => EditorPlaca.montarPlaca(ctxPlaca(), a, Placa.atual(a, PROT).blocos, papel), montarCartaz };
+window.RiscoNovo = { comecar, montarPlaca: (a, papel) => EditorPlaca.montarPlaca(ctxPlaca(), a, Placa.atual(a, PROT).blocos, Object.assign({ deitada: !!(a.placa || {}).deitada }, papel)), montarCartaz };
 })();

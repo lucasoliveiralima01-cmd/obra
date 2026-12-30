@@ -8,9 +8,11 @@
 
    Placa editada fica em area.placa.blocos, na ordem do papel. Cada parte tirada continua
    lá com "fora", para poder voltar. Texto que ninguém mudou não é guardado: segue o mapa.
+     s 'img' é um ícone que a pessoa trouxe: { s: 'img', asset, nome, forma: 'c' em círculo ou '' como veio }
      cab    { titulo?, sub? }                 sim    { t, itens: [{ s, nome? }] }
      riscos { itens: [{ g, ag, i, nome?, det? }] }   passos { t?, itens: [{ t }] }
      livre  { t, texto }      img { asset, leg, tam }      rod { itens: [{ c?, r?, v? }] }
+   placa.deitada: folha em paisagem; sozinha (sem blocos) só muda a folha e os textos seguem a lista.
    epi e texto continuam gravados ao lado, para o cartaz e para quem lê do jeito antigo.
    ===================================================================== */
 (function (raiz) {
@@ -19,7 +21,7 @@ const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const EPI = { capacete: 'Capacete', botina: 'Botina', oculos: 'Óculos', luva: 'Luva', auricular: 'Protetor auricular', respirador: 'Respirador', cinto: 'Cinto de segurança' };
 const SUGESTAO = {
   fis: { epi: ['auricular'], texto: ['Use o protetor auricular enquanto a máquina estiver ligada.', 'Faça pausas na sombra e beba água.'] },
-  qui: { epi: ['respirador', 'oculos', 'luva'], texto: ['Abra os sacos devagar, para levantar menos poeira.', 'Caiu produto no olho ou na pele? Lave com água limpa e chame a Segurança.'] },
+  qui: { epi: ['respirador', 'oculos', 'luva'], texto: ['Caiu produto no olho ou na pele? Lave com água limpa e chame a Segurança.', 'Abra os sacos devagar, para levantar menos poeira.'] },
   bio: { epi: ['luva', 'botina'], texto: ['Lave as mãos antes de comer e de beber água.', 'Não deixe água parada nem lixo aberto.'] },
   erg: { epi: ['luva', 'botina'], texto: ['Peso grande? Peça ajuda ou use o carrinho.', 'Dobre os joelhos e mantenha as costas retas ao levantar.'] },
   aci: { epi: ['capacete', 'botina', 'oculos'], texto: ['Desligue e tire da tomada antes de limpar ou consertar.', 'Não tire as proteções das máquinas.'] }
@@ -28,19 +30,21 @@ const GRAU = { P: 'pequeno', M: 'médio', G: 'grande' }, ORD = { P: 0, M: 1, G: 
 const linhas = t => [...new Set((Array.isArray(t) ? t : String(t || '').split('\n')).map(x => String(x).trim()).filter(Boolean))];
 // o que vale para a área: os textos dela ou, sem eles, os da lista para cada tipo de risco que ela tem
 function protecoes(area, lista) {
-  if (area.placa && area.placa.blocos) { const b = area.placa.blocos.filter(x => !x.fora), sim = b.filter(x => x.k === 'sim').flatMap(x => vivos(x.itens)).filter(x => ehObr(x.s));
-    return { epi: sim.map(x => x.s).filter(k => EPI[k]), nomes: sim.map(nomeSim), texto: linhas(b.filter(x => x.k === 'passos').flatMap(x => vivos(x.itens).map(i => i.t))), de: 'area' }; }
-  if (area.placa) return { epi: (area.placa.epi || []).filter(k => EPI[k]), texto: linhas(area.placa.texto), de: 'area' };
+  if (area.placa && area.placa.blocos) { const b = area.placa.blocos.filter(x => !x.fora), sim = b.filter(x => x.k === 'sim').flatMap(x => vivos(x.itens)).filter(ehUso);
+    return { epi: sim.map(x => x.s).filter(k => EPI[k]), nomes: sim.map(nomeSim).filter(Boolean), texto: linhas(b.filter(x => x.k === 'passos').flatMap(x => vivos(x.itens).map(i => i.t))), de: 'area' }; }
+  if (area.placa && (area.placa.epi || area.placa.texto)) return { epi: (area.placa.epi || []).filter(k => EPI[k]), texto: linhas(area.placa.texto), de: 'area' };
   const por = (lista && lista.porRisco) || {}, g = [...new Set((area.riscos || []).slice().sort((a, b) => ORD[b.i] - ORD[a.i]).map(r => r.g))].map(k => por[k]).filter(Boolean);
-  return { epi: Object.keys(EPI).filter(k => g.some(x => (x.epi || []).includes(k))), texto: linhas(g.flatMap(x => x.texto || [])), de: g.length ? 'lista' : '' };
+  return { epi: Object.keys(EPI).filter(k => g.some(x => (x.epi || []).includes(k))), texto: linhas(g.flatMap(x => x.texto || [])), vez: linhas([0, 1, 2, 3].flatMap(n => g.map(x => linhas(x.texto)[n]).filter(Boolean))), de: g.length ? 'lista' : '' };
 }
 const ordenados = area => (area.riscos || []).filter(r => ORD[r.i] != null).slice().sort((a, b) => ORD[b.i] - ORD[a.i]);   // empate: a ordem em que a Segurança escreveu
 
 /* ---------------- a placa em partes ---------------- */
 const vivos = l => (l || []).filter(x => !x.fora);
+// a placa sai com 4 instruções grandes: a primeira de cada tipo de risco, depois a segunda; as outras ficam fora, para pôr de volta
+const CABEM = 4, passos = p => { const v = p.vez ? p.vez.slice(0, CABEM) : p.texto; return [...v, ...p.texto.filter(t => !v.includes(t))].map(t => v.includes(t) ? { t } : { t, fora: true }); };
 // o mesmo risco escrito duas vezes na área continua sendo dois
 const comChave = l => { const n = {}; return (l || []).map(r => { const k = r.g + '|' + String(r.ag || '').trim().toLowerCase(); n[k] = (n[k] || 0) + 1; return [k + '|' + n[k], r]; }); };
-const montar = (area, p) => [{ k: 'cab' }, { k: 'riscos', itens: ordenados(area).map(r => ({ g: r.g, ag: r.ag || '', i: r.i })) }, { k: 'sim', t: 'Só entre usando', itens: p.epi.map(s => ({ s })) }, { k: 'passos', itens: p.texto.map(t => ({ t })) }, { k: 'rod', itens: [{ c: 'seg' }, { c: 'eme' }] }];
+const montar = (area, p) => [{ k: 'cab' }, { k: 'riscos', itens: ordenados(area).map(r => ({ g: r.g, ag: r.ag || '', i: r.i })) }, { k: 'sim', t: 'Só entre usando', itens: p.epi.map(s => ({ s })) }, { k: 'passos', itens: passos(p) }, { k: 'rod', itens: [{ c: 'seg' }, { c: 'eme' }] }];
 // a sugestão: a lista da Segurança ou, se ela não escreveu nada destes riscos, o ponto de partida
 const sugestao = (area, lista) => { const a = { riscos: area.riscos }, p = protecoes(a, lista); return p.de ? { blocos: montar(area, p), daLista: true } : { blocos: montar(area, protecoes(a, { porRisco: SUGESTAO })), daLista: false }; };
 /* A placa como ela sai hoje, com o que mudou no mapa depois da edição. Risco novo entra sempre, mesmo se a parte dos
@@ -99,8 +103,10 @@ const MAIS = {
   maquina: { n: 'Peças em movimento', m: 'ate', d: '<g fill="none" stroke="#000"><circle cx="43" cy="66" r="9" stroke-width="6"/><circle cx="43" cy="66" r="14" stroke-width="5" stroke-dasharray="5.5 5.5"/><circle cx="62" cy="48" r="5.5" stroke-width="5"/><circle cx="62" cy="48" r="9.5" stroke-width="4.5" stroke-dasharray="4.26 4.26"/></g>' },
   toxico: { n: 'Produto tóxico', m: 'ate', d: '<path d="M50 32C38 32 34 40 35 49 35 55 41 56 42 61V66H58V61C59 56 65 55 65 49 66 40 62 32 50 32Z"/><g fill="#fff"><circle cx="43.5" cy="48" r="4"/><circle cx="56.5" cy="48" r="4"/><path d="M50 53l3 6h-6z"/></g><path d="M31 70L69 82M69 70L31 82" stroke="#000" stroke-width="5" stroke-linecap="round"/>' }
 };
-const GRUPOS = [['obr', 'Obrigatório'], ['pro', 'Proibido'], ['ate', 'Atenção']], ehObr = s => !!EPI[s] || !MAIS[s] || MAIS[s].m === 'obr';
-const nomeSim = x => x.nome || EPI[x.s] || (MAIS[x.s] || MAIS.geral).n;
+const GRUPOS = [['obr', 'Obrigatório'], ['pro', 'Proibido'], ['ate', 'Atenção']], ehObr = s => !!EPI[s] || !MAIS[s] || MAIS[s].m === 'obr', ehUso = x => x.s === 'img' ? !/^(n[ãa]o|nunca|proibid|cuidado|aten[çc][ãa]o|perigo|risco)/i.test((x.nome || '').trim()) : ehObr(x.s);   // no ícone próprio, o nome diz se é coisa de usar
+const desenho = (x, img) => { if (x.s !== 'img') return desenhoEpi(x.s); const u = img && img.get(chaveIcone(x)); return `<span class="ic ${x.forma === 'c' ? 'c' : ''} ${u ? u.cls : ''}" data-ic="${esc(chaveIcone(x))}">${u ? `<img src="${esc(u.src)}" alt="">` : ''}</span>`; };
+const chaveIcone = x => x.asset + '|' + (x.forma || ''), SO = 'Só entre usando', tituloSim = b => b.t === SO && vivos(b.itens).some(x => !ehUso(x)) ? 'Nesta área' : b.t;   // "só entre usando: não fume" não faria sentido
+const nomeSim = x => x.nome || (x.s === 'img' ? '' : EPI[x.s] || (MAIS[x.s] || MAIS.geral).n);
 const simbolos = m => m === 'obr' ? [...Object.keys(EPI), ...Object.keys(MAIS).filter(k => MAIS[k].m === m)] : Object.keys(MAIS).filter(k => MAIS[k].m === m);
 let nEpi = 0;   // o recorte do círculo precisa de um nome só dele em cada desenho
 function desenhoEpi(k) {
@@ -129,19 +135,21 @@ function placa(d) {
     riscos: ({ n, l }) => { const [um, ...mais] = l, T = (o, g) => textoRisco(o.x, d.GBY, g);
       return `<section class="ri" data-p="${n}">${um ? `<div class="G" data-p="${um.p}">${bola(um.x, d.cor, d.GBY, { P: '20mm', M: '27mm', G: '34mm' }[um.x.i])}<div><b>${esc(T(um, 1).nome)}</b><span>${esc(T(um, 1).det)}</span></div></div>` : ordenados(d.area).length ? '' : '<div class="G"><div><b>Riscos ainda não avaliados</b></div></div>'}
       ${mais.length ? `<div class="pq">${mais.map(o => `<div data-p="${o.p}">${bola(o.x, d.cor, d.GBY, { P: '8mm', M: '10.5mm', G: '13mm' }[o.x.i])}<div><b>${esc(T(o).nome)}</b><span>${esc(T(o).det)}</span></div></div>`).join('')}</div>` : ''}</section>`; },
-    sim: ({ b, n, l }) => l.length ? `<section class="ob${l.some(o => ehObr(o.x.s)) ? '' : ' av'}" data-p="${n}">${h2(b)}<div>${l.map(o => `<figure data-p="${o.p}">${desenhoEpi(o.x.s)}<figcaption>${esc(nomeSim(o.x))}</figcaption></figure>`).join('')}</div></section>` : '',
+    sim: ({ b, n, l }) => l.length ? `<section class="ob${l.some(o => ehUso(o.x)) ? '' : ' av'}${l.length === 7 ? ' sete' : ''}" data-p="${n}">${h2({ t: tituloSim(b) })}<div>${l.map(o => `<figure data-p="${o.p}">${desenho(o.x, d.img)}<figcaption>${esc(nomeSim(o.x))}</figcaption></figure>`).join('')}</div></section>` : '',
     passos: ({ b, n, l }) => l.length ? `<section class="co" data-p="${n}">${h2(b)}<ol>${l.map(o => `<li data-p="${o.p}"><span>${esc(o.x.t)}</span></li>`).join('')}</ol></section>` : '',
     livre: ({ b, n }) => b.t || b.texto ? `<section class="li" data-p="${n}">${h2(b)}${b.texto ? `<p>${esc(b.texto)}</p>` : ''}</section>` : '',
     img: ({ b, n }) => { const u = d.img && d.img.get(b.asset); return `<figure class="im ${/^[pmg]$/.test(b.tam) ? b.tam : 'm'}" data-p="${n}">${u ? `<img src="${esc(u)}" alt="">` : '<p class="sem">A imagem não carregou</p>'}${b.leg ? `<figcaption>${esc(b.leg)}</figcaption>` : ''}</figure>`; } };
+  // deitada: riscos e proteções de um lado, o que fazer do outro; faltando um lado, o outro toma a folha
+  const faz = l => l.map(o => M[o.b.k] ? M[o.b.k](o) : '').join(''), lados = d.deitada ? [faz(partes.filter(o => ['riscos', 'sim'].includes(o.b.k))), faz(partes.filter(o => !['riscos', 'sim'].includes(o.b.k)))].filter(Boolean) : [faz(partes)];
   const cab = partes.find(o => o.b.k === 'cab'), rod = partes.find(o => o.b.k === 'rod'), C = cab && textoCab(cab.b, d);
-  return `<section class="folha-papel placa ${d.folha === 'A3' ? 'a3' : ''} ${d.cor ? 'cor' : ''}"><div class="fl">${cab ? `<header data-p="${cab.n}">${TRI}<div><h1>${esc(C.titulo)}</h1><p>${esc(C.sub)}</p></div></header>` : ''}
-  <div class="meio">${partes.map(o => M[o.b.k] ? M[o.b.k](o) : '').join('')}</div>
+  return `<section class="folha-papel placa ${d.deitada ? 'deit' : ''} ${d.folha === 'A3' ? 'a3' : ''} ${d.cor ? 'cor' : ''}"><div class="fl">${cab ? `<header data-p="${cab.n}">${TRI}<div><h1>${esc(C.titulo)}</h1><p>${esc(C.sub)}</p></div></header>` : ''}
+  <div class="meio">${lados.map(h => `<div class="col">${h}</div>`).join('')}</div>
   ${rod ? pe(d, rod) : ''}</div></section>`;
 }
 const pe = (d, rod) => `<footer${rod ? ` data-p="${rod.n}"` : ''}>${(rod ? rod.l : [{ x: { c: 'seg' } }, { x: { c: 'eme' } }]).map(o => [textoRod(o.x, d), o.p]).filter(([t]) => t.v).map(([t, p]) => `<div${p ? ` data-p="${p}"` : ''}><span>${esc(t.r)}</span><b>${esc(t.v)}</b></div>`).join('')}<div class="q">${d.qr || ''}<p>Mapa completo${d.data ? `<br>${esc(d.data)}` : ''}<span data-folha></span></p></div></footer>`;
 // um bloco do cartaz: número igual ao do desenho, os riscos e a proteção daquela área
 const blocoCartaz = (d, a, n, prot) => `<article class="area"><i class="nr">${n}</i><div><h3>${esc(a.titulo || 'Área sem título')}</h3><p>${ordenados(a).map(r => `<span class="r">${bola(r, d.cor, d.GBY, { P: '4mm', M: '5.5mm', G: '7mm' }[r.i])}${esc(nomeRisco(r, d.GBY))} (${deTipo(r, d.GBY).toLowerCase()}, ${GRAU[r.i]})</span>`).join('') || 'Riscos ainda não avaliados'}</p>${(prot.nomes || prot.epi).length ? `<p><b>Use:</b> ${esc((prot.nomes || prot.epi.map(k => EPI[k])).map(t => t.charAt(0).toLowerCase() + t.slice(1)).join(', '))}.</p>` : ''}${prot.texto.map(t => `<p>${esc(t)}</p>`).join('')}</div></article>`;
 const cabCartaz = d => n => `<header>${TRI}<div><h1>Riscos: ${esc(d.pav)}</h1><p>${esc(d.obra)}</p></div></header>${n ? '' : `<img class="planta" src="${d.img}" alt="">`}`;
-const api = { MAIS, GRUPOS, simbolos, ehObr, nomeSim, vivos, atual, sugestao, gravavel, textoRisco, textoRod, textoCab, EPI, SUGESTAO, protecoes, ordenados, linhas, placa, pe, blocoCartaz, cabCartaz, desenhoEpi };
+const api = { MAIS, desenho, chaveIcone, tituloSim, SO, GRUPOS, simbolos, ehObr, nomeSim, vivos, atual, sugestao, gravavel, textoRisco, textoRod, textoCab, EPI, SUGESTAO, protecoes, ordenados, linhas, placa, pe, blocoCartaz, cabCartaz, desenhoEpi };
 if (typeof module !== 'undefined') module.exports = api; else raiz.Placa = api;
 })(typeof window !== 'undefined' ? window : this);
