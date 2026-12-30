@@ -185,6 +185,14 @@ async function sinal() {
   semEl.innerHTML = icone(fora ? 'alerta' : 'enviar', 'p') + `<span>${fora ? 'Sem sinal.' + (n ? ` ${reg} neste aparelho, ${n === 1 ? 'vai' : 'vão'} sozinho${n === 1 ? '' : 's'} quando o sinal voltar.` : '') : !n ? 'O banco não respondeu.' : `${reg} esperando para ir. ${so || FERRAMENTA === 'pendencias' ? parada ? 'Esperando sinal.' : 'Enviando…' : 'Abra Pendências para enviar.'}`}${duvida}</span>`;
 }
 
+/* ---------------- quem tem acesso ----------------
+   Só o administrador lê a lista de pessoas; para os outros não dá para saber, e as telas não afirmam que o aviso chegou. */
+let COM_ACESSO = null;
+async function lerAcessos() {
+  if (!NV || !NV.admin || !OBRA) return; const { data, error } = await NV.todas(() => NV.cliente.from('membros').select('email,perfil,disciplinas,obras').in('perfil', ['campo', 'seguranca']).order('email')); if (error) return console.warn('acessos', error);
+  COM_ACESSO = new Set(data.filter(m => (m.obras || []).includes(OBRA)).flatMap(m => m.disciplinas || [])); }
+const semLogin = oficio => !!oficio && !!COM_ACESSO && !COM_ACESSO.has(oficio);   // true só quando é certo
+
 /* ---------------- apartamentos modificados ---------------- */
 // a lista, a cópia do aparelho e o "não sei" são do nuvem.js, iguais nas duas versões
 const modificados = obra => NV.modificados(obra || OBRA), sabe = () => NV ? NV.modsAgora(OBRA) : Object.assign(new Map(), { certo: false });
@@ -286,5 +294,5 @@ const pronta = (async () => {
 })();
 pronta.catch(e => console.warn('casca:', e.message));
 
-window.Casca = { pronta, topo, icone, aviso, pergunta, folha, modificados, naoSei, selo, imprimir, qr, guardar, link, endereco: h => location.origin + V.raiz + h, contar, avisos, sair, trocarVersao, tutorial: () => tutorial(true), verTutoriais, sinal, esc, MENU };
+window.Casca = { pronta, lerAcessos, semLogin, topo, icone, aviso, pergunta, folha, modificados, naoSei, selo, imprimir, qr, guardar, link, endereco: h => location.origin + V.raiz + h, contar, avisos, sair, trocarVersao, tutorial: () => tutorial(true), verTutoriais, sinal, esc, MENU };
 })();

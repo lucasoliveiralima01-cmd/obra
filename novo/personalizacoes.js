@@ -40,7 +40,8 @@ function situacao(s, hj, avisa) {
   if (s.situacao === 'pronta') return s.status === 'executada' && !s.conferido_em ? ['atencao', '', 'Executada, falta conferir', 'conf'] : ['certo', 'ok', 'Feita e conferida', 'ok'];
   if (!s.servico) return ['atencao', '', 'Sem serviço marcado', 'm'];
   if (s.ciente) return ['fraco', '', 'Equipe avisada' + (s.ciente_em ? ' em ' + dm(localDe(s.ciente_em)) : ''), 'avisada'];
-  if (s.avisado_em) return ['atencao', '', 'Aviso enviado em ' + dm(localDe(s.avisado_em)) + ', falta confirmar', 'm'];
+  // o site não sabe se o aviso chegou: só diz o que é certo
+  if (s.avisado_em) return typeof Casca !== 'undefined' && Casca.semLogin(s.oficio) ? ['atencao', 'avisar', 'Ninguém desta equipe usa o site. Avise e registre', 'm'] : ['atencao', '', maius(equipe(s.oficio)) + ' ainda não confirmou', 'm'];
   if (s.mudou) return ['pare', 'avisar', 'Mudou, avisar de novo', 'falta'];
   if (s.ini && s.ini <= mais(hj, DIAS)) return ['pare', 'avisar', 'Avisar ' + eq + ' hoje', 'falta'];
   return ['atencao', '', s.ini ? 'Avisar ' + eq + ' até ' + dm(s.ini) : 'Falta avisar ' + eq, 'm'];
@@ -197,11 +198,16 @@ window.PERS_NOVA = function (M) {
     r.querySelectorAll('[data-ap]').forEach(a => a.onclick = ev => { if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return; ev.preventDefault(); abrir(a.dataset.ap); });
     r.querySelectorAll('[data-fr]').forEach(b => b.onclick = () => M.fichaFrente(...JSON.parse(b.dataset.fr))); r.querySelectorAll('[data-emp]').forEach(b => b.onclick = () => empreiteiro(...JSON.parse(b.dataset.emp)));
     r.querySelectorAll('[data-rsm]').forEach(b => b.onclick = () => resumo(b.dataset.rsm)); r.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => M.formPers(b.dataset.ed));
-    r.querySelectorAll('[data-apr]').forEach(b => b.onclick = async () => { b.disabled = true; await M.mudarSituacao(regDe(b.dataset.apr), 'aprovada', 'Aprovada. O aviso saiu pelo site, falta a equipe confirmar a leitura.', t => Casca.aviso(t, { erro: true })); b.disabled = false; });
+    r.querySelectorAll('[data-apr]').forEach(b => b.onclick = async () => { b.disabled = true; await M.mudarSituacao(regDe(b.dataset.apr), 'aprovada', txtAprovada(regDe(b.dataset.apr)), t => Casca.aviso(t, { erro: true })); b.disabled = false; });
+  }
+  // depois de aprovar: quem não tem acesso não recebe nada, e isso é dito na hora
+  function txtAprovada(p) {
+    const sem = [...new Set(((p && p.itens) || []).map(i => i.oficio))].filter(Casca.semLogin);
+    return sem.length ? `Aprovada. Ninguém usa o site em: ${junta(sem)}. Avise a equipe e registre quem foi avisado.` : 'Aprovada. Falta a equipe confirmar. Quem não usa o site não recebe o aviso: avise e registre.';
   }
   async function avisar(eq) {
     const t = eq.flatMap(e => [...e.pedidos]); let ok = 0; for (const [id, sv] of t) { if (!await chama('pers_avisar', { p_id: id, p_servicos: sv })) break; ok++; }
-    if (ok === t.length) Casca.aviso('Aviso enviado. Fica como avisada quando a equipe confirmar a leitura.'); await M.recarregar();
+    if (ok === t.length) Casca.aviso('Aviso enviado a quem usa o site. Quem não usa, avise pessoalmente e toque em Já avisei.'); await M.recarregar();
   }
 
   /* ---------------- o apartamento ---------------- */
@@ -221,7 +227,7 @@ window.PERS_NOVA = function (M) {
     const outros = M.veTudo() ? 0 : x.sv.filter(s => !regDe(s.id)).length;
     pg.className = 'ap1'; pg.innerHTML = `${eq.length ? `<div class="aviso pare-f" style="margin:6px 0 4px">${IC('avisar')}<div class="corpo"><b>${eq.length === 1 ? 'Avise uma equipe hoje.' : 'Avise ' + eq.length + ' equipes hoje.'}</b> ${esc(eq.map(e => fraseEquipe(e, hoje())).join('. '))}.<br>O aviso leva o texto do serviço e pede a confirmação de leitura.</div>${ed ? `<button type="button" class="bt principal so-pc" data-av>${esc(rotAv)}</button>` : ''}</div>` : ''}
       <p style="margin-top:14px">${esc(x.pav || 'Andar não cadastrado')}. ${val ? `Vale a versão ${x.versao}${MUDOU[AP] ? ', de ' + dm(localDe(MUDOU[AP])) : ''}.` : x.situacao === 'a_aprovar' ? 'A modificação ainda não foi aprovada.' : x.sv.length ? 'Tudo executado.' : MODS.certo ? 'Segue o projeto original.' : esc(Casca.naoSei(MODS))}</p>
-      <div class="colunas"><div><section class="secao" style="margin-top:22px"><header><h2>O que muda em cada serviço</h2></header>${x.sv.map((s, i) => servico(x, s, i)).join('') || (MODS.certo ? '<p style="padding:14px 0">Nada muda neste apartamento.</p>' : '')}${x.sv.length ? `<p style="padding:14px 0">${MODS.certo ? 'Os outros serviços seguem o projeto original.' : 'Isto é uma cópia e pode ter mudado. Confirme com a Engenharia.'}</p>` : ''}${outros && !M.veTudo() ? '<p class="fraco">As plantas e os detalhes aparecem no que é do seu serviço.</p>' : ''}</section>
+      <div class="colunas"><div><section class="secao" style="margin-top:22px"><header><h2>O que muda em cada serviço</h2></header>${produz() && x.sv.some(s => s.avisado_em && !s.ciente && s.situacao === 'valendo') ? '<p style="padding:14px 0 0">Quem não usa o site não recebe o aviso. Avise pessoalmente e toque em Já avisei.</p>' : ''}${x.sv.map((s, i) => servico(x, s, i)).join('') || (MODS.certo ? '<p style="padding:14px 0">Nada muda neste apartamento.</p>' : '')}${x.sv.length ? `<p style="padding:14px 0">${MODS.certo ? 'Os outros serviços seguem o projeto original.' : 'Isto é uma cópia e pode ter mudado. Confirme com a Engenharia.'}</p>` : ''}${outros && !M.veTudo() ? '<p class="fraco">As plantas e os detalhes aparecem no que é do seu serviço.</p>' : ''}</section>
       ${x.regs.length ? `<section class="secao"><header><h2>${x.regs.length === 1 ? 'Registro' : 'Registros'}</h2></header>${x.regs.slice().sort((a, b) => (a.status === 'cancelada') - (b.status === 'cancelada') || (b.numero || 0) - (a.numero || 0)).map(registro).join('')}</section><section class="secao"><header><h2>Histórico</h2></header><ul class="hist" id="hist"></ul></section>` : ''}</div>
       <aside class="prjs"><section class="secao" style="margin-top:22px"><header><h2>Projetos</h2>${x.regs.length ? '<button type="button" class="bt nu" data-ad>Antes e depois</button>' : ''}</header><div id="prjs"></div></section>${placaHtml(x)}</aside></div>`;
     if (scrollY !== rol) scrollTo(0, rol); hist(); projetos(x); ligar(pg); const q = (s, fn) => pg.querySelectorAll(s).forEach(b => b.onclick = async () => { b.disabled = true; try { await fn(b); } finally { b.disabled = false; } });
@@ -232,7 +238,7 @@ window.PERS_NOVA = function (M) {
     q('[data-conf]', async b => { const s = x.sv[+b.dataset.conf]; if (await chama('pers_conferir', { p_id: s.id, p_servico: s.servico, p_conferido: s.situacao !== 'pronta' }, s.situacao === 'pronta' ? 'Conferência desfeita.' : 'Marcado como feito e conferido.')) await M.recarregar(); });
     q('[data-placa]', async b => { const v = b.dataset.placa ? +b.dataset.placa : null; if (await chama('pers_placa', { p_obra: C.obra.id, p_unidade: AP, p_versao: v }, v ? 'Placa registrada.' : 'Placa retirada.')) await M.recarregar(); });
     const diz = t => Casca.aviso(t, { erro: true }), P = b => regDe(b.dataset.r);
-    q('[data-st]', b => M.mudarSituacao(P(b), b.dataset.st, { aprovada: 'Aprovada. O aviso saiu pelo site, falta a equipe confirmar a leitura.', solicitada: 'Reativada. Falta aprovar.' }[b.dataset.st] || 'Situação atualizada.', diz));
+    q('[data-st]', b => M.mudarSituacao(P(b), b.dataset.st, { aprovada: txtAprovada(P(b)), solicitada: 'Reativada. Falta aprovar.' }[b.dataset.st] || 'Situação atualizada.', diz));
     q('[data-canc]', async b => { if (await Casca.pergunta({ titulo: 'Cancelar esta modificação?', texto: 'Ela deixa de cobrar confirmação e de travar as frentes. O registro continua guardado.', sim: 'Cancelar a modificação', nao: 'Voltar', perigo: true })) await M.mudarSituacao(P(b), 'cancelada', 'Modificação cancelada.', diz); });
     q('[data-del]', b => M.excluirMod(P(b), diz)); q('[data-dup]', b => M.duplicar(b.dataset.r)); q('[data-uni]', b => M.unificar(b.dataset.r)); q('[data-edr]', b => M.formPers(b.dataset.r));
   }
@@ -356,14 +362,14 @@ window.PERS_NOVA = function (M) {
       <div class="acts" style="margin-top:14px">${M.edita() && a.liberada ? `<button type="button" class="bt principal" id="emA">${IC('avisar')}Avisar ${esc(equipe(a.oficio))} pelo site</button>` : ''}<button type="button" class="bt" id="emW">${IC('enviar')}Mandar por mensagem</button><button type="button" class="bt" id="emC">${IC('copiar')}Copiar</button></div>` }), r = f.el, txt = () => r.querySelector('#emT').value;
     const copiar = async () => { try { await navigator.clipboard.writeText(txt()); Casca.aviso('Mensagem copiada.'); } catch (e) { r.querySelector('#emT').select(); Casca.aviso('Selecione e copie o texto.'); } };
     r.querySelector('#emC').onclick = copiar; r.querySelector('#emW').onclick = async () => { if (!navigator.share) return void window.open('https://wa.me/?text=' + encodeURIComponent(txt()), '_blank', 'noopener'); try { await navigator.share({ text: txt() }); } catch (e) { if (e.name !== 'AbortError') copiar(); } };
-    if (r.querySelector('#emA')) r.querySelector('#emA').onclick = async ev => { ev.currentTarget.disabled = true; if (await chama('frente_avisar', { p_obra: C.obra.id, p_servico: sv, p_pavimento: pav }, 'Aviso enviado para ' + equipe(a.oficio) + '.')) f.fechar(true); else if (r.querySelector('#emA')) r.querySelector('#emA').disabled = false; };
+    if (r.querySelector('#emA')) r.querySelector('#emA').onclick = async ev => { ev.currentTarget.disabled = true; if (await chama('frente_avisar', { p_obra: C.obra.id, p_servico: sv, p_pavimento: pav }, 'Aviso enviado a quem da equipe usa o site.')) f.fechar(true); else if (r.querySelector('#emA')) r.querySelector('#emA').disabled = false; };
   }
 
   /* ---------------- abertura ---------------- */
   const render = () => { if (!C) return; if (AP) telaApto(); else { topoLista(); telaLista(); } Casca.contar('personalizacao', produz() ? new Set(paraAvisar([...APTOS.values()], hoje()).flatMap(e => e.aptos.map(a => a.un))).size + conta.aprovar() : 0); };   // o número do menu: apartamentos para avisar e modificações para aprovar, como no Início
   const peloEndereco = () => { const q = new URLSearchParams(location.search), h = location.hash.slice(1); AP = q.get('ap') || null; if (['sv', 'aprovar', 'feitas', 'canceladas'].includes(h)) F.aba = h; };
   (async function iniciar() {
-    C = await Casca.pronta; if (!C) return; M.ligar(C.nv, C.obra.id); PendFila.ligar(C.nv, true); await lerFC().catch(() => {}); document.addEventListener('pend-fila', async () => { const n = FC.length; await lerFC(); if (FC.length === n || !APTOS.size) return; if (SEM) render(); else M.recarregar(); }); Casca.topo({ titulo: 'Modificações' }); pg.innerHTML = '<p class="fraco">Abrindo…</p>';
+    C = await Casca.pronta; if (!C) return; M.ligar(C.nv, C.obra.id); PendFila.ligar(C.nv, true); Casca.lerAcessos().then(() => { if (APTOS.size) render(); }).catch(e => console.warn(e)); await lerFC().catch(() => {}); document.addEventListener('pend-fila', async () => { const n = FC.length; await lerFC(); if (FC.length === n || !APTOS.size) return; if (SEM) render(); else M.recarregar(); }); Casca.topo({ titulo: 'Modificações' }); pg.innerHTML = '<p class="fraco">Abrindo…</p>';
     const q = new URLSearchParams(location.search); peloEndereco();
     if (q.get('aba') === 'frentes') return location.replace(Casca.link('planejamento.html' + obraQ() + '&aba=frentes'));
     if (q.get('ver') === 'aprovar') F.aba = 'aprovar'; if (q.get('ver') === 'avisar') F.falta = true;

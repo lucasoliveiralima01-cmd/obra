@@ -328,7 +328,7 @@ function ficha(id, manter) {
   $('ovlB').querySelectorAll('[data-desf]').forEach(b => b.onclick = async () => { if (!confirm('Desfazer a ciência de ' + b.dataset.desf + '? A equipe vai precisar confirmar de novo.')) return;
     const { error } = await sb.rpc('pers_ciente_desfazer', { p_id: p.id, p_servico: b.dataset.desf }); if (error) { msg('Não foi possível: ' + erroMsg(error)); return; } await recarregar(); });
   const mudar = (st, txt) => mudarSituacao(p, st, txt, msg);
-  if ($('dProx')) $('dProx').onclick = () => mudar(prox[0], prox[0] === 'aprovada' ? 'Aprovada. O aviso foi enviado, falta a equipe confirmar que leu.' : 'Situação atualizada.');
+  if ($('dProx')) $('dProx').onclick = () => mudar(prox[0], prox[0] === 'aprovada' ? 'Aprovada. Quem não usa o site não recebe o aviso: avise e registre quem foi avisado.' : 'Situação atualizada.');
   if ($('dEd')) $('dEd').onclick = () => formPers(p.id);
   if ($('dDup')) $('dDup').onclick = () => duplicar(p.id);
   if ($('dUni')) $('dUni').onclick = () => unificar(p.id);
@@ -386,7 +386,7 @@ function duplicar(id) {
     }
     ENVIANDO = false;
     delete $('ovl').dataset.form; closeSheet(); await recarregar();
-    toast('Duplicada para ' + feitos + ' apartamento(s): ' + nums.join(', ') + (aprovar ? '. O aviso foi enviado, falta a equipe confirmar que leu.' : '. Aguardando aprovação.'), 6000);
+    toast('Duplicada para ' + feitos + ' apartamento(s): ' + nums.join(', ') + (aprovar ? '. Quem não usa o site não recebe o aviso: avise e registre quem foi avisado.' : '. Aguardando aprovação.'), 6000);
   };
 }
 
@@ -560,7 +560,7 @@ function formPers(id, ini) {
       const cam = tirar.map(a => a.caminho).filter(c => !emUso(c, pid)); if (cam.length) sb.storage.from('arquivos').remove(cam).catch(() => {});
       novos.forEach(a => a.url && URL.revokeObjectURL(a.url));
       ENVIANDO = false; if (RASC.novo) RASC.limpar(); const aberto = !!$('pOk'); delete $('ovl').dataset.form; await carregar(); render(); if (aberto) ficha(pid);
-      toast(ed ? 'Modificação salva.' : aprovar ? 'Registrada e aprovada. O aviso foi enviado, falta a equipe confirmar que leu.' : 'Registrada: aguardando aprovação.', 5000);
+      toast(ed ? 'Modificação salva.' : aprovar ? 'Registrada e aprovada. Quem não usa o site não recebe o aviso: avise e registre quem foi avisado.' : 'Registrada: aguardando aprovação.', 5000);
     } catch (e) { console.error(e); ENVIANDO = false; if ($('pOk')) $('pOk').disabled = false; msg('Não foi possível salvar: ' + erroMsg(e)); }
   };
 }
