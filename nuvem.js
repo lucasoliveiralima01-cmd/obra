@@ -14,8 +14,6 @@
    ===================================================================== */
 (function () {
   'use strict';
-  // pasta do site (as páginas de novo/ usam este mesmo arquivo)
-  const RAIZ = new URL('.', document.currentScript.src).pathname, AQUI = location.origin + location.pathname.replace('/novo/', '/') + location.search;
   let pronto;
   window.NUVEM_PRONTA = new Promise(r => (pronto = r));
 
@@ -42,21 +40,20 @@
   const hashInicial = location.hash || '';
 
   /* ---------------- perfis: o que cada um vê e edita ---------------- */
-  const PERFIS = { admin: 'Administrador', engenharia: 'Engenharia', seguranca: 'Segurança', campo: 'Campo', consulta: 'Consulta', producao: 'Produção', almoxarifado: 'Almoxarifado' };
+  const PERFIS = { admin: 'Administrador', engenharia: 'Engenharia', seguranca: 'Segurança', campo: 'Campo', consulta: 'Consulta', almoxarifado: 'Almoxarifado' };
   const FERR_NOMES = [['risco', 'Mapa de Risco'], ['concretagem', 'Mapa de Concretagem'], ['fachada', 'Mapa de Fachadas'], ['pendencias', 'Pendências'], ['personalizacao', 'Modificações'], ['ceramica', 'Cerâmicas'], ['almox', 'Almoxarifado'], ['planejamento', 'Planejamento'], ['conferencia', 'Conferências (FVQ)'], ['asbuilt', 'As-built']];
   // personalizacao: Campo vê as que afetam os seus ofícios (para dar "Estou ciente")
   // ceramica e almox: Almoxarifado recebe material e registra entregas (só essas ferramentas)
   // conferencia (FVQ): só o Administrador
   // asbuilt: quem prepara e quem mede é a Engenharia; Campo (pedreiro, servente) não usa
   const VE = { admin: ['risco', 'concretagem', 'fachada', 'pendencias', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'conferencia', 'asbuilt'], engenharia: ['risco', 'concretagem', 'fachada', 'pendencias', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'],
-    seguranca: ['risco', 'pendencias', 'planejamento'], campo: ['pendencias', 'personalizacao', 'planejamento'], consulta: ['risco', 'concretagem', 'fachada', 'pendencias', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'], almoxarifado: ['ceramica', 'almox', 'planejamento'],
-    producao: ['risco', 'concretagem', 'fachada', 'pendencias', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'] };   // mestre e encarregado: não fecham pendência; o que gravam é a regra de cada ferramenta
-  const EDITA = { admin: ['risco', 'concretagem', 'fachada', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'conferencia', 'asbuilt'], engenharia: ['risco', 'concretagem', 'fachada', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'], seguranca: ['risco'], campo: [], consulta: [], producao: [], almoxarifado: ['ceramica', 'almox'] };
+    seguranca: ['risco', 'pendencias', 'planejamento'], campo: ['pendencias', 'personalizacao', 'planejamento'], consulta: ['risco', 'concretagem', 'fachada', 'pendencias', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'], almoxarifado: ['ceramica', 'almox', 'planejamento'] };
+  const EDITA = { admin: ['risco', 'concretagem', 'fachada', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'conferencia', 'asbuilt'], engenharia: ['risco', 'concretagem', 'fachada', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'asbuilt'], seguranca: ['risco'], campo: [], consulta: [], almoxarifado: ['ceramica', 'almox'] };
   const podeVer = f => (VE[perfil] || []).includes(f);
   const podeEditar = f => (EDITA[perfil] || []).includes(f);
   const temObra = id => obrasLib === null || obrasLib.includes(id);
-  function aplicarPerfil(p, ofs, obs, tit) {
-    perfil = PERFIS[p] ? p : 'consulta'; titulo = tit || '';
+  function aplicarPerfil(p, ofs, obs) {
+    perfil = PERFIS[p] ? p : 'consulta';
     admin = perfil === 'admin';
     papel = ['admin', 'engenharia', 'seguranca'].includes(perfil) ? 'editor' : 'leitor';
     cargo = { admin: 'engenharia', engenharia: 'engenharia', seguranca: 'seguranca', campo: 'encarregado' }[perfil] || null;
@@ -64,83 +61,16 @@
     obrasLib = admin || !Array.isArray(obs) ? null : obs;
   }
   let precisaSenha = /type=(invite|recovery|signup)/.test(hashInicial);
-  /* ---------------- Ver como: o administrador vê o site como outra pessoa, nesta aba, sem gravar nada ----------------
-     O banco responde como a pessoa e trava qualquer gravação (antes_do_pedido, em banco.sql). Arquivos e funções não passam
-     por lá: são travados aqui. O que a página guardaria no aparelho vai para um lugar à parte, apagado na saída. */
-  let comoQuem = null; try { comoQuem = sessionStorage.getItem('obra-ver-como'); } catch (e) {}
-  const A_PARTE = ' (ver como)';
-  if (comoQuem) { const abrir = indexedDB.open.bind(indexedDB); IDBFactory.prototype.open = (n, v) => { try { const l = JSON.parse(sessionStorage.getItem('obra-ver-como-bd') || '[]'); if (!l.includes(n + A_PARTE)) sessionStorage.setItem('obra-ver-como-bd', JSON.stringify([...l, n + A_PARTE])); } catch (e) {} return v ? abrir(n + A_PARTE, v) : abrir(n + A_PARTE); }; }
-  const naoGrava = () => new Response('{"message":"Você está vendo como outra pessoa: nada é gravado.","code":"42501","statusCode":"403"}', { status: 403, headers: { 'content-type': 'application/json' } });
-  const soLeitura = (url, o) => { const u = String(url.url || url), m = String((o && o.method) || url.method || 'GET').toUpperCase();
-    return m !== 'GET' && m !== 'HEAD' && (/\/functions\/v1\//.test(u) || /\/auth\/v1\/user/.test(u) || /\/storage\/v1\/object\/(?!sign|list|info)/.test(u))
-      ? Promise.resolve(naoGrava()) : rede(url, o).then(async r => r.status >= 400 && (await r.clone().text()).includes('25006') ? naoGrava() : r); };   // 25006: o banco travou a gravação
-  /* ---------------- sinal preso: conecta e não responde ----------------
-     Leitura: 9 s sem chegar nada (nem o começo, nem o resto) e desiste, para a página usar a cópia; durante 30 s as seguintes
-     desistem em 4 s, senão uma tela com várias leituras em fila esperaria todas. Baixar arquivo grande não é cortado enquanto
-     vier algum pedaço. Envio de registro: 25 s mais o tempo do tamanho a 5 KB por segundo. Função do servidor (cópia de segurança…): 3 min.
-     Envio de arquivo: só é cortado com 40 s sem andar. O navegador conta como enviado o que ainda está na fila do aparelho; por isso,
-     se o arquivo andou e parou, a próxima tentativa dele espera o dobro, até dar tempo de subir tudo a 2 KB por segundo.
-     O nome AbortError evita as 3 tentativas a mais do Supabase; o texto é o que as páginas já entendem como falta de sinal. */
-  const cru = window.fetch.bind(window), travou = () => new DOMException('Failed to fetch: o sinal não respondeu a tempo', 'AbortError'); let presoAte = 0;
-  const LE_RPC = /\/rpc\/(modificados|inicio|inicio_obras|meu_acesso|papel_atual|eh_admin|meu_cargo|quem_sou|banco_versao|frente_impedimentos|rompimentos_resumo|alm_resumo|plan_resumo|feriados_do_ano)\b/;
-  const espera = () => Date.now() < presoAte ? 4000 : 9000;
-  const tamanho = b => typeof b === 'string' ? b.length : b instanceof Blob ? b.size : b instanceof FormData ? [...b.values()].reduce((s, v) => s + (v.size || String(v).length), 0) : (b && b.byteLength) || 0;
-  const paciencia = new Map();   // endereço do arquivo -> espera da próxima tentativa
-  // o fetch não conta quanto já subiu; o XMLHttpRequest conta
-  const sobe = (u, m, o, sinal) => new Promise((ok, nao) => {
-    const x = new XMLHttpRequest(), ms = paciencia.get(u) || 40000; let t, andou = 0;
-    const fim = e => { clearTimeout(t); nao(e); }, parar = () => { fim(sinal.reason || travou()); x.abort(); };
-    const conta = () => { clearTimeout(t); t = setTimeout(() => { if (andou) paciencia.set(u, Math.min(ms * 2, 40000 + tamanho(o.body) / 2)); presoAte = Date.now() + 30000; fim(travou()); x.abort(); }, ms); };
-    x.open(m, u); new Headers(o.headers).forEach((v, k) => x.setRequestHeader(k, v));
-    x.upload.onprogress = e => { if (e.loaded > andou) { andou = e.loaded; conta(); } }; x.onerror = () => fim(travou());
-    x.onload = () => { clearTimeout(t); paciencia.delete(u); ok(new Response([204, 205, 304].includes(x.status) ? null : x.responseText, { status: x.status, statusText: x.statusText, headers: { 'content-type': x.getResponseHeader('content-type') || 'application/json' } })); };
-    if (sinal) { if (sinal.aborted) return parar(); sinal.addEventListener('abort', parar, { once: true }); }
-    conta(); x.send(o.body);
-  });
-  async function rede(url, o) {
-    o = o || {}; const u = String(url.url || url), m = String(o.method || url.method || 'GET').toUpperCase(), le = m === 'GET' || m === 'HEAD' || LE_RPC.test(u) || /\/auth\/v1\/token\?grant_type=refresh/.test(u);
-    // a sessão não se renovou a tempo e o pedido sairia sem a pessoa: o banco responderia "nada" ou "sem acesso"
-    if (usuario && /\/(rest|storage)\/v1\//.test(u) && new Headers(o.headers).get('authorization') === 'Bearer ' + C.supabaseAnonKey) throw travou();
-    if (!navigator.onLine) throw travou();   // sem rede não há o que esperar
-    if (m !== 'GET' && /\/storage\/v1\/object\//.test(u) && o.body && typeof o.body !== 'string') return sobe(u, m, o, o.signal);
-    const ctl = new AbortController(); let t; if (o.signal) { if (o.signal.aborted) ctl.abort(o.signal.reason); else o.signal.addEventListener('abort', () => ctl.abort(o.signal.reason), { once: true }); }
-    const conta = ms => { clearTimeout(t); t = setTimeout(() => { presoAte = Date.now() + 30000; ctl.abort(travou()); }, ms); };
-    conta(le ? espera() : /\/functions\/v1\//.test(u) ? 180000 : 25000 + tamanho(o.body) / 5);
-    try {
-      const r = await cru(url, Object.assign({}, o, { signal: ctl.signal })); if (le) presoAte = 0;
-      if (!r.body || !le || m === 'HEAD') { clearTimeout(t); return r; }
-      conta(9000); const vigia = new TransformStream({ transform(x, c) { conta(9000); c.enqueue(x); }, flush() { clearTimeout(t); } });
-      return new Response(r.body.pipeThrough(vigia), { status: r.status, statusText: r.statusText, headers: r.headers });
-    } catch (e) { clearTimeout(t); throw e; }
-  }
-  // sessão vencida com sinal preso: o Supabase tentaria renovar por 30 s antes de cada pedido
-  const P = window.supabase.SupabaseClient && window.supabase.SupabaseClient.prototype, daSessao = P && P._getAccessToken;
-  if (daSessao) P._getAccessToken = function () { let t; return Promise.race([daSessao.call(this), new Promise((_, nao) => { t = setTimeout(() => { presoAte = Date.now() + 30000; nao(travou()); }, espera() + 1000); })]).finally(() => clearTimeout(t)); };
-  if (comoQuem) window.fetch = soLeitura;   // vale também para quem chama a função direto
-  const verComo = async e => { if (await naoEnviadas()) { alert('Há registros seus ainda não enviados. Espere enviar antes de ver como outra pessoa.'); return; }
-    sessionStorage.setItem('obra-ver-como', String(e).trim().toLowerCase()); location.href = RAIZ + 'index.html'; };
-  function pararDeVerComo(msg) {
-    try { for (const n of JSON.parse(sessionStorage.getItem('obra-ver-como-bd') || '[]')) indexedDB.deleteDatabase(n); for (const k of ['obra-ver-como', 'obra-ver-como-bd']) sessionStorage.removeItem(k); } catch (e) {}
-    if (msg) alert(msg); location.href = RAIZ + 'admin.html';
-  }
-  function faixaVerComo() {
-    const f = document.createElement('div'); f.id = 'verComo'; f.setAttribute('role', 'status');
-    f.style.cssText = 'position:sticky;top:0;z-index:9000;display:flex;gap:12px;align-items:center;justify-content:center;padding:4px 12px;background:#ffd21f;color:#16212b;font:600 15px/1.3 system-ui,sans-serif';
-    f.innerHTML = `<span>Vendo como ${esc(pessoas.nome(comoQuem))}. Nada é gravado.</span><button type="button" style="min-height:44px;padding:0 14px;border:2px solid #16212b;border-radius:6px;background:none;color:inherit;font:inherit;flex:none">Voltar a ser eu</button>`;
-    f.querySelector('button').onclick = () => pararDeVerComo(); document.body.prepend(f);
-  }
   const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
-    global: comoQuem ? { headers: { 'X-Client-Info': 'obra-ver-como/' + comoQuem }, fetch: soLeitura } : { fetch: rede }
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
   });
   const T = 'registros';
   const BUCKET = C.bucket || 'arquivos';
   const slug = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
   // Cada página de ferramenta define window.NUVEM_FERRAMENTA (ex.: 'risco') antes
-  // de carregar este arquivo; a página inicial não define. Na versão nova: <body data-ferramenta="risco">.
-  const APELIDO = { almoxarifado: 'almox', modificacoes: 'personalizacao', ceramicas: 'ceramica' };
-  const pedida = slug(window.NUVEM_FERRAMENTA || (document.body && document.body.dataset.ferramenta) || ''), ferramenta = APELIDO[pedida] || pedida;
+  // de carregar este arquivo; a página inicial não define.
+  const ferramenta = slug(window.NUVEM_FERRAMENTA || '');
   const qs = new URLSearchParams(location.search);
   const obraId = slug(qs.get('obra') || qs.get('painel') || '');
   if (ferramenta && !obraId) {
@@ -153,7 +83,7 @@
   const pasta = ferramenta ? ferramenta + '/' + obraId : '';
   let usuario = null, papel = null, admin = false, cargo = null, disciplinas = [], offline = false, iniciou = false;
   // perfil: admin | engenharia | seguranca | campo | consulta; obrasLib: null = todas as obras
-  let perfil = null, obrasLib = null, titulo = '';   // titulo: Mestre, Estagiário… só aparece, não muda o que a pessoa pode
+  let perfil = null, obrasLib = null;
 
   /* ---------------- erros no formato que o painel entende ---------------- */
   function erro(e) {
@@ -189,28 +119,10 @@
   }
   const comoSnap = linhas => ({ docs: linhas.map(r => ({ id: r.id, exists: true, data: () => r.dados })) });
 
-  // os três mapas guardam a última leitura no aparelho (junto das cópias de arquivos, que saem ao sair): sem sinal o mapa
-  // abre com ela. Vem marcada com "copia": a página mostra, mas não deixa gravar por cima
-  const temCopia = () => /^(risco|concretagem|fachada):/.test(painel || ''), chaveDados = nome => new Request(location.origin + '/__dados/' + encodeURIComponent(/^obra:/.test(nome) ? nome : painel + '/' + nome));
-  async function comCopia(nome, ler) {
-    if (!temCopia()) return { v: await ler() };
-    try {
-      if (!navigator.onLine) throw new Error('conexão');   // sem esperar as novas tentativas da biblioteca, que somariam meio minuto
-      const v = await ler();
-      if (!comoQuem) copias().then(c => c && c.put(chaveDados(nome), new Response(JSON.stringify({ v, em: new Date().toISOString() })))).catch(() => {});
-      return { v };
-    } catch (e) {
-      const c = semRede(e) && await copias(), r = c && await c.match(chaveDados(nome)).catch(() => null); if (!r) throw e;
-      const g = await r.json(); if (!window.Nuvem.copiaEm || g.em < window.Nuvem.copiaEm) window.Nuvem.copiaEm = g.em;
-      return { v: g.v, copia: true };
-    }
-  }
-
   const ouvintes = [];
   async function atualizar(o) {
     try {
-      const { v: linhas, copia } = await comCopia(o.col, () => lerColecao(o.col));
-      if (copia) { if (o.sig == null && !o.copia) { o.copia = true; o.cb(Object.assign(comoSnap(linhas), { copia })); } return; }
+      const linhas = await lerColecao(o.col);
       const sig = JSON.stringify(linhas);
       if (sig !== o.sig) { o.sig = sig; o.cb(comoSnap(linhas)); }
       o.falhou = false;
@@ -235,11 +147,10 @@
       const painel_ = pn || painel;
       return {
         async get() {
-          const ler = async () => { const { data, error } = await sb.from(T).select('dados,atualizado_por,atualizado_em')
+          const { data, error } = await sb.from(T).select('dados,atualizado_por,atualizado_em')
             .eq('painel', painel_).eq('colecao', col).eq('id', id).maybeSingle();
-            if (error) throw erro(error); return data; };
-          const { v: data, copia } = pn ? { v: await ler() } : await comCopia(path, ler);
-          return { id, copia, exists: !!data, data: () => (data ? data.dados : undefined),
+          if (error) throw erro(error);
+          return { id, exists: !!data, data: () => (data ? data.dados : undefined),
             por: data && data.atualizado_por, em: data && data.atualizado_em };
         },
         // opt.base: o campo "atualizado" da versão que a pessoa abriu.
@@ -266,7 +177,7 @@
             if (!error) return;
             if (String(error.code) !== '23505') throw erro(error);
           }
-          const atual = await this.get(); if (atual.copia) throw new Error('conexão');   // o sinal caiu no meio: a cópia do aparelho não diz se há conflito
+          const atual = await this.get();
           // mesma versão no banco e nada gravado: falta de permissão, não conflito
           if (atual.exists && opt.base && (atual.data() || {}).atualizado === opt.base) {
             const x = new Error('sem permissão'); x.code = 'permission_denied'; throw x;
@@ -282,7 +193,7 @@
     },
     collection(col) {
       return {
-        async get() { const { v, copia } = await comCopia(col, () => lerColecao(col)); return Object.assign(comoSnap(v), { copia }); },
+        async get() { return comoSnap(await lerColecao(col)); },
         onSnapshot(cb, err) {
           const o = { col, cb, err, sig: null };
           ouvintes.push(o); atualizar(o);
@@ -327,11 +238,9 @@
       return data || [];
     },
     async obter(id) {
-      return (await comCopia('obra:' + id, async () => {
-        const { data, error } = await sb.from('obras').select(OBRA_COLS).eq('id', id).maybeSingle();
-        if (error) throw erro(error);
-        return data || null;
-      })).v;
+      const { data, error } = await sb.from('obras').select(OBRA_COLS).eq('id', id).maybeSingle();
+      if (error) throw erro(error);
+      return data || null;
     },
     // cria a obra com um endereço (id) tirado do nome; se já existir, acrescenta -2, -3...
     // extra.id fixa o endereço (se já existir, devolve a obra que está lá);
@@ -460,9 +369,9 @@
     },
     // perfil: 'admin' | 'engenharia' | 'seguranca' | 'campo' | 'consulta' | 'nenhum' (bloqueia);
     // ofícios e obras: null = mantém como está
-    async definirPerfil(email, perfil, oficios, obras, titulo) {
+    async definirPerfil(email, perfil, oficios, obras) {
       const { error } = await sb.rpc('admin_definir_perfil', { alvo: email, novo_perfil: perfil,
-        novos_oficios: oficios == null ? null : oficios, novas_obras: obras == null ? null : obras, ...(titulo === undefined ? {} : { novo_titulo: titulo }) });
+        novos_oficios: oficios == null ? null : oficios, novas_obras: obras == null ? null : obras });
       if (error) throw erro(error);
     },
     // versão do banco (null = banco sem o banco.sql)
@@ -556,15 +465,15 @@
   // título, subtítulo e ícone da tela de login/carregamento, conforme a página aberta
   const MARCAS = {
     risco: { kick: 'Segurança do trabalho · NR-5', titulo: 'Mapa de Risco',
-      icone: `<img src=\"${RAIZ}icones/risco.svg\" alt=\"\">` },
+      icone: '<img src="icones/risco.svg" alt="">' },
     concretagem: { kick: 'Rastreabilidade do concreto', titulo: 'Mapa de Concretagem',
-      icone: `<img src=\"${RAIZ}icones/concretagem.svg\" alt=\"\">` },
+      icone: '<img src="icones/concretagem.svg" alt="">' },
     fachada: { kick: 'Revestimento e pintura', titulo: 'Mapa de Fachadas',
-      icone: `<img src=\"${RAIZ}icones/fachadas.svg\" alt=\"\">` },
+      icone: '<img src="icones/fachadas.svg" alt="">' },
     pendencias: { kick: 'Acabamentos · retrabalhos', titulo: 'Pendências de obra',
-      icone: `<img src=\"${RAIZ}icones/pendencias.svg\" alt=\"\">` },
+      icone: '<img src="icones/pendencias.svg" alt="">' },
     '': { kick: 'Engenharia e segurança', titulo: C.titulo || 'Ferramentas da Obra',
-      icone: `<img src=\"${RAIZ}icones/principal.svg\" alt=\"\">` }
+      icone: '<img src="icones/principal.svg" alt="">' }
   };
   const MARCA = MARCAS[ferramenta] || MARCAS[''];
   const topo = (titulo) => `<div class="ak">${MARCA.icone}<span>${esc(MARCA.kick)}</span></div><h1>${titulo}</h1>`;
@@ -616,7 +525,7 @@
     tela.querySelector('#fEsq').onsubmit = async ev => {
       ev.preventDefault(); const e = tela.querySelector('#rEmail').value.trim(); if (!e) return;
       const b = tela.querySelector('#rOk'); b.disabled = true; b.textContent = 'Enviando…';
-      const { error } = await sb.auth.resetPasswordForEmail(e, { redirectTo: AQUI });
+      const { error } = await sb.auth.resetPasswordForEmail(e, { redirectTo: location.origin + location.pathname + location.search });
       if (error) tEsqueci(e, 'Não foi possível enviar: ' + error.message);
       else tEsqueci(e, 'Se este e-mail estiver cadastrado, o link chega em alguns minutos. Confira também o spam.', true);
     };
@@ -634,7 +543,7 @@
     tela.querySelector('#fCad').onsubmit = async ev => {
       ev.preventDefault(); const e = tela.querySelector('#cEmail').value.trim(), s = tela.querySelector('#cSenha').value;
       if (!e || s.length < 8) { tCadastro(e, 'Informe o e-mail e uma senha com pelo menos 8 caracteres.'); return; }
-      const { data, error } = await sb.auth.signUp({ email: e, password: s, options: { emailRedirectTo: AQUI } });
+      const { data, error } = await sb.auth.signUp({ email: e, password: s, options: { emailRedirectTo: location.origin + location.pathname + location.search } });
       if (error) { tCadastro(e, 'Não foi possível criar a conta: ' + error.message); return; }
       if (data.session) await entrou(data.session);
       else tLogin('Conta criada. Confirme pelo link enviado ao seu e-mail e depois entre aqui.', true);
@@ -695,33 +604,7 @@
     tela.innerHTML = `<div class="ac">${topo(esc(nomeSistema))}<p>${esc(t || 'Verificando acesso…')}</p></div>`;
   }
 
-  const ate = (ms, pr) => Promise.race([pr, new Promise(ok => setTimeout(ok, ms))]).catch(e => { console.warn('sair', e); });
-  // Pendências e serviços do dia marcados por esta pessoa que ainda estão só neste aparelho (as filas ficam no navegador)
-  const marcasNaoEnviadas = () => { try { return Object.values(JSON.parse(localStorage.getItem('plan-fila')) || {}).filter(o => o.por === String((usuario && usuario.email) || '').toLowerCase()).length; } catch (e) { return 0; } };
-  const naoEnviadas = async () => marcasNaoEnviadas() + await pendNaoEnviadas();
-  const pendNaoEnviadas = () => new Promise(ok => {
-    const eu = String((usuario && usuario.email) || '').toLowerCase(), q = indexedDB.open('pendencias_obra');
-    q.onupgradeneeded = () => q.transaction.abort(); q.onerror = () => ok(0);   // nunca usou Pendências aqui
-    q.onsuccess = () => { const d = q.result, t = d.transaction(['fila', 'cache']), g = t.objectStore('fila').getAll(), h = t.objectStore('cache').getAll(IDBKeyRange.bound('ficha:', 'ficha:\uffff')); t.onerror = t.onabort = () => ok(0);
-      t.oncomplete = () => { d.close(); ok(new Set(g.result.filter(o => !o.por || o.por === eu).concat(h.result.filter(f => f.por === eu && !f.enviada)).map(o => o.id)).size); }; }; });
-  // pendências e conferências registradas sem sinal saem de qualquer página, não só de Pendências (que já traz a fila)
-  const enviarPendencias = async () => {
-    if (comoQuem || !await pendNaoEnviadas()) return;
-    const ir = () => { if (window.PendFila) return; const s = document.createElement('script'); s.src = RAIZ + 'pendencias-fila.js'; s.onload = () => window.PendFila.ligar(window.Nuvem, true); document.head.append(s); };
-    if (document.readyState === 'complete') ir(); else addEventListener('load', ir);
-  };
-  // os avisos são do aparelho: sem desligar aqui, quem saiu (ou quem usar depois) continua recebendo os desta pessoa
-  const desligarAvisos = async () => {
-    const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration(), sub = reg && reg.pushManager && await reg.pushManager.getSubscription(); if (!sub) return;
-    await ate(3000, sb.rpc('push_remover', { p_endpoint: sub.endpoint }).then(r => r)); await sub.unsubscribe(); };
-  async function sair() {
-    if (comoQuem) return pararDeVerComo();
-    const n = await ate(2000, naoEnviadas());
-    if (n && !confirm((n === 1 ? 'Um registro seu ainda não foi enviado.' : n + ' registros seus ainda não foram enviados.') + ' Fica guardado neste aparelho e só é enviado quando você entrar aqui de novo.\n\nSair mesmo assim?')) return;
-    await ate(5000, desligarAvisos()); await ate(5000, sb.auth.signOut());
-    try { localStorage.removeItem(sb.auth.storageKey); } catch (e) {}   // sem sinal o signOut não apaga a sessão
-    try { await caches.delete(COPIAS); } catch (e) {} location.reload();
-  }
+  async function sair() { try { await sb.auth.signOut(); } catch (e) {} try { await caches.delete(COPIAS); } catch (e) {} location.reload(); }
 
   // pergunta o nome da pessoa (primeiro acesso ou clique no nome no cabeçalho)
   function tNome(primeira, msg) {
@@ -744,7 +627,7 @@
       catch (e) { tNome(primeira, 'Não foi possível salvar: ' + e.message); }
     };
   }
-  const rotQuem = () => pessoas.nome(usuario.email) + (perfil ? ', ' + (titulo || PERFIS[perfil] || perfil) : '');
+  const rotQuem = () => pessoas.nome(usuario.email) + (perfil ? ', ' + (PERFIS[perfil] || perfil) : '');
   function atualizarQuem() {
     const q = document.getElementById('bQuem'); if (!q) return;
     q.textContent = rotQuem();
@@ -769,16 +652,12 @@
     usuario = sessao.user;
     if (precisaSenha) { tNovaSenha(); return; }
     if (iniciou) { tela.hidden = true; return; }
-    if (comoQuem) {   // só segue se o banco confirmar que está respondendo como a pessoa
-      const { data, error } = await sb.rpc('quem_sou'); if (error || data !== comoQuem) return pararDeVerComo(error && semRede(error) ? 'Sem sinal: não dá para ver como outra pessoa.' : 'Não deu para ver como esta pessoa. ' + ((error && error.message) || 'O banco ainda não tem essa função.'));
-      usuario = { ...usuario, email: comoQuem };
-    }
     const chave = 'mr_acesso_' + String(usuario.email).toLowerCase();
     // já entrou neste aparelho: abre a página direto com o acesso guardado
     // e confere no servidor por trás (se mudou, a página recarrega sozinha)
     let guardado = null; try { guardado = JSON.parse(localStorage.getItem(chave) || 'null'); } catch (e) {}
     if (guardado && guardado.perfil) {
-      aplicarPerfil(guardado.perfil, guardado.oficios, guardado.obras, guardado.titulo);
+      aplicarPerfil(guardado.perfil, guardado.oficios, guardado.obras);
       pessoas.usarGuardados();
       liberar();
       conferirPorTras(chave, guardado);
@@ -796,7 +675,7 @@
       // sem sinal: usa o último acesso confirmado neste aparelho (para registrar pendências na obra)
       let ult = null; try { ult = JSON.parse(localStorage.getItem(chave) || 'null'); } catch (e) {}
       if (semRede(error) && ult && ult.perfil) {
-        aplicarPerfil(ult.perfil, ult.oficios, ult.obras, ult.titulo); offline = true;
+        aplicarPerfil(ult.perfil, ult.oficios, ult.obras); offline = true;
         liberar(); return;
       }
       tLogin('Não foi possível verificar o acesso: ' + error.message); return;
@@ -810,12 +689,12 @@
       aplicarPerfil(adm ? 'admin' : cg === 'encarregado' ? 'campo' : cg || (p === 'editor' ? 'engenharia' : 'consulta'), ds, null);
     } else {
       if (!data || !data.perfil) { try { localStorage.removeItem(chave); } catch (e) {} tSemAcesso(); return; }
-      aplicarPerfil(data.perfil, data.oficios, data.obras, data.titulo);
+      aplicarPerfil(data.perfil, data.oficios, data.obras);
     }
-    try { localStorage.setItem(chave, JSON.stringify({ perfil, titulo, oficios: disciplinas, obras: obrasLib })); } catch (e) {}
+    try { localStorage.setItem(chave, JSON.stringify({ perfil, oficios: disciplinas, obras: obrasLib })); } catch (e) {}
     try { await pessoas.carregar(); } catch (e) {}
     let pulou = false; try { pulou = !!sessionStorage.getItem('mr_pulou_nome'); } catch (e) {}
-    if (pessoas.disponivel() && !pessoas.temNome(usuario.email) && !pulou && !comoQuem) { tNome(true); return; }
+    if (pessoas.disponivel() && !pessoas.temNome(usuario.email) && !pulou) { tNome(true); return; }
     liberar();
   }
   // confere o acesso guardado; se mudou (perfil, ofícios, obras) ou foi tirado, recarrega
@@ -828,9 +707,9 @@
     }
     if (error) { if (semRede(error)) { offline = true; if (window.Nuvem) window.Nuvem.offline = true; } return; }
     if (!data || !data.perfil) { try { localStorage.removeItem(chave); } catch (e) {} location.reload(); return; }
-    const novo = { perfil: data.perfil, titulo: data.titulo || '', oficios: Array.isArray(data.oficios) ? data.oficios : [], obras: data.perfil === 'admin' || !Array.isArray(data.obras) ? null : data.obras };
-    const igual = JSON.stringify([novo.perfil, novo.titulo, [...novo.oficios].sort(), novo.obras && [...novo.obras].sort()])
-      === JSON.stringify([guardado.perfil, guardado.titulo || '', [...(guardado.oficios || [])].sort(), guardado.obras && [...guardado.obras].sort()]);
+    const novo = { perfil: data.perfil, oficios: Array.isArray(data.oficios) ? data.oficios : [], obras: data.perfil === 'admin' || !Array.isArray(data.obras) ? null : data.obras };
+    const igual = JSON.stringify([novo.perfil, [...novo.oficios].sort(), novo.obras && [...novo.obras].sort()])
+      === JSON.stringify([guardado.perfil, [...(guardado.oficios || [])].sort(), guardado.obras && [...guardado.obras].sort()]);
     try { localStorage.setItem(chave, JSON.stringify(novo)); } catch (e) {}
     if (!igual) { location.reload(); return; }
     try { await pessoas.carregar(); atualizarQuem(); } catch (e) {}
@@ -843,14 +722,14 @@
     iniciou = true; tela.hidden = true; tela.innerHTML = '';
     window.Nuvem = { db, assets, obras, pessoas, blobUrl, ferramenta, obraId, painel, offline,
       // perfil e o que ele permite
-      perfil, perfilNome: titulo || PERFIS[perfil] || perfil, titulo, PERFIS, oficios: disciplinas, obrasLiberadas: obrasLib,
+      perfil, perfilNome: PERFIS[perfil] || perfil, PERFIS, oficios: disciplinas, obrasLiberadas: obrasLib,
       podeVer, podeEditar, temObra,
       // nomes antigos (as telas ainda usam): papel = edita a ferramenta desta página
       papel: ferramenta && ferramenta !== 'pendencias' ? (podeEditar(ferramenta) ? 'editor' : 'leitor') : papel,
       admin, cargo, disciplinas,
-      administracao, usuario, sair, todas, naoEnviadas, verComo, vendoComo: comoQuem, mudarNome: () => tNome(false), cliente: sb, modificados, modsAgora, naoSei, horaDe };
-    mostrarQuem(); ligarAoVivo(); if (comoQuem) faixaVerComo();
-    pronto(window.Nuvem); enviarPendencias(); guardarMods();
+      administracao, usuario, sair, cliente: sb };
+    mostrarQuem(); ligarAoVivo();
+    pronto(window.Nuvem);
   }
 
   sb.auth.onAuthStateChange((ev, sessao) => {
@@ -866,43 +745,6 @@
   let abriu = false; const abrir = s => { if (!abriu) { abriu = true; entrou(s); } };
   if (guardada()) setTimeout(() => abrir(guardada()), navigator.onLine ? 3000 : 0);
   sb.auth.getSession().then(({ data }) => abrir(data.session || guardada()), () => abrir(guardada()));
-
-  // leitura em páginas de 1000 (o Supabase corta a resposta aí); q() monta a consulta de novo a cada página, com uma ordem fixa
-  async function todas(q) { const out = []; for (let de = 0; ; de += 1000) { const { data, error } = await q().range(de, de + 999); if (error) return { error }; if (!Array.isArray(data)) return { error: { message: 'Failed to fetch: resposta incompleta' } }; out.push(...data); if (data.length < 1000) return { data: out }; } }
-
-  /* ---------------- apartamentos modificados, nas duas versões ----------------
-     Map apartamento → { situacao, versao, pavimento, placa, servicos }, com certo (o banco respondeu agora) e em (de quando é a
-     cópia deste aparelho; null: não há). Quem mostra NUNCA conclui "projeto original" quando certo é falso: diz que não sabe. */
-  const mods = {}, indo = {}, chaveMods = obra => 'casca_mod_' + obra;
-  const montarMods = (l, em, certo) => Object.assign(new Map((l || []).map(p => [String(p.unidade), { situacao: p.situacao, versao: p.versao, pavimento: p.pavimento, placa: p.placa || null, servicos: p.servicos || [] }])), { em: em || null, certo: !!certo });
-  const copiaMods = obra => { let c = null; try { c = JSON.parse(localStorage.getItem(chaveMods(obra))); } catch (e) {} return Array.isArray(c) ? montarMods(c) : montarMods(c && c.l, c && c.em); };   // a cópia antiga era só a lista, sem a hora
-  // banco ainda sem o passo 41: monta com a tabela, no mesmo formato. Só quem vê todas: para os outros a tabela responde pela metade
-  async function modsAntigo(obra) {
-    if (!['admin', 'engenharia'].includes(perfil)) throw new Error('falta atualizar o banco');
-    const SIT = { solicitada: 'a_aprovar', aprovada: 'valendo', executada: 'pronta', conferida: 'pronta' }, m = new Map();
-    const { data, error } = await todas(() => sb.from('personalizacoes').select('id,numero,pavimento,unidade,titulo,status,itens,versao,pers_ciencias(servico,por)').eq('obra', obra).in('status', Object.keys(SIT)).order('id')); if (error) throw error;
-    for (const p of data) { if (!p.unidade) continue; const s = SIT[p.status], x = m.get(p.unidade) || { unidade: p.unidade, pavimento: p.pavimento, situacao: s, versao: 1, servicos: [] }; m.set(p.unidade, x);
-      if (s === 'valendo' || (s === 'a_aprovar' && x.situacao === 'pronta')) x.situacao = s; x.versao = Math.max(x.versao, p.versao || 1);
-      for (const i of p.itens && p.itens.length ? p.itens : [{}]) x.servicos.push({ id: p.id, numero: p.numero, titulo: p.titulo, servico: i.servico, oficio: i.oficio, texto: i.instrucao || p.titulo, situacao: s, ciente: (p.pers_ciencias || []).some(c => c.servico === i.servico) }); }
-    return [...m.values()];
-  }
-  const modificados = obra => indo[obra] = indo[obra] || (async () => {
-    modsAgora(obra).indo = true;
-    if (navigator.onLine) try {
-      const r = await todas(() => sb.rpc('modificados', { p_obra: obra }).order('unidade')); if (r.error && r.error.code !== 'PGRST202') throw r.error;
-      const l = r.error ? await modsAntigo(obra) : r.data, em = new Date().toISOString(); if (!Array.isArray(l) || l.some(p => !p || p.unidade == null || !p.situacao)) throw new Error('resposta incompleta');
-      try { localStorage.setItem(chaveMods(obra), JSON.stringify({ em, l })); } catch (e) { console.warn('modificados', e); } return mods[obra] = montarMods(l, em, true);
-    } catch (e) { console.warn('modificados', e); }
-    const antes = mods[obra]; return mods[obra] = antes && antes.size ? Object.assign(antes, { certo: false, indo: false }) : copiaMods(obra);
-  })().finally(() => { delete indo[obra]; document.dispatchEvent(new CustomEvent('obra-mods', { detail: obra })); });
-  // o que se sabe agora, sem esperar
-  const modsAgora = obra => mods[obra] || (mods[obra] = copiaMods(obra));
-  const horaDe = em => new Date(em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às');
-  // '' quando o banco confirmou; senão, o que dizer de um apartamento que não aparece na lista
-  const naoSei = m => m.certo ? '' : (m.indo ? 'Conferindo se há modificação. Não comece ainda.' : `Não sei, ${navigator.onLine ? 'o banco não respondeu' : 'sem sinal'}. Não comece: pergunte à Engenharia.`) + (m.em ? ` Na cópia deste aparelho, de ${horaDe(m.em)}, não havia modificação aqui.` : ' Este aparelho ainda não tem a lista dos modificados.');
-  // guarda já ao entrar, em qualquer página: a obra aberta ou, na escolha de obra, todas as da pessoa
-  async function guardarMods() { const l = obraId ? [obraId] : ((await obras.listar().catch(() => [])) || []).map(o => o.id); for (const o of l) await modificados(o);
-    setInterval(() => { if (obraId && navigator.onLine && !document.hidden && !modsAgora(obraId).certo) modificados(obraId); }, 30000); addEventListener('online', () => { if (obraId) modificados(obraId); }); }
 
   function mostrarFalha(t) {
     const d = document.createElement('div');

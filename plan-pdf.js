@@ -13,10 +13,10 @@
   const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
   const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
   const pad = n => String(n).padStart(2, '0');
-  // dd/mm/aaaa ou dd/mm/aa → aaaa-mm-dd (data que não existe → null)
+  // dd/mm/aaaa → aaaa-mm-dd (data que não existe → null)
   function dataBR(t) {
-    const m = String(t || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})$/); if (!m) return null;
-    const d = +m[1], mo = +m[2], y = +m[3] + (m[3].length === 2 ? 2000 : 0); const o = new Date(Date.UTC(y, mo - 1, d));
+    const m = String(t || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (!m) return null;
+    const d = +m[1], mo = +m[2], y = +m[3]; const o = new Date(Date.UTC(y, mo - 1, d));
     if (o.getUTCFullYear() !== y || o.getUTCMonth() !== mo - 1 || o.getUTCDate() !== d) return null;
     return y + '-' + pad(mo) + '-' + pad(d);
   }
@@ -67,7 +67,7 @@
   const COLS_MP = { ATIVIDADE: 'atividade', LOCAL: 'local', INICIO: 'inicio', TERMINO: 'termino', EQUIPE: 'equipe', SITUACAO: 'situacao' };
   function lerMP(pags) {
     const L = todasLinhas(pags, 2.2);
-    const R = { tipo: 'mp', titulo: '', obra: '', reuniao: null, proxima: null, participantes: '', emitido: '', grupos: [], gerais: [], problemas: [], semColuna: [] };
+    const R = { tipo: 'mp', titulo: '', obra: '', reuniao: null, proxima: null, participantes: '', emitido: '', grupos: [], gerais: [], problemas: [] };
     const hs = L.filter(l => l.items.length >= 3).map(l => l.h).sort((a, b) => a - b); const hRow = hs.length ? hs[hs.length >> 1] : 8;
     let g = null, cols = null, ult = null, nota = null, notaY = 0, gerais = false, fonteTit = null;
     const novoGrupo = nome => { g = { nome, linhas: [], notas: [] }; R.grupos.push(g); cols = null; ult = null; nota = null; };
@@ -75,14 +75,13 @@
       const l = L[k], t = norm(l.txt);
       // título e cabeçalho do documento
       if (!R.titulo && /PLANEJAMENTO DE MEDIO PRAZO/.test(t)) { R.titulo = l.txt; const m = l.txt.split(/—|–| - /); R.obra = (m[1] || '').trim(); continue; }
-      if (/^REUNIAO DE /.test(t)) { const d = l.txt.match(/\d{1,2}\/\d{1,2}\/(?:\d{4}|\d{2})\b/g) || []; R.reuniao = dataBR(d[0]); R.proxima = dataBR(d[1]); continue; }
+      if (/^REUNIAO DE /.test(t)) { const d = l.txt.match(/(\d{2}\/\d{2}\/\d{4})/g) || []; R.reuniao = dataBR(d[0]); R.proxima = dataBR(d[1]); continue; }
       if (/^PARTICIPANTES/.test(t)) { R.participantes = l.txt.replace(/^Participantes:\s*/i, ''); continue; }
       if (/^EMITIDO PELO/.test(t)) { R.emitido = l.txt; gerais = false; continue; }
       // cabeçalho de uma tabela: guarda onde começa cada coluna
       const nh = l.items.map(i => norm(i.s));
       if (nh.includes('ATIVIDADE') && nh.includes('SITUACAO')) {
         cols = l.items.map(i => ({ k: COLS_MP[norm(i.s)], x: i.x })).filter(c => c.k).sort((a, b) => a.x - b.x);
-        for (const [n, k] of [['Local', 'local'], ['Início', 'inicio'], ['Término', 'termino']]) if (!cols.some(c => c.k === k) && !R.semColuna.includes(n)) R.semColuna.push(n);
         if (!g) novoGrupo('(sem nome)'); continue;
       }
       // título de seção: uma palavra/frase sozinha, maior que o texto das linhas
@@ -105,9 +104,9 @@
         notaY = l.y; continue;
       }
       nota = null;
-      if (v.situacao || (v.atividade && dataBR(v.inicio) && dataBR(v.termino))) {   // linha nova: tem a situação ou, se ela veio em branco, as duas datas
+      if (v.situacao) {   // linha nova (toda linha da tabela tem a situação)
         ult = { atividade: (v.atividade || '').trim(), local: (v.local || '').trim(), inicioTxt: (v.inicio || '').trim(), terminoTxt: (v.termino || '').trim(),
-          equipe: (v.equipe || '').trim(), situacao: (v.situacao || '').trim(), pag: l.pag };
+          equipe: (v.equipe || '').trim(), situacao: v.situacao.trim(), pag: l.pag };
         g.linhas.push(ult);
       } else if (ult) {   // continuação (texto quebrado em 2 linhas)
         for (const c of ['atividade', 'local', 'equipe', 'inicioTxt', 'terminoTxt']) { const kk = c.replace('Txt', ''); if (v[kk]) ult[c] = (ult[c] + ' ' + v[kk]).trim(); }
@@ -124,14 +123,13 @@
   const DIAS = ['2ª', '3ª', '4ª', '5ª', '6ª', 'SÁB'];
   function lerPCP(pags) {
     const L = todasLinhas(pags, 3);
-    const R = { tipo: 'pcp', titulo: '', semana: null, ppc: '', frentes: [], problemas: [] };
+    const R = { tipo: 'pcp', titulo: '', semana: null, frentes: [], problemas: [] };
     let F = null, cols = null, ult = null;
     for (const l of L) {
       const t = norm(l.txt);
       if (!R.titulo && /PLANO SEMANAL/.test(t)) { R.titulo = l.items.filter(i => /plano semanal/i.test(i.s)).map(i => i.s).join(' ') || l.txt; }
-      if (!R.ppc) { const m = l.txt.match(/PPC da semana:?\s*(\d+\s*%(?:\s*\(\d+\/\d+\))?)/i); if (m) R.ppc = m[1]; }
-      if (!R.semana) { const m = l.txt.match(/Semana\s+(\d{1,2})\/(\d{1,2})\s+a\s+(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})\b/i);
-        if (m) { const y2 = +m[5] + (m[5].length === 2 ? 2000 : 0), y1 = +m[2] > +m[4] ? y2 - 1 : y2; R.semana = { ini: dataBR(m[1] + '/' + m[2] + '/' + y1), fim: dataBR(m[3] + '/' + m[4] + '/' + y2) }; continue; } }
+      if (!R.semana) { const m = l.txt.match(/Semana\s+(\d{1,2})\/(\d{1,2})\s+a\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/i);
+        if (m) { const y2 = +m[5], y1 = +m[2] > +m[4] ? y2 - 1 : y2; R.semana = { ini: dataBR(m[1] + '/' + m[2] + '/' + y1), fim: dataBR(m[3] + '/' + m[4] + '/' + y2) }; continue; } }
       const nh = l.items.map(i => i.s.toUpperCase());
       if (nh[0] === 'ID' && nh.includes('2ª')) {   // cabeçalho de uma frente
         cols = { dias: DIAS.map(d => { const i = l.items.find(x => x.s.toUpperCase() === d); return i ? i.x + i.w / 2 : null; }),
@@ -190,72 +188,17 @@
   }
   // locais que não são pavimento (a atividade fica sem pavimento, sem erro)
   const LOCAL_GERAL = /^(GERAL|FACH|FACHADA|FACHADAS|PISCINA|SACADAS?|VIZINHO|ELEVAD|ELEVADORES?|RESERVAT|RESERVATORIO|CHURRASQUEIRAS?|GARAGEM|EXTERNO|EXTERNA|ANDAIME|CANTEIRO)$/;
-  // pavimentos citados num texto livre (PCP): "5ºPAV", "8º E 9º PAVIMENTOS", "4º AO 6º ANDAR", "DO 5º AO TÉRREO",
-  // "ENTRE O 5º E O TÉRREO", "3º PAVIMENTO AO ROOFTOP", "APTO 412"
+  // pavimentos citados num texto livre (PCP): "5ºPAV", "8º PAVIMENTO", "4º ANDAR", "APTO 412", "TÉRREO", "ROOFTOP"
   function pavimentosNoTexto(txt, pavs) {
-    const T = norm(txt).match(/\d+|[A-Z]+|[^\sA-Z\d]/g) || [], out = new Set();
-    const PAV = /^(PAV|PAVS|PAVTOS?|PAVIMENTOS?|ANDAR|ANDARES)$/, NOME = { TERREO: 'TERREO', ROOF: 'ROOF', ROOFTOP: 'ROOF', COBERTURA: 'ROOF' }, UNID = /^(APTOS?|APARTAMENTOS?|APS?|UNIDADES?|FINAL|FINAIS)$/;
-    // um pavimento a partir da palavra i: { t, ord (tem º), pav (tem a palavra "pavimento"), nome, f (onde acaba) }
-    const ler = i => { if (NOME[T[i]]) return { t: NOME[T[i]], nome: true, f: i + 1 }; if (!/^\d{1,2}$/.test(T[i] || '')) return null;
-      let f = i + 1; const ord = /^[º°]$/.test(T[f] || ''); if (ord || T[f] === 'ª') f++; if (T[f] === '.') f++;
-      const pav = PAV.test(T[f] || ''); if (pav) f++; if (pav && T[f] === '.') f++; return { t: T[i], ord, pav, f }; };
-    // o que liga um pavimento ao seguinte: "e", vírgula ou barra (lista); "ao", "a", "até" (de um ao outro)
-    const elo = i => { const faixa = /^(AO|A|ATE)$/.test(T[i] || ''); if (!faixa && !/^(E|,|\/)$/.test(T[i] || '')) return null; let f = i + 1; while (/^(E|O|DO|NO|AO)$/.test(T[f] || '')) f++; return { faixa, f }; };
-    const um = t => { const p = tokenPav(t, pavs); return p ? p[0] : null; };
-    for (let i = 0; i < T.length;) {
-      if (UNID.test(T[i])) {   // "APTOS 01 A 12", "APTO 412 E 512": números de apartamento, não de pavimento
-        i++; if (T[i] === '.') i++;
-        while (/^\d+$/.test(T[i] || '')) { const p = ler(i); if (p && (p.ord || p.pav)) break; if (/^\d{3,4}$/.test(T[i])) { const n = um(String(Math.floor(+T[i] / 100))); if (n) out.add(n); } i++; const e = elo(i); if (e && /^\d+$/.test(T[e.f] || '')) i = e.f; }
-        continue; }
-      const p0 = ler(i); if (!p0) { i++; continue; }
-      const L = [p0]; let e;
-      while ((e = elo(L[L.length - 1].f))) { const p = ler(e.f); if (!p) break; p.faixa = e.faixa || (L.length === 1 && (T[i - 1] === 'ENTRE' || T[i - 2] === 'ENTRE')); p.virg = !e.faixa && T[L[L.length - 1].f] !== 'E'; L.push(p); }
-      const ult = L.map(p => !!p.pav).lastIndexOf(true), nome = L.some(p => p.nome), fim = L[L.length - 1].f;
-      // sem a palavra "pavimento", o número só vale com º ou numa faixa que tem térreo ou cobertura; depois dela, só com º
-      const vale = L.map((p, k) => { if (p.nome) return true; const faixa = p.faixa || (L[k + 1] && L[k + 1].faixa);
-        if (k <= ult) return p.ord || p.pav || !(L[k + 1] && L[k + 1].virg && L.some(x => x.ord));
-        if (ult >= 0) return p.ord && (faixa || k < L.length - 1 || !/^[A-Z]/.test(T[fim] || '') || /^(E|EM|COM|NO|NA|DE|DO|DA|PARA)$/.test(T[fim]));
-        return nome && (p.ord || faixa); });
-      L.forEach((p, k) => { if (!vale[k]) return; const b = um(p.t); if (!b) return; out.add(b);
-        const a = p.faixa && k && vale[k - 1] && um(L[k - 1].t); if (a) { const x = pavs.indexOf(a), y = pavs.indexOf(b); pavs.slice(Math.min(x, y), Math.max(x, y) + 1).forEach(n => out.add(n)); } });
-      i = fim;
-    }
+    const t = norm(txt); const out = new Set();
+    for (const m of t.matchAll(/(\d{1,2})\s*[º°]?\s*(?:PAV(?:IMENTO)?|ANDAR|ANDARES)\b/g)) { const p = tokenPav(m[1], pavs); if (p) out.add(p[0]); }
+    for (const m of t.matchAll(/(\d{1,2})\s*[º°]?\s*(?:AO|A)\s*(\d{1,2})\s*[º°]?\s*(?:PAV|ANDAR)/g)) { const a = tokenPav(m[1], pavs), b = tokenPav(m[2], pavs); if (a && b) { let i = pavs.indexOf(a[0]), j = pavs.indexOf(b[0]); if (i > j) [i, j] = [j, i]; pavs.slice(i, j + 1).forEach(x => out.add(x)); } }
+    for (const m of t.matchAll(/APTOS?\.?\s*(\d{3,4})/g)) { const n = Math.floor(+m[1] / 100); const p = tokenPav(String(n), pavs); if (p) out.add(p[0]); }
+    if (/\bTERREO\b/.test(t)) { const p = tokenPav('TERREO', pavs); if (p) out.add(p[0]); }
+    if (/\bROOF(TOP)?\b|\bCOBERTURA\b/.test(t)) { const p = tokenPav('ROOF', pavs); if (p) out.add(p[0]); }
     return [...out].sort((a, b) => pavs.indexOf(a) - pavs.indexOf(b));
   }
-  // "(+3 DIAS)" ou "+3 DIAS": o serviço continua mais 3 dias na semana seguinte
-  const diasAMais = txt => { const m = norm(txt).match(/\+\s*(\d{1,2})\s*DIAS?\b/); return m ? +m[1] : 0; };
 
-  /* ---------- motivos do PCP: o sistema da empresa imprime só o código ---------- */
-  const MOTIVOS = { '1.1': 'Falta no trabalho', '1.2': 'Baixa produtividade (mesma equipe)', '1.3': 'Modificação da equipe (decisão gerencial)', '1.4': 'Problema na gerência do serviço (encarregado ou mestre)',
-    '1.5': 'Falta de programação de mão de obra', '1.6': 'Superestimação da produtividade', '1.7': 'Funcionário não fornecido pelo empreiteiro', '2.1': 'Falta de programação de materiais', '2.2': 'Atraso na entrega',
-    '2.3': 'Falta de materiais por perda acima do previsto', '2.4': 'Falta de materiais do empreiteiro', '3.1': 'Falta de programação de equipamentos', '3.2': 'Falta de programação de equipamentos do empreiteiro',
-    '3.3': 'Manutenção', '3.4': 'Mau dimensionamento', '4.3': 'Incompatibilidade entre projetos', '4.4': 'Alteração de projeto', '5.1': 'Modificação dos planos', '5.2': 'Atraso da tarefa antecedente do próprio',
-    '5.3': 'Atraso da tarefa antecedente de terceiros', '5.4': 'Pré-requisito do plano não foi cumprido', '5.5': 'Falha na solicitação do recurso', '5.6': 'Interferência entre equipes de trabalho',
-    '6.1': 'Solicitação de paralisação por falta de proteção coletiva', '6.2': 'Solicitação de paralisação por falta de EPI', '7.1': 'Falha na inspeção dos serviços', '7.2': 'Condições adversas do tempo', '7.3': 'Falta de liberação de órgãos públicos' };
-  const motivoTxt = t => String(t || '').replace(/\b(\d)\.(\d)\b/g, c => MOTIVOS[c] || c);
-
-  /* ---------- o PDF foi bem lido? ----------
-     Devolve { recusa: [não dá para importar], confirma: [só importa se a pessoa marcar que conferiu] }.
-     ant: { n: quantas linhas valem hoje, ref: data da reunião atual } */
-  function conferirMP(R, ant) {
-    const L = R.grupos.flatMap(g => g.linhas), recusa = [], confirma = [];
-    const semData = L.filter(r => !r.inicio && !r.termino && !/^SEM DATA/.test(norm(r.situacao)));
-    if (!L.length) recusa.push('Não achei nenhuma atividade neste PDF.');
-    else if (R.semColuna.length) recusa.push('Não achei a coluna ' + R.semColuna.join(' nem a coluna ') + ' no PDF, então as datas ou os locais ficariam errados.');
-    else if (semData.length > L.length * 0.2) recusa.push('Não consegui ler a data de ' + semData.length + ' das ' + L.length + ' atividades.');
-    if (ant && ant.n && L.length < ant.n * 0.7) confirma.push('Este PDF tem ' + L.length + ' atividades e o planejamento atual tem ' + ant.n + '. O que falta sai do planejamento.');
-    if (ant && ant.ref && R.reuniao && R.reuniao < ant.ref) confirma.push('Este PDF é de uma reunião mais antiga que a atual. As datas voltariam para trás.');
-    if (!R.reuniao) confirma.push('Não achei a data da reunião no PDF.');
-    return { recusa, confirma };
-  }
-  function conferirPCP(R, ant) {
-    const I = R.frentes.flatMap(f => f.itens), recusa = [], confirma = [];
-    if (!I.length) recusa.push('Não achei nenhum serviço neste PCP.');
-    else if (!I.some(i => i.dias.length)) recusa.push('Não consegui ler em que dias os serviços estão marcados.');
-    if (ant && ant.n && I.length < ant.n * 0.5) confirma.push('Este PCP tem ' + I.length + ' serviços e o ' + (ant.mesma ? 'desta semana que já está no site' : 'último importado') + ' tem ' + ant.n + '.');
-    return { recusa, confirma };
-  }
-
-  const API = { paginas, tipo, lerMP, lerPCP, pavimentosDe, pavimentosNoTexto, LOCAL_GERAL, norm, dataBR, linhas, diasAMais, motivoTxt, MOTIVOS, conferirMP, conferirPCP };
+  const API = { paginas, tipo, lerMP, lerPCP, pavimentosDe, pavimentosNoTexto, LOCAL_GERAL, norm, dataBR, linhas };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.PlanoPDF = API;
 })(typeof window !== 'undefined' ? window : globalThis);
