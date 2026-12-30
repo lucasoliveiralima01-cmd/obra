@@ -49,8 +49,8 @@ function topo() {
     ...(r ? [{ id: 'pdf', texto: 'Exportar o mapa', icone: 'exportar', onclick: clicar('bPdf') }, { id: 'imagem', texto: 'Baixar o mapa em imagem', icone: 'imagem', onclick: clicar('bImg') }] : []),
     { id: 'excel', texto: 'Planilha de rastreio (Excel)', icone: 'exportar', onclick: clicar('bExp') },
     ...(ed ? [{ id: 'ifc', texto: 'Modelo da estrutura (IFC)', icone: 'projeto', onclick: clicar('bIfc') }] : []),
-    { id: 'cheia', texto: 'Tela cheia', icone: 'telacheia', onclick: Mapas.cheia },
-    ...(ed ? [{ id: 'desfazer', texto: 'Desfazer a última mudança', icone: 'desfazer', onclick: Mapas.desfazer }] : []),
+    { id: 'cheia', soCel: true, texto: 'Tela cheia', icone: 'telacheia', onclick: Mapas.cheia },
+    ...(ed ? [{ id: 'desfazer', soCel: true, texto: 'Desfazer a última mudança', icone: 'desfazer', onclick: Mapas.desfazer }] : []),
     ...(ed && C.nv.admin ? [{ id: 'reset', texto: 'Apagar todo o mapa', icone: 'excluir', perigo: true, onclick: clicar('bReset') }] : [])] });
 }
 

@@ -66,17 +66,23 @@ window.PEND_NOVA = function (M) {
     if (p.status === 'corrigida') return ['Diz que corrigiu', ''];
     const b = (p.bloqueios || [])[0]; if (b) return ['Trava ' + b.servico.toLowerCase() + (p.bloqueios.length > 1 ? ' e mais ' + (p.bloqueios.length - 1) : ''), 'pare'];
     const u = M.ultReinsp(p); if (u && u.para === 'continua') return ['Continua, vista em ' + dm(M.diaLocal(u.em)), 'pare'];
-    return M.vencida(p) ? ['Não corrigida', 'pare'] : [p.status === 'em_correcao' ? 'Em correção' : 'Aberta', ''];
+    return [p.status === 'em_correcao' ? 'Em correção' : 'Aberta', ''];
   }
   const prazoHtml = p => p.status === 'fechada' ? '' : M.vencida(p) ? `<b class="pare">Venceu ${dm(p.prazo)}</b>` : p.prazo ? dm(p.prazo) : '<span class="fraco">Sem prazo</span>';
-  const capa = p => { const f = (p.fotos || []).find(x => x.tipo === 'antes') || (p.fotos || [])[0], n = (p.fotos || []).length; return `<span class="cap"><span class="foto semfoto ph">${n ? '' : IC('imagem')}</span>${f ? `<img class="foto" alt="" hidden data-foto='${esc(JSON.stringify(f))}'>` : ''}${n > 1 ? `<em aria-label="${n} fotos">${n}</em>` : ''}</span>`; };
+  const capa = p => { const f = (p.fotos || []).find(x => x.tipo === 'antes') || (p.fotos || [])[0], n = (p.fotos || []).length; return `<span class="cap"><span class="foto semfoto ph">${IC('imagem')}</span>${f ? `<img class="foto" alt="" hidden data-foto='${esc(JSON.stringify(f))}'>` : ''}${n > 1 ? `<em aria-label="${n} fotos">${n}</em>` : ''}</span>`; };
   function linha(p, comPav) {
     const [s, k] = situacao(p), lo = [comPav ? p.pavimento : '', p.comodo, p.numero ? 'nº ' + p.numero : 'sem número ainda', M.incompleta(p) && p.status !== 'fechada' ? 'sem descrição' : ''].filter(Boolean).join(', ');
-    const pri = p.prioridade === 'critica' ? '<b class="pare">Crítica.</b> ' : p.prioridade === 'alta' ? '<b class="atencao">Alta.</b> ' : '';
-    return `<li>${capa(p)}<span class="num">${aptoHtml(p)}</span><div class="corpo"><b class="t"><button type="button" class="abre" data-p="${esc(p.id)}">${esc(tituloDe(p))}</button></b><span class="lo">${pri}${esc(lo)}<span class="so-med" style="display:none">, ${esc(quemDe(p))}</span></span><span class="so-cel">${pri}${esc(lo)}. ${esc(quemDe(p))}${p.prazo && p.status !== 'fechada' ? ', ' + prazoHtml(p).replace('Venceu', 'venceu') : ''}</span></div><span class="q">${esc(quemDe(p))}</span><span class="z">${prazoHtml(p)}</span><span class="s">${k ? `<b class="${k}">${esc(s)}</b>` : esc(s)}</span></li>`;
+    const pri = p.prioridade === 'critica' ? '<b class="sit pare mini">Crítica</b> ' : p.prioridade === 'alta' ? '<b class="sit atencao mini">Alta</b> ' : '';
+    return `<li>${capa(p)}<span class="num">${aptoHtml(p)}</span><div class="corpo"><b class="t"><button type="button" class="abre" data-p="${esc(p.id)}">${esc(tituloDe(p))}</button></b><span class="lo">${pri}${esc(lo)}<span class="so-med" style="display:none">, ${esc(quemDe(p))}</span></span><span class="so-cel">${pri}${esc(lo)}. ${esc(quemDe(p))}${p.prazo && p.status !== 'fechada' ? ', ' + prazoHtml(p).replace('Venceu', 'venceu') : ''}</span></div><span class="q"><span class="et">${esc(quemDe(p))}</span></span><span class="z">${prazoHtml(p)}</span><span class="s"><b class="sit ${k}">${esc(s)}</b></span></li>`;
   }
   const ligarLinhas = r => { r.querySelectorAll('[data-p]').forEach(b => b.onclick = () => M.detalhe(b.dataset.p)); M.pintarFotos(r); };
-  const avisos = () => `${faixaReinsp()}
+  // registro começado e não terminado: a tela abre normal e avisa; nada se perde
+  function faixaRasc() {
+    const r = M.rascVer(); if (!r) return ''; const x = r.x, f = x.f || {}, p = x.id && M.itens().find(q => q.id === x.id), n = (x.fotos || []).length;
+    const nome = x.cor ? 'uma correção não enviada' : x.id ? 'uma edição não salva' : 'um registro não terminado', onde = p ? M.rotLocal(p) : [f.unidade || f.local_tipo, f.comodo].filter(Boolean).join(', ');
+    return `<div class="aviso faixa" id="rasc">${IC('editar')}<span class="corpo"><b>Você tem ${nome}.</b> ${esc([onde, String(f.descricao || x.com || '').slice(0, 80), n ? pl(n, 'foto', 'fotos') : ''].filter(Boolean).join('. '))}</span><button type="button" class="bt" id="rasCont">Continuar</button><button type="button" class="bt perigo" id="rasDesc">Descartar</button></div>`;
+  }
+  const avisos = () => `${faixaRasc()}${faixaReinsp()}
     ${M.DUVIDA.length ? `<div class="aviso">Este aparelho guarda ${new Set(M.DUVIDA.map(o => o.id)).size} registro(s) não enviado(s), sem dizer de quem é ou de qual obra. <button type="button" class="lnk" data-duv>Conferir</button></div>` : ''}
     ${M.DE_OUTROS.length ? `<p class="aviso info">Há registros de ${esc([...new Set(M.DE_OUTROS.map(o => M.nomeDe(o.por)))].join(', '))} neste aparelho. Eles são enviados quando essa pessoa entrar aqui.</p>` : ''}`;
   // só o que é dela: a Segurança vê as de segurança; diga isso onde o número é só dela
@@ -85,10 +91,12 @@ window.PEND_NOVA = function (M) {
   function faixaReinsp() {
     const s = M.riLer(); if (!s) return ''; const n = Object.keys(s.feitos || {}).length, r = Object.values(s.rascs || {}).concat(s.rasc || []).some(x => x && (x.res || (x.fotos || []).length));
     if (s.pav ? n >= s.ids.length : !r) return '';
-    return `<div class="aviso" id="riFica" style="margin-bottom:16px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap"><span class="corpo"><b>Reinspeção${s.pav ? ' do ' + esc(s.pav) : ''} não terminada.</b>${s.pav ? ` ${n} de ${s.ids.length} feitas.` : ''}</span><button type="button" class="bt" id="bCont">Continuar</button></div>`;
+    return `<div class="aviso faixa" id="riFica">${IC('mapa')}<span class="corpo"><b>Reinspeção${s.pav ? ' do ' + esc(s.pav) : ''} não terminada.</b>${s.pav ? ` ${n} de ${s.ids.length} feitas.` : ''}</span><button type="button" class="bt" id="bCont">Continuar</button></div>`;
   }
   const ABAS = () => `<nav class="abas" aria-label="Vistas">${[['#', 'Lista', 'lista'], ['#pavimentos', 'Por pavimento', 'pavs'], [Casca.link('painel.html' + obraQ), 'Painel da obra', ''], ['#fechadas', 'Fechadas', 'fechadas']].map(([h, r, v]) => `<a href="${h}" ${v && v === VISTA ? 'aria-current="true"' : ''}>${r}</a>`).join('')}</nav>`;
-  const ligarTopo = () => { const m = $('main'); m.querySelectorAll('[data-duv]').forEach(b => b.onclick = M.formDuvida); if ($('bCont')) $('bCont').onclick = () => { const s = M.riLer(); if (s) reinspecionar(s.pav, s.pav ? undefined : s.ids[0]); }; };
+  const ligarTopo = () => { const m = $('main'); m.querySelectorAll('[data-duv]').forEach(b => b.onclick = M.formDuvida); if ($('rasCont')) $('rasCont').onclick = () => M.voltarRasc().then(ok => { if (!ok) render(); });
+    if ($('rasDesc')) $('rasDesc').onclick = async () => { if (!await Casca.pergunta({ titulo: 'Descartar o que não foi terminado?', texto: 'O texto e as fotos guardados neste aparelho serão apagados.', sim: 'Descartar', nao: 'Voltar', perigo: true })) return; const r = M.rascVer(); if (r) { M.rascLargar(r.k, []); (r.x.fotos || []).forEach(x => M.idbDel('blobs', x.fid).catch(() => {})); if (r.k === 'nova') R = null; } render(); };
+    if ($('bCont')) $('bCont').onclick = () => { const s = M.riLer(); if (s) reinspecionar(s.pav, s.pav ? undefined : s.ids[0]); }; };
   function topoLista() {
     topo('Pendências', M.OBRA_NOME, null, [
       M.podeCriar() && { id: 'rap', texto: M.sugere() ? 'Sugerir pendência' : 'Registro rápido', icone: 'camera', principal: true, onclick: () => ir('#rapido') },
@@ -98,7 +106,8 @@ window.PEND_NOVA = function (M) {
   }
 
   /* ---------------- lista ---------------- */
-  const pavsCom = its => { const tem = new Set(its.map(p => p.pavimento)), cfg = M.CFG.pavimentos.map(x => x.nome); return cfg.filter(n => tem.has(n)).concat([...tem].filter(n => !cfg.includes(n))); };
+  const deCima = () => M.CFG.pavimentos.slice().reverse();   // andar em lista: sempre de cima para baixo, em todas as telas
+  const pavsCom = its => { const tem = new Set(its.map(p => p.pavimento)), cfg = deCima().map(x => x.nome); return cfg.filter(n => tem.has(n)).concat([...tem].filter(n => !cfg.includes(n))); };
   const ultInsp = ps => ps.reduce((m, p) => (p.eventos || []).reduce((n, e) => e.acao === 'reinspecao' && String(e.em) > n ? String(e.em) : n, m), '');
   function render() {
     if (EU) Casca.sinal(); if (!EU || VISTA === 'registro' || VISTA === 'reinsp') { if (VISTA === 'registro') depoisDaJanela(); if (FIM) FIM(); return; }
@@ -127,7 +136,7 @@ window.PEND_NOVA = function (M) {
       ${pediuFech ? M.avisoFech() : ''}
       ${grupos.map(([n, ps]) => { const todas = n ? its.filter(p => p.pavimento === n && aberta(p)) : [], cor = todas.filter(p => p.status === 'corrigida').length, u = n ? ultInsp(its.filter(p => p.pavimento === n)) : '', tudo = ABERTOS.has(n), mostra = ps.slice(0, tudo ? Math.max(N, porVez) : porVez), rei = todas.some(M.podeReinsp);
         if (!ps.length) return '';
-        return `<section class="secao" data-pav="${esc(n)}"><header><h2>${n ? esc(n) : pl(vis.length, 'pendência', 'pendências')}</h2>${n ? `<span class="fraco">${u ? 'Reinspecionado em ' + dm(M.diaLocal(u)) + '. ' : ''}${cor ? 'Os responsáveis dizem que corrigiram ' + cor + ' de ' + todas.length + '.' : pl(ps.length, 'pendência', 'pendências') + '.'}</span>` : ''}
+        return `<section class="secao" data-pav="${esc(n)}"><header><h2>${n ? esc(n) : pl(vis.length, 'pendência', 'pendências')}</h2>${n ? `<span class="fraco">${u ? 'Reinspecionado em ' + dm(M.diaLocal(u)) + '. ' : ''}${cor ? todas.length + ' abertas, ' + cor + ' corrigidas segundo os responsáveis.' : pl(ps.length, 'pendência', 'pendências') + '.'}</span>` : ''}
           ${n && todas.length ? `<div class="bts"><button type="button" class="bt so-pc" data-cada="${esc(n)}">PDF de cada responsável</button>${rei ? `<button type="button" class="bt" data-ri="${esc(n)}">${IC('mapa')}Reinspecionar o andar</button>` : ''}</div>` : ''}</header>
           <ul class="lista pd">${mostra.map(p => linha(p, !n)).join('')}</ul>${ps.length > mostra.length ? `<button type="button" class="bt limpo" data-mais="${esc(n)}">Mostrar ${porVez === 5 && !tudo ? 'as outras ' + (ps.length - mostra.length) + ' do andar' : 'mais (' + mostra.length + ' de ' + ps.length + ')'}</button>` : ''}</section>`; }).join('')}
       ${vis.length || (pediuFech && !M.FECH_OK) ? '' : `<div class="vazio"><h3>${its.length || M.nFechadas(its) ? 'Nada com estes filtros' : 'Nenhuma pendência registrada'}</h3><p class="fraco">${its.length || M.nFechadas(its) ? 'Mude ou limpe os filtros.' : M.podeCriar() ? 'Toque em Registro rápido para registrar a primeira.' : 'Quando houver pendências para você, elas aparecem aqui.'}</p>${F.q.trim() && !fech ? '<button type="button" class="bt" id="bNasFech">Procurar também nas fechadas</button>' : ''}</div>`}`;
@@ -150,6 +159,7 @@ window.PEND_NOVA = function (M) {
   const aptosDe = pav => ((M.CFG.pavimentos.find(x => x.nome === pav) || {}).unidades || []).map(String);
   // quadradinhos do andar: apartamentos e, com pendência, os outros lugares
   function lugaresDe(pav, ps) { const aps = aptosDe(pav), m = new Map(aps.map(a => ['Apto ' + a, { rot: a, apto: a, ps: [] }])); for (const p of ps) { const k = M.lugarDe(p); if (!m.has(k)) m.set(k, { rot: p.local_tipo === 'Apartamento' && p.unidade ? p.unidade : k, apto: p.local_tipo === 'Apartamento' ? p.unidade : '', ps: [] }); m.get(k).ps.push(p); } return [...m]; }
+  const curtoPav = n => { const d = /\d+/.exec(n); return d ? +d[0] + 'º' : n; };
   function telaPavs() {
     const its = M.itens(), ab = its.filter(p => aberta(p) && (!F.meu || M.doMeu(p))), cfg = M.CFG.pavimentos.map(x => x.nome), pavs = cfg.concat([...new Set(ab.map(p => p.pavimento))].filter(n => !cfg.includes(n)));
     if (!pavs.includes(PAV)) PAV = pavs.find(n => ab.some(p => p.pavimento === n)) || pavs[0];
@@ -162,14 +172,13 @@ window.PEND_NOVA = function (M) {
     const tab = (m, ord, t) => `<div class="rolar"><table class="tab"><thead><tr><th>${t}</th>${cab.map(c => `<th class="n">${c}</th>`).join('')}</tr></thead><tbody>${ord.filter(k => m.has(k)).map(k => { const a = m.get(k), v = n(a, M.vencida); return `<tr><td>${esc(k)}</td><td class="n"><b>${n(a, aberta)}</b></td><td class="n">${v ? `<b class="pare">${v}</b>` : ''}</td>${['em_correcao', 'corrigida', 'avaliacao', 'fechada'].map(s => `<td class="n">${n(a, p => p.status === s)}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>`;
     const NUM = [['', ab.length, DELA() ? DELA().trim() + ' abertas' : 'abertas'], ['venc', ab.filter(M.vencida).length, 'vencidas', 'pare'], ...[['em_correcao', 'em correção'], ['corrigida', 'dizem que corrigiram']].map(([s, t]) => ['st:' + s, ab.filter(p => p.status === s).length, t]), ['st:avaliacao', aval.length, 'para avaliar'], ['st:fechada', M.nFechadas(its), 'fechadas'], ['inc', ab.filter(M.incompleta).length, 'sem descrição'], ['blq', blq.length, 'frentes travadas', 'pare']];
     $('main').innerHTML = `${avisos()}${ABAS()}${M.FECH_OK ? '' : M.avisoFech()}
-      <div class="nums" style="margin-top:18px">${NUM.map(([k, v, t, c]) => `<button type="button" data-num="${k}"><b class="${v && c || ''}">${v}</b><span>${t}</span></button>`).join('')}</div>
-      <div class="pav2"><section><header style="margin-bottom:10px"><h2>O prédio</h2><p class="fraco">Quantas pendências abertas em cada apartamento. Em vermelho, alguma venceu.</p></header>
-        <div class="predio p12" style="--n:${nMax}">${pavs.slice().reverse().map(nm => { const aps = aptosDe(nm), do_ = ab.filter(p => p.pavimento === nm); return `<button type="button" data-pav="${esc(nm)}" aria-pressed="${nm === PAV}" aria-label="${esc(nm)}: ${pl(do_.length, 'aberta', 'abertas')}, ${pl(do_.filter(M.vencida).length, 'vencida', 'vencidas')}"><b>${esc((/\d+/.exec(nm) || [])[0] ? (/\d+/.exec(nm))[0].replace(/^0+/, '') + (/º/.test(nm) ? 'º' : '') : nm.slice(0, 4))}</b>${aps.map(a => { const q = do_.filter(p => p.local_tipo === 'Apartamento' && String(p.unidade).trim() === a); return `<i class="${!q.length ? 'zero' : q.some(M.vencida) ? 'venc' : ''}" title="${esc(a)}">${q.length || '0'}</i>`; }).join('')}${aps.length ? '' : `<span style="grid-column:2/-1;text-align:left" class="fraco">${do_.length ? pl(do_.length, 'aberta', 'abertas') : 'sem pendência'}</span>`}</button>`; }).join('')}
-        <div class="fin" aria-hidden="true"><span></span>${Array.from({ length: nMax }, (_, i) => `<span>${String(i + 1).padStart(2, '0')}</span>`).join('')}</div></div></section>
-        <section data-pav="${esc(PAV)}"><header><h2>${esc(PAV)}</h2><p class="fraco">${ps.length ? pl(ps.length, 'aberta', 'abertas') + ', ' + pl(ps.filter(M.vencida).length, 'vencida', 'vencidas') + '. ' : 'Nenhuma pendência' + DELA() + ' aberta. '}${avA ? 'Mais ' + pl(avA, 'sugestão', 'sugestões') + ' para avaliar. ' : ''}${(u => u ? 'Reinspecionado em ' + dm(M.diaLocal(u)) + '.' : 'Ainda não foi reinspecionado.')(ultInsp(its.filter(p => p.pavimento === PAV)))}</p></header>
-          <div class="acts" style="margin:12px 0">${ps.some(M.podeReinsp) ? `<button type="button" class="bt principal" id="pRi">${IC('mapa')}Reinspecionar o andar</button>` : ''}${ps.length ? '<button type="button" class="bt" id="pCada">PDF de cada responsável</button>' : ''}${M.podeCriar() ? `<button type="button" class="bt" id="pConf">Conferir este andar</button>` : ''}</div>
+      <div class="nums caixa">${NUM.filter(([k, v]) => v || !k || k === 'venc').map(([k, v, t, c]) => `<button type="button" data-num="${k}"><b class="${v && c || ''}">${v}</b><span>${t}</span></button>`).join('')}</div>
+      <div class="pav2"><section class="secao"><header><h2>O prédio</h2><span class="leg2"><span><i></i>com pendência</span><span><i class="venc"></i>alguma vencida</span></span></header>
+        <div class="predio p12" style="--n:${nMax};--rot:${pavs.some(n => curtoPav(n).length > 3) ? 108 : 44}px">${pavs.slice().reverse().map(nm => { const aps = aptosDe(nm), do_ = ab.filter(p => p.pavimento === nm); return `<button type="button" data-pav="${esc(nm)}" aria-pressed="${nm === PAV}" aria-label="${esc(nm)}: ${pl(do_.length, 'aberta', 'abertas')}, ${pl(do_.filter(M.vencida).length, 'vencida', 'vencidas')}"><b>${esc(curtoPav(nm))}</b>${aps.map(a => { const q = do_.filter(p => p.local_tipo === 'Apartamento' && String(p.unidade).trim() === a); return `<i class="${!q.length ? 'zero' : q.some(M.vencida) ? 'venc' : ''}" title="${esc(a)}"><small>${esc(a.length > 2 ? a.slice(-2) : a)}</small>${q.length || ''}</i>`; }).join('')}${aps.length ? '' : `<span style="grid-column:2/-1;text-align:left" class="fraco">${do_.length ? pl(do_.length, 'aberta', 'abertas') : 'sem pendência'}</span>`}</button>`; }).join('')}</div></section>
+        <section class="secao" data-pav="${esc(PAV)}"><header><h2>${esc(PAV)}</h2><p class="fraco" style="margin:0">${ps.length ? pl(ps.length, 'aberta', 'abertas') + ', ' + pl(ps.filter(M.vencida).length, 'vencida', 'vencidas') + '. ' : 'Nenhuma pendência' + DELA() + ' aberta. '}${avA ? 'Mais ' + pl(avA, 'sugestão', 'sugestões') + ' para avaliar. ' : ''}${(u => u ? 'Reinspecionado em ' + dm(M.diaLocal(u)) + '.' : 'Ainda não foi reinspecionado.')(ultInsp(its.filter(p => p.pavimento === PAV)))}</p></header>
+          <div class="acts" style="margin-block:12px">${ps.some(M.podeReinsp) ? `<button type="button" class="bt principal" id="pRi">${IC('mapa')}Reinspecionar o andar</button>` : ''}${ps.length ? '<button type="button" class="bt" id="pCada">PDF de cada responsável</button>' : ''}${M.podeCriar() ? `<button type="button" class="bt" id="pConf">Conferir este andar</button>` : ''}</div>
           ${KEY ? `<div style="margin-bottom:14px">${M.plantaBox(KEY, noPl.map(p => ({ u: p.ponto.u, v: p.ponto.v, cor: M.COR_ST[M.stK(p)], id: p.id, rot: p.numero ? String(p.numero) : '?', tit: tituloDe(p) + ', ' + M.rotLocal(p) })), false)}<p class="legenda">${M.ANDAMENTO.map(s => `<span><i style="background:${M.COR_ST[s]}"></i>${M.ST[s]}</span>`).join('')}</p>${semPl.length ? `<p class="fraco">${pl(semPl.length, 'pendência sem', 'pendências sem')} lugar marcado na planta: veja na lista abaixo.</p>` : ''}</div>` : ''}
-          <ul class="lista">${lug.filter(([, l]) => l.ps.length).map(([, l]) => `<li style="align-items:start"><span style="min-width:74px">${aptoHtml(l.ps[0])}</span><div class="corpo">${l.ps.map(p => `<button type="button" class="lnk" style="display:block;text-align:left;padding:4px 0" data-p="${esc(p.id)}">${esc(tituloDe(p))}<span class="fraco" style="font-weight:400">, ${esc(quemDe(p))}${M.vencida(p) ? ', <b class="pare">venceu ' + dm(p.prazo) + '</b>' : ''}</span></button>`).join('')}</div></li>`).join('')}</ul></section></div>
+          <ul class="lista">${lug.filter(([, l]) => l.ps.length).map(([, l]) => `<li style="align-items:start"><span style="min-width:74px">${aptoHtml(l.ps[0])}</span><div class="corpo">${l.ps.map(p => `<button type="button" class="pdl" data-p="${esc(p.id)}"><b>${esc(tituloDe(p))}</b><span class="et">${esc(quemDe(p))}</span>${prazoHtml(p)}</button>`).join('')}</div></li>`).join('')}</ul></section></div>
       ${blq.length ? `<section class="secao"><header><h2>Travam serviço</h2><span class="fraco">${pl(blq.length, 'frente parada', 'frentes paradas')} por pendência aberta</span></header><ul class="lista">${(ABERTOS.has('blq') ? blq : blq.slice(0, 10)).map(({ p, b }) => `<li><div class="corpo"><b class="t">${esc(b.servico)}</b><span>${esc(b.local || M.rotLocal(p))}. </span><button type="button" class="lnk" data-p="${esc(p.id)}">${esc(tituloDe(p))}</button></div><span>${esc(quemDe(p))}</span><span>${prazoHtml(p)}</span></li>`).join('')}</ul>${blq.length > 10 && !ABERTOS.has('blq') ? `<button type="button" class="bt limpo" id="bBlq">Mostrar as outras ${blq.length - 10}</button>` : ''}</section>` : ''}
       ${volt.length ? `<section class="secao"><header><h2>Voltaram mais de uma vez</h2></header><ul class="lista">${volt.slice(0, 20).map(([p, k]) => `<li><span style="min-width:74px">${aptoHtml(p)}</span><div class="corpo"><button type="button" class="lnk" data-p="${esc(p.id)}">${esc(tituloDe(p))}</button></div><span>${esc(quemDe(p))}</span><b class="pare">${k} vezes</b></li>`).join('')}</ul></section>` : ''}
       <section class="secao"><header><h2>Por pavimento</h2></header>${tab(porP, pavsCom(its), 'Pavimento')}</section>
@@ -204,7 +213,7 @@ window.PEND_NOVA = function (M) {
     if (rasc && rasc.rap) { const c = rasc.rap.conf ? lerConf() || { pav: rasc.f.pavimento, feitas: [] } : null; R = { conf: c, f: Object.assign(vazia(), rasc.f), novas: rasc.novas, novoId: rasc.novoId, manual: rasc.prazoManual, fixo: rasc.rap.fixo || {}, muda: !!rasc.rap.muda, foto: 0 }; ir(c ? '#pavimento' : '#rapido'); return; }
     R = null; ir('#rapido');
   }
-  const guardarR = () => M.rascGravar('nova', R.novas.length || R.f.descricao || R.f.comodo ? { id: null, enc: false, novoId: R.novoId, orig: null, f: R.f, prazoManual: R.manual, fotos: M.rascFotos(R.novas), rap: { conf: !!R.conf, fixo: R.fixo, muda: R.muda } } : null);
+  const guardarR = () => M.rascGravar('nova', R.novas.length || R.f.descricao ? { id: null, enc: false, novoId: R.novoId, orig: null, f: R.f, prazoManual: R.manual, fotos: M.rascFotos(R.novas), rap: { conf: !!R.conf, fixo: R.fixo, muda: R.muda } } : null);
   function adivinhar() {
     const f = R.f, g = palpite(f.descricao, tiposOk(), M.itens(), funcAt(), Object.assign({}, R.fixo)); Object.assign(f, g);
     if (f.disciplina === M.A_DEFINIR) f.disciplina = '';
@@ -214,13 +223,13 @@ window.PEND_NOVA = function (M) {
   }
   const seg = (nome, vals, at, k, rot) => `<div class="esc" role="group" aria-label="${esc(nome)}">${vals.map(v => `<button type="button" data-k="${k}" data-v="${esc(v)}" aria-pressed="${String(at) === String(v)}">${esc(rot ? rot(v) : v)}</button>`).join('')}</div>`;
   function escolherAndar(titulo, aoEscolher) {
-    const ab = M.itens().filter(aberta), j = Casca.folha({ titulo, html: `<div class="aps">${M.CFG.pavimentos.map(x => `<button type="button" class="larga" data-a="${esc(x.nome)}"><b>${esc(x.nome)}</b><span>${(n => n ? pl(n, 'aberta', 'abertas') : 'sem pendência')(ab.filter(p => p.pavimento === x.nome).length)}</span></button>`).join('')}</div>` });
+    const ab = M.itens().filter(aberta), j = Casca.folha({ titulo, html: `<div class="aps">${deCima().map(x => `<button type="button" class="larga" data-a="${esc(x.nome)}"><b>${esc(x.nome)}</b><span>${(n => n ? pl(n, 'aberta', 'abertas') : 'sem pendência')(ab.filter(p => p.pavimento === x.nome).length)}</span></button>`).join('')}</div>` });
     j.el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { j.fechar(true); aoEscolher(b.dataset.a); });
   }
   function telaRegistro() { FIM = null;
     const conf = location.hash === '#pavimento';
     if (conf && !lerConf()) { topo('Conferir pavimento', 'Escolha o andar', paraLista); const ab = M.itens();
-      $('main').innerHTML = `<p style="max-width:62ch;margin-bottom:16px">Escolha o andar que você vai conferir. O andar e o apartamento ficam marcados, e você registra uma pendência depois da outra.</p><div class="aps" style="max-width:900px">${M.CFG.pavimentos.map(x => { const ps = ab.filter(p => p.pavimento === x.nome), u = ps.reduce((m, p) => String(p.criado_em) > m ? String(p.criado_em) : m, ''); return `<button type="button" class="larga" data-a="${esc(x.nome)}"><b>${esc(x.nome)}</b><span>${u ? 'último registro ' + dm(M.diaLocal(u)) : 'nada registrado'}</span></button>`; }).join('')}</div>`;
+      $('main').innerHTML = `<p style="max-width:62ch;margin-bottom:16px">Escolha o andar que você vai conferir. O andar e o apartamento ficam marcados, e você registra uma pendência depois da outra.</p><div class="aps" style="max-width:900px">${deCima().map(x => { const ps = ab.filter(p => p.pavimento === x.nome), u = ps.reduce((m, p) => String(p.criado_em) > m ? String(p.criado_em) : m, ''); return `<button type="button" class="larga" data-a="${esc(x.nome)}"><b>${esc(x.nome)}</b><span>${u ? 'último registro ' + dm(M.diaLocal(u)) : 'nada registrado'}</span></button>`; }).join('')}</div>`;
       $('main').querySelectorAll('[data-a]').forEach(b => b.onclick = () => { gravaConf({ pav: b.dataset.a, feitas: [] }); R = null; telaRegistro(); }); return; }
     if (!R || !!R.conf !== conf) novoReg(conf ? lerConf() : null);
     if (window.FotoGeo) FotoGeo.preparar();
@@ -246,7 +255,7 @@ window.PEND_NOVA = function (M) {
         ${ehAp && f.unidade && !md && !ps.length && Casca.naoSei() ? `<p class="pare" style="margin-bottom:12px"><b>${esc(Casca.naoSei())}</b></p>` : ''}
         <div class="vai2"><div id="rVai">${vai}</div><button type="button" class="bt limpo" id="rMuda" aria-expanded="${R.muda}">${R.muda ? 'Recolher' : 'Mudar'}</button></div>
         ${R.muda ? mudarHtml(m) : ''}
-        <div class="rod fixo"><span class="msg" id="rMsg" role="alert"></span>${conf ? '<button type="button" class="bt" id="rFim">Terminar</button>' : ''}<button type="button" class="bt principal" id="rOk">${m === 'sugestao' ? 'Enviar sugestão' : m === 'seg' ? 'Mandar para a Segurança' : 'Registrar'}</button></div>
+        <div class="rod fixo"><span class="msg" id="rMsg" role="alert"></span><button type="button" class="bt perigo" id="rDesc">Descartar</button>${conf ? '<button type="button" class="bt" id="rFim">Terminar</button>' : ''}<button type="button" class="bt principal" id="rOk">${m === 'sugestao' ? 'Enviar sugestão' : m === 'seg' ? 'Mandar para a Segurança' : 'Registrar'}</button></div>
         ${conf && conf.feitas.length ? `<section class="secao"><header><h2>Registradas agora</h2></header><ul class="lista">${M.itens().filter(p => conf.feitas.includes(p.id)).reverse().map(p => `<li>${capa(p)}<span>${aptoHtml(p)}</span><div class="corpo"><button type="button" class="lnk" style="text-align:left" data-p="${esc(p.id)}">${esc(tituloDe(p))}</button><br><span class="fraco">${esc([p.comodo, quemDe(p)].filter(Boolean).join(', '))}</span></div></li>`).join('')}</ul></section>` : ''}</div></div>`;
     ligarR();
   }
@@ -258,7 +267,7 @@ window.PEND_NOVA = function (M) {
       <div class="campo"><span>Prioridade</span>${seg('Prioridade', M.PRI_ORD, f.prioridade, 'prioridade', v => M.PRI[v][0])}</div>
       ${m || !f.disciplina || (funcAt()[f.responsavel] || {}).equipe ? '' : `<div class="campo"><span>Equipe</span>${seg('Equipe', ['proprio', 'terceiro'], f.equipe, 'equipe', v => M.EQUIPE[v])}</div>`}
       ${M.registraObra() ? `<label class="chk"><input type="checkbox" id="mSeg" ${f.seg ? 'checked' : ''}> É de segurança do trabalho</label>` : ''}
-      <button type="button" class="bt" id="mTudo">Mais campos: planta, serviço travado, observações</button></div>`; };
+      <button type="button" class="bt" id="mTudo" title="Planta, serviço travado e observações">Mais campos</button></div>`; };
   const soVai = () => { const t = $('rTxt'), a = t.selectionStart, foco = document.activeElement === t; desenharR(); if (foco) { $('rTxt').focus(); $('rTxt').setSelectionRange(a, a); } };
   function ligarR() {
     const m = $('main'), f = R.f, re = () => { guardarR(); desenharR(); }, q = (id, fn) => { if ($(id)) $(id).onclick = fn; };
@@ -286,6 +295,7 @@ window.PEND_NOVA = function (M) {
     if ($('mSeg')) $('mSeg').onchange = e => { lerTxt(); R.fixo.seg = f.seg = e.target.checked; re(); };
     q('mTudo', () => { lerTxt(); adivinhar(); guardarR(); R.completo = true; M.formPend(null, false, { f: R.f, novas: R.novas, novoId: R.novoId, prazoManual: R.manual, orig: null }); });
     q('rFim', async () => { lerTxt(); if ((R.novas.length || f.descricao.trim()) && !await Casca.pergunta({ titulo: 'Terminar a conferência?', texto: 'A pendência que está na tela ainda não foi registrada e será descartada.', sim: 'Terminar', nao: 'Voltar', perigo: true })) return; largarR(); telaFimConf(); });
+    q('rDesc', async () => { lerTxt(); if ((R.novas.length || f.descricao.trim()) && !await Casca.pergunta({ titulo: 'Descartar este registro?', texto: 'O texto e as fotos desta tela serão apagados.', sim: 'Descartar', nao: 'Voltar', perigo: true })) return; clearTimeout(ligarR.t); largarR(); const c = R.conf; R = null; if (c) { telaRegistro(); scrollTo(0, 0); } else ir('#'); });
     q('rOk', () => salvarR(lerTxt));
   }
   const largarR = () => { M.rascGravar('nova', null); (R ? R.novas : []).forEach(x => { URL.revokeObjectURL(x.url); M.idbDel('blobs', x.fid).catch(() => {}); }); };
@@ -501,7 +511,7 @@ window.PEND_NOVA = function (M) {
     const v = VISTAS[location.hash] || 'lista'; if (v !== 'registro' && VISTA === 'registro' && R && R.novas.length) guardarR();
     if (v === 'registro' && !M.podeCriar()) return void (location.hash = '#');
     if (v !== VISTA) scrollTo(0, 0); VISTA = v; FIM = null; if (!$('ovl').hidden && !$('ovl').dataset.form) M.closeSheet();
-    if (v === 'registro') { if (R && !R.conf !== (location.hash === '#rapido')) { if (R.novas.length || R.f.descricao) guardarR(); R = null; } telaRegistro(); } else if (v === 'reinsp') telaReinsp(); else { topoLista(); render(); }
+    if (v === 'registro') { if (R && !R.conf !== (location.hash === '#rapido')) { if (R.novas.length || R.f.descricao) guardarR(); R = null; } if (!R && (M.rascVer() || {}).k === 'nova') M.voltarRasc().then(tem => { if (!tem) telaRegistro(); }); else telaRegistro(); } else if (v === 'reinsp') telaReinsp(); else { topoLista(); render(); }
   }
   async function pronta() {
     EU = await Casca.pronta || {}; if (location.hash === '#painel') return location.replace(Casca.link('painel.html' + obraQ));

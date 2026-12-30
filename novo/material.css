@@ -1,8 +1,6 @@
 /* Almoxarifado, Cerâmicas e Planejamento na versão nova: os formulários dos motores da raiz com a cara do sistema,
    e as telas novas. As cores e as peças comuns vêm de sistema.css. */
 
-/* tablet em pé: os botões do alto descem para outra linha em vez de cobrir o título */
-.topo{flex-wrap:wrap}.topo>div:first-child{min-width:min-content}
 /* ---------- janelas do motor ---------- */
 dialog.motor[open]{display:flex;flex-direction:column;overflow:hidden}
 dialog.motor>.dentro{overflow:auto;overscroll-behavior:contain;align-content:start;padding-bottom:20px;min-height:0}
@@ -87,8 +85,7 @@ details.mais>summary::before{content:"+";width:20px;font-weight:700}details.mais
 .alerta{display:flex;gap:12px;align-items:center;text-align:left;width:100%;min-height:var(--toque);padding:12px 14px;border:0;border-radius:var(--canto);background:var(--pare-f)}.alerta.info{background:var(--atencao-f)}
 .alerta .ic{flex:none;font:700 24px/1 var(--f-titulo);width:14px;text-align:center;color:var(--pare)}.alerta.info .ic{color:var(--atencao)}
 .alerta small{display:block;font-size:1em;color:var(--tinta)}
-.grupo{display:grid;gap:4px;min-width:0}.grupo+.grupo{margin-top:16px}#impresso h2{break-after:avoid}.grupo>h2,.dia>h3,.pav>h3{padding-bottom:7px;border-bottom:2px solid var(--tinta)}
-.dia>h3,.pav>h3{font-size:19px}
+#impresso h2{break-after:avoid}#tabBody>section{margin-top:0}
 #tabBody div.lista{display:block}
 .mat,.mv,.pl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 16px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--linha);background:none;padding:10px 0;min-height:56px;color:inherit}
 .mat:hover,.pl:hover{background:var(--recuo)}
@@ -98,8 +95,7 @@ details.mais>summary::before{content:"+";width:20px;font-weight:700}details.mais
 .mat .q,.mv .q,.pl .q{font-weight:700;text-align:right;white-space:nowrap}.mat.baixo .q{color:var(--pare)}.mat.zero .t{color:var(--tinta2)}
 .pl .d{color:var(--tinta2);overflow-wrap:anywhere}
 .mv.perda .q,.mv.quebra .q{color:var(--pare)}.mv.entrada .q,.mv.devolucao .q{color:var(--certo)}
-.dia{display:block}
-.prod{display:grid;gap:12px}.prod>header{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;padding-bottom:7px;border-bottom:2px solid var(--tinta)}
+.prod>:not(header){padding-block:12px}
 .barra{height:12px;border-radius:0 4px 4px 0;background:var(--recuo);overflow:hidden;display:flex}.barra i{display:block}.barra .b-ent{background:var(--acao)}.barra .b-est{background:var(--certo)}
 .leg2{display:flex;flex-wrap:wrap;gap:4px 18px;color:var(--tinta2)}.leg2 i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px}
 .partida>h3{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:space-between;padding:8px 0 4px}.partida>h3 small{font:400 16px var(--f);color:var(--tinta2)}
@@ -119,9 +115,9 @@ table.es .mut{color:var(--tinta2)}
 /* ---------- telas novas ---------- */
 .abas .num,.sub .num{margin-left:7px;color:var(--atencao)}
 .sub{margin-top:16px;overflow-x:auto;scrollbar-width:none;max-width:max-content}
-.balcao{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,400px);gap:48px;padding-top:4px}
-.passo{padding:20px 0 0}
-.passo>h2{margin-bottom:10px}
+.balcao{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,400px);gap:24px;margin-top:20px;align-items:start}
+.passo{padding:0 18px 18px;background:var(--fundo);border:1px solid var(--linha);border-radius:10px}.passo+.passo{margin-top:16px}
+.passo>h2{margin:0 -18px 14px;padding:12px 18px;background:var(--recuo);border-bottom:1px solid var(--linha);border-radius:10px 10px 0 0}
 .passo .bt.ler{min-height:64px;font-size:19px;width:100%}
 .passo .entra{margin-top:10px}
 .gente{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}
@@ -163,7 +159,7 @@ table.es .mut{color:var(--tinta2)}
 .q .modt{padding:8px 10px}
 .pedido{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 18px;align-items:center;padding:14px 0;border-bottom:1px solid var(--linha)}
 .pedido .bts{display:flex;gap:10px;flex-wrap:wrap}
-@media (min-width:761px){.balcao .direita{padding-top:20px}}
+@media (min-width:761px){.balcao .direita{padding-top:0}}
 @media (max-width:1100px){.balcao,.rel-c{grid-template-columns:1fr;gap:12px}}
 @media (max-width:760px){
   dialog.motor>footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom))}dialog.motor>footer .btn{flex:1}

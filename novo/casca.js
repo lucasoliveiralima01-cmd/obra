@@ -105,27 +105,27 @@ function topo(o) {
   const volta = o.voltar === false ? null : o.voltar || (INICIO && !MAIS() ? null : { texto: 'Início', href: link(comObra('index')) }), padrao = !o.voltar;
   D.title = o.titulo + (o.selo ? ' ' + o.selo : '') + (EU && EU.obra ? ', ' + EU.obra.nome : '');
   const tit = esc(o.titulo) + (o.selo ? ' ' + selo(o.selo, 'style="font-size:inherit"') : '');
-  // computador: principal por último, à direita; do quarto botão em diante, "Outras opções"
-  const pc = ac.length > 4 ? ac.slice(0, 3) : ac, sobraPc = ac.slice(pc.length);
+  // computador: até três botões, o principal por último; o resto e o que é de todas as páginas ficam na engrenagem, sempre no mesmo canto
+  const noPc = ac.filter(a => !a.soCel), pc = noPc.filter(a => !a.menu && !a.perigo).slice(0, 3), sobraPc = noPc.filter(a => !pc.includes(a));   // menu: true = só na engrenagem; o que apaga também
   const ordem = [...pc, ...bx].sort((a, b) => !!a.principal - !!b.principal);
-  topoEl.innerHTML = `<div>${volta ? (volta.href ? `<a class="volta" href="${esc(volta.href)}">` : '<button type="button" class="volta bt limpo">') + icone('voltar') + esc(volta.texto) + (volta.href ? '</a>' : '</button>') : `<span class="onde">${esc(o.onde || '')}</span>`}<h1>${tit}</h1>${o.sub ? `<p>${esc(o.sub)}</p>` : ''}</div>
-    <div class="acoes">${ordem.map(a => botao(a, todas.indexOf(a))).join('')}${sobraPc.length ? `<button type="button" class="bt" data-sobra>${icone('opcoes', 'p')}Outras opções</button>` : ''}</div>`;
-  ligar(topoEl, todas); if (sobraPc.length) topoEl.querySelector('[data-sobra]').onclick = () => outras(sobraPc);
+  topoEl.innerHTML = `<div>${volta ? (volta.href ? `<a class="volta" href="${esc(volta.href)}">` : '<button type="button" class="volta bt limpo">') + icone('voltar') + esc(volta.texto) + (volta.href ? '</a>' : '</button>') : `<span class="onde">${esc(o.onde || '')}</span>`}<h1>${tit}</h1><p>${esc(o.sub || (EU.obra || {}).nome || '')}</p></div>
+    <div class="acoes">${ordem.map(a => botao(a, todas.indexOf(a))).join('')}<button type="button" class="bt engrenagem" data-sobra aria-label="Outras opções" title="Outras opções">${icone('engrenagem')}</button></div>`;
+  ligar(topoEl, todas); topoEl.querySelector('[data-sobra]').onclick = () => opcoes(ordem.filter(a => { const b = topoEl.querySelector(`[data-ac="${todas.indexOf(a)}"]`); return b && !b.offsetWidth; }).concat(sobraPc, o.menu ? o.menu() : []));
   // celular
   // nos mapas o principal já está na barra do mapa: o resto vai para "Outras opções" e o desenho fica com a tela
   const noMapa = corpo.classList.contains('mapa'), cel = noMapa ? [] : ac.slice(0, 2), sobra = noMapa ? ac.filter(a => !a.principal) : ac.slice(2);
-  celEl.innerHTML = `${volta && !padrao ? (volta.href ? `<a href="${esc(volta.href)}" aria-label="Voltar para ${esc(volta.texto)}">` : `<button type="button" data-volta aria-label="Voltar para ${esc(volta.texto)}">`) + icone('voltar') + (volta.href ? '</a>' : '</button>') : ''}<div><b role="heading" aria-level="1">${o.cel ? esc(o.cel) : tit}</b><span>${esc(o.sub || (EU.obra || {}).nome || '')}</span></div>${sobra.length ? `<button type="button" data-sobra aria-label="Outras opções">${icone('opcoes')}</button>` : ''}${soAlmox() ? `<button type="button" data-opcoes aria-label="Avisos, tutorial, versão e sair">${icone('tudo')}</button>` : o.sino ? `<button type="button" data-sino aria-label="Avisos">${icone('sino')}</button>` : ''}`;
+  celEl.innerHTML = `${volta && !padrao ? (volta.href ? `<a href="${esc(volta.href)}" aria-label="Voltar para ${esc(volta.texto)}">` : `<button type="button" data-volta aria-label="Voltar para ${esc(volta.texto)}">`) + icone('voltar') + (volta.href ? '</a>' : '</button>') : ''}<div><b role="heading" aria-level="1">${o.cel ? esc(o.cel) : tit}</b><span>${esc(o.sub || (EU.obra || {}).nome || '')}</span></div>${o.sino ? `<button type="button" data-sino aria-label="Avisos">${icone('sino')}</button>` : ''}<button type="button" data-sobra aria-label="Outras opções">${icone('engrenagem')}</button>`;
   if (volta && volta.onclick) D.querySelectorAll('button.volta,[data-volta]').forEach(b => b.onclick = volta.onclick);
-  const q = s => celEl.querySelector(s); if (q('[data-sobra]')) q('[data-sobra]').onclick = () => outras(sobra); if (q('[data-opcoes]')) q('[data-opcoes]').onclick = opcoes; if (q('[data-sino]')) q('[data-sino]').onclick = avisos;
+  const q = s => celEl.querySelector(s); q('[data-sobra]').onclick = () => opcoes(sobra.concat(o.menu ? o.menu() : [])); if (q('[data-sino]')) q('[data-sino]').onclick = avisos;
   acCel.hidden = !cel.length; acCel.innerHTML = cel.map(a => botao(a, ac.indexOf(a))).join(''); ligar(acCel, ac);
   let ab = quadro.querySelector('.acoes-baixo'); if (ab) ab.remove();
   baixoEl.hidden = !!bx.length; if (bx.length) { ab = el('div', 'acoes-baixo', bx.map((a, k) => botao(a, k)).join('')); ligar(ab, bx); quadro.append(ab); }
 }
-function outras(l) { const f = folha({ titulo: 'Outras opções', html: `<div class="linhas">${l.map((a, k) => (a.href ? `<a href="${esc(a.href)}"` : '<button type="button"') + ` data-ac="${k}" class="${a.perigo ? 'perigo' : ''}">${icone(a.icone || 'avancar')}${esc(a.texto)}` + (a.href ? '</a>' : '</button>')).join('')}</div>` }); ligar(f.el, l, () => f.fechar(true)); }
-// o que, para quem não é do Almoxarifado, fica na tela Mais
-function opcoes() {
-  const plan = EU.ver('planejamento'), f = folha({ titulo: EU.nome + ', ' + EU.cargo, html: `<div class="linhas">${plan ? `<a class="so-cel" href="${link(comObra('planejamento'))}">${icone('planejamento')}Planejamento</a>` : ''}<button type="button" data-o="avisos">${icone('sino')}Avisos</button><button type="button" data-o="tutorial">${icone('projeto')}Ver tutorial</button><button type="button" data-o="versao">${icone('desfazer')}Versão clássica</button><a href="${link('index.html?obras=1')}">${icone('obra')}Todas as obras</a><button type="button" data-o="sair">${icone('sair')}Sair</button></div>` });
-  const F = { avisos, tutorial: () => tutorial(true), versao: trocarVersao, sair }; f.el.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { f.fechar(true); F[b.dataset.o](); });
+const linhasDe = l => l.map((a, k) => (a.href ? `<a href="${esc(a.href)}"` : '<button type="button"') + ` data-ac="${k}" class="${a.perigo ? 'perigo' : ''}">${icone(a.icone || 'avancar')}${esc(a.texto)}` + (a.href ? '</a>' : '</button>')).join('');
+// engrenagem: primeiro o que é da página, depois o que é de todas
+function opcoes(daPagina) {
+  const l = Array.isArray(daPagina) ? daPagina : [], plan = EU.ver('planejamento'), f = folha({ titulo: 'Outras opções', html: `${l.length ? `<div class="linhas">${linhasDe(l)}</div>` : ''}<p class="fraco">${esc(EU.nome)}, ${esc(EU.cargo)}</p><div class="linhas">${plan ? `<a class="so-cel" href="${link(comObra('planejamento'))}">${icone('planejamento')}Planejamento</a>` : ''}<button type="button" data-o="avisos">${icone('sino')}Avisos</button><button type="button" data-o="tutorial">${icone('projeto')}Ver tutorial</button><button type="button" data-o="versao">${icone('desfazer')}Versão clássica</button><a href="${link('index.html?obras=1')}">${icone('obra')}Todas as obras</a><button type="button" data-o="sair">${icone('sair')}Sair</button></div>` });
+  const F = { avisos, tutorial: () => tutorial(true), versao: trocarVersao, sair }; ligar(f.el, l, () => f.fechar(true)); f.el.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { f.fechar(true); F[b.dataset.o](); });
 }
 
 /* ---------------- recado, pergunta e folha ---------------- */

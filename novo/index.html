@@ -44,13 +44,12 @@ input[type=range]{width:100%;height:44px;accent-color:var(--acao)}
 input[type=file]{padding:9px 12px}
 input[type=file]::file-selector-button{border:0;background:none;color:var(--acao);font-weight:600;padding:0 10px 0 0}
 /* o que resolver hoje */
-.ir{width:250px}.ir input{border:0;background:none;outline:0;flex:1;min-width:0;padding:0;height:41px;color:inherit}.ir input::placeholder{color:var(--tinta2);opacity:1}.ir:focus-within{outline:3px solid var(--acao);outline-offset:2px}
-.res>li>.i{color:var(--acao)}
-.res li:first-child b.t{font:700 21px/1.25 var(--f-titulo)}
+.ir{width:250px}@media (max-width:1040px){#ir-cel .ir{width:100%;margin-top:16px}}.ir input{border:0;background:none;outline:0;flex:1;min-width:0;padding:0;height:41px;color:inherit}.ir input::placeholder{color:var(--tinta2);opacity:1}.ir:focus-within{outline:3px solid var(--acao);outline-offset:2px}
+.res>li{padding:10px 0}.res>li>.i{color:var(--acao)}.res .bt{min-width:120px}
 .res .vv{display:none}
 .atual{color:var(--tinta2);padding-top:10px}
 /* o prédio, andar por andar */
-.corte{border-bottom:2px solid var(--tinta)}
+.quietos{padding:12px 0;color:var(--tinta2)}.quietos a{display:inline-block;padding:6px 10px;margin-left:6px;border:1px solid var(--linha);border-radius:4px;font-weight:600;background:var(--recuo)}
 .corte li{position:relative;display:grid;grid-template-columns:var(--rot,56px) minmax(0,1fr) minmax(0,calc(var(--n)*47px + 8px));align-items:center;border-bottom:1px solid var(--linha)}
 .corte li:last-child{border:0}
 .corte li:hover{background:var(--recuo)}
@@ -259,8 +258,8 @@ async function telaInicio() {
   Casca.topo({ titulo: 'O que resolver hoje', cel: C.obra.nome, onde: data, acoes, sino: true });
   $('.cel-topo span').textContent = data.replace('-feira', '');
   const ac = $('.topo .acoes'), caixa = document.createElement('label'); caixa.className = 'entra ir'; caixa.innerHTML = icone('buscar', 'p') + '<input type="search" inputmode="numeric" enterkeyhint="go" placeholder="Ir para o apartamento" aria-label="Ir para o apartamento" list="aptos">';
-  const mq = matchMedia('(max-width:760px)');   // a mesma caixa: em cima à direita no computador, embaixo dos botões no celular
-  pagina.innerHTML = `<div id="ir-cel"></div><datalist id="aptos"></datalist><section id="resolver"><h2 class="so-cel" style="margin-top:24px;padding-bottom:9px;border-bottom:2px solid">O que resolver hoje</h2><div id="res"><p class="carregando">Conferindo…</p></div></section><section class="secao" id="predio" style="margin-top:36px" hidden></section>`;
+  const mq = matchMedia('(max-width:1040px)');   // a mesma caixa: em cima à direita no computador, embaixo do alto da página no celular e no tablet em pé
+  pagina.innerHTML = `<div id="ir-cel"></div><datalist id="aptos"></datalist><section class="secao" id="resolver"><header><h2>Para resolver</h2></header><div id="res"><p class="carregando">Conferindo…</p></div></section><section class="secao" id="predio" hidden></section>`;
   const por = () => mq.matches ? $('#ir-cel').append(caixa) : ac.prepend(caixa); por(); mq.addEventListener('change', por);
   let unidades = []; const ir = () => { const v = caixa.lastChild.value.trim(); if (!v) return; const u = unidades.find(x => x.toLowerCase() === v.toLowerCase()); if (!u && unidades.length) { Casca.aviso('Não há apartamento ' + v + ' nesta obra.', { erro: true }); return; } location.href = aobra('apartamento.html?ap=' + encodeURIComponent(u || v)); };
   caixa.lastChild.addEventListener('keydown', ev => { if (ev.key === 'Enter') ir(); }); caixa.lastChild.addEventListener('input', ev => { if (ev.inputType === undefined || ev.inputType === 'insertReplacementText') { if (unidades.includes(ev.target.value)) ir(); } });
@@ -274,11 +273,11 @@ async function telaInicio() {
   function predio(p, duvida) {
     if (duvida) { const M = NV.modsAgora(OBRA); p = p.map(x => ({ ...x, unidades: (x.unidades || []).map(u => ({ ...u, modificado: u.modificado || (M.get(String(u.unidade)) || { situacao: 'original' }).situacao !== 'original' })) })); }   // a cópia mais nova dos modificados também vale
     unidades = p.flatMap(x => (x.unidades || []).map(u => String(u.unidade))); $('#aptos').innerHTML = unidades.map(u => `<option value="${esc(u)}">`).join('');
-    const s = $('#predio'); s.hidden = !p.length; if (!p.length) return; const N = Math.min(14, Math.max(4, ...p.map(x => (x.unidades || []).length))), longo = p.some(x => Inicio.curto(x.pavimento).length > 3);
+    const s = $('#predio'); s.hidden = !p.length; if (!p.length) return; const quietos = p.filter(x => !(x.unidades || []).length && !(x.servicos || []).length); if (quietos.length < p.length) p = p.filter(x => !quietos.includes(x)); else quietos.length = 0; const N = Math.min(14, Math.max(4, ...p.map(x => (x.unidades || []).length))), longo = p.some(x => Inicio.curto(x.pavimento).length > 3);
     const venc = p.some(x => (x.unidades || []).some(u => u.vencida));
     s.innerHTML = `<header class="pr"><h2>O prédio hoje</h2><span class="leg"><span><span class="modif">${esc(Inicio.final(unidades[0] || '01', p[p.length - 1].pavimento).slice(-2))}</span>modificado</span>${venc ? '<span><b>03</b>pendência vencida</span>' : ''}${duvida ? '<span>? não sei, pergunte à Engenharia</span>' : ''}</span></header>
       <ul class="corte" style="--n:${N};${`--nc:${N > 7 ? Math.ceil(N / 2) : N};${longo ? '--rot:120px;--rot-cel:104px' : ''}`}">${p.map(x => { const c = Inicio.curto(x.pavimento), sv = x.servicos || [];
-        return `<li><a class="p${c.length > 3 ? ' longo' : ''}" href="${esc(aobra('andar.html?pav=' + encodeURIComponent(x.pavimento)))}" aria-label="${esc(x.pavimento)}">${esc(c)}</a><div class="sv1">${sv.length ? `<b title="${esc(sv.map(z => z.servico).join(', '))}">${esc(sv[0].servico)}${sv.length > 1 ? ' e mais ' + (sv.length - 1) : ''}</b><span>${esc(sv[0].equipe || '')}</span>` : '<span class="nenhum">Sem serviço esta semana</span>'}</div><div class="cs">${(x.unidades || []).map(u => { const mo = u.modificado, ns = !mo && duvida; return `<a href="${esc(aobra('apartamento.html?ap=' + encodeURIComponent(u.unidade)))}" class="${mo ? 'm' : ns ? 'nsei' : ''}${u.vencida ? ' venc' : ''}" aria-label="${esc(u.unidade)}${mo ? ', modificado' : ns ? ', não sei se é modificado' : ''}${u.vencida ? ', pendência vencida' : ''}">${esc(Inicio.final(u.unidade, x.pavimento))}${ns ? '?' : ''}</a>`; }).join('')}</div></li>`; }).join('')}</ul>`;
+        return `<li><a class="p${c.length > 3 ? ' longo' : ''}" href="${esc(aobra('andar.html?pav=' + encodeURIComponent(x.pavimento)))}" aria-label="${esc(x.pavimento)}">${esc(c)}</a><div class="sv1">${sv.length ? `<b title="${esc(sv.map(z => z.servico).join(', '))}">${esc(sv[0].servico)}${sv.length > 1 ? ' e mais ' + (sv.length - 1) : ''}</b><span>${esc(sv[0].equipe || '')}</span>` : '<span class="nenhum">Sem serviço esta semana</span>'}</div><div class="cs">${(x.unidades || []).map(u => { const mo = u.modificado, ns = !mo && duvida; return `<a href="${esc(aobra('apartamento.html?ap=' + encodeURIComponent(u.unidade)))}" class="${mo ? 'm' : ns ? 'nsei' : ''}${u.vencida ? ' venc' : ''}" aria-label="${esc(u.unidade)}${mo ? ', modificado' : ns ? ', não sei se é modificado' : ''}${u.vencida ? ', pendência vencida' : ''}">${esc(Inicio.final(u.unidade, x.pavimento))}${ns ? '?' : ''}</a>`; }).join('')}</div></li>`; }).join('')}</ul>${quietos.length ? `<p class="quietos">Sem serviço esta semana:${quietos.map(x => ` <a href="${esc(aobra('andar.html?pav=' + encodeURIComponent(x.pavimento)))}">${esc(Inicio.curto(x.pavimento))}</a>`).join('')}</p>` : ''}`;
   }
   const guardado = (() => { try { return JSON.parse(localStorage.getItem(K)); } catch (e) { return null; } })(); if (guardado) desenhar(guardado, !navigator.onLine);
   async function ler() {

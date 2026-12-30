@@ -57,7 +57,7 @@ details.mais{border-top:1px solid var(--linha);padding-top:6px} details.mais sum
 .msg{margin-right:auto;font-weight:600} .msg.err{color:var(--pare)} .msg.ok{color:var(--certo)}
 .box{display:grid;gap:10px;min-width:0;border-top:1px solid var(--linha);padding-top:14px}
 .acts{display:flex;flex-wrap:wrap;gap:8px}
-#main .aviso,.sheet .aviso{display:block;padding:12px 14px;border-radius:var(--canto);background:var(--atencao-f);color:var(--tinta)} .aviso.info{background:var(--recuo)!important}
+.sheet .aviso,#main .aviso:not(.faixa){display:block} #main .aviso,.sheet .aviso{padding:12px 14px;color:var(--tinta)} .aviso.info{background:var(--recuo)!important}
 .vazio{padding:34px 0;display:grid;gap:10px;justify-items:start}
 .vazio h3{font-size:21px}
 .pill,.tag{font-weight:600} .tag.err{color:var(--pare)} .tag.fila,.inc{color:var(--atencao)}

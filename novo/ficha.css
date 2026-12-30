@@ -29,3 +29,6 @@
 @media (max-width:760px){.sv{display:block}.sv p{margin:6px 0 10px}.sv .sit{max-width:none}
   .pend .foto{width:72px;height:72px}.pend .sit{margin:4px 0 0;max-width:none;text-align:left}.pend a{align-items:flex-start}.pend .corpo .sit{display:flex}
   .aptos .n{width:68px}.avisos-ficha{margin-top:16px}.resumo{margin-top:16px}}
+
+.ets{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.et.pare{border-color:var(--pare)}.et.atencao{border-color:var(--atencao)}.sv>div>p,.sv>p{white-space:pre-line}
+.duas{gap:0 24px}

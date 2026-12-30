@@ -47,5 +47,6 @@
 <symbol id="pessoa" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3-7 8-7s8 2.5 8 7"/></symbol>
 <symbol id="telefone" viewBox="0 0 24 24"><path d="M5 3.5h4l1.5 5L8 10.5c1 2.5 3 4.5 5.5 5.5l2-2.5 5 1.5v4c0 1-1 2-2 2C10.5 20.5 3.5 13.5 3 5.5c0-1 1-2 2-2z"/></symbol>
 <symbol id="sair" viewBox="0 0 24 24"><path d="M10 3.5H4v17h6M9 12h12M16.5 7.5L21 12l-4.5 4.5"/></symbol>
+<symbol id="engrenagem" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M10.2 3h3.6l.5 2.6 1.9 1.1 2.5-.9 1.8 3.1-2 1.7v2.2l2 1.7-1.8 3.1-2.5-.9-1.9 1.1-.5 2.7h-3.6l-.5-2.7-1.9-1.1-2.5.9L3.500 14.500l2-1.700v-2.200l-2-1.700 1.800-3.100 2.500.900 1.900-1.100z"/></symbol>
 <symbol id="mapa" viewBox="0 0 24 24"><path d="M3 5.5l6-2 6 2 6-2v15l-6 2-6-2-6 2zM9 3.5v15M15 5.5v15"/></symbol>
 </svg>

@@ -3,9 +3,9 @@
 Casca.pronta.then(() => {
   'use strict';
   const $ = id => document.getElementById(id), cab = $('cabecalho'), sub = $('sub'), bts = cab.querySelector('.hctl'), topo = document.querySelector('.miolo>.topo'), cel = document.querySelector('.cel-topo'), cx = document.querySelector('.casca');
-  Casca.topo({ titulo: 'As-built', sub: ' ' });
+  Casca.topo({ titulo: 'As-built', sub: ' ', menu: () => AppObra.doMenu().map(b => ({ texto: b.textContent, onclick: () => b.click() })) });   // o que o programa punha na engrenagem dele
   const estreita = matchMedia('(max-width:760px)');
-  const arruma = () => { const c = estreita.matches; (c ? cel.querySelector('div>span') : topo.querySelector('p')).replaceChildren(sub); (c ? cel : topo.querySelector('.acoes')).append(bts); };
+  const arruma = () => { const c = estreita.matches; (c ? cel.querySelector('div>span') : topo.querySelector('p')).replaceChildren(sub); c ? cel.querySelector('[data-sobra]').before(bts) : topo.querySelector('.acoes').prepend(bts); };
   arruma(); estreita.addEventListener('change', arruma); cab.remove();
   // a altura que sobra para a planta (o cabeçalho pode ter uma ou duas linhas)
   const mede = () => { const h = $('pagina').clientHeight; if (h) cx.style.setProperty('--pag', h + 'px'); }; new ResizeObserver(mede).observe($('pagina')); mede();
