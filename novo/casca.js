@@ -189,7 +189,8 @@ async function sinal() {
 // a lista, a cópia do aparelho e o "não sei" são do nuvem.js, iguais nas duas versões
 const modificados = obra => NV.modificados(obra || OBRA), sabe = () => NV ? NV.modsAgora(OBRA) : Object.assign(new Map(), { certo: false });
 const naoSei = m => NV.naoSei(m || sabe());
-const seloDentro = apto => { const m = sabe(), x0 = m.get(String(apto)), x = x0 && x0.situacao !== 'original', nao = !x && !m.certo; return [x ? 'ap mod' : nao ? 'ap nsei' : 'ap', esc(apto) + (x ? '<span class="so-leitor">, modificado</span>' : nao ? '<span aria-hidden="true">?</span><span class="so-leitor">, não sei se é modificado</span>' : '')]; };
+const PROVA = (q => +q.get('v') ? q.get('ap') : null)(new URLSearchParams(location.search));   // veio do QR da placa: só apartamento modificado tem placa
+const seloDentro = apto => { const m = sabe(), x0 = m.get(String(apto)), x = x0 && x0.situacao !== 'original' || !m.certo && String(apto) === PROVA, nao = !x && !m.certo; return [x ? 'ap mod' : nao ? 'ap nsei' : 'ap', esc(apto) + (x ? '<span class="so-leitor">, modificado</span>' : nao ? '<span aria-hidden="true">?</span><span class="so-leitor">, não sei se é modificado</span>' : '')]; };
 function selo(apto, attr) { const [c, t] = seloDentro(apto); return `<b class="${c}" data-selo="${esc(apto)}" ${attr || ''}>${t}</b>`; }
 // a resposta chegou depois do desenho: acerta os números que já estão na tela
 D.addEventListener('obra-mods', ev => { if (ev.detail !== OBRA) return; D.querySelectorAll('[data-selo]').forEach(b => { const [c, t] = seloDentro(b.dataset.selo); if (b.classList.contains('mod') !== / mod/.test(c) || b.classList.contains('nsei') !== / nsei/.test(c)) { b.classList.toggle('mod', / mod/.test(c)); b.classList.toggle('nsei', / nsei/.test(c)); b.innerHTML = t; } }); sinal(); });
@@ -235,6 +236,7 @@ function tutorial(pedido) {
 }
 // na primeira visita: espera a página desenhar o primeiro alvo e nada estar aberto por cima
 async function primeiraVisita() {
+  if (D.readyState === 'loading') await new Promise(ok => D.addEventListener('DOMContentLoaded', ok, { once: true }));   // a página define TUTORIAL depois deste arquivo
   const pedido = new URLSearchParams(location.search).has('tutorial'), v = vistos(); if (!window.TUTORIAL || (!pedido && (v === 'nao' || v[chaveTut()]))) return;
   if (pedido) { const u = new URL(location.href); u.searchParams.delete('tutorial'); history.replaceState(null, '', u); }
   for (let i = 0; i < 40; i++) { const a = TUTORIAL.find(p => p.alvo); if ((!a || alvoDe(a.alvo)) && !D.querySelector('dialog[open]')) { await new Promise(r => setTimeout(r, 350)); if (!D.querySelector('dialog[open]')) tutorial(); return; } await new Promise(r => setTimeout(r, 250)); }

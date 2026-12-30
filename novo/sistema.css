@@ -141,7 +141,7 @@ table.tab{width:100%;border-collapse:collapse}
 .ap.g{font-size:46px}
 .ap.mod,.modif{background:var(--placa);color:var(--placa-tinta);border-radius:3px;text-align:center}
 .ap.mod{padding:.2em .28em .16em;min-width:0;display:inline-block}
-.nsei{color:var(--tinta2);outline:1.5px dashed var(--atencao);outline-offset:-2px;border-radius:3px}.ap.nsei{padding:.2em .28em .16em;min-width:0;display:inline-block}   /* não sei se é modificado */
+.nsei{color:var(--tinta2);outline:1.5px dashed var(--atencao);outline-offset:-2px;border-radius:3px}.cel-topo .nsei{color:inherit}.ap.nsei{padding:.2em .28em .16em;min-width:0;display:inline-block}   /* não sei se é modificado */
 .nsei-papel{position:fixed;left:0;right:0;bottom:0;background:#fff;color:#000;border:1.5pt solid #000;padding:1mm 3mm;font:700 10pt/1.2 var(--f);text-align:center}
 .modif{display:inline-block;font-weight:700;padding:1px 7px;line-height:1.35}
 .predio{display:grid;gap:3px}
