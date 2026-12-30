@@ -57,7 +57,7 @@
 @media (max-width:1100px){.pav2{grid-template-columns:minmax(0,1fr)}.ri2{grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:28px}}
 /* tablet: o menu ao lado deixa pouca largura, então a lista usa o arranjo do celular */
 @media (max-width:1100px){
-  .pd>li{grid-template-columns:96px minmax(0,1fr);gap:0 14px;padding:14px 0;align-items:start} .pd .cap{width:96px;height:112px;grid-row:1/6} .pd li>*{grid-column:2} .pd li>.cap{grid-column:1} .pd .num .ap{font-size:22px} .pd .num{padding-bottom:3px} .pd .corpo{display:contents} .pd .corpo>*{grid-column:2} .pd .lo,.pd .q,.pd .z{display:none} .pd .s{margin-top:2px}
+  .pd>li{grid-template-columns:96px minmax(0,1fr);gap:0 14px;padding:14px;align-items:start} .pd .cap{width:96px;height:112px;grid-row:1/6} .pd li>*{grid-column:2} .pd li>.cap{grid-column:1} .pd .num .ap{font-size:22px} .pd .num{padding-bottom:3px} .pd .corpo{display:contents} .pd .corpo>*{grid-column:2} .pd .lo,.pd .q,.pd .z{display:none} .pd .s{margin-top:2px}
   .pd .so-cel{display:block!important}
 }
 @media (max-width:1000px){
@@ -65,7 +65,7 @@
 }
 @media (min-width:761px){.miolo.longe .topo .bt{white-space:nowrap}}
 @media (max-width:760px){
-  #main{padding-top:14px}
+  #main{padding-top:14px} #main:has(>.abas){padding-top:0}
   body:has(.rod.fixo) .baixo{display:none}
   .conta{overflow-x:auto;scrollbar-width:none;margin:0 -16px;border-radius:0;border-width:1px 0;flex:1 0 calc(100% + 32px)} .conta button{min-height:48px}
   .filtros .busca{min-width:0}
