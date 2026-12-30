@@ -31,9 +31,12 @@ const APARELHO = () => {
     await voz('sim, não tem problema'); assert.equal((await estado()).esperas, 'ok');
     await digita('tá certo'); await voz('oito milímetros'); await modo('foraTol'); await voz('sim'); await modo('foto'); await p.waitForFunction(() => (document.querySelector('.cam video') || {}).videoWidth);
     await voz('tira'); await p.waitForSelector('.fts img'); await voz('pronto'); await modo('confirmaPend'); await toca('sim'); await p.waitForFunction(() => window.__CONF.estado().C.res.nivel?.pend); await modo('pergunta');
-    await voz('não fecha a emenda do canto'); await modo('foto'); await toca('sem foto'); await modo('confirmaPend'); await voz('só anota'); await modo('pergunta'); assert.equal((await estado()).juntas, 'nc Não fecha a emenda do canto');
+    await voz('não fecha a emenda do canto'); await modo('foto'); await toca('sem foto'); await modo('pergunta'); assert.equal((await estado()).juntas, 'nc Não fecha a emenda do canto');
     await toca('não se aplica'); await toca('pula'); await voz('volta'); await digita('quanto falta'); await voz('pausa'); await modo('pausa'); await toca('continuar'); await modo('pergunta'); await voz('repete');
     await voz('o resto tá tudo ok'); await modo('confirmaResto'); await voz('sim'); await modo('fim'); await p.waitForSelector('#nova'); await p.waitForTimeout(1200); await tela();
+    // sem foto não termina: cobra no resumo, e com a foto (aqui da galeria) a conferência fecha
+    const st = () => L.sql(`select status || ' ' || coalesce(resumo ->> 'foto', '0') from public.fvq_conferencias`); assert.equal(st(), 'andamento 1'); assert(/Falta a foto/.test(await p.innerText('#main')));
+    await p.click('[data-foto]'); await modo('foto'); const [esc] = await Promise.all([p.waitForEvent('filechooser'), p.click('[data-f="galeria"]')]); await esc.setFiles(__dirname + '/../icone-512.png'); await p.waitForSelector('.fts img'); await toca('pronto'); await modo('confirmaPend'); await voz('só anota'); await modo('fim'); await p.waitForTimeout(1500); assert.equal(st(), 'concluida 0'); await tela();
     const r = { falas: await p.evaluate(() => window.FALAS.map(x => x.replace(/número \d+/, 'NUMERO'))), estado: await estado(), erros,
       ficha: JSON.parse(L.sql(`select jsonb_build_object('itens', (select jsonb_agg(i - 'em' - 'pend' - 'pnum') from jsonb_array_elements(itens) i), 'resumo', resumo, 'st', status, 'un', unidade, 'pav', pavimento, 'modo', modo) from public.fvq_conferencias`)),
       pend: L.sql(`select descricao, unidade, comodo, disciplina, tipo, prioridade, observacoes, (select count(*) from public.pendencia_fotos f where f.pendencia = p.id) from public.pendencias p where observacoes like 'Registrada na conferência%'`), telas };

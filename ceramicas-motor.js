@@ -454,7 +454,7 @@ function formEst(id) {
 function listaProdutos() {
   openSheet('Produtos', `<div style="display:grid;gap:8px">${PROD.map(p => `<button type="button" class="pl" data-pr="${esc(p.id)}" style="border:1px solid var(--line);border-radius:9px"><span class="n">${esc(p.codigo || '—')}</span><span class="d"><b style="color:var(--ink)">${esc(p.nome)}</b><br>${n2(p.larg_cm)}×${n2(p.comp_cm)} cm · ${p.pecas_cx} pç/cx · ${p.cx_pallet} cx/pallet</span><span class="q">${PAL.filter(x => x.produto === p.id).length} pallet(s)</span></button>`).join('') || '<p class="muted" style="margin:0">Nenhum produto. Ele é criado ao receber o primeiro pallet.</p>'}</div>`,
     '<button class="btn" type="button" id="prNovo">+ Produto</button>');
-  $('ovlB').querySelectorAll('[data-pr]').forEach(b => b.onclick = () => formProduto(b.dataset.pr));
+  $('ovlB').querySelectorAll('[data-pr]').forEach(b => b.onclick = () => edita() ? formProduto(b.dataset.pr) : toast('Só a Engenharia muda o cadastro do produto. Avise se a etiqueta estiver diferente.'));
   $('prNovo').onclick = () => formProduto(null);
 }
 // lê "60X60" da descrição da etiqueta

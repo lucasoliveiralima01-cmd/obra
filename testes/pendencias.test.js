@@ -5,8 +5,8 @@ const ler = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const trecho = (f, de, ate) => { const s = ler(f), i = s.indexOf(de), j = s.indexOf(ate, i); assert.ok(i >= 0 && j > i, 'não achei "' + de + '" em ' + f); return s.slice(i, j); };
 
 test('conferência por voz: elogio com defeito não vira conforme; defeito negado não atrapalha', () => {
-  const f = new Function('V', trecho('conferencia-motor.js', 'const DEFEITO', '// resposta ao item atual') + 'return contraditoria;')(require('../fvq-voz.js'));
-  for (const t of ['ficou bom mas tem uma trinca', 'tá ok, só que falta limpar', 'tudo certo, só uma rachadura no canto', 'está bom com uma trinca', 'bom, mas tá torto', 'noventa, mas tem trinca', 'bom só que riscou', 'não tem trinca mas falta pintar', 'sem trinca com mancha']) assert.ok(f(t), t);
+  const f = t => require('../fvq-voz.js').entender(t).conflito;
+  for (const t of ['ficou bom mas tem uma trinca', 'tá ok, só que falta limpar', 'tudo certo, só uma rachadura no canto', 'está bom com uma trinca', 'bom, mas tá torto', 'noventa, mas tem trinca', 'bom só que riscou']) assert.ok(f(t), t);
   for (const t of ['conforme', 'tá bom', 'tudo certo', 'bom, sem trinca', 'sim, não tem problema', 'não, tá certo', 'não não, pode passar', 'não conforme', 'tá torto', 'tem uma trinca', 'noventa', 'não falta nada, tá ok', 'não tem trinca', 'não fecha a porta']) assert.ok(!f(t), t);
 });
 

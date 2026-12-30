@@ -7,7 +7,7 @@ window.CONF_NOVA = function (M) {
   const q = OBRA => '?obra=' + encodeURIComponent(OBRA), obra = new URLSearchParams(location.search).get('obra') || '';
   const onde = c => [c.pavimento, c.comodo].filter(Boolean).join(', '), quando = s => s ? new Date(s).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).replace(',', ' às') : '';
   const pl = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
-  const conta = r => [pl(r.ok || 0, 'conforme', 'conformes'), pl(r.nc || 0, 'não conforme', 'não conformes'), r.na ? r.na + ' não se aplica' : '', r.vz ? r.vz + ' sem resposta' : ''].filter(Boolean).join(', ');
+  const conta = r => [pl(r.ok || 0, 'conforme', 'conformes'), pl(r.nc || 0, 'não conforme', 'não conformes'), r.na ? r.na + ' não se aplica' : '', r.vz ? r.vz + ' sem resposta' : '', r.foto ? r.foto + ' sem foto' : ''].filter(Boolean).join(', ');
 
   /* ---------- apartamento modificado ---------- */
   const mod = u => { const m = u && mods.get(String(u)); return m && m.situacao !== 'original' ? m : null; };
@@ -30,7 +30,8 @@ window.CONF_NOVA = function (M) {
     inicio(pav, uns) {
       Casca.topo({ titulo: 'Conferências' });
       const S = M.SEL, P = M.PREF, H = M.HIST, op = (l, v) => l.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('');
-      return `<div class="dupla">${M.edita() ? `<section class="secao"><header><h2>Nova conferência</h2></header>
+      const cont = M.porTerminar().slice(0, 5);
+      return `${cont.length ? `<section class="secao feitas" style="margin-bottom:24px"><header><h2>Conferências por terminar</h2></header>${cont.map(h => `<button type="button" data-cont="${esc(h.id)}">${h.unidade ? Casca.selo(h.unidade) : ''}<span class="corpo"><b>Continuar: ${esc(h.modelo_nome)}</b>${esc(onde(h))}<br><span class="fraco">${[(h.resumo || {}).vz ? h.resumo.vz + ' sem resposta' : '', (h.resumo || {}).foto ? h.resumo.foto + ' sem foto' : '', quando(h.inicio), h.aqui ? 'guardada neste aparelho' : ''].filter(Boolean).join(', ')}</span></span>${ic('avancar')}</button>`).join('')}</section>` : ''}<div class="dupla">${M.edita() ? `<section class="secao"><header><h2>Nova conferência</h2></header>
         <div class="fichas" role="group" aria-label="Ficha">${M.MODELOS.map(m => `<button type="button" data-m="${esc(m.id)}" aria-pressed="${S.modelo === m.id}"><b>${esc(m.nome)}</b><small>${m.itens.length} itens, ${esc(m.oficio)}</small></button>`).join('')}</div>
         <div class="onde3"><label class="campo"><span>Pavimento</span><select class="entra" id="cPav"><option value="">Escolha</option>${op(M.CFG.pavimentos.map(p => p.nome), S.pav)}</select></label>
           <label class="campo"><span>Apartamento</span><select class="entra" id="cUn"><option value="">Todo o pavimento</option>${op(uns, S.un)}</select></label>
@@ -66,7 +67,7 @@ window.CONF_NOVA = function (M) {
       const cab = it ? `<div><span class="meta">${it.secao ? esc(SEC[it.secao] || it.secao) + ', ' : ''}item ${esc(it.id.includes('.') ? it.id : M.itens().indexOf(it) + 1)}. ${c.ok + c.nc + c.na} de ${M.itens().length} respondidos</span><span class="q">${esc(it.txt)}</span>${C.unidade && /modificad/i.test(it.txt) ? `<span class="meta">No sistema, o ${esc(C.unidade)} ${mod(C.unidade) ? 'é modificado' : 'é padrão'}.</span>` : ''}</div>` : '';
       let h = '';
       if (modo === 'foto') h = `<span class="q">Não conforme: ${esc(NC ? NC.desc : '')}</span><div class="cam"><video playsinline muted autoplay></video></div><div class="fts">${(NC ? NC.fotos : []).map(f => `<img src="${f.url}" alt="Foto">`).join('')}</div>${NC && NC.semLocal ? '<p class="sem-local" role="status">Foto sem o local: libere a localização.</p>' : ''}
-        <div class="bts">${b('principal', 'Tirar foto', 'tira', 'camera')}${b('', 'Pronto', 'pronto')}${b('', 'Sem foto', 'sem foto')}</div>`;
+        <div class="bts">${b('principal', 'Tirar foto', 'tira', 'camera')}${b('', 'Galeria', 'galeria')}${NC && NC.fotos.length ? b('', 'Pronto', 'pronto') : b('', 'Colocar depois', 'sem foto')}</div>`;
       else if (modo === 'descricao') h = `${cab}<div class="junto"><input class="entra" id="dDesc" placeholder="O que está errado?" aria-label="O que está errado?" autocomplete="off"><button class="bt principal" type="button" id="dOk">OK</button></div><div class="bts">${b('', 'Pular', 'pula')}</div>`;
       else if (modo === 'confirmaPend') h = `<div><span class="q">Abrir pendência: ${esc(NC ? NC.desc : '')}</span><span class="meta">${esc([C.unidade ? 'Apartamento ' + C.unidade : C.pavimento, NC && M.comodoDe(NC.desc) || C.comodo, C.modelo.oficio].filter(Boolean).join(', '))}, ${NC && NC.fotos.length ? pl(NC.fotos.length, 'foto', 'fotos') : 'sem foto'}</span></div><div class="bts">${b('principal', 'Abrir pendência', 'sim')}${b('', 'Só anotar', 'só anota')}${b('', 'Mudar descrição', 'muda a descrição')}</div>`;
       else if (['confirmaResto', 'confirmaEncerrar', 'foraTol'].includes(modo)) h = `<span class="q">${{ confirmaResto: 'Marcar os que faltam como conforme?', confirmaEncerrar: 'Encerrar agora?', foraTol: 'Fora do limite. Marcar como não conforme?' }[modo]}</span><div class="bts">${b('principal', 'Sim', 'sim')}${b('', 'Não', 'não')}</div>`;
@@ -83,13 +84,13 @@ window.CONF_NOVA = function (M) {
         ${I.some(it => (M.resp(it) || {}).naFila) ? `<div class="aviso pare-f" style="margin-top:16px">${ic('alerta')}<span class="corpo">Há pendência guardada neste celular. Ela vai sozinha quando o sinal voltar, na próxima vez que o site for aberto.</span><button class="bt" type="button" id="rePend">Enviar agora</button></div>` : ''}
         <ul class="lista itens" style="margin-top:14px">${I.map(it => { const x = M.resp(it) || {}, st = x.st || 'vz';
           return linhaItem((it.id.includes('.') ? esc(it.id) + ' ' : '') + esc(it.txt), st, st === 'ok' ? [x.valor != null ? M.num(x.valor) + ' ' + esc(it.unidade) : '', x.lote ? 'marcado no “resto tudo ok”' : x.semMedida ? 'dentro da tolerância' : ''].filter(Boolean).join(', ')
-            : st === 'nc' ? esc(x.desc || '') + (x.pnum ? `. <a href="${Casca.link('pendencias.html' + q(obra))}">Pendência ${x.pnum}</a>` : x.naFila ? '. <b style="color:var(--pare)">Pendência ainda não enviada' + (x.pendErro ? ': ' + esc(x.pendErro) : '') + '</b>' : x.pend ? '. Pendência aberta' : '. Só anotado') : ''); }).join('')}</ul>
+            : st === 'nc' ? esc(x.desc || '') + (x.semFoto ? '. <b style="color:var(--pare)">Falta a foto.</b><br><button class="bt" type="button" data-foto="' + esc(it.id) + '">' + ic('camera') + 'Colocar foto</button>' : x.pnum ? `. <a href="${Casca.link('pendencias.html' + q(obra))}">Pendência ${x.pnum}</a>` : x.naFila ? '. <b style="color:var(--pare)">Pendência ainda não enviada' + (x.pendErro ? ': ' + esc(x.pendErro) : '') + '</b>' : x.pend ? '. Pendência aberta' : '. Só anotado') : ''); }).join('')}</ul>
         <div class="comeca" style="max-width:560px"><button class="bt principal" type="button" id="nova">Nova conferência</button>${I.some(it => !M.respondido(it)) && M.edita() ? '<button class="bt" type="button" id="cont">Responder os que faltam</button>' : ''}</div>`;
     },
 
     guardada(h) {
       Casca.folha({ titulo: h.modelo_nome, larga: true, html: `<p>${h.unidade ? Casca.selo(h.unidade) + ' ' : ''}${esc(onde(h))}<br><span class="fraco">${quando(h.inicio)}, ${esc(M.nomeDe(h.por))}, ${h.modo === 'voz' ? 'por voz' : 'na tela'}</span></p>
-        <ul class="lista itens">${(h.itens || []).map(x => { const st = x.st || 'vz'; return linhaItem(esc(x.txt), st, st === 'ok' ? [x.valor != null ? M.num(x.valor) + ' ' + esc(x.unidade || '') : '', x.lote ? 'marcado no “resto tudo ok”' : ''].filter(Boolean).join(', ') : st === 'nc' ? esc(x.desc || '') + (x.pnum ? '. Pendência ' + x.pnum : x.pend ? '. Pendência aberta' : '. Só anotado') : ''); }).join('')}</ul>` });
+        <ul class="lista itens">${(h.itens || []).map(x => { const st = x.st || 'vz'; return linhaItem(esc(x.txt), st, st === 'ok' ? [x.valor != null ? M.num(x.valor) + ' ' + esc(x.unidade || '') : '', x.lote ? 'marcado no “resto tudo ok”' : ''].filter(Boolean).join(', ') : st === 'nc' ? esc(x.desc || '') + (x.semFoto ? '. Falta a foto' : x.pnum ? '. Pendência ' + x.pnum : x.pend ? '. Pendência aberta' : '. Só anotado') : ''); }).join('')}</ul>` });
     }
   };
 };
