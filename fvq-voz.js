@@ -77,10 +77,17 @@
   // folga, fresta, furo e desnível: quando a ficha pede ("folga de 1 cm"), a palavra sozinha não é defeito nem a falta dela é acerto
   const PEDIDO = [/^folgas?$/, /^frestas?$/, /^furos?$/, /^desnivel$/];
   const pedidos = it => { const t = norm(it && it.txt); return PEDIDO.filter(re => t.split(/[^a-z]+/).some((w, i, l) => re.test(w) && l[i - 1] !== 'sem')); };
+  /* Lista fechada do "sim": sinal claro, defeito negado, estas palavras neutras e as do item. Sobrou qualquer outra ("sim, com esforço", "ontem tava ok",
+     "se lixar fica ok"), pergunta de novo. Palavra nova só entra aqui se nunca muda o "tá certo" para "tá certo em parte", "vai ficar" ou "era" */
+  const NEUTRA = /^(a|o|as|os|no|na|nos|nas|em|e|de|da|do|com|ja|aqui|ai|ne|eh|entao|olha|rapaz|cara|senhor|senhora|foi|foram|deu|deram|passou|isso|ess[ea]s?|est[ea]|el[ea]s?|tambem|agora|mesmo|igual|conforme|projeto|padrao|pra|para|por|pelo|pela|mas|porem|bem|muit[oa]s?|super|bastante|tudo|tod[oa]s?|totalmente|completamente|100|ta|tao|estao|to|ficou|ficaram|tem|ok)$/;
+  const COM_NAO = /^(vi|achei|encontrei|percebi|notei|peguei|apareceu|existe|ha|precis(a|am|ou))$/;   // só fazem parte do "sim" logo depois do "não"
+  const EM_PARTE = /^(canto|cima|baixo|embaixo|antes|quant[oa]s?|qual|teve|tipo)$/;   // estão nas fichas, mas numa resposta dizem "só uma parte"
+  const palavras = l => new Set(l.flatMap(x => norm([x.txt].concat(x.perguntas || [], x.chaves || []).join(' ')).split(/[^a-z]+/)));
   // ctx: { it: item perguntado, itens: todos } (as palavras da ficha contam como conhecidas)
   function sentido(t, ctx) {
-    const pede = pedidos(ctx && ctx.it), daFicha = new Set(((ctx && ctx.itens) || []).flatMap(x => norm([x.txt].concat(x.perguntas || [], x.chaves || []).join(' ')).split(/[^a-z]+/)));
-    if (/^\W*(s)\W*$/.test(t)) return { pol: 'sim' };
+    const pede = pedidos(ctx && ctx.it), daFicha = palavras((ctx && ctx.itens) || []);
+    const falados = [ctx && ctx.it].filter(Boolean).concat(itensCitados(t, (ctx && ctx.itens) || [])), delas = palavras(falados), mede = falados.some(x => x.tipo === 'medida') && !!numero(t), ehNum = w => /^\d/.test(w) || UN[w] != null;
+    if (/^\W*(s)\W*$/.test(t)) return { pol: 'sim', livre: 'sim' };
     for (const [re, por] of EXPRESSOES) t = t.replace(re, por);
     const ws = t.replace(/,/g, ' , ').replace(/[^\w%,.]+/g, ' ').replace(/\.(?!\d)/g, ' , ').trim().split(/\s+/);
     const tipo = w => /^_\w$/.test(w) ? w[1] : w === ',' ? 'l' : pede.some(re => re.test(w)) ? 'p' : (TIPO.find(x => x[1].test(w)) || [daFicha.has(w) ? 'f' : 'u'])[0];
@@ -107,8 +114,13 @@
     }
     if (nega) ruim++;
     if (mas && !ruim) duvida++;   // "bom, mas…", "certo, menos o canto"
-    if (bom && ruim) return { pol: null, conflito: true };
-    return { pol: incerto ? null : ruim ? 'nao' : bom + negados && !duvida ? 'sim' : null };
+    if (bom && ruim) return { pol: null, livre: null, conflito: true };
+    const livre = incerto ? null : ruim ? 'nao' : bom + negados && !duvida ? 'sim' : null;
+    const sobra = ws.some((w, k) => { if (w === 'de' && ehNum(ws[k - 1]) && ehNum(ws[k + 1])) return true; if (w === ',' || w === '_b' || NEUTRA.test(w)) return false; if (w === 'ou') return !negados; if (COM_NAO.test(w)) return !/^(nao|nem)$/.test(ws[k - 1]);
+      if (ehNum(w) || /^(meio|virgula|ponto|mm|cm|m|(mili|centi)?metros?|graus?)$/.test(w)) return !mede;
+      return !/^[nrbp]$/.test(tipo(w)) && (EM_PARTE.test(w) || !delas.has(w)); });
+    // "pronto" sozinho é o fim da foto anterior dito tarde
+    return { pol: livre === 'sim' && (sobra || t.trim() === 'pronto') ? null : livre, livre, sobra };
   }
   const COMANDOS = [
     ['repetir', /\b(repete|repita|repetir|como (e|que e)|o que|oi|hein|nao entendi|fala de novo|de novo|nao ouvi|pode repetir)\b/],
@@ -120,23 +132,23 @@
     ['continuar', /\b(continua|continuar|pode continuar|vamos la|bora|segue|seguir|voltei)\b/],
     ['encerrar', /\b(encerra|encerrar|terminar|termina|finaliza|finalizar|acabou|chega por hoje|parar a conferencia|cancela a conferencia)\b/],
     ['foto', /\b(tira|tirar|bate|bater|fotografa|foto|clica|captura)\b/],
-    ['semfoto', /\b(sem foto|nao precisa de foto|nao quero foto|pula a foto|dispensa a foto)\b/],
+    ['semfoto', /\b(sem foto|nao precisa de foto|nao quero foto|pula a foto|dispensa a foto|foto .*depois|depois .*foto)\b/],
     ['camera', /\b(abre a camera|abrir a camera|abre camera|liga a camera|camera)\b/],
     ['restotudo', /\b(o resto (ta |esta )?(tudo )?(ok|certo|conforme|bom)|resto (ta |esta )?tudo (ok|certo|conforme)|todo o resto|tudo o resto|todos os outros (estao |tao |ta )?(ok|certos|conformes)|o restante (ta |esta )?(ok|certo|conforme))\b/],
     ['anotar', /^(anota|anote|observacao|obs|anotar)\b/]
   ];
-  // o que a frase quer dizer: {pol: 'sim'|'nao'|null, conflito: disse que está bom e citou defeito, cmds: [...], num, texto}
+  // o que a frase quer dizer: {pol: 'sim'|'nao'|null, livre: o pol sem a lista fechada, para o que não marca conforme, sobra: tem palavra fora da lista, conflito: disse que está bom e citou defeito, cmds: [...], num, texto}
   function entender(txt, ctx) {
     const t = norm(txt); const cmds = [];
     for (const [k, re] of COMANDOS) if (re.test(t)) cmds.push(k);
     // "não se aplica" não é "não"; "sem foto" não é "foto"
     if (cmds.includes('na')) { const i = cmds.indexOf('voltar'); if (i >= 0 && !/\bvolta/.test(t)) cmds.splice(i, 1); }
-    if (cmds.includes('semfoto')) { const i = cmds.indexOf('foto'); if (i >= 0) cmds.splice(i, 1); }
+    if (cmds.includes('semfoto')) { for (const c of ['foto', 'pular']) { const i = cmds.indexOf(c); if (i >= 0) cmds.splice(i, 1); } }
     if (cmds.includes('camera') && cmds.includes('foto') && !/\b(tira|bate|clica)\b/.test(t)) cmds.splice(cmds.indexOf('foto'), 1);
-    const s = sentido(t.replace(/\bnao se aplica\b|\bnao aplica\b/g, ' '), ctx); let pol = s.pol;
+    const s = sentido(t.replace(/\bnao se aplica\b|\bnao aplica\b/g, ' ').replace(COMANDOS.find(c => c[0] === 'semfoto')[1], ' '), ctx); let pol = s.pol, livre = s.livre;
     // "quanto falta" não é "falta"; "espera aí" não é resposta
-    if (['status', 'pausa', 'encerrar', 'repetir', 'continuar'].some(c => cmds.includes(c))) pol = null;
-    const num = numero(t); return { pol, conflito: !!s.conflito || (s.pol === 'nao' && !!num && !/\bnao\b/.test(t)), cmds, num, texto: String(txt || '').trim(), t };
+    if (['status', 'pausa', 'encerrar', 'repetir', 'continuar'].some(c => cmds.includes(c))) pol = livre = null;
+    const num = numero(t); return { pol, livre, sobra: !!s.sobra, conflito: !!s.conflito || (s.pol === 'nao' && !!num && !/\bnao\b/.test(t)), cmds, num, texto: String(txt || '').trim(), t };
   }
   // itens citados na frase (por palavras-chave), na ordem em que aparecem
   function itensCitados(txt, itens) {

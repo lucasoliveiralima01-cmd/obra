@@ -88,7 +88,18 @@ const minhas = async () => (await idbAll('fila')).filter(o => !SAIU.has(o.k) && 
 let VEZ = Promise.resolve(); const naVez = fn => VEZ = VEZ.then(fn, fn);   // uma gravação por vez: a mais nova nunca é coberta pela antiga
 const guardarFicha = f => naVez(async () => {
   const k = 'ficha:' + f.id, velha = await idbGet('cache', k), igual = velha && JSON.stringify(velha.row) === JSON.stringify(f.row);
-  await idbPut('cache', k, Object.assign({}, f, { por: euEmail(), seq: ++SEQ, base: velha && velha.base, enviada: !!igual && velha.enviada, erro: igual ? velha.erro : '' })); });
+  await idbPut('cache', k, Object.assign({}, f, { por: euEmail(), seq: ++SEQ, base: velha ? velha.base : f.base, sabido: velha ? velha.sabido : f.sabido, enviada: !!igual && velha.enviada, erro: igual ? velha.erro : '' })); });
+// o "em" de cada resposta que o banco e este aparelho já conheciam: diferente disso, mudou depois
+const sabidos = l => Object.fromEntries((l || []).map(x => [x.id, x.em || null]));
+// a mesma ficha continuada em dois aparelhos: vale quem mudou. Mudaram os dois: o não conforme fica, com a outra resposta em "dif"; senão, a mais nova
+function juntarItem(x, o, sabia) {
+  if (!o || !o.st || o.em === x.em) return x; if (!x.st || x.em === sabia) return o; if (o.em === sabia) return x;
+  const [novo, velho] = String(o.em) > String(x.em) ? [o, x] : [x, o];
+  if (x.st !== 'nc' && o.st !== 'nc') return novo;
+  if (x.st !== o.st) { const [nc, outro] = x.st === 'nc' ? [x, o] : [o, x]; return Object.assign({}, nc, { dif: { st: outro.st, valor: outro.valor ?? null, em: outro.em } }); }
+  const r = Object.assign({}, novo, { desc: [...new Set([novo.desc, velho.desc].filter(Boolean))].join(' / ') || null }), fotos = [...new Map([].concat(novo.fotos || [], velho.fotos || []).map(f => [f.fid, f])).values()];
+  if (!r.pend && velho.pend) { r.pend = velho.pend; r.pnum = velho.pnum; } if (fotos.length) r.fotos = fotos; if (fotos.length || r.pend) delete r.semFoto; return r;
+}
 const fichas = async obra => (await idbAll('cache', false, 'ficha:')).filter(f => f.por === euEmail() && (!obra || f.obra === obra));
 const RECUSADA = new Set();   // o banco não aceitou: tenta de novo quando a resposta mudar ou a página abrir de novo
 const soltarFicha = id => naVez(() => idbDel('cache', 'ficha:' + id));
@@ -96,17 +107,19 @@ async function enviarFichas() {
   for (;;) {
     const f = (await fichas()).find(x => !x.enviada && !RECUSADA.has(x.seq)); if (!f) return; let erro = '', base = f.base; const fotos = f.row.itens.flatMap(x => x.fotos || []);
     try {
-      const { data: at, error } = await sb.from('fvq_conferencias').select('itens,atualizado_em').eq('id', f.id).maybeSingle(); if (error) throw error;
-      if (at && at.atualizado_em !== f.base) {   // continuada em outro aparelho: de cada item vale a resposta mais nova
+      const { data: at, error } = await sb.from('fvq_conferencias').select('itens,status,fim,atualizado_em').eq('id', f.id).maybeSingle(); if (error) throw error;
+      if (at && at.atualizado_em !== f.base) {   // continuada em outro aparelho
         const la = new Map((at.itens || []).map(x => [x.id, x])), novos = [];
-        f.row.itens = f.row.itens.map(x => { const o = la.get(x.id); return o && o.st && (!x.st || String(o.em) > String(x.em)) ? (novos.push(o), o) : x; });
-        if (novos.length) { f.row.resumo = f.row.itens.reduce((r, x) => (r[x.st || 'vz']++, r), { ok: 0, nc: 0, na: 0, vz: 0 }); document.dispatchEvent(new CustomEvent('ficha-juntou', { detail: { id: f.id, itens: novos } })); }
+        f.row.itens = f.row.itens.map(x => { const o = la.get(x.id), r = juntarItem(x, o, (f.sabido || {})[x.id] || null); if (r !== x) novos.push(r); return r; });
+        if (novos.length) { f.row.resumo = f.row.itens.reduce((r, x) => (r[x.st || 'vz']++, r), { ok: 0, nc: 0, na: 0, vz: 0 }); const sf = f.row.itens.filter(x => x.semFoto).length, nd = f.row.itens.filter(x => x.dif).length; if (sf) f.row.resumo.foto = sf; if (nd) f.row.resumo.dif = nd;
+          document.dispatchEvent(new CustomEvent('ficha-juntou', { detail: { id: f.id, itens: novos } })); }
+        const fim = f.row.fim || at.fim, falta = f.row.itens.some(x => x.semFoto); if (fim) Object.assign(f.row, falta ? { status: 'andamento', fim: null } : { status: 'concluida', fim });   // terminada em um dos dois está terminada
       }
       const r = await sb.from('fvq_conferencias').upsert(f.row).select('atualizado_em').maybeSingle(); if (r.error) throw r.error; base = r.data && r.data.atualizado_em;
       // as fotos do que ficou só anotado sobem depois da ficha e só então saem do aparelho
       for (const x of fotos) { const b = await idbGet('blobs', x.fid); if (!b) continue; const { error: e2 } = await sb.storage.from((window.MAPA_CONFIG || {}).bucket || 'arquivos').upload(x.caminho, b, { contentType: 'image/jpeg', upsert: false }); if (e2 && !jaExiste(e2)) throw e2; await idbDel('blobs', x.fid); }
     } catch (e) { if (semRede(e)) throw e; erro = (e && e.message) || 'erro'; RECUSADA.add(f.seq); console.warn('conferência', e); }
-    await naVez(async () => { const k = 'ficha:' + f.id, x = await idbGet('cache', k); if (!x) return; const mesma = x.seq === f.seq; x.base = base; if (mesma) { x.enviada = !erro; x.erro = erro; x.row = f.row; } await idbPut('cache', k, x); });
+    await naVez(async () => { const k = 'ficha:' + f.id, x = await idbGet('cache', k); if (!x) return; const mesma = x.seq === f.seq; x.base = base; if (!erro) x.sabido = sabidos(f.row.itens); if (mesma) { x.enviada = !erro; x.erro = erro; x.row = f.row; } await idbPut('cache', k, x); });
   }
 }
 
@@ -225,5 +238,5 @@ function ligar(nv, sozinha) {
   const tenta = () => enviar(); tenta(); addEventListener('online', tenta); document.addEventListener('visibilitychange', () => { if (!document.hidden) tenta(); });
   setInterval(async () => { if ((await minhas()).some(o => !o.erro) || (await fichas()).some(f => !f.enviada && !f.erro)) tenta(); }, 20000);   // com sinal fraco o aparelho não avisa que o sinal voltou
 }
-window.PendFila = { get parada() { return parada; }, emPortugues, outraReinsp, RESULTADO, guardarFicha, fichas, soltarFicha, ligar, enfileirar, minhas, enviar, semRede, comPrazo, idbPut, idbGet, idbDel, idbAll, URLS, SAIU, canon, JUNTOS, CAMPO };
+window.PendFila = { get parada() { return parada; }, emPortugues, outraReinsp, RESULTADO, sabidos, juntarItem, guardarFicha, fichas, soltarFicha, ligar, enfileirar, minhas, enviar, semRede, comPrazo, idbPut, idbGet, idbDel, idbAll, URLS, SAIU, canon, JUNTOS, CAMPO };
 })();

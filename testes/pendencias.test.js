@@ -23,3 +23,12 @@ test('listas: grava antes de apagar o que saiu', async () => {
 });
 
 test('nenhum registro de pendência é apagado pela tela', () => assert.ok(!/from\('pendencias'\)\s*\.delete/.test(ler('pendencias-motor.js'))));
+
+test('conferência em dois aparelhos: o não conforme fica com a foto e a outra resposta vira aviso; correção de quem já tinha visto vale', () => {
+  const g = { window: {}, document: { addEventListener() {} } }; g.window.addEventListener = () => {}; const window = g.window; new Function('window', 'document', 'addEventListener', 'indexedDB', fs.readFileSync(path.join(__dirname, '../pendencias-fila.js'), 'utf8'))(window, g.document, () => {}, null);
+  const J = window.PendFila.juntarItem, nc = { id: 'a', st: 'nc', em: '1', desc: 'torto', fotos: [{ fid: 'f1' }] }, ok = { id: 'a', st: 'ok', em: '2', valor: 3 }, dif = { st: 'ok', valor: 3, em: '2' };
+  for (const [x, o] of [[nc, ok], [ok, nc]]) assert.deepStrictEqual(J(x, o, null), { ...nc, dif });   // tanto faz quem chega por último
+  assert.strictEqual(J(nc, ok, '1'), ok); assert.strictEqual(J(ok, nc, '1'), ok);   // já estava no banco, e depois foi corrigido de propósito
+  assert.strictEqual(J({ id: 'a', st: null, em: null }, ok, null), ok); assert.strictEqual(J({ id: 'a', st: 'na', em: '1' }, ok, null), ok);
+  const dois = J({ ...nc, semFoto: true, fotos: undefined }, { id: 'a', st: 'nc', em: '3', desc: 'solto', fotos: [{ fid: 'f2' }] }, null); assert.deepStrictEqual([dois.desc, dois.fotos.length, 'semFoto' in dois], ['solto / torto', 1, false]);
+});

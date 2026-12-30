@@ -46,7 +46,7 @@ async function carregar() {
   // a cópia do aparelho vale mais que a do banco, a não ser que a conferência tenha continuado em outro lugar
   const m = new Map(HIST.map(h => [h.id, h]));
   for (const f of await PendFila.fichas(OBRA)) { const h = m.get(f.id);
-    if (f.enviada && h && !d.copia && (h.status === 'concluida' || h.atualizado_em !== f.base)) { if (h.status === 'concluida') PendFila.soltarFicha(f.id); continue; }
+    if (f.enviada && h && !d.copia && (h.status === 'concluida' || h.atualizado_em !== f.base)) { await PendFila.soltarFicha(f.id); continue; }
     m.set(f.id, Object.assign({ por: f.por }, h, f.row, { estado: f.estado, aqui: !f.enviada })); }
   HIST = [...m.values()].sort((a, b) => String(b.inicio).localeCompare(String(a.inicio)));
 }
@@ -70,7 +70,7 @@ function inicio() {
   pararTudo();
   const m = $('main'), pav = CFG.pavimentos.find(p => p.nome === SEL.pav), uns = pav ? (pav.unidades || []) : [];
   m.innerHTML = TELA ? TELA.inicio(pav, uns) : `<nav class="crumbs" aria-label="Caminho"><a href="index.html">Obras</a><span>›</span><a href="index.html?obra=${encodeURIComponent(OBRA)}">${esc(OBRA_NOME)}</a><span>›</span><span>Conferências</span></nav>
-    ${porTerminar().length ? `<section class="secao" style="display:grid;gap:8px"><h3 style="margin:0;font:700 1.05rem var(--f-disp)">Conferências por terminar</h3><div class="hist">${porTerminar().slice(0, 5).map(h => { const r = h.resumo || {}; return `<button type="button" class="hi" data-cont="${esc(h.id)}"><span class="h"><b>Continuar: ${esc(h.modelo_nome)}, ${esc([h.pavimento, h.unidade ? 'Apto ' + h.unidade : '', h.comodo].filter(Boolean).join(', '))}</b><span class="muted">${fmtDH(h.inicio)}</span></span><span class="muted">${[r.vz ? r.vz + ' sem resposta' : '', r.foto ? r.foto + ' sem foto' : '', h.aqui ? 'guardada neste celular' : ''].filter(Boolean).join(', ')}</span></button>`; }).join('')}</div></section>` : ''}
+    ${porTerminar().length ? `<section class="secao" style="display:grid;gap:8px"><h3 style="margin:0;font:700 1.05rem var(--f-disp)">Conferências por terminar</h3><div class="hist">${porTerminar().slice(0, 5).map(h => { const r = h.resumo || {}; return `<button type="button" class="hi" data-cont="${esc(h.id)}"><span class="h"><b>Continuar: ${esc(h.modelo_nome)}, ${esc([h.pavimento, h.unidade ? 'Apto ' + h.unidade : '', h.comodo].filter(Boolean).join(', '))}</b><span class="muted">${fmtDH(h.inicio)}</span></span><span class="muted">${[r.vz ? r.vz + ' sem resposta' : '', r.foto ? r.foto + ' sem foto' : '', r.dif ? r.dif + ' com resposta diferente em dois aparelhos' : '', h.aqui ? 'guardada neste celular' : ''].filter(Boolean).join(', ')}</span></button>`; }).join('')}</div></section>` : ''}
     ${edita() ? `<section class="secao" style="display:grid;gap:10px"><h3 style="margin:0;font:700 1.05rem var(--f-disp)">Nova conferência</h3>
       <div class="mods">${MODELOS.map(md => `<button type="button" class="mod" data-m="${esc(md.id)}" aria-pressed="${SEL.modelo === md.id}"><b>${esc(md.nome)}</b><small>${md.itens.length} itens · ${esc(md.oficio)}</small></button>`).join('')}</div>
       <div class="cfg"><div class="row">
@@ -91,7 +91,7 @@ function inicio() {
       <div class="dica"><b>Dicas para falar:</b> responda do seu jeito (“tá ok”, “tá torto”, “deu 3 milímetros”). Dá para responder vários itens de uma vez (“esperas ok e o alçapão também”) e usar: <i>pula</i>, <i>volta</i>, <i>repete</i>, <i>não se aplica</i>, <i>quanto falta</i>, <i>pausa</i>, <i>o resto tá tudo ok</i>, <i>encerrar</i>. No não conforme, diga o que está errado e <i>tira</i> para fotografar. Com fone com microfone funciona melhor no barulho.</div></div></section>` : ''}
     <section class="secao" style="display:grid;gap:8px"><h3 style="margin:0;font:700 1.05rem var(--f-disp)">Conferências feitas</h3>
       ${HIST === null ? '<div class="dica">Falta preparar o banco para guardar as conferências: rode o <b>banco.sql</b> no Supabase. Dá para testar mesmo assim (as pendências são criadas normalmente).</div>'
-        : HIST.length ? `<div class="hist">${HIST.map(h => { const r = h.resumo || {}; return `<button type="button" class="hi" data-h="${esc(h.id)}"><span class="h"><b>${esc(h.modelo_nome)} · ${esc([h.pavimento, h.unidade ? 'Apto ' + h.unidade : '', h.comodo].filter(Boolean).join(' · '))}</b><span class="muted">${fmtDH(h.inicio)}</span></span><span class="muted">${r.ok || 0} conformes · ${r.nc || 0} não conformes · ${r.na || 0} não se aplica${r.vz ? ' · ' + r.vz + ' sem resposta' : ''}${r.foto ? ' · ' + r.foto + ' sem foto' : ''}${h.status === 'andamento' ? ' · em andamento' : ''} · ${esc(nomeDe(h.por))}</span></button>`; }).join('')}</div>`
+        : HIST.length ? `<div class="hist">${HIST.map(h => { const r = h.resumo || {}; return `<button type="button" class="hi" data-h="${esc(h.id)}"><span class="h"><b>${esc(h.modelo_nome)} · ${esc([h.pavimento, h.unidade ? 'Apto ' + h.unidade : '', h.comodo].filter(Boolean).join(' · '))}</b><span class="muted">${fmtDH(h.inicio)}</span></span><span class="muted">${r.ok || 0} conformes · ${r.nc || 0} não conformes · ${r.na || 0} não se aplica${r.vz ? ' · ' + r.vz + ' sem resposta' : ''}${r.foto ? ' · ' + r.foto + ' sem foto' : ''}${r.dif ? ', ' + r.dif + ' com resposta diferente em dois aparelhos' : ''}${h.status === 'andamento' ? ' · em andamento' : ''} · ${esc(nomeDe(h.por))}</span></button>`; }).join('')}</div>`
         : '<p class="muted" style="margin:0">Nenhuma ainda.</p>'}</section>`;
   m.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { SEL.modelo = b.dataset.m; inicio(); });
   if ($('cPav')) $('cPav').onchange = e => { SEL.pav = e.target.value; SEL.un = ''; inicio(); };
@@ -210,6 +210,7 @@ function processar(txt, origem) {
   VEZ++; pararOuvir();
   balao('u', txt);
   const e = V.entender(txt, { it: atual(), itens: itens() });
+  if (!['pergunta', 'medidaExata', 'confirmaResto'].includes(MODO)) e.pol = e.livre;   // "sim, pode abrir": a lista fechada é só para marcar conforme
   // comandos que valem em qualquer momento
   if (MODO === 'pausa') { if (e.cmds.includes('continuar') || e.pol === 'sim') { dizer(fala('voltei'), () => repetirAtual()); } else ouvir(); return; }
   if (e.cmds.includes('encerrar') && MODO !== 'confirmaEncerrar') { const c = contagem(); C.antes = MODO; MODO = 'confirmaEncerrar'; dizer('Quer encerrar agora?' + (c.vz ? ' ' + (c.vz === 1 ? 'Um item fica' : c.vz + ' itens ficam') + ' sem resposta.' : '') + (NC && NC.fotos.length ? ' A pendência com a foto fica aberta.' : ''), ouvir); return; }
@@ -255,6 +256,7 @@ function emPergunta(e, txt) {
   const it = atual();
   if (e.cmds.includes('na')) { marcar(it, 'na'); perguntar(fala('na') + ' '); return; }
   if (e.cmds.includes('pular')) { C.pulados.push(it.id); C.cursor = Math.min(C.cursor + 1, itens().length); perguntar(fala('pulei') + ' '); return; }
+  if (e.cmds.includes('semfoto') && !e.pol) { repetirAtual(); return; }   // era da foto anterior, dito tarde
   if (e.cmds.includes('restotudo') && e.pol !== 'nao') { pedirResto(it, e); return; }
   if ((e.cmds.includes('camera') || e.cmds.includes('foto')) && e.pol !== 'sim') { iniciarNC(it, ''); return; }
   // outros itens citados (respondidos junto, ou "vamos pro nível")
@@ -266,7 +268,7 @@ function emPergunta(e, txt) {
     if (!cit.length) { if (ep.pol || ep.num) doAtual = doAtual || ep; continue; }
     for (const x of cit) {
       if (respondido(x)) continue;
-      const pol = ep.pol || (/\btambem\b/.test(p) ? (doAtual && doAtual.pol) || e.pol : null);
+      const pol = e.pol === 'sim' && (ep.pol || /\btambem\b/.test(p)) ? ep.pol || 'sim' : null;   // a frase inteira tem de ser clara, não só o pedaço
       if (x.tipo === 'medida' && ep.num && !ep.num.vago) { const v = V.converte(ep.num.valor, ep.num.unidade || x.unidade, x.unidade); if (dentro(x, v)) { marcar(x, 'ok', { valor: v }); extras.push(x.txt.split(/[(,]/)[0].trim() + ' ' + num(v) + ' ' + x.unidade); } }
       else if (x.tipo !== 'medida' && pol === 'sim') { marcar(x, 'ok'); extras.push(x.txt.split(/[(,]/)[0].trim()); }
     }
@@ -281,7 +283,7 @@ function emPergunta(e, txt) {
     if (extras.length === 0) { naoEntendi(); return; }
   }
   if (it.tipo === 'medida') {
-    if (e2.num) { tratarMedida(it, e2.num, resto); return; }
+    if (e2.num) { tratarMedida(it, e2.num, resto, e.sobra); return; }
     if (e2.pol === 'nao') { iniciarNC(it, txt, resto); return; }
     if (e2.pol === 'sim' && it.aceitaSim) { marcar(it, 'ok', { semMedida: true }); perguntar(fala('ok') + resto + ' ' + fala('transicao')); return; }
     if (e2.pol === 'sim' || extras.length) { MODO = 'medidaExata'; dizer((resto ? resto.trim() + ' ' : '') + (e2.pol === 'sim' ? 'Beleza, mas preciso do número. ' : '') + fala('pedeNumero'), ouvir); return; }
@@ -294,10 +296,11 @@ function emPergunta(e, txt) {
 }
 const dentro = (it, v) => (it.min == null || v >= it.min - 1e-9) && (it.max == null || v <= it.max + 1e-9);
 const limitesTxt = it => it.min != null && it.max != null ? 'entre ' + num(it.min) + ' e ' + num(it.max) + ' ' + it.unidade : it.max != null ? 'máximo ' + num(it.max) + ' ' + it.unidade : 'mínimo ' + num(it.min) + ' ' + it.unidade;
-function tratarMedida(it, n, resto) {
+function tratarMedida(it, n, resto, sobra) {
   if (n.vago) { MODO = 'medidaExata'; dizer((resto || '').trim() + ' ' + (n.valor ? 'Uns ' + num(n.valor) + '? ' : '') + fala('pedeNumero'), ouvir); return; }
   let v = V.converte(n.valor, n.unidade || it.unidade, it.unidade);
   // "noventa" para uma medida em cm com limite de 90: ok; "900" mm digitado em cm etc. ficam como estão
+  if (dentro(it, v) && sobra) { MODO = 'medidaExata'; dizer((resto || '').trim() + ' ' + num(v) + '? Diga só o número, para eu ter certeza.', ouvir); return; }
   if (dentro(it, v)) { marcar(it, 'ok', { valor: v }); perguntar(fala('okMedida', { v: num(v) + ' ' + nomeUn(it.unidade) }) + (resto || '') + ' ' + fala('transicao')); return; }
   NC = { item: it, valor: v, desc: it.txt.split('(')[0].trim() + ': ' + num(v) + ' ' + it.unidade + ' (' + limitesTxt(it) + ')', fotos: [] };
   MODO = 'foraTol'; dizer((resto || '').trim() + ' Deu ' + num(v) + ' ' + nomeUn(it.unidade) + ', fora do limite: ' + limitesTxt(it).replace(/ mm\b/, ' milímetros').replace(/ cm\b/, ' centímetros') + '. Marco como não conforme?', ouvir);
@@ -305,7 +308,7 @@ function tratarMedida(it, n, resto) {
 const nomeUn = u => ({ mm: 'milímetros', cm: 'centímetros', m: 'metros' }[u] || u);
 function emMedidaExata(e, txt) {
   const it = atual();
-  if (e.num) { tratarMedida(it, Object.assign({}, e.num, { vago: false })); return; }
+  if (e.num) { tratarMedida(it, Object.assign({}, e.num, { vago: false }), '', e.sobra); return; }
   if (e.cmds.includes('na')) { marcar(it, 'na'); perguntar(fala('na') + ' '); return; }
   if (e.cmds.includes('pular')) { C.pulados.push(it.id); perguntar(fala('pulei') + ' '); return; }
   if (e.pol === 'nao') { iniciarNC(it, txt); return; }
@@ -313,7 +316,7 @@ function emMedidaExata(e, txt) {
 }
 function emForaTol(e, txt) {
   if (e.pol === 'sim') { abrirFoto(NC.desc); return; }
-  if (e.num) { MODO = 'pergunta'; tratarMedida(atual(), e.num); return; }
+  if (e.num) { MODO = 'pergunta'; tratarMedida(atual(), e.num, '', e.sobra); return; }
   if (e.pol === 'nao') { MODO = 'medidaExata'; dizer('Ok. Então qual é a medida certa?', ouvir); return; }
   naoEntendi();
 }
@@ -469,9 +472,10 @@ function resumo() {
 function itemRes(it) {
   const x = resp(it) || {}; const st = x.st || 'vz'; const ic = { ok: '✓', nc: '✗', na: '—', vz: '?' }[st];
   return `<div class="ri ${st}"><span class="ic">${ic}</span><span>${it.id.includes('.') ? '<b>' + esc(it.id) + '</b> ' : ''}${esc(it.txt)}</span>
-    <small>${st === 'ok' ? (x.valor != null ? num(x.valor) + ' ' + it.unidade + ' · ' : '') + (x.lote ? 'conforme (no “resto tudo ok”)' : x.semMedida ? 'conforme, dentro da tolerância' : 'conforme') : st === 'na' ? 'não se aplica' : st === 'nc' ? esc(x.desc || 'não conforme') + (x.semFoto ? ' <b style="color:var(--bad)">Falta a foto.</b> <button class="btn" type="button" data-foto="' + esc(it.id) + '">Colocar foto</button>' : x.pnum ? ' · <a href="pendencias.html?obra=' + encodeURIComponent(OBRA) + '">pendência #' + x.pnum + '</a>' : x.naFila ? ' · <b style="color:var(--bad)">pendência ainda não enviada' + (x.pendErro ? ': ' + esc(x.pendErro) : '') + '</b>' : x.pend ? ' · pendência aberta' : ' · só anotado' + fotosHtml(x)) : 'sem resposta'}</small></div>`;
+    <small>${st === 'ok' ? (x.valor != null ? num(x.valor) + ' ' + it.unidade + ' · ' : '') + (x.lote ? 'conforme (no “resto tudo ok”)' : x.semMedida ? 'conforme, dentro da tolerância' : 'conforme') : st === 'na' ? 'não se aplica' : st === 'nc' ? esc(x.desc || 'não conforme') + (x.semFoto ? ' <b style="color:var(--bad)">Falta a foto.</b> <button class="btn" type="button" data-foto="' + esc(it.id) + '">Colocar foto</button>' : x.pnum ? ' · <a href="pendencias.html?obra=' + encodeURIComponent(OBRA) + '">pendência #' + x.pnum + '</a>' : x.naFila ? ' · <b style="color:var(--bad)">pendência ainda não enviada' + (x.pendErro ? ': ' + esc(x.pendErro) : '') + '</b>' : x.pend ? ' · pendência aberta' : ' · só anotado' + fotosHtml(x)) + difHtml(x) : 'sem resposta'}</small></div>`;
 }
 // fotos do que ficou só anotado: deste aparelho, se ainda não subiram, ou do sistema
+const difHtml = x => x.dif ? `<br><b style="color:var(--${TELA ? 'pare' : 'bad'})">Em outro aparelho este item foi marcado ${x.dif.st === 'ok' ? 'conforme' : 'não se aplica'}. Ficou não conforme: confira de novo.</b>` : '';
 const fotosHtml = x => !(x.fotos || []).length ? '' : `<span class="fts">${x.fotos.map((f, i) => `<button type="button" data-cam="${esc(f.caminho)}" data-fid="${esc(f.fid)}" aria-pressed="false" aria-label="Ampliar a foto ${i + 1}"><img alt=""></button>`).join('')}</span>`;
 function verFotos(el) { el.querySelectorAll('[data-cam]').forEach(async b => { b.onclick = () => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
   try { const local = await PendFila.idbGet('blobs', b.dataset.fid); b.firstChild.src = local ? URL.createObjectURL(local) : await NV.blobUrl(b.dataset.cam); }
@@ -483,23 +487,23 @@ let salvando = null;
 // cada resposta fica no aparelho na hora; o envio é da fila (pendencias-fila.js), que tenta de novo de qualquer página
 function salvar(agora) {
   if (!C || HIST === null) return;
-  const faltaFoto = semFoto().length, fim = MODO === 'fim' && !faltaFoto ? C.fim : null;
+  const nd = itens().filter(it => (resp(it) || {}).dif).length, faltaFoto = semFoto().length, fim = MODO === 'fim' && !faltaFoto ? C.fim : null;
   const row = { id: C.id, obra: OBRA, modelo: C.modelo.id, modelo_nome: C.modelo.nome, pavimento: C.pavimento, unidade: C.unidade, comodo: C.comodo,
-    itens: itens().map(it => { const x = resp(it) || {}; return Object.assign({ id: it.id, txt: it.txt, st: x.st || null, valor: x.valor ?? null, unidade: it.unidade || null, desc: x.desc || null, pend: x.pend || null, pnum: x.pnum || null, lote: !!x.lote, em: x.em || null }, x.semFoto ? { semFoto: true } : {}, x.fotos ? { fotos: x.fotos } : {}); }),
-    resumo: Object.assign(contagem(), faltaFoto ? { foto: faltaFoto } : {}), status: fim ? 'concluida' : 'andamento', inicio: C.inicio, fim, modo: VOZ.ouvir ? 'voz' : 'tela' };
-  salvando = PendFila.guardarFicha({ id: C.id, obra: OBRA, row, estado: JSON.parse(JSON.stringify({ res: C.res, pulados: C.pulados, cursor: C.cursor, hist: C.hist, modo: MODO === 'confirmaEncerrar' ? C.antes : MODO, falar: VOZ.falar,
+    itens: itens().map(it => { const x = resp(it) || {}; return Object.assign({ id: it.id, txt: it.txt, st: x.st || null, valor: x.valor ?? null, unidade: it.unidade || null, desc: x.desc || null, pend: x.pend || null, pnum: x.pnum || null, lote: !!x.lote, em: x.em || null }, x.semFoto ? { semFoto: true } : {}, x.fotos ? { fotos: x.fotos } : {}, x.dif ? { dif: x.dif } : {}); }),
+    resumo: Object.assign(contagem(), faltaFoto ? { foto: faltaFoto } : {}, nd ? { dif: nd } : {}), status: fim ? 'concluida' : 'andamento', inicio: C.inicio, fim, modo: VOZ.ouvir ? 'voz' : 'tela' };
+  salvando = PendFila.guardarFicha({ id: C.id, obra: OBRA, row, base: C.base, sabido: C.sabido, estado: JSON.parse(JSON.stringify({ res: C.res, pulados: C.pulados, cursor: C.cursor, hist: C.hist, modo: MODO === 'confirmaEncerrar' ? C.antes : MODO, falar: VOZ.falar,
     nc: NC && { item: NC.item.id, desc: NC.desc, valor: NC.valor, pid: NC.pid, fotos: NC.fotos.map(f => ({ fid: f.fid, geo: f.geo })) } })) });
   clearTimeout(salvar.t); const envia = () => salvando.then(() => PendFila.enviar()); if (agora) envia(); else salvar.t = setTimeout(envia, 800);
 }
-document.addEventListener('ficha-juntou', ev => { if (!C || C.id !== ev.detail.id) return; for (const x of ev.detail.itens) C.res[x.id] = doBanco(x); if (MODO === 'fim') resumo(); else desenharAtual(); });
-const doBanco = x => { const r = { st: x.st, em: x.em }; for (const k of ['valor', 'desc', 'pend', 'pnum', 'lote', 'semFoto', 'fotos']) if (x[k] != null && x[k] !== false) r[k] = x[k]; return r; };
+document.addEventListener('ficha-juntou', ev => { if (!C || C.id !== ev.detail.id) return; for (const x of ev.detail.itens) C.res[x.id] = doBanco(x); const d = ev.detail.itens.filter(x => x.dif); if (d.length) toast('Este item foi respondido diferente em dois aparelhos e ficou como não conforme: ' + d.map(x => x.txt).join('; ') + '. Confira de novo.', 12000); if (MODO === 'fim') resumo(); else desenharAtual(); });
+const doBanco = x => { const r = { st: x.st, em: x.em }; for (const k of ['valor', 'desc', 'pend', 'pnum', 'lote', 'semFoto', 'fotos', 'dif']) if (x[k] != null && x[k] !== false) r[k] = x[k]; return r; };
 const semFoto = () => itens().filter(it => (resp(it) || {}).semFoto);
 // as que esta pessoa começou e não terminou: neste aparelho ou em outro, hoje ou em outro dia
 const porTerminar = () => edita() ? (HIST || []).filter(h => h.status === 'andamento' && String(h.por).toLowerCase() === eu()) : [];
 async function continuar(id) {
   const h = HIST.find(x => x.id === id), md = h && MODELOS.find(x => x.id === h.modelo); if (!md) { toast('A ficha desta conferência não existe mais.'); return; }
-  const e = h.estado || {}, res = e.res || Object.fromEntries((h.itens || []).filter(x => x.st).map(x => [x.id, doBanco(x)]));
-  C = { id: h.id, modelo: md, pavimento: h.pavimento, unidade: h.unidade, comodo: h.comodo, res, pulados: e.pulados || [], cursor: e.cursor || 0, inicio: h.inicio, hist: e.hist || Object.keys(res) };
+  const e = h.estado || {}, res = Object.fromEntries((h.itens || []).filter(x => x.st).map(x => [x.id, ((e.res || {})[x.id] || {}).em === x.em ? e.res[x.id] : doBanco(x)]));   // outra página pode ter juntado respostas de outro aparelho
+  C = { id: h.id, modelo: md, pavimento: h.pavimento, unidade: h.unidade, comodo: h.comodo, res, pulados: e.pulados || [], cursor: e.cursor || 0, inicio: h.inicio, hist: e.hist || Object.keys(res), base: h.atualizado_em, sabido: PendFila.sabidos(h.itens) };
   VOZ.falar = e.falar ?? h.modo === 'voz'; VOZ.ouvir = h.modo === 'voz' && !!SR; MODO = 'pergunta'; NC = null; ERROS = 0;
   const n = e.nc, it = n && itens().find(x => x.id === n.item);
   if (it) { NC = { item: it, desc: n.desc, valor: n.valor, pid: n.pid, fotos: [] }; C.cursor = itens().indexOf(it);
@@ -612,7 +616,7 @@ function ouvir() {
         return;
       }
       // entre as alternativas, a primeira que faz sentido para o momento
-      usar(alts.find(a => { const e = V.entender(a, { it: atual(), itens: itens() }); return (e.pol && (e.pol !== 'sim' || a === alts[0])) || e.cmds.length || e.num; }) || alts[0] || txt);   // conforme, só se foi o que o celular mais ouviu
+      usar(alts.find(a => { const e = V.entender(a, { it: atual(), itens: itens() }); return (e.livre && (e.livre !== 'sim' || a === alts[0])) || e.cmds.length || e.num; }) || alts[0] || txt);   // conforme, só se foi o que o celular mais ouviu
     };
     r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { VOZ.ouvir = false; micTxt('Microfone bloqueado: libere nas permissões do navegador, ou use os botões'); const b = $('tOuvir'); if (b) b.setAttribute('aria-pressed', 'false'); } };
     r.onend = () => { if (REC !== r) return;
@@ -658,7 +662,7 @@ function verHist(id) {
   const h = (HIST || []).find(x => x.id === id); if (!h) return;
   if (TELA) return TELA.guardada(h);
   openSheet(h.modelo_nome, `<p class="muted" style="margin:0">${esc([h.pavimento, h.unidade ? 'Apto ' + h.unidade : '', h.comodo].filter(Boolean).join(' · '))} · ${fmtDH(h.inicio)} · ${esc(nomeDe(h.por))} · ${h.modo === 'voz' ? 'por voz' : 'na tela'}</p>
-    <div class="res">${(h.itens || []).map(x => { const st = x.st || 'vz'; return `<div class="ri ${st}"><span class="ic">${{ ok: '✓', nc: '✗', na: '—', vz: '?' }[st]}</span><span>${esc(x.txt)}</span><small>${st === 'ok' ? (x.valor != null ? num(x.valor) + ' ' + (x.unidade || '') + ' · ' : '') + 'conforme' + (x.lote ? ' (no “resto tudo ok”)' : '') : st === 'na' ? 'não se aplica' : st === 'nc' ? esc(x.desc || '') + (x.semFoto ? ' · falta a foto' : x.pnum ? ' · pendência #' + x.pnum : x.pend ? ' · pendência aberta' : ' · só anotado' + fotosHtml(x)) : 'sem resposta'}</small></div>`; }).join('')}</div>`); verFotos($('ovlB'));
+    <div class="res">${(h.itens || []).map(x => { const st = x.st || 'vz'; return `<div class="ri ${st}"><span class="ic">${{ ok: '✓', nc: '✗', na: '—', vz: '?' }[st]}</span><span>${esc(x.txt)}</span><small>${st === 'ok' ? (x.valor != null ? num(x.valor) + ' ' + (x.unidade || '') + ' · ' : '') + 'conforme' + (x.lote ? ' (no “resto tudo ok”)' : '') : st === 'na' ? 'não se aplica' : st === 'nc' ? esc(x.desc || '') + (x.semFoto ? ' · falta a foto' : x.pnum ? ' · pendência #' + x.pnum : x.pend ? ' · pendência aberta' : ' · só anotado' + fotosHtml(x)) + difHtml(x) : 'sem resposta'}</small></div>`; }).join('')}</div>`); verFotos($('ovlB'));
 }
 function openSheet(t, body, foot) { const o = $('ovl'); $('ovlT').textContent = t; $('ovlB').innerHTML = body; $('ovlF').innerHTML = foot || ''; o.hidden = false; }
 function closeSheet() { $('ovl').hidden = true; $('ovlB').innerHTML = ''; }
@@ -668,7 +672,7 @@ window.addEventListener('beforeunload', ev => { if (C && MODO !== 'fim') { salva
 
 /* ======================= início ======================= */
 (async function iniciar() {
-  if (window.CONF_NOVA) TELA = window.CONF_NOVA({ esc, num, SR, MODELOS, SEL, VOZ, PREF, nomeDe, edita, comodos, comodoDe, limitesTxt, barraProg, contagem, itens, resp, respondido, recarregarInicio, fotosHtml, verFotos,
+  if (window.CONF_NOVA) TELA = window.CONF_NOVA({ esc, num, SR, MODELOS, SEL, VOZ, PREF, nomeDe, edita, comodos, comodoDe, limitesTxt, barraProg, contagem, itens, resp, respondido, recarregarInicio, fotosHtml, difHtml, verFotos,
     get C() { return C; }, get NC() { return NC; }, get MODO() { return MODO; }, get HIST() { return HIST; }, porTerminar, get CFG() { return CFG; }, salvar: () => { if (C && MODO !== 'fim') { salvar(); return salvando; } } });
   NV = await (window.NUVEM_PRONTA || Promise.resolve(null));
   if (!NV) { $('main').innerHTML = '<div class="vazio"><h3>Precisa do banco online</h3></div>'; return; }
