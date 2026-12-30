@@ -14,5 +14,11 @@ t('decisão escrita tira o caminhão da lista e o resultado que ainda não vence
 });
 t('resumo e tabela por pavimento somam as notas e seguem a ordem do modelo', () => {
   A.deepEqual(F.resumo(conc, st), { concretagens: 2, caminhoes: 4, volume: 23.5, aprovados: 1 });
-  const p = F.porPavimento(conc, st, ['2º', 'Térreo']); A.deepEqual(p.map(x => [x.pav, x.volume, x.mapa, x.resultados]), [['2º', 16, 'Falta C3', 'C2 abaixo do fck'], ['Térreo', 7.5, 'Completo', '1 sem corpo de prova']]);
+  const p = F.porPavimento(conc, st, ['2º', 'Térreo']); A.deepEqual(p.map(x => [x.pav, x.volume, x.mapa, x.resultados]), [['2º', 16, 'Falta C3', 'C2 abaixo do fck'], ['Térreo', 7.5, 'Caminhões desenhados', '1 sem corpo de prova']]);
+});
+t('peças sem caminhão registrado entram na conta: um caminhão em parte da laje não é mapa completo', () => {
+  const l = [{ pav: 'Térreo', cam: [{ pct: 9 }] }, { pav: 'Térreo', cam: [] }, { pav: 'Térreo', cam: [] }, { pav: '2º', cam: [{ pct: 60 }, { pct: 38 }] }, { pav: '5º', cam: [] }], pc = F.porPeca(l), p = F.porPavimento(conc, st, ['Térreo', '2º'], pc);
+  A.deepEqual(p.map(x => [x.mapa, x.mapaOk]), [['2 de 3 peças sem caminhão registrado, 1 coberta só em parte', false], ['Falta C3', false]]);
+  const f = F.faltas(conc, st, pc).filter(x => x.tipo === 'peca'); A.deepEqual(f.map(x => [x.onde, x.n]), [['Térreo', 3]], 'andar sem concretagem não é falta');
+  A.equal(F.porPavimento([conc[1]], st, [], F.porPeca([{ pav: 'Térreo', cam: [{ pct: 100 }] }]))[0].mapa, 'Completo');
 });

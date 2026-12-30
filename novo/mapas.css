@@ -178,7 +178,7 @@ table.prev{border-collapse:collapse;width:100%}table.prev th,table.prev td{borde
 
 .puxa{display:grid;justify-items:center;gap:4px;width:100%;min-height:52px;padding:8px 16px 6px;border:0;background:none;font-weight:700;touch-action:none}
 .puxa i{width:44px;height:5px;border-radius:5px;background:var(--contorno)}
-@media (max-width:1100px) and (min-width:761px){.quad{grid-template-columns:minmax(0,1fr) 320px}}
+@media (max-width:1100px) and (min-width:761px){.quad{grid-template-columns:minmax(0,1fr) 320px}.pn .abas{gap:14px}.legend{bottom:34px;max-width:calc(100% - 28px)}.barra-mapa .conta{flex:none}}
 @media (max-width:760px){
   .mapa .miolo{height:calc(100dvh - 60px - 64px - env(safe-area-inset-bottom));padding:0}
   .barra-mapa{padding:8px 10px;gap:8px}.barra-mapa .vai{flex:1;min-width:0}.vai select{flex:1;min-width:0;max-width:none;font-size:17px;padding:0}.vai button{flex:none;height:45px}
@@ -190,7 +190,7 @@ table.prev{border-collapse:collapse;width:100%}table.prev th,table.prev td{borde
   .desenhando .pn{display:none}
   .legend{left:8px;bottom:34px;max-width:calc(100% - 16px);padding:5px 9px;gap:2px 10px;font-size:15px}.legend>.muted,.legend .lbl{display:none!important}.aberta .legend{display:none}
   .vbtns{right:8px;top:8px}.vbtns .ibtn{padding:0 11px}.aberta .vbtns{display:none}
-  .drawbar{bottom:8px;padding:9px 10px}.drawbar .kh,.drawbar .dh{display:none}
+  .drawbar{bottom:8px;padding:9px 10px}.drawbar .kh,.drawbar .dh:not(.comeco){display:none}
   .overlay{padding:0;place-items:end stretch}.sheet,.sheet.larga{width:100%;max-height:94dvh;border-radius:14px 14px 0 0}.sheet>header{padding:16px 16px 8px}.sheet .body{padding:4px 16px 18px}.sheet>footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom))}.sheet>footer .btn{flex:1;min-width:max-content}.sheet>footer .msg:empty{display:none}.sheet>footer .msg{flex-basis:100%}
   .fg,.agecards{grid-template-columns:1fr}#hOpts{grid-template-columns:1fr 1fr}.rk{grid-template-columns:1fr auto}.rk .gpick{grid-column:1/-1;justify-content:space-between}.rk .rm{justify-self:end;grid-column:2}
   .camr{grid-template-columns:48px minmax(0,1fr) 90px}.camr .mat{grid-column:1/-1}.camr .bt{grid-column:1/-1}.sympal{grid-template-columns:1fr 1fr}
