@@ -36,19 +36,19 @@ Casca.topo({ titulo: PAV, voltar: { texto: 'Início', href: link('index.html?obr
 const mods = Casca.modificados(obra); if (guardado) desenhar(guardado, true);
 async function ler() {
   const ok = r => { if (r.error) throw r.error; return r.data; }, quer = (f, q) => C.ver(f) ? q().then(ok) : Promise.resolve(null);
-  const [cfg, pend, ativ, frentes, imp] = await Promise.all([sb.from('pend_config').select('pavimentos').eq('obra', obra).maybeSingle().then(ok),
+  const [plantas, cfg, pend, ativ, frentes, imp] = await Promise.all([sb.from('pend_plantas').select('pavimento,elevacao').eq('obra', obra).then(ok), sb.from('pend_config').select('pavimentos').eq('obra', obra).maybeSingle().then(ok),
     quer('pendencias', () => C.nv.todas(() => sb.from('pendencias').select('id,unidade,local_tipo,tipo,descricao,status,prazo').eq('obra', obra).eq('pavimento', PAV).in('status', ['aberta', 'em_correcao', 'corrigida']).is('excluida_em', null).order('id'))),
     quer('planejamento', () => sb.from('plan_atividades').select('atividade,equipe,servico,inicio,termino').eq('obra', obra).eq('ativa', true).eq('concluida', false).contains('pavimentos', [PAV]).order('inicio').limit(40)),
     quer('planejamento', () => sb.from('frentes').select('servico,previsto,liberada_em,fora').eq('obra', obra).eq('pavimento', PAV)),
     C.ver('planejamento') ? sb.rpc('frente_impedimentos', { p_obra: obra, p_servico: null, p_pavimento: PAV }).then(ok) : []]);
-  const pavs = (cfg && cfg.pavimentos) || []; return { em: new Date().toISOString(), pavs: pavs.map(p => p.nome), unidades: ((pavs.find(p => p.nome === PAV) || {}).unidades || []).map(String), pend, ativ, frentes, imp };
+  const pavs = ListasObra.comNiveis((cfg && cfg.pavimentos) || [], plantas); return { em: new Date().toISOString(), pavs: pavs.map(p => p.nome), unidades: ((pavs.find(p => p.nome === PAV) || {}).unidades || []).map(String), pend, ativ, frentes, imp };
 }
 async function atualizar() {
   try { const d = await ler(); try { localStorage.setItem(K, JSON.stringify(d)); } catch (e) {} await desenhar(d); }
   catch (e) { console.warn('andar', e); if (!guardado) pagina.innerHTML = '<div class="vazio"><h2>Não deu para ler o andar</h2><p>Confira o sinal e tente de novo.</p><button type="button" class="bt" onclick="location.reload()">Tentar de novo</button></div>'; }
 }
 async function desenhar(d, velho) {
-  const M = await mods, i = d.pavs.indexOf(PAV); if (d.pavs.length && i < 0) { pagina.innerHTML = `<div class="vazio"><h2>Não há ${esc(PAV)} nesta obra</h2><a class="bt principal" href="${a('index')}">Ir para o Início</a></div>`; return; }
+  const M = await mods, i = d.pavs.indexOf(PAV); if (d.pavs.length && i < 0 && !(d.pend || []).length) { pagina.innerHTML = `<div class="vazio"><h2>Não há ${esc(PAV)} nesta obra</h2><a class="bt principal" href="${a('index')}">Ir para o Início</a></div>`; return; }
   const todas = d.pend || [], P = todas.filter(p => p.status !== 'avaliacao'), av = todas.length - P.length, un = [...new Set([...d.unidades, ...[...M].filter(([, m]) => m.pavimento === PAV).map(([u]) => u)])], de = u => P.filter(p => String(p.unidade || '') === u), venc = l => l.filter(p => ['aberta', 'em_correcao'].includes(p.status) && p.prazo && p.prazo < HOJE).length;
   const linhas = un.map(u => { const m = M.get(u), mo = m && m.situacao !== 'original' ? m : null, l = de(u); return { u, mo, l, v: venc(l) }; }), com = linhas.filter(x => x.mo || x.l.length), sem = linhas.filter(x => !x.mo && !x.l.length), outras = P.filter(p => !un.includes(String(p.unidade || ''))), nm = linhas.filter(x => x.mo).length, tv = venc(P);
   const pl = (n, s, p) => n + ' ' + (n === 1 ? s : p), seta = (k, ic, t) => { const n = d.pavs[k]; return `<a${n ? ` href="${a('andar', '&pav=' + encodeURIComponent(n))}"` : ' role="link" aria-disabled="true"'} aria-label="${n ? (ic === 'baixo' ? 'Andar de baixo, ' : 'Andar de cima, ') + esc(n) : t}">${icone(ic)}</a>`; };

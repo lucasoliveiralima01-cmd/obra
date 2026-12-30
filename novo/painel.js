@@ -44,7 +44,7 @@ function montar(d, hj) {
     if (f.some(x => x.ok)) semana = { ok, n: f.length, faltou: [...mt].sort((a, b) => b[1] - a[1]).map(([c, n]) => [(PP.MOTIVOS[c] || 'sem motivo').toLowerCase(), n]) }; }
   // só na página: o que pede ação (M4)
   const volta = p => (p.pendencia_eventos || []).filter(e => e.acao === 'reinspecao' && e.para === 'continua' || e.acao === 'status' && e.para === 'aberta' && ['corrigida', 'fechada'].includes(e.de)).length;
-  const reinsp = d.pavs.map(x => { const ps = ab.filter(p => p.pavimento === x.nome), c = ps.filter(p => p.status === 'corrigida').length; return { pav: x.nome, c, n: ps.length }; }).filter(x => x.c).sort((a, b) => b.c - a.c);
+  const reinsp = [...new Set([...d.pavs.map(x => x.nome), ...ab.map(p => p.pavimento)])].map(n => { const ps = ab.filter(p => p.pavimento === n), c = ps.filter(p => p.status === 'corrigida').length; return { pav: n, c, n: ps.length }; }).filter(x => x.c).sort((a, b) => b.c - a.c);
   return { andares, nMax: Math.max(1, ...andares.map(x => x.unidades.length)), naoSiga, abertas: ab.length, vencidas: ab.filter(p => vencida(p, hj)).length, por, semana, reinsp,
     velhas: ab.filter(p => vencida(p, hj)).sort((a, b) => a.prazo.localeCompare(b.prazo)).map(p => ({ p, dias: Math.round((dt(hj) - dt(p.prazo)) / 864e5) })), voltaram: ab.map(p => ({ p, n: volta(p) })).filter(x => x.n > 1).sort((a, b) => b.n - a.n),
     travam: ab.filter(p => (p.bloqueios || []).length).flatMap(p => p.bloqueios.map(b => { const a = d.atv.find(a => !a.concluida && a.servico && a.servico === b.servico && (a.pavimentos || []).includes(p.pavimento) && a.inicio && a.inicio <= PS.somaDias(hj, 6)); return a && { p, s: b.servico, inicio: a.inicio }; })).filter(Boolean).sort((a, b) => a.inicio.localeCompare(b.inicio)) };
