@@ -178,8 +178,11 @@ async function sinal() {
   const m = window.Marcas ? Marcas.minhas() : [], pede = m.filter(o => o.erro), so = m.length === n;
   // a marca recusada espera a pessoa: o aviso leva à obra e ao dia dela
   if (pede.length && !fora) { semEl.innerHTML = icone('alerta', 'p') + `<span>${pede.length === 1 ? 'Um serviço do dia precisa' : pede.length + ' serviços do dia precisam'} da sua resposta. <a href="${esc(link('planejamento.html?obra=' + encodeURIComponent(pede[0].obra) + '&aba=hoje&dia=' + pede[0].row.dia))}">Abrir Serviços do dia</a></span>`; return; }
-  const reg = n === 1 ? '1 registro' : n + ' registros';
-  semEl.innerHTML = icone(fora ? 'alerta' : 'enviar', 'p') + `<span>${fora ? 'Sem sinal.' + (n ? ` ${reg} neste aparelho, ${n === 1 ? 'vai' : 'vão'} sozinho${n === 1 ? '' : 's'} quando o sinal voltar.` : '') : !n ? 'O banco não respondeu.' : `${reg} esperando para ir. ${so || FERRAMENTA === 'pendencias' ? 'Enviando…' : 'Abra Pendências para enviar.'}`}${duvida}</span>`;
+  // alteração que o banco recusou não sai sozinha: o aviso leva direto a ela
+  const rec = !fora && window.PendFila ? (await PendFila.minhas()).filter(o => o.erro) : [];
+  if (rec.length) { const o = rec[0], k = new Set(rec.map(x => x.id)).size; semEl.innerHTML = icone('alerta', 'p') + `<span>${k === 1 ? '1 alteração não foi aceita.' : k + ' alterações não foram aceitas.'} <a href="${esc(link((o.op === 'ciente' ? 'personalizacoes' : 'pendencias') + '.html?obra=' + encodeURIComponent(o.obra) + '&p=' + encodeURIComponent(o.id)))}">Ver</a></span>`; return; }
+  const parada = window.PendFila && PendFila.parada, reg = n === 1 ? '1 registro' : n + ' registros';
+  semEl.innerHTML = icone(fora ? 'alerta' : 'enviar', 'p') + `<span>${fora ? 'Sem sinal.' + (n ? ` ${reg} neste aparelho, ${n === 1 ? 'vai' : 'vão'} sozinho${n === 1 ? '' : 's'} quando o sinal voltar.` : '') : !n ? 'O banco não respondeu.' : `${reg} esperando para ir. ${so || FERRAMENTA === 'pendencias' ? parada ? 'Esperando sinal.' : 'Enviando…' : 'Abra Pendências para enviar.'}`}${duvida}</span>`;
 }
 
 /* ---------------- apartamentos modificados ---------------- */

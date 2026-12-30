@@ -88,6 +88,7 @@ dl.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px}.kv dt{
 .lin{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 14px;align-items:center;padding:6px 0;border-bottom:1px solid var(--linha)}
 .lin>.t{border:0;background:none;text-align:left;padding:6px 0;min-height:var(--toque);color:inherit;opacity:1}.lin>.t>*{display:block;overflow-wrap:anywhere}.lin .modif{display:inline-block}
 .lin>.t:not(:disabled):hover>b{text-decoration:underline;text-underline-offset:3px}
+.qual{grid-column:1/-1;grid-row:2;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-bottom:6px}.qual b{color:var(--atencao)}
 .dsb{display:flex}.dsb button{width:var(--toque);height:var(--toque);border:1.5px solid var(--contorno);background:var(--fundo);font-weight:600;padding:0;margin-left:-1.5px;color:var(--tinta2)}.dsb button:first-child{border-radius:var(--canto) 0 0 var(--canto);margin-left:0}.dsb button:last-child{border-radius:0 var(--canto) var(--canto) 0}.dsb [aria-pressed=true]{background:var(--acao);border-color:var(--acao);color:var(--acao-tinta)}.dsb button:disabled:not([aria-pressed=true]){opacity:.45}
 .folha form .campo+.campo,.folha form .pes{margin-top:14px}
 .plano .codl{padding:8px 0}
@@ -99,7 +100,7 @@ dl.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px}.kv dt{
   .serv{grid-template-columns:52px minmax(0,1fr);gap:4px 0}.serv>.t{grid-column:2}.serv>.qds,.serv>.e{grid-column:2}
   .prz{display:grid;grid-template-columns:minmax(0,1fr) auto}.prz>span{grid-column:1/-1;grid-row:2}
   .fecha{grid-template-columns:auto minmax(0,1fr)}.fecha>.okn,.fecha>.bt{grid-column:2;justify-self:start}
-  .lin{grid-template-columns:minmax(0,1fr) auto}.lin .dsb{grid-row:2}.lin>.t{grid-column:1/-1}
+  .lin{grid-template-columns:minmax(0,1fr) auto}.lin .dsb,.lin>.so-ico{grid-row:3}.lin>.t{grid-column:1/-1}
   .plano{overflow-x:clip}
   .qd table{min-width:0}.qd col.d{width:34px}.qd td.c span{line-height:24px}.qd th{padding:8px 2px}
   .plano .filtros select{flex:1 1 40%;min-width:0}

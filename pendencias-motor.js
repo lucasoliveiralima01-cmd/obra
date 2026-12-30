@@ -380,7 +380,7 @@ async function carregarServidor() {
   OBRA_NOME = lo.nome; PEND = lpend.data || []; N_FECH = lnf.error ? null : lnf.count; FECH_FALHOU = false; ligarPlantas();
   const abertas = new Set(PEND.map(p => p.id)); FECH = FECH.filter(p => !abertas.has(p.id));
   // a que está aberta na tela, as da reinspeção em andamento e as que este aparelho acabou de mudar podem ter sido fechadas
-  const ses = riLer(), ver = [...new Set([$('ovl').dataset.det, ...((ses && ses.ids) || []), ...TOCADAS])].filter(id => id && !abertas.has(id));
+  const ses = riLer(), ver = [...new Set([$('ovl').dataset.det, ...((ses && ses.ids) || []), ...TOCADAS, ...FILA.map(o => o.id)])].filter(id => id && !abertas.has(id));
   if (ver.length) await buscarPor(ver); TOCADAS.clear();
   if (FECH_OK) await atualizarFech();
   await idbPut('cache', OBRA, { L, CFG, PEND, N_FECH, PLANTAS, FUNC, PERSZ, OBRA_NOME, em: new Date().toISOString() });
@@ -868,7 +868,7 @@ function formPend(id, encaminhar, rasc) {
       <div class="fld"><span class="l">Pavimento <span class="req">*</span></span>${grupo('Pavimento', CFG.pavimentos.map(x => x.nome), f.pavimento, 'pavimento', 'small')}</div>
       ${f.pavimento && plantaDe(f.pavimento) ? `<div class="fld" id="plBox"><span class="l">Local na planta ${obrig('ponto') ? '<span class="req">*</span>' : '(opcional)'}</span>${plantaBox(plantaDe(f.pavimento), f.ponto && f.ponto.pav === plantaDe(f.pavimento) ? [{ u: f.ponto.u, v: f.ponto.v, cor: '#c23b2f' }] : [], true)}
         ${f.ponto ? '<button type="button" class="btn sm ghost" id="plLimpa" style="justify-self:start">Tirar a marcação</button>' : ''}</div>`
-        : (f.pavimento && !Object.keys(PLANTAS).length && navigator.onLine ? '<p class="muted" style="margin:0">Para marcar o local na planta: alguém com acesso de edição abre o <b>Mapa de Risco</b> desta obra uma vez (as plantas são geradas a partir do modelo IFC).</p>' : '')}
+        : (f.pavimento && !Object.keys(PLANTAS).length && navigator.onLine ? '<p class="muted" style="margin:0">Para marcar o local na planta: alguém com acesso de edição abre ' + (NOVA ? '<b>Riscos</b>' : 'o <b>Mapa de Risco</b>') + ' desta obra uma vez (as plantas são geradas a partir do modelo IFC).</p>' : '')}
       <div class="fld"><span class="l">Local <span class="req">*</span></span>${f.pavimento ? grupo('Local', comAtual(locaisDe(f.pavimento), f.local_tipo), f.local_tipo, 'local_tipo', 'small') : '<span class="muted">Escolha o pavimento primeiro.</span>'}</div>
       ${ehApto ? `<div class="fld"><span class="l">Apartamento <span class="req">*</span></span>${uns.length ? grupo('Apartamento', uns, f.unidade, 'unidade', 'small') : '<input id="fUn" placeholder="Número do apartamento" value="' + esc(f.unidade || '') + '">'}</div>
         ${avisoPers(f.pavimento, f.unidade)}
@@ -881,14 +881,14 @@ function formPend(id, encaminhar, rasc) {
       ${registraObra() ? `<label class="chk"><input type="checkbox" id="fSeg" ${f.seg ? 'checked' : ''} ${segTravada ? 'disabled' : ''}> É de segurança do trabalho</label>
         ${f.seg ? `<p class="muted" style="margin:-6px 0 0">${segTravada ? 'Só a Segurança do Trabalho pode tirar esta marca.' : !ed || !orig.seguranca && ['engenharia', 'producao'].includes(perfil()) ? 'Vai para a <b>Segurança do Trabalho</b> avaliar e escolher quem corrige.' : 'Quem avalia e dá a baixa final é a Segurança do Trabalho.'}</p>` : ''}` : ''}
       ${modo() === 'sugestao' ? '<p class="muted" style="margin:0">Sua sugestão vai para a <b>Engenharia</b> avaliar. Se ela aprovar, a pendência é aberta e encaminhada para quem corrige.</p>' : ''}
-      ${modo() === 'seg' ? '' : `<div class="fld"><span class="l">Ofício de quem corrige ${['sugestao', 'aval'].includes(modo()) ? '<span class="muted" style="text-transform:none;letter-spacing:0">(se souber)</span>' : '<span class="req">*</span>'}</span>${grupo('Ofício', comAtual(ativos('disciplina'), f.disciplina), f.disciplina, 'disciplina', 'small')}</div>`}
+      ${modo() === 'seg' ? '' : `<div class="fld quem"><span class="l">Ofício de quem corrige ${['sugestao', 'aval'].includes(modo()) ? '<span class="muted" style="text-transform:none;letter-spacing:0">(se souber)</span>' : '<span class="req">*</span>'}</span>${grupo('Ofício', comAtual(ativos('disciplina'), f.disciplina), f.disciplina, 'disciplina', 'small')}</div>`}
       ${f.disciplina && modo() !== 'seg' && modo() !== 'sugestao' ? (() => { const fs = funcsDe(f.disciplina).map(x => x.id); if (f.responsavel && f.responsavel !== '*' && !fs.includes(f.responsavel)) fs.push(f.responsavel);
-        return fs.length ? `<div class="fld"><span class="l">Quem vai corrigir <span class="req">*</span> <span class="muted" style="text-transform:none;letter-spacing:0">(o aviso vai só para quem você escolher)</span></span>
+        return fs.length ? `<div class="fld quem"><span class="l">Quem vai corrigir <span class="req">*</span> <span class="muted" style="text-transform:none;letter-spacing:0">(o aviso vai só para quem você escolher)</span></span>
           <div class="opts small" role="group" aria-label="Quem vai corrigir">${fs.map(id => { const fu = FUNC.find(x => x.id === id) || {}; return `<button type="button" class="opt" data-f="responsavel" data-v="${esc(id)}" aria-pressed="${f.responsavel === id}">${esc(nomeFunc(id))}</button>`; }).join('')}
             <button type="button" class="opt" data-f="responsavel" data-v="*" aria-pressed="${f.responsavel === '*'}">Todos de ${esc(f.disciplina)}</button></div></div>`
-          : `<p class="muted" style="margin:0">Ninguém de <b>${esc(f.disciplina)}</b> cadastrado nesta obra: o aviso vai para todos desse ofício no sistema.${NV && NV.admin ? ' Cadastre em <b>Administração</b> (quem usa o sistema) ou em <b>Listas e regras → Funcionários</b> (quem não usa).' : ''}</p>`; })() : ''}
-      ${f.disciplina && modo() !== 'seg' && modo() !== 'sugestao' && !equipeDoFunc() ? `<div class="fld"><span class="l">${esc(f.disciplina)}${f.responsavel && f.responsavel !== '*' ? ' (' + esc(nomeFunc(f.responsavel)) + ')' : ''} → equipe <span class="req">*</span></span>${grupo('Equipe', ['proprio', 'terceiro'], f.equipe, 'equipe')}</div>` : ''}
-      <div class="pri-prazo"><div class="fld"><span class="l">Prioridade <span class="req">*</span></span>${grupo('Prioridade', PRI_ORD, f.prioridade, 'prioridade')}</div>
+          : `<p class="muted quem" style="margin:0">Ninguém de <b>${esc(f.disciplina)}</b> cadastrado nesta obra: o aviso vai para todos desse ofício no sistema.${NV && NV.admin ? ' Cadastre em <b>Administração</b> (quem usa o sistema) ou em <b>Listas e regras → Funcionários</b> (quem não usa).' : ''}</p>`; })() : ''}
+      ${f.disciplina && modo() !== 'seg' && modo() !== 'sugestao' && !equipeDoFunc() ? `<div class="fld quem"><span class="l">${esc(f.disciplina)}${f.responsavel && f.responsavel !== '*' ? ' (' + esc(nomeFunc(f.responsavel)) + ')' : ''} → equipe <span class="req">*</span></span>${grupo('Equipe', ['proprio', 'terceiro'], f.equipe, 'equipe')}</div>` : ''}
+      <div class="pri-prazo quem"><div class="fld"><span class="l">Prioridade <span class="req">*</span></span>${grupo('Prioridade', PRI_ORD, f.prioridade, 'prioridade')}</div>
         <div class="fld"><label for="fPrazo">Prazo${obrig('prazo') ? ' <span class="req">*</span>' : ''} ${f.prioridade && !prazoManual ? '<span class="muted" style="text-transform:none;letter-spacing:0">(sugerido: ' + prazoDe(f.prioridade) + ' dia' + (prazoDe(f.prioridade) == 1 ? '' : 's') + ')</span>' : ''}</label><input type="date" id="fPrazo" value="${esc(f.prazo || '')}"></div></div>
       <div class="fld"><span class="l">Serviços que esta pendência trava${obrig('bloqueios') ? ' <span class="req">*</span>' : ''}</span>
         <div id="blqBox" style="display:grid;gap:6px">${(f.bloqueios || []).map((b, i) => `<div class="blq"><select data-bs="${i}"><option value="">Serviço…</option>${comAtual(ativos('servico'), b.servico).map(s => `<option ${s === b.servico ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select><input data-bl="${i}" placeholder="Local (ex.: apto 403)" value="${esc(b.local || '')}"><button type="button" class="btn sm ghost" data-brm="${i}" aria-label="Remover">×</button></div>`).join('')}</div>
@@ -897,6 +897,8 @@ function formPend(id, encaminhar, rasc) {
         <div class="fld"><label for="fObs">Observações</label><textarea id="fObs">${esc(f.observacoes || '')}</textarea></div>
       </details>`;
     const B = $('ovlB');
+    // avaliar: o que falta decidir vem primeiro; o que a pessoa sugeriu, depois
+    if (NOVA && encaminhar) B.prepend(...B.querySelectorAll('.quem'));
     const lerTextos = () => { const g = id => $(id) ? $(id).value : null;
       if (g('fDesc') != null) f.descricao = g('fDesc'); if (g('fPrazo') != null) f.prazo = g('fPrazo'); if (g('fObs') != null) f.observacoes = g('fObs');
       if (g('fUn') != null) f.unidade = g('fUn'); if (g('fUn2') != null) f.unidade = g('fUn2');
@@ -1094,7 +1096,7 @@ function detalhe(id, mantemRolagem) {
     </div>
     ${avisoPers(p.pavimento, p.unidade)}
     ${aval ? `<div class="aviso info">${avalia(p) ? (p.seguranca ? 'Pendência de segurança para você avaliar.' : 'Sugestão para você avaliar.') + ' Escolha quem corrige e encaminhe, ou não aprove.' : 'Aguardando ' + quemAvalia(p) + ' avaliar.'}</div>` : ''}
-    ${op ? `<div class="aviso">Não foi enviado: ${esc(op.erro)}<div class="acts" style="margin-top:6px"><button class="btn sm" id="dRetry" type="button">${op.conflito ? 'Salvar a minha mesmo assim' : 'Tentar de novo'}</button><button class="btn sm danger" id="dDescartar" type="button">${op.conflito ? 'Ficar com a da outra pessoa' : 'Descartar esta alteração'}</button></div></div>` : ''}
+    ${op ? `<div class="aviso">Não foi enviado: ${esc(NOVA ? PendFila.emPortugues(op.erro) : op.erro)}<div class="acts" style="margin-top:6px"><button class="btn sm" id="dRetry" type="button">${op.conflito ? 'Salvar a minha mesmo assim' : 'Tentar de novo'}</button><button class="btn sm danger" id="dDescartar" type="button">${op.conflito ? 'Ficar com a da outra pessoa' : 'Descartar esta alteração'}</button></div></div>` : ''}
     <div class="fi-meio${temPlanta ? '' : ' so'}">
       <section><h3>Fotos</h3><div class="fi-fotos">${caixaFotos('antes', reinsp.length ? 'Inspeção' + SEP + dIns : 'Antes')}${caixasReinsp}${caixaDepois}</div></section>
       ${temPlanta ? `<section><h3>Local na planta</h3><p class="muted fi-sub">${esc(rotLocal(p))}</p><div class="fi-pl">${plantaBox(p.ponto.pav, [{ u: p.ponto.u, v: p.ponto.v, cor: COR_ST[stK(p)] }], 'ficha')}<button type="button" class="btn sm fi-amp" id="dAmp">Ampliar planta</button></div></section>` : ''}
@@ -1122,7 +1124,7 @@ function detalhe(id, mantemRolagem) {
   $('ovl').dataset.det = id; if (rol) $('ovlB').scrollTop = rol;
   pintarFotos($('ovlB')); pintarPlantas($('ovlB'));
   if ($('dComOk')) $('dComOk').onclick = async () => { const t = $('dCom').value.trim(); if (!t) { $('dCom').focus(); return; }
-    $('dComOk').disabled = true; await enfileirar({ op: 'comentario', id, texto: t }); toast('Comentário enviado.'); detalhe(id, true); };
+    $('dComOk').disabled = true; await enfileirar({ op: 'comentario', id, texto: t }); toast(NOVA && !navigator.onLine ? 'Comentário guardado. Vai quando o sinal voltar.' : 'Comentário enviado.'); detalhe(id, true); };
   const B = id2 => $(id2);
   if (op) { B('dRetry').onclick = async () => { if (op.conflito) op.forcar = true; delete op.erro; await idbPut('fila', op.k, op); await carregarFila(); sincronizar(); closeSheet(); };
     B('dDescartar').onclick = async () => { if (!confirm('Descartar esta alteração? Ela não será enviada.')) return; const ops = FILA.filter(o => o.id === id && o.seq >= op.seq); for (const o of ops) { for (const f of o.fotos || []) await idbDel('blobs', f.fid); await idbDel('fila', o.k); } await carregarFila(); closeSheet(); }; }
@@ -1669,14 +1671,18 @@ if (NOVA) TELA = window.PEND_NOVA({
   sincronizar();
   // a página recarregou no meio de uma reinspeção: volta para ela
   if (TELA && TELA.abriu()) ;   // veio de um botão (#rapido, #pavimento, #reinspecao): a tela já está aberta
-  else { const ses = TELA && new URLSearchParams(location.search).get('p') ? null : riLer(); if (ses && ses.i < ses.ids.length && (ses.pav || Date.now() - ses.em < 18e5) && itens().some(x => x.id === ses.ids[ses.i])) { toast('Voltando à reinspeção de onde parou…', 3000); formReinsp(ses.ids, ses.i); }
+  else { const ses = TELA ? null : riLer();   // na nova ela fica guardada, com o aviso 'não terminada'
+     if (ses && ses.i < ses.ids.length && (ses.pav || Date.now() - ses.em < 18e5) && itens().some(x => x.id === ses.ids[ses.i])) { toast('Voltando à reinspeção de onde parou…', 3000); formReinsp(ses.ids, ses.i); }
     else if (!new URLSearchParams(location.search).get('p')) await voltarRasc(); }
   // atualização do app não recarrega a tela com uma janela aberta (reinspeção, formulário…)
   window.paginaOcupada = () => TELA && TELA.ocupada() || !$('ovl').hidden || !!document.querySelector('.anot');
   // veio de um aviso: abre a pendência direto
   const pAviso = new URLSearchParams(location.search).get('p');
   if (pAviso) { if (navigator.onLine && !itens().some(x => x.id === pAviso)) await buscarPor([pAviso]).catch(e => console.warn(e));   // pode já estar fechada
-    if (itens().some(x => x.id === pAviso)) detalhe(pAviso); else toast('Esta pendência não está mais disponível para você.'); history.replaceState(null, '', location.pathname + '?obra=' + encodeURIComponent(OBRA)); }
+    if (itens().some(x => x.id === pAviso)) detalhe(pAviso); else { toast('Esta pendência não está mais disponível para você.');
+      // recusada e sem ficha para abrir: sem isto a alteração ficaria presa neste aparelho para sempre
+      const rec = FILA.filter(o => o.id === pAviso && o.erro);
+      if (NOVA && navigator.onLine && rec.length && confirm('A sua alteração não foi aceita, porque esta pendência não está mais disponível para você.\n\nTirar a alteração deste aparelho?')) { for (const o of rec) { SAIU.add(o.k); for (const f of o.fotos || []) await idbDel('blobs', f.fid); await idbDel('fila', o.k); } await carregarFila(); render(); if (window.Casca) Casca.sinal(); } } history.replaceState(null, '', location.pathname + '?obra=' + encodeURIComponent(OBRA)); }
   // ao vivo: quando alguém muda uma pendência, a lista atualiza
   // (fotos e histórico chegam de todas as obras que a pessoa vê: só recarrega se for desta)
   const desta = ev => { const r = (ev && (ev.new && ev.new.pendencia ? ev.new : ev.old)) || {}; if (FECH.some(x => x.id === r.pendencia)) TOCADAS.add(r.pendencia); if (!r.pendencia || PEND.concat(FECH).some(x => x.id === r.pendencia)) recarregar(); };

@@ -72,6 +72,7 @@ details.mais{border-top:1px solid var(--linha);padding-top:6px} details.mais sum
 .ft-dt{position:absolute;right:0;bottom:0;z-index:1;background:#0b1822c9;color:#fff;padding:1px 7px;font-weight:600;font-size:15px;pointer-events:none}
 .addft,.addbts{display:flex;gap:10px;flex-wrap:wrap}
 .addft label,.addarq{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--toque);padding:0 16px;border:1.5px solid var(--contorno);border-radius:var(--canto);color:var(--acao);font-weight:600;cursor:pointer}
+.addft label,.addarq{position:relative}   /* sem isto o campo de arquivo escondido fica no fim da página e o foco rola a tela para o vazio */
 .addft label:hover,.addarq:hover{background:var(--escolhido)} .addft input,.addarq input{position:absolute;opacity:0;width:1px;height:1px} .addft label:focus-within,.addarq:focus-within{outline:3px solid var(--acao);outline-offset:2px}
 
 /* ficha */
@@ -88,8 +89,8 @@ details.mais{border-top:1px solid var(--linha);padding-top:6px} details.mais sum
 .com{display:grid;grid-template-columns:1fr auto;gap:10px} .com textarea{min-height:var(--toque);padding:10px 12px;resize:none;border:1.5px solid var(--contorno);border-radius:var(--canto);background:var(--fundo);width:100%}
 .fi-hist div{position:relative;padding:11px 0;border-bottom:1px solid var(--linha)} .fi-hist small{display:block;color:var(--tinta2);font-size:15px} .fi-hist .cm{display:block;margin-top:3px;max-width:75ch;overflow-wrap:anywhere} .fi-hist .aj{color:var(--tinta2)}
 .fi-hist .ev-x{float:right;width:44px;height:44px;border:0;background:none;color:var(--pare);display:grid;place-items:center} .fi-hist .ev-x.ed{color:var(--acao)}
-.fi-mais{position:relative} .fi-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:5;min-width:260px;display:grid;background:var(--fundo);border:1px solid var(--contorno);border-radius:var(--canto);box-shadow:0 10px 28px #0b182240;padding:4px}
-.fi-menu button{min-height:44px;border:0;background:none;text-align:left;padding:0 14px;font-weight:500;border-radius:4px} .fi-menu button:hover{background:var(--escolhido)} .fi-menu .ruim{color:var(--pare)}
+.fi-mais{position:relative} .fi-menu{color:var(--tinta);position:absolute;right:0;top:calc(100% + 4px);z-index:5;min-width:260px;display:grid;background:var(--fundo);border:1px solid var(--contorno);border-radius:var(--canto);box-shadow:0 10px 28px #0b182240;padding:4px}
+.fi-menu button{color:inherit;min-height:44px;border:0;background:none;text-align:left;padding:0 14px;font-weight:500;border-radius:4px} .fi-menu button:hover{background:var(--escolhido)} .fi-menu .ruim{color:var(--pare)}
 
 /* planta */
 .pl{display:grid;gap:8px} .pl-sc{max-height:min(62vh,560px);overflow:auto;border:1px solid var(--linha);border-radius:4px;background:#fff}

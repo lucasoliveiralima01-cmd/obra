@@ -125,9 +125,9 @@ const mudouDepois = f => f && f.liberada_em ? impedDe(f.servico, f.pavimento).fi
 const rotImped = i => (i.tipo === 'pendencia' ? 'pendência ' : '') + '#' + i.numero + (i.unidade ? ' do apto ' + i.unidade : '');
 const lista = a => a.join(', ').replace(/, ([^,]*)$/, ' e $1');
 // frentes que começam em breve (ou já deviam ter começado) e ainda têm ciência faltando
-function frentesEmRisco() {
+function frentesEmRisco(inicio) {   // inicio(f): a data do médio prazo, na nova; sem ela, a prevista na frente
   const lim = somaDias(hoje(), AVISO_DIAS), r = [];
-  for (const f of FRENTES) { if (f.liberada_em || !f.previsto || f.previsto > lim) continue; const fa = faltasFrente(f.servico, f.pavimento); if (fa.length) r.push({ f, fa }); }
+  for (const f0 of FRENTES) { const f = inicio ? Object.assign({}, f0, { previsto: inicio(f0) }) : f0; if (f.liberada_em || !f.previsto || f.previsto > lim) continue; const fa = faltasFrente(f.servico, f.pavimento); if (fa.length) r.push({ f, fa }); }
   return r.sort((a, b) => a.f.previsto.localeCompare(b.f.previsto));
 }
 
@@ -189,10 +189,10 @@ function renderLista() {
 /* ---------------- Painel: cada apartamento, andar por andar ----------------
    Cinza: sem modificação · Vermelho: tem serviço a fazer (aguardando aprovação ou aprovada)
    Amarelo: executada, falta conferir · Verde: tudo conferido (feito conforme). Canceladas não contam. */
-const PSIT = { sem: ['Sem modificação', '#d9dee3', '#5d6b78'], fazer: ['Serviço a fazer', '#e04b3c', '#ffffff'], conferir: ['Executada, falta conferir', '#f0b429', '#3b2a00'], ok: ['Concluída (conferida)', '#2e9d5b', '#ffffff'] };
+const PSIT = { sem: ['Sem modificação', '#d9dee3', '#5d6b78'], ...(NOVA ? { aprovar: ['Falta aprovar', '#5f6fb3', '#ffffff'] } : {}), fazer: ['Serviço a fazer', '#e04b3c', '#ffffff'], conferir: ['Executada, falta conferir', '#f0b429', '#3b2a00'], ok: ['Concluída (conferida)', '#2e9d5b', '#ffffff'] };
 function sitApto(pav, un) {
   const ms = PERS.filter(p => p.pavimento === pav && String(p.unidade) === String(un) && p.status !== 'cancelada');
-  const k = !ms.length ? 'sem' : ms.some(p => ['solicitada', 'aprovada'].includes(p.status)) ? 'fazer' : ms.some(p => p.status === 'executada') ? 'conferir' : 'ok';
+  const k = !ms.length ? 'sem' : ms.some(p => p.status === 'aprovada' || !NOVA && p.status === 'solicitada') ? 'fazer' : ms.some(p => p.status === 'solicitada') ? 'aprovar' : ms.some(p => p.status === 'executada') ? 'conferir' : 'ok';
   // conta cada cômodo como uma modificação (as unificadas juntam vários cômodos num registro só)
   const n = ms.reduce((t, p) => t + Math.max(1, String(p.comodo || '').split(/\s*,\s*/).filter(Boolean).length), 0);
   // mudança em serviço de outra equipe: a pessoa não lê a ficha, mas precisa saber que existe
@@ -203,7 +203,7 @@ function sitApto(pav, un) {
 const pavsPainel = () => CFG.pavimentos.filter(x => (x.unidades || []).length || PERS.some(p => p.pavimento === x.nome)).slice().reverse();
 const unsPainel = pv => { const u = (pv.unidades || []).map(String); PERS.forEach(p => { if (p.pavimento === pv.nome && !u.includes(String(p.unidade))) u.push(String(p.unidade)); }); return u.sort((a, b) => a.localeCompare(b, 'pt', { numeric: true })); };
 function renderPainel() {
-  const pavs = pavsPainel(), cont = { sem: 0, fazer: 0, conferir: 0, ok: 0 };
+  const pavs = pavsPainel(), cont = { sem: 0, aprovar: 0, fazer: 0, conferir: 0, ok: 0 };
   const html = pavs.map(pv => `<section class="pp"><h3>${esc(pv.nome)}</h3><div class="pps">${unsPainel(pv).map(u => { const s2 = sitApto(pv.nome, u); cont[s2.k]++;
     return `<button type="button" class="pq ${s2.k}" data-ap='${esc(JSON.stringify([pv.nome, u]))}' title="${esc(PSIT[s2.k][0])}"><b>${esc(u)}</b>${s2.n ? `<small>${nPers(s2.n)}</small>` : s2.outros.length ? '<small>outro serviço</small>' : ''}</button>`; }).join('')}</div></section>`).join('');
   const tot = cont.sem + cont.fazer + cont.conferir + cont.ok;
@@ -230,7 +230,7 @@ async function pdfPainel() {
     if (!window.jspdf) await AppObra.lib('jspdf');
     const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
     const W = 297, H = 210, M = 12, cor = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-    const pavs = pavsPainel(), cont = { sem: 0, fazer: 0, conferir: 0, ok: 0 };
+    const pavs = pavsPainel(), cont = { sem: 0, aprovar: 0, fazer: 0, conferir: 0, ok: 0 };
     pavs.forEach(pv => unsPainel(pv).forEach(u => cont[sitApto(pv.nome, u).k]++));
     const cab = (titulo, sub) => { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(17); pdf.setTextColor(16, 52, 84); pdf.text(titulo, M, M + 6);
       pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(90, 104, 118); pdf.text(sub, M, M + 12);
@@ -275,7 +275,7 @@ function openSheet(t, body, foot, form) { const o = $('ovl'); delete o.dataset.d
 function closeSheet() { if (NOVA) TELA.fechou(); const o = $('ovl'); o.hidden = true; $('ovlB').innerHTML = ''; $('ovlF').innerHTML = ''; delete o.dataset.form; delete o.dataset.det; delete o.dataset.fr; render(); }
 $('ovl').addEventListener('click', ev => { if (ev.target === $('ovl') && !$('ovl').dataset.form) closeSheet(); });
 const podeFechar = () => ENVIANDO ? confirm('Ainda está enviando. Se fechar agora, pode não ficar salvo. Fechar mesmo assim?') : !$('ovl').dataset.form || confirm('Fechar sem salvar?');
-$('ovlX').onclick = () => { if (podeFechar()) closeSheet(); };
+$('ovlX').onclick = () => { if (podeFechar()) { if ($('pTit') && RASC.novo) RASC.limpar(); closeSheet(); } };
 window.addEventListener('beforeunload', ev => { if (ENVIANDO) { ev.preventDefault(); ev.returnValue = ''; } });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { if (!$('viewer').hidden) { $('viewer').hidden = true; return; } if (!$('ovl').hidden && !$('ovl').dataset.form) closeSheet(); } });
 $('viewer').onclick = () => { $('viewer').hidden = true; };
@@ -339,7 +339,7 @@ function ficha(id, manter) {
 function duplicar(id) {
   const p = PERS.find(x => x.id === id); if (!p) return;
   const sel = new Set(), ids = new Map(); let pav = p.pavimento,   // ids: o de cada apartamento não muda ao tentar de novo
-     aprovar = p.status !== 'solicitada', copiaSol = false;
+     aprovar = !NOVA && p.status !== 'solicitada', copiaSol = false;
   const k = (pv, u) => pv + '|' + u;
   const desenhar = () => {
     const uns = unidadesDe(pav).map(String);
@@ -452,12 +452,16 @@ async function reduzir(arq) {
 const ROT_CAMPO = { titulo: 'o que muda', descricao: 'detalhes', pavimento: 'pavimento', unidade: 'apartamento', comodo: 'cômodos', solicitante: 'pedido de', itens: 'serviços afetados', arquivos: 'projeto e fotos', status: 'situação' };
 // para comparar um campo sem ligar para a ordem das chaves nem para vazio x nulo
 const canonP = (k, v) => k === 'itens' ? JSON.stringify((v || []).map(i => [i.servico || '', i.oficio || '', String(i.instrucao || '').trim(), ...(NOVA ? [String(i.frase || '').trim()] : [])])) : k === 'arquivos' ? JSON.stringify((v || []).map(a => a.caminho)) : String(v == null ? '' : v).trim();
+// rascunho da modificação nova (só na nova versão): o texto fica neste aparelho até salvar, cancelar ou descartar
+const RASC = { k: () => 'pers_rasc_' + OBRA + '_' + ((NV.usuario && NV.usuario.email) || ''), ler() { try { return NOVA && JSON.parse(localStorage.getItem(this.k())) || null; } catch (e) { return null; } },
+  gravar(r) { try { localStorage.setItem(this.k(), JSON.stringify(r)); } catch (e) {} }, limpar() { try { localStorage.removeItem(this.k()); } catch (e) {} } };
 function formPers(id, ini) {
   const ed = id ? PERS.find(x => x.id === id) : null;
   const f = ed ? JSON.parse(JSON.stringify(ed)) : { pavimento: (ini && ini.pavimento) || F.pav || '', unidade: (ini && ini.unidade) || '', comodo: '', titulo: '', descricao: '', solicitante: '', itens: [{ servico: '', oficio: '', instrucao: '' }], arquivos: [] };
   if (!f.itens || !f.itens.length) f.itens = [{ servico: '', oficio: '', instrucao: '' }];
-  const pid = ed ? ed.id : uuid();   // criado ao abrir: tentar de novo não cria outra
-  let aprovar = !ed; const novos = [], tirar = [];
+  const guardado = !ed && (!ini || !ini.unidade || ini.rascunho) ? RASC.ler() : null; if (guardado) Object.assign(f, guardado.f, { arquivos: [] });
+  const pid = ed ? ed.id : (guardado && guardado.pid) || uuid();   // criado ao abrir: tentar de novo não cria outra
+  let aprovar = !ed && !NOVA; const novos = [], tirar = [];
   // cômodos: pode marcar vários (gravados juntos, separados por vírgula) e digitar outro
   const coms = String(f.comodo || '').split(/\s*,\s*/).filter(Boolean); let comOutro = '';
   const grupo = (lista, val, attr) => `<div class="opts" role="group">${lista.map(v => `<button type="button" class="opt" data-f="${attr}" data-v="${esc(v)}" aria-pressed="${val === v}">${esc(v)}</button>`).join('')}</div>`;
@@ -471,7 +475,7 @@ function formPers(id, ini) {
       <div class="fld"><label for="pTit">O que muda <span class="req">*</span></label><input id="pTit" maxlength="140" value="${esc(f.titulo || '')}" placeholder="Ex.: Fechar uma das duas portas do banheiro"></div>
       <div class="fld"><label for="pDesc">Detalhes</label><textarea id="pDesc" placeholder="Medidas, posição, o que fica e o que sai">${esc(f.descricao || '')}</textarea></div>
       <div class="fld"><label for="pSol">Pedido de (comprador / contrato)</label><input id="pSol" value="${esc(f.solicitante || '')}" placeholder="Ex.: Maria Souza${SEP}aditivo nº 12"></div>
-      <div class="fld"><span class="l">Serviços afetados <span class="req">*</span> <span class="muted" style="text-transform:none;letter-spacing:0">(cada equipe recebe a instrução e confirma que está ciente)</span></span>
+      <div class="fld"><span class="l">Serviços afetados <span class="req">*</span> <span class="muted" style="text-transform:none;letter-spacing:0">${NOVA ? '(cada equipe recebe o aviso com a instrução e confirma que leu)' : '(cada equipe recebe a instrução e confirma que está ciente)'}</span></span>
         <div class="itens">${f.itens.map((i, k) => `<div class="item">
           <select data-is="${k}" aria-label="Serviço"><option value="">Serviço…</option>${comAtual(ativos('servico'), i.servico).map(s => `<option ${s === i.servico ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
           <select data-io="${k}" aria-label="Equipe (ofício)"><option value="">Equipe (ofício)…</option>${comAtual(ativos('disciplina'), i.oficio).map(s => `<option ${s === i.oficio ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
@@ -509,9 +513,13 @@ function formPers(id, ini) {
     f.comodo = [...coms.slice().sort((x, y) => pos(x) - pos(y)), ...comOutro.split(/\s*,\s*/)].filter((v, i, a) => v && a.indexOf(v) === i).join(', '); if (g('pTit') != null) f.titulo = g('pTit'); if (g('pDesc') != null) f.descricao = g('pDesc'); if (g('pSol') != null) f.solicitante = g('pSol');
     $('ovlB').querySelectorAll('[data-is]').forEach(s => { f.itens[+s.dataset.is].servico = s.value; }); $('ovlB').querySelectorAll('[data-io]').forEach(s => { f.itens[+s.dataset.io].oficio = s.value; });
     $('ovlB').querySelectorAll('[data-ii]').forEach(s => { f.itens[+s.dataset.ii].instrucao = s.value; }); $('ovlB').querySelectorAll('[data-ifr]').forEach(s => { f.itens[+s.dataset.ifr].frase = s.value; }); };
+  RASC.novo = NOVA && !ed;
+  // shortcut: o rascunho guarda o texto, não os arquivos; se fizer falta, guardar os arquivos no IndexedDB como a fila das pendências
+  const rascunhar = () => { if (ed || !NOVA || !$('pTit')) return; ler(); if ([f.titulo, f.descricao, f.solicitante, f.comodo].some(x => String(x || '').trim()) || f.itens.some(i => i.servico || i.instrucao || i.frase)) RASC.gravar({ pid, f: Object.assign({}, f, { arquivos: [] }), anexos: novos.length }); };
   openSheet(ed ? 'Editar modificação #' + ed.numero : 'Nova modificação', '', `<span class="msg" id="pMsg"></span><button class="btn ghost" id="pC" type="button">Cancelar</button><button class="btn" id="pOk" type="button">${ed ? 'Salvar' : 'Registrar'}</button>`, true);
-  desenhar();
-  $('pC').onclick = () => { if (ENVIANDO && !podeFechar()) return; if (ed) { delete $('ovl').dataset.form; ficha(ed.id); } else closeSheet(); };
+  desenhar(); $('ovlB').oninput = $('ovlB').onchange = rascunhar; $('ovlB').onclick = () => setTimeout(rascunhar);
+  if (guardado && guardado.anexos) toast('O texto voltou. Anexe os arquivos de novo.', 6000);
+  $('pC').onclick = () => { if (ENVIANDO && !podeFechar()) return; if (RASC.novo) RASC.limpar(); if (ed) { delete $('ovl').dataset.form; ficha(ed.id); } else closeSheet(); };
   $('pOk').onclick = async () => {
     ler(); const msg = t => { if (!$('pMsg')) return toast(t, 7000); $('pMsg').className = 'msg err'; $('pMsg').textContent = t; };
     const itens = f.itens.map(i => Object.assign({ servico: i.servico, oficio: i.oficio, instrucao: String(i.instrucao || '').trim() }, NOVA ? { frase: String(i.frase || '').trim() } : {})).filter(i => i.servico || i.oficio || i.instrucao);
@@ -548,8 +556,8 @@ function formPers(id, ini) {
         } }
       const cam = tirar.map(a => a.caminho).filter(c => !emUso(c, pid)); if (cam.length) sb.storage.from('arquivos').remove(cam).catch(() => {});
       novos.forEach(a => a.url && URL.revokeObjectURL(a.url));
-      ENVIANDO = false; const aberto = !!$('pOk'); delete $('ovl').dataset.form; await carregar(); render(); if (aberto) ficha(pid);
-      toast(ed ? 'Modificação salva.' : aprovar ? 'Registrada e aprovada: as equipes foram avisadas.' : 'Registrada: aguardando aprovação.', 5000);
+      ENVIANDO = false; if (RASC.novo) RASC.limpar(); const aberto = !!$('pOk'); delete $('ovl').dataset.form; await carregar(); render(); if (aberto) ficha(pid);
+      toast(ed ? 'Modificação salva.' : aprovar ? (NOVA ? 'Registrada e aprovada. O aviso saiu pelo site, falta a equipe confirmar a leitura.' : 'Registrada e aprovada: as equipes foram avisadas.') : 'Registrada: aguardando aprovação.', 5000);
     } catch (e) { console.error(e); ENVIANDO = false; if ($('pOk')) $('pOk').disabled = false; msg('Não foi possível salvar: ' + erroMsg(e)); }
   };
 }
@@ -563,18 +571,18 @@ function fichaFrente(sv, pav) {
   const pedeJus = NOVO ? pend.length : fa.length;   // no banco novo, modificação sem ciência só tira aquele apartamento
   openSheet(sv + SEP + pav, `<div style="display:grid;gap:12px">
     ${lib ? `<div class="alerta" style="background:var(--ok-soft);border-color:var(--ok)"><span class="ic" style="background:var(--ok)">✓</span><span><b>Frente liberada</b> em ${fmtDH(fr.liberada_em)} por ${esc(nomeDe(fr.liberada_por))}${fr.justificativa ? `<small>Justificativa: ${esc(fr.justificativa)}</small>` : ''}</span></div>`
-      : fa.length ? `<div class="alerta"><span class="ic">!</span><span><b>Falta a ciência da equipe em ${nPers(fa.length)}.</b><small>Confirme com a equipe antes de liberar a frente.</small></span></div>` : ''}
+      : fa.length ? `<div class="alerta"><span class="ic">!</span><span><b>${NOVA ? 'Falta a equipe confirmar a leitura' : 'Falta a ciência da equipe'} em ${nPers(fa.length)}.</b><small>Confirme com a equipe antes de liberar a frente.</small></span></div>` : ''}
     ${fora.length ? `<p style="margin:0"><b>Ficaram de fora desta liberação:</b> ${esc(lista([...new Set(fora.map(x => 'apto ' + x.unidade))]))}. Quando estiver tudo certo com eles, libere de novo.</p>` : ''}
     ${mudou.length ? `<div class="alerta"><span class="ic">!</span><span><b>Liberada, mas mudou depois: ${esc(lista([...new Set(mudou.map(rotImped))]))}</b><small>${mudou.map(i => esc(i.titulo)).join('; ')}. Avise a equipe e libere de novo.</small></span></div>` : ''}
     ${pend.length ? `<div class="alerta"><span class="ic">!</span><span><b>${pend.length > 1 ? 'Pendências que travam' : 'Pendência que trava'} este serviço</b><small>${pend.map(i => esc(rotImped(i) + ', ' + i.titulo)).join('; ')}</small></span></div>` : ''}
-    ${NOVO && edita() && saem.length ? `<p style="margin:0">Ao liberar ${lib ? 'de novo' : 'agora'}, ${saem.length > 1 ? 'ficam' : 'fica'} de fora: <b>${esc(lista(saem.map(u => 'apto ' + u)))}</b>, por modificação sem ciência ou ainda em aprovação.</p>` : ''}
+    ${NOVO && edita() && saem.length ? `<p style="margin:0">Ao liberar ${lib ? 'de novo' : 'agora'}, ${saem.length > 1 ? 'ficam' : 'fica'} de fora: <b>${esc(lista(saem.map(u => 'apto ' + u)))}</b>, por modificação ${NOVA ? 'que a equipe não confirmou que leu' : 'sem ciência'} ou ainda em aprovação.</p>` : ''}
     <div class="fld"><label for="frPrev">Data prevista para começar</label>${edita() && !lib ? `<input type="date" id="frPrev" value="${esc((fr && fr.previsto) || '')}">` : `<span>${fr && fr.previsto ? fmtD(fr.previsto) : '—'}</span>`}
-      <span class="muted">O aviso aparece ${AVISO_DIAS} dias antes, enquanto houver ciência faltando.</span></div>
+      <span class="muted">O aviso aparece ${AVISO_DIAS} dias antes, enquanto ${NOVA ? 'faltar avisar a equipe' : 'houver ciência faltando'}.</span></div>
     <h4 style="margin:0;font:700 1rem var(--f-disp)">Modificações neste trecho (${ps.length})</h4>
     ${ps.length ? ps.sort((a, b) => String(a.unidade).localeCompare(String(b.unidade), 'pt', { numeric: true })).map(p => { const i = (p.itens || []).find(x => x.servico === sv) || {}, c = ciencia(p, sv);
       const k = p.status === 'aprovada' ? (c ? 'ok' : 'falta') : '';
       return `<button type="button" class="svc ${k}" data-p="${esc(p.id)}" style="text-align:left;background:none;color:inherit;width:100%"><span class="h"><b>Apto ${esc(p.unidade)}${SEP}${esc(p.titulo)}</b><span class="st st-${p.status}">${ST[p.status]}</span></span>
-        ${i.instrucao ? `<span class="ins">${esc(i.instrucao)}</span>` : ''}<span class="ci ${k}">${c ? '✓ Ciente: ' + txtCientes(p, sv) : p.status === 'aprovada' ? 'Falta a ciência da equipe (' + esc(i.oficio || '') + ')' : p.status === 'solicitada' ? 'Ainda não aprovada' : ''}</span></button>`; }).join('')
+        ${i.instrucao ? `<span class="ins">${esc(i.instrucao)}</span>` : ''}<span class="ci ${k}">${c ? (NOVA ? 'Avisada: ' : '✓ Ciente: ') + txtCientes(p, sv) : p.status === 'aprovada' ? (NOVA ? 'Falta a equipe confirmar a leitura (' : 'Falta a ciência da equipe (') + esc(i.oficio || '') + ')' : p.status === 'solicitada' ? 'Ainda não aprovada' : ''}</span></button>`; }).join('')
       : '<p class="muted" style="margin:0">Nenhuma modificação afeta este serviço neste pavimento.</p>'}
     ${edita() && (!lib || relibera) && pedeJus ? `<div class="fld"><label for="frJus">Liberar mesmo assim (justificativa)</label><textarea id="frJus" placeholder="Ex.: equipe avisada por telefone pelo mestre João"></textarea></div>` : ''}</div>`,
     edita() ? `<span class="msg" id="frMsg"></span>${lib ? '<button class="btn ghost danger" id="frDesf" type="button">Desfazer liberação</button>' + (relibera ? '<button class="btn ok" id="frLib" type="button">Liberar de novo</button>' : '') : '<button class="btn ghost" id="frSalvar" type="button">Salvar data</button><button class="btn ok" id="frLib" type="button">Liberar a frente</button>'}` : '');
@@ -587,7 +595,7 @@ function fichaFrente(sv, pav) {
     if (error) { msg('Não foi possível: ' + erroMsg(error)); return; } toast('Data salva.'); await recarregar(); };
   if ($('frLib')) $('frLib').onclick = async () => {
     const jus = $('frJus') ? $('frJus').value.trim() : '';
-    if (pedeJus && !jus) { msg((pend.length ? 'Há pendência que trava este serviço.' : 'Falta a ciência da equipe.') + ' Para liberar mesmo assim, escreva a justificativa.'); $('frJus').focus(); return; }
+    if (pedeJus && !jus) { msg((pend.length ? 'Há pendência que trava este serviço.' : NOVA ? 'Falta avisar a equipe.' : 'Falta a ciência da equipe.') + ' Para liberar mesmo assim, escreva a justificativa.'); $('frJus').focus(); return; }
     if ($('frPrev') && $('frPrev').value !== ((fr && fr.previsto) || '')) await sb.from('frentes').upsert({ obra: OBRA, servico: sv, pavimento: pav, previsto: $('frPrev').value || null }, { onConflict: 'obra,servico,pavimento' });
     const { error } = await sb.rpc('frente_liberar', { p_obra: OBRA, p_servico: sv, p_pavimento: pav, p_justificativa: jus || null });
     if (error) { await recarregar(); msg(erroMsg(error)); return; } toast('Frente liberada: ' + sv + SEP + pav + '.'); await recarregar(); };
@@ -602,7 +610,7 @@ function assinar() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'frentes', filter: 'obra=eq.' + OBRA }, () => { clearTimeout(assinar.t); assinar.t = setTimeout(() => AppObra.quandoVisivel(recarregar), 500); }).subscribe(); } catch (e) {}
 }
 if (NOVA) { TELA = window.PERS_NOVA({ $, esc, fmtD, fmtDH, hoje, somaDias, lista, toast, erroMsg, nomeDe, ST, ehPdf, tamTxt, abrirArq, textoBlocos, comodosDe, ordPav, unidadesDe, edita, registraCiencia, veTudo, podeCiente, ciencia, cientes, txtCientes, irmas,
-    carregar, recarregar, assinar, formPers, duplicar, unificar, fichaFrente, mudarSituacao, excluirMod, pdfPainel, pavsPainel, unsPainel, frentesEmRisco, mudouDepois, rotImped, openSheet, closeSheet, podeFechar, ROT_CAMPO,
+    RASC, carregar, recarregar, assinar, formPers, duplicar, unificar, fichaFrente, mudarSituacao, excluirMod, pdfPainel, pavsPainel, unsPainel, frentesEmRisco, mudouDepois, rotImped, openSheet, closeSheet, podeFechar, ROT_CAMPO,
     ligar: (nv, obra) => { NV = nv; sb = nv.cliente; OBRA = obra; }, get PERS() { return PERS; }, get FRENTES() { return FRENTES; }, get CFG() { return CFG; }, get OBRA_NOME() { return OBRA_NOME; }, get L() { return L; }, get enviando() { return ENVIANDO; } }); return; }
 // veio da placa ou do Início e a lista não abriu, ou é de outro ofício: o que o aparelho sabe deste apartamento (nuvem.js). Nunca "original"
 function doAparelho() {

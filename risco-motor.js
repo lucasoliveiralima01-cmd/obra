@@ -1349,7 +1349,7 @@ views.addEventListener('drop',async ev=>{ ev.preventDefault(); views.classList.r
 
 /* ======================= nome da obra, reset ======================= */
 function renderObra(){ const b=$('obraNome'); b.textContent=S.cfg.obra||'Definir nome da obra'; b.style.opacity=S.cfg.obra?'':'.75' }
-$('obraNome').onclick=()=>{ if(S.readOnly){roMsg();return}
+$('obraNome').onclick=()=>{ if(S.readOnly){roMsg();return} if(Store.kind==='db'&&Nuvem.perfil==='seguranca'){ toast('Só a Engenharia muda o nome da obra.'); return }
   openSheet('Obra',`<form class="fg" id="fO" autocomplete="off"><div class="fld full"><label for="oNome">Nome da obra</label><input id="oNome" value="${esc(S.cfg.obra||'')}" placeholder="Ex.: Residencial X"></div></form>`,
     `<button class="btn ghost" id="oC">Cancelar</button><button class="btn" id="oOk">Salvar</button>`);
   $('oC').onclick=closeSheet; $('oOk').onclick=async()=>{ const nome=$('oNome').value.trim();

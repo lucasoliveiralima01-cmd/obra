@@ -268,7 +268,7 @@ async function telaInicio() {
   function desenhar(g, velho) {
     const l = Inicio.itens(g.j, C.perfil, g.fora), n = g.j.contagens || {};
     $('#res').innerHTML = (velho ? `<p class="atual">Como estava em ${new Date(g.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}.</p>` : '') + (l.length ? `<ul class="lista res">${l.map((x, k) => `<li>${icone(x.icone)}<div class="corpo"><b class="t">${esc(x.titulo)}</b><span class="fraco">${esc(x.texto)}</span></div><a class="bt${k ? '' : ' principal'}" href="${esc(aobra(x.href))}" aria-label="${esc(x.botao + ': ' + x.titulo)}">${esc(x.botao)}</a><span class="vv">${icone('avancar')}</span></li>`).join('')}</ul>` : '<div class="vazio"><h2>Nada para resolver agora</h2><p>Quando algo depender de você, aparece aqui.</p></div>');
-    Casca.contar('pendencias', (C.perfil === 'campo' ? (g.j.minhas || {}).abertas : n.vencidas) || 0); Casca.contar('personalizacao', g.j.avisar ? new Set(g.j.avisar.map(a => a.unidade)).size + (n.aprovar || 0) : 0);
+    Casca.contar('pendencias', (C.perfil === 'campo' ? (g.j.minhas || {}).abertas : n.vencidas) || 0); Casca.contar('personalizacao', g.j.avisar ? new Set(g.j.avisar.filter(a => !a.avisado).map(a => a.unidade)).size + (n.aprovar || 0) : 0);
     predio(g.j.predio || [], velho);
   }
   function predio(p, duvida) {

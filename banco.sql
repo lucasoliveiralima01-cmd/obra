@@ -2641,7 +2641,9 @@ begin
     perform pg_advisory_xact_lock(hashtext('pers:' || new.obra));
     select coalesce(max(numero), 0) + 1 into new.numero from public.personalizacoes where obra = new.obra;
     new.criado_por := lower(coalesce(auth.jwt() ->> 'email', new.criado_por)); new.criado_em := now();
-    new.versao := 1; new.historico := '[]';
+    new.versao := 1;
+    -- quem já registra aprovada também aprovou
+    new.historico := case when new.status = 'aprovada' then jsonb_build_array(jsonb_build_object('em', now(), 'por', new.criado_por, 'versao', 1, 'acao', 'aprovada', 'servicos', '[]'::jsonb, 'ciencias', '[]'::jsonb)) else '[]' end;
   else
     new.numero := old.numero; new.obra := old.obra; new.criado_por := old.criado_por; new.criado_em := old.criado_em;
     new.versao := old.versao; new.historico := old.historico;
@@ -2657,6 +2659,7 @@ begin
     if coalesce(current_setting('app.renomeando', true), '') <> '1' then
       if old.status <> 'solicitada' then select coalesce(jsonb_agg(to_jsonb(m)), '[]') into mud from public.pers_mudou(old, new) m; end if;
       ac := case when new.status = 'cancelada' and old.status <> 'cancelada' then 'cancelada' when old.status = 'cancelada' and new.status <> 'cancelada' then 'reativada'
+                 when old.status = 'solicitada' and new.status = 'aprovada' then 'aprovada'
                  when mud = '[]' then null when coalesce(current_setting('app.unificando', true), '') = '1' then 'unificada' else 'alterada' end;
       if mud <> '[]' then new.versao := old.versao + 1; end if;
       -- mudou ou saiu de "pronta" pela tela clássica: a conferência por serviço deixa de valer, sem apagar
@@ -2682,11 +2685,16 @@ declare h jsonb;
 begin
   if new.status = 'aprovada' and (tg_op = 'INSERT' or (old.status is distinct from 'aprovada' and coalesce(current_setting('app.conferindo', true), '') <> '1')) then
     perform public.push_chamar(jsonb_build_object('tipo', 'personalizacao', 'p', to_jsonb(new) - 'historico'));
+    -- o aviso que saiu fica registrado: a tela não pede para avisar de novo, espera a equipe confirmar
+    insert into public.pers_avisos (personalizacao, servico, por) select new.id, i ->> 'servico', coalesce(new.atualizado_por, new.criado_por, '') from jsonb_array_elements(new.itens) i where coalesce(i ->> 'servico', '') <> '';
   elsif tg_op = 'UPDATE' and new.historico is distinct from old.historico and new.status <> 'solicitada' and old.status <> 'solicitada' then
     h := new.historico -> -1;
     if h ->> 'acao' in ('alterada', 'cancelada') then
       perform public.push_chamar(jsonb_build_object('tipo', case h ->> 'acao' when 'cancelada' then 'pers_cancelada' else 'personalizacao' end,
         'p', to_jsonb(new) - 'historico', 'mudou', h -> 'servicos', 'leitores', (select coalesce(jsonb_agg(distinct c ->> 'por'), '[]') from jsonb_array_elements(h -> 'ciencias') c)));
+      if h ->> 'acao' = 'alterada' and new.status = 'aprovada' then
+        insert into public.pers_avisos (personalizacao, servico, por) select new.id, i ->> 'servico', coalesce(new.atualizado_por, '') from jsonb_array_elements(new.itens) i where i ->> 'servico' in (select s ->> 'servico' from jsonb_array_elements(h -> 'servicos') s);
+      end if;
     end if;
   end if;
   return null;
@@ -3230,6 +3238,35 @@ do $r$ declare t text; begin
   end if;
 end $r$;
 
+-- ---------------------------------------------------------------- cadastro da obra e produto de cerâmica: a tela já escondia, aqui o banco recusa
+-- Só pega gravação feita direto pelo site; excluir e restaurar a obra rodam como o dono do banco e passam.
+create or replace function public.obra_ao_alterar() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if current_user <> 'authenticated' then return new; end if;
+  -- a Segurança troca o modelo pelo Mapa de Riscos; o resto do cadastro não
+  if public.perfil_atual() = 'seguranca' and to_jsonb(new) - '{modelo,modelos,atualizado_em,atualizado_por}'::text[] is distinct from to_jsonb(old) - '{modelo,modelos,atualizado_em,atualizado_por}'::text[] then
+    raise exception 'Só a Engenharia muda o nome e a foto da obra.'; end if;
+  return new;
+end $$;
+drop trigger if exists obra_ao_alterar on public.obras;
+create trigger obra_ao_alterar before update on public.obras for each row execute function public.obra_ao_alterar();
+
+-- o almoxarife cria o produto ao receber o primeiro pallet; mudar as peças por caixa muda o previsto e o saldo de todos
+create or replace function public.cer_produto_quem() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if current_user = 'authenticated' and not public.cer_edita(old.obra) then raise exception 'Só a Engenharia muda o cadastro do produto.'; end if;
+  return new;
+end $$;
+drop trigger if exists cer_produto_quem on public.cer_produtos;
+create trigger cer_produto_quem before update on public.cer_produtos for each row execute function public.cer_produto_quem();
+drop policy if exists "grava cer_produtos" on public.cer_produtos; drop policy if exists "cria cer_produtos" on public.cer_produtos;
+drop policy if exists "edita cer_produtos" on public.cer_produtos; drop policy if exists "apaga cer_produtos" on public.cer_produtos;
+create policy "cria cer_produtos" on public.cer_produtos for insert to authenticated with check (public.cer_estoque(obra));
+create policy "edita cer_produtos" on public.cer_produtos for update to authenticated using (public.cer_estoque(obra)) with check (public.cer_estoque(obra));
+create policy "apaga cer_produtos" on public.cer_produtos for delete to authenticated using (public.cer_edita(obra));
+
 -- ---------------------------------------------------------------- concretagem encerrada: o mapa só volta a mudar quando o administrador reabre
 -- A tela já trava; isto vale para a aba antiga que ficou aberta. Só pega gravação feita direto pelo site: resetar e restaurar o mapa,
 -- excluir a obra e a cópia de segurança rodam como o dono do banco e passam.
@@ -3292,7 +3329,8 @@ begin
 
   if pf <> 'almoxarifado' then
     select count(*) filter (where status <> 'avaliacao')::int abertas, count(*) filter (where status in ('aberta', 'em_correcao') and prazo < hj)::int vencidas,
-      count(*) filter (where status = 'avaliacao' and case when pf = 'admin' then true when pf in ('engenharia', 'producao') then not seguranca when pf = 'seguranca' then seguranca else false end)::int avaliar
+      count(*) filter (where status = 'avaliacao' and case when pf = 'admin' then true when pf in ('engenharia', 'producao') then not seguranca when pf = 'seguranca' then seguranca else false end)::int avaliar,
+      count(*) filter (where status in ('aberta', 'em_correcao'))::int corrigir
       into pn from public.pendencias p where p.obra = p_obra and p.excluida_em is null and p.status <> 'fechada' and (pf in ('admin', 'engenharia', 'producao', 'consulta') or public.pend_ve(p.obra, p.seguranca, p.disciplina, p.status, p.criado_por));
     ct := ct || jsonb_build_object('pendencias', pn.abertas, 'vencidas', pn.vencidas, 'avaliar', pn.avaliar);
   end if;
@@ -3309,11 +3347,14 @@ begin
     ct := ct || jsonb_build_object('servicos_faltam', coalesce((select faltam from public.plan_dia_faltam(p_obra)), 0));
     -- falta avisar a equipe, e o serviço já está no andar ou entra em até 7 dias
     select jsonb_agg(x order by x.liberada desc, x.inicio, x.unidade) into z from (
-      select p.id, p.unidade, p.pavimento, i ->> 'servico' servico, i ->> 'oficio' oficio, f.previsto inicio, f.liberada_em is not null liberada, p.titulo
-      from public.personalizacoes p cross join lateral jsonb_array_elements(p.itens) i join public.frentes f on f.obra = p.obra and f.pavimento = p.pavimento and f.servico = i ->> 'servico'
-      where p.obra = p_obra and p.status = 'aprovada' and (f.liberada_em is not null or f.previsto <= hj + 7)
+      select p.id, p.unidade, p.pavimento, i ->> 'servico' servico, i ->> 'oficio' oficio, coalesce(a.inicio, f.previsto) inicio, f.liberada_em is not null liberada, p.titulo,
+        exists (select 1 from public.pers_avisos v where v.personalizacao = p.id and v.servico = i ->> 'servico') avisado   -- já saiu o aviso: falta só a equipe confirmar
+      from public.personalizacoes p cross join lateral jsonb_array_elements(p.itens) i left join public.frentes f on f.obra = p.obra and f.pavimento = p.pavimento and f.servico = i ->> 'servico'
+        -- a data do planejamento vale mais que a prevista na frente, como em Modificações
+        left join lateral (select min(coalesce(x.inicio, x.termino)) inicio from public.plan_atividades x where x.obra = p.obra and x.ativa and not x.concluida and x.servico = i ->> 'servico' and p.pavimento = any(x.pavimentos)) a on true
+      where p.obra = p_obra and p.status = 'aprovada' and (f.liberada_em is not null or coalesce(a.inicio, f.previsto) <= hj + 7)
         and not exists (select 1 from public.pers_ciencias c where c.personalizacao = p.id and c.servico = i ->> 'servico')
-        and not exists (select 1 from public.pers_conferencias c where c.personalizacao = p.id and c.servico = i ->> 'servico' and c.caiu_em is null) limit 50) x;
+        and not exists (select 1 from public.pers_conferencias c where c.personalizacao = p.id and c.servico = i ->> 'servico' and c.caiu_em is null) limit 500) x;
     r := r || jsonb_build_object('avisar', coalesce(z, '[]'));
   end if;
   if eng or pf = 'seguranca' then   -- quem fecha
@@ -3337,7 +3378,7 @@ begin
     r := r || jsonb_build_object('pedidos', coalesce(z, '[]'));
   end if;
   if pf = 'campo' then
-    r := r || jsonb_build_object('minhas', jsonb_build_object('abertas', pn.abertas, 'vencidas', pn.vencidas, 'cientes', (select count(*) from public.personalizacoes p, jsonb_array_elements(p.itens) i
+    r := r || jsonb_build_object('minhas', jsonb_build_object('abertas', pn.corrigir, 'vencidas', pn.vencidas, 'cientes', (select count(*) from public.personalizacoes p, jsonb_array_elements(p.itens) i
       where p.obra = p_obra and p.status = 'aprovada' and i ->> 'oficio' = any(ofs) and not exists (select 1 from public.pers_ciencias c where c.personalizacao = p.id and c.servico = i ->> 'servico' and c.por = eu))));
   end if;
   -- o prédio, de cima para baixo: o serviço em andamento de cada andar e a situação de cada apartamento
@@ -3347,7 +3388,7 @@ begin
          and pf <> 'almoxarifado' and (pf in ('admin', 'engenharia', 'producao', 'consulta') or public.pend_ve(p.obra, p.seguranca, p.disciplina, p.status, p.criado_por)) group by unidade)
   select jsonb_agg(jsonb_build_object('pavimento', pv.nome,
       'servicos', coalesce((select jsonb_agg(jsonb_build_object('servico', s.atividade, 'equipe', s.equipe)) from (select a.atividade, a.equipe from public.plan_atividades a
-        where a.obra = p_obra and a.ativa and not a.concluida and a.inicio <= date_trunc('week', hj)::date + 6 and pv.nome = any(a.pavimentos) order by a.inicio > hj, abs(a.inicio - hj), a.atividade limit 3) s), '[]'),
+        where a.obra = p_obra and a.ativa and not a.concluida and a.inicio <= date_trunc('week', hj)::date + 6 and pv.nome = any(a.pavimentos) order by a.inicio > hj, abs(a.inicio - hj), a.atividade) s), '[]'),
       'unidades', coalesce((select jsonb_agg(jsonb_build_object('unidade', u.un, 'modificado', md.unidade is not null, 'vencida', coalesce(pe.venc, false), 'pendencias', coalesce(pe.n, 0)) order by u.o)
         from jsonb_array_elements_text(pv.uns) with ordinality u(un, o) left join md on md.unidade = u.un left join pe on pe.unidade = u.un), '[]')) order by pv.ord desc) into z from pv;
   return r || jsonb_build_object('contagens', ct, 'predio', coalesce(z, '[]'));

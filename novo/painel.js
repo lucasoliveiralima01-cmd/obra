@@ -21,8 +21,8 @@ function montar(d, hj) {
   const andares = [];
   for (const pv of d.pavs) {
     const n = pv.nome, uns = (pv.unidades || []).map(String), aqui = d.atv.filter(a => (a.pavimentos || []).includes(n));
-    const andando = aqui.filter(a => !a.concluida && a.inicio && a.inicio <= hj).map(a => { const t = trava(a, n), atraso = a.termino && a.termino < hj ? uteis(a.termino, hj, d.feriados) : 0;
-      return { a, peso: (t.length ? 1e6 : 0) + atraso, sit: t.length ? ['Travada n' + (t[0].local_tipo === 'Apartamento' && t[0].unidade ? 'o ' + t[0].unidade : 'o andar') + (t.length > 1 ? ' e mais ' + (t.length - 1) : ''), 'pare'] : atraso ? [pl(atraso, 'dia atrasado', 'dias atrasado'), 'atencao'] : ['No prazo', ''] }; }).sort((x, y) => y.peso - x.peso || y.a.inicio.localeCompare(x.a.inicio));
+    const andando = aqui.filter(a => !a.concluida && a.inicio && a.inicio <= PS.somaDias(PS.segunda(hj), 6)).map(a => { const t = trava(a, n), atraso = a.termino && a.termino < hj ? uteis(a.termino, hj, d.feriados) : 0;
+      return { a, peso: (t.length ? 1e6 : 0) + atraso, sit: t.length ? ['Travada n' + (t[0].local_tipo === 'Apartamento' && t[0].unidade ? 'o ' + t[0].unidade : 'o andar') + (t.length > 1 ? ' e mais ' + (t.length - 1) : ''), 'pare'] : atraso ? [pl(atraso, 'dia atrasado', 'dias atrasado'), 'atencao'] : a.inicio > hj ? ['Começa ' + (DIAS[dt(a.inicio).getDay()] || ''), ''] : ['No prazo', ''] }; }).sort((x, y) => y.peso - x.peso || (x.a.inicio > hj) - (y.a.inicio > hj) || y.a.inicio.localeCompare(x.a.inicio));
     const fim = aqui.filter(a => a.concluida && a.concluida_em && a.concluida_em.slice(0, 10) >= PS.somaDias(hj, -7)).sort((x, y) => y.concluida_em.localeCompare(x.concluida_em))[0];
     if (!uns.length && !andando.length) continue;   // térreo, cobertura…: só quando há serviço
     const t = andando[0], x = { nome: n, curto: curto(n), unidades: uns.map(u => ({ u, rot: u.length > 2 && uns.every(v => v.length > 2) ? u.slice(-2) : u, m: modif(u), v: !!ap[u] })), servicos: andando.map(o => o.a) };
@@ -34,7 +34,7 @@ function montar(d, hj) {
   andares.reverse();
   // modificados onde o serviço está acontecendo; primeiro o do próprio serviço
   const naoSiga = []; for (const x of andares) for (const c of x.unidades) if (c.m) { const m = M.get(c.u), sv = (m.servicos || []).filter(s => s.situacao !== 'pronta' && s.situacao !== 'a_aprovar'), agora = sv.filter(s => x.servicos.some(a => a.servico && a.servico === s.servico));
-    const s = agora[0] || (x.servicos.length ? sv[0] : null); if (s) naoSiga.push({ u: c.u, k: agora.length ? 0 : 1, texto: (s.servico ? s.servico + ': ' : '') + (s.frase || s.texto || s.titulo || 'ver o projeto do apartamento') + (agora.length > 1 ? '. E mais ' + pl(agora.length - 1, 'serviço', 'serviços') : '') }); }
+    const s = agora[0] || (x.servicos.length ? sv[0] : null); if (s) naoSiga.push({ u: c.u, k: agora.length ? 0 : 1, texto: (s.servico ? s.servico + ': ' : '') + String(s.frase || s.texto || s.titulo || 'ver o projeto do apartamento').trim().replace(/\.$/, '') + (agora.length > 1 ? '. E mais ' + pl(agora.length - 1, 'serviço', 'serviços') : '') }); }
   naoSiga.sort((a, b) => a.k - b.k);
   const ab = d.pend.filter(p => p.status !== 'avaliacao'), g = new Map(); for (const p of ab) { const k = quem(p), o = g.get(k) || { quem: k, n: 0, v: 0 }; o.n++; if (vencida(p, hj)) o.v++; g.set(k, o); }
   const por = [...g.values()].sort((a, b) => b.n - a.n || a.quem.localeCompare(b.quem));
@@ -77,6 +77,8 @@ async function atualizar() {
   RED = false; desenhar();
 }
 const velho = () => Date.now() - EM > 5 * 6e4, quando = () => { const x = new Date(); return DIAS[x.getDay()].replace(/^./, c => c.toUpperCase()) + ', ' + x.getDate() + ' de ' + MESES[x.getMonth()] + ', ' + agora(); };
+// a Segurança só recebe as de segurança: o número diz isso, para ninguém achar que a obra está zerada
+const dela = () => EU.perfil === 'seguranca' ? ' de segurança' : '';
 function quadroHtml(v, cabe, papel) {
   const h = Math.min(papel ? 112 : 90, Math.max(44, Math.floor((papel ? 1130 : 860) / Math.max(1, v.andares.length)))), rot = p => p.length > 26 ? p.slice(0, 25) + '…' : p, max = Math.max(1, ...v.por.map(x => x.n));
   // na TV e no papel: três alertas quando há semana e pendências, para tudo caber
@@ -86,7 +88,7 @@ function quadroHtml(v, cabe, papel) {
     <section class="esq"><div class="tt"><h2>O prédio hoje</h2><span><i class="m">05</i> modificado</span><span><i class="v">03</i> pendência vencida</span></div>
       <ul>${v.andares.map(x => `<li><b class="p">${esc(x.curto)}</b><div><b>${esc(x.servico)}</b>${x.equipe && h > 56 ? `<span>${esc(x.equipe)}</span>` : ''}</div><em ${x.sit[1] ? `class="${x.sit[1]}"` : ''}>${esc(x.sit[0])}</em><div class="c">${x.unidades.map(c => `<i class="${c.m ? 'm' : ''} ${c.v ? 'v' : ''}" title="${esc(c.u)}${c.m ? ', modificado' : ''}${c.v ? ', pendência vencida' : ''}">${esc(c.rot)}</i>`).join('')}</div></li>`).join('')}</ul></section>
     <aside><section><h2>Não siga o projeto original</h2>${alertas.length ? `<ul class="al">${alertas.map(x => `<li><b class="pl">${esc(x.u)}</b><span>${esc(x.texto.length > 88 ? x.texto.slice(0, 85).replace(/\s+\S*$/, '') + '…' : x.texto)}</span></li>`).join('')}</ul>${v.naoSiga.length > alertas.length ? `<p>E mais ${v.naoSiga.length - alertas.length} em Modificações.</p>` : ''}` : duvida ? '' : '<p>Nenhum apartamento modificado nos serviços de hoje.</p>'}${duvida ? `<p><b class="ve">Não sei se há ${v.naoSiga.length ? 'mais ' : ''}modificados${D.em ? '. Lista de ' + dm(new Date(D.em).toLocaleDateString('sv-SE')) + ', ' + agora(D.em) : ''}. Pergunte à Engenharia.</b></p>` : ''}</section>
-      <section><h2>${pl(v.abertas, 'pendência aberta', 'pendências abertas')}${v.vencidas ? `, <b class="ve">${pl(v.vencidas, 'vencida', 'vencidas')}</b>` : ''}</h2>${nomes.length ? `<ul class="br">${nomes.map(x => `<li><span>${esc(x.quem)}</span><div role="img" aria-label="${x.n} abertas, ${x.v} vencidas">${x.v ? `<i class="vv" style="flex:${x.v}"></i>` : ''}${x.n > x.v ? `<i style="flex:${x.n - x.v}"></i>` : ''}<u style="flex:${max - x.n}"></u></div><b>${x.n}</b></li>`).join('')}</ul>${resto ? `<p>Outros: ${resto}</p>` : ''}` : '<p>Nada em aberto.</p>'}</section>
+      <section><h2>${pl(v.abertas, 'pendência' + dela() + ' aberta', 'pendências' + dela() + ' abertas')}${v.vencidas ? `, <b class="ve">${pl(v.vencidas, 'vencida', 'vencidas')}</b>` : ''}</h2>${nomes.length ? `<ul class="br">${nomes.map(x => `<li><span>${esc(x.quem)}</span><div role="img" aria-label="${x.n} abertas, ${x.v} vencidas">${x.v ? `<i class="vv" style="flex:${x.v}"></i>` : ''}${x.n > x.v ? `<i style="flex:${x.n - x.v}"></i>` : ''}<u style="flex:${max - x.n}"></u></div><b>${x.n}</b></li>`).join('')}</ul>${resto ? `<p>Outros: ${resto}</p>` : ''}` : `<p>Nada${dela()} em aberto.</p>`}</section>
       ${v.semana ? `<section><h2>Semana ${D.semanaDe && PS.segunda(D.semanaDe) === PS.somaDias(PS.segunda(hoje()), -7) ? 'passada' : 'de ' + dm(D.semanaDe)}: ${v.semana.ok} de ${v.semana.n} feitos</h2><div class="sm" aria-hidden="true"><i style="flex:${v.semana.ok}"></i>${v.semana.n > v.semana.ok ? `<i class="n" style="flex:${v.semana.n - v.semana.ok}"></i>` : ''}</div>${mot.length ? `<p>Faltou: ${esc(mot.map(([m, n]) => m + ' ' + n).join(', '))}</p>` : ''}</section>` : ''}</aside></div>`;
 }
 function desenhar() {

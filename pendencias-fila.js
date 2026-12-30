@@ -6,6 +6,8 @@
    'blobs' (as fotos) e 'cache' (cópia para abrir Pendências sem sinal). Os ids nascem
    no aparelho, então enviar duas vezes não repete nada. Depois de cada envio sai o
    evento 'pend-fila' no document.
+   As conferências (fichas) ficam em 'cache', com a chave 'ficha:<id>', uma cópia inteira a cada
+   resposta: fora de 'fila' porque o site antigo jogaria fora o que não conhece.
    ===================================================================== */
 (function () {
 'use strict';
@@ -13,6 +15,8 @@ if (window.PendFila) return;
 let NV = null, sb = null;
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
 const semRede = e => !navigator.onLine || /Failed to fetch|NetworkError|network|fetch|Load failed|conex/i.test(String((e && (e.message || e.error_description)) || e));
+// o que a pessoa lê quando algo falha: o texto do banco ou do navegador vem em inglês e fica só no console
+const emPortugues = e => { const t = String((e && (e.message || e.error_description)) || e || ''); return semRede(e) ? 'sem sinal. Confira a internet e tente de novo' : /violates|permission denied|jwt|invalid|not found|undefined|is not|cannot|can't|timeout|timed out|failed|error|exceed/i.test(t) ? 'o sistema não aceitou. Recarregue a página e tente de novo; se continuar, avise a Engenharia' : t.replace(/\.$/, ''); };
 const euEmail = () => String((NV && NV.usuario && NV.usuario.email) || '').toLowerCase();
 const nomeDe = e => NV && NV.pessoas ? NV.pessoas.nome(e) : String(e || 'alguém').split('@')[0];
 
@@ -62,15 +66,15 @@ async function idbGet(st, k) {
   return st === 'blobs' ? deBytes(v) : v;
 }
 async function idbDel(st, k) { MEM[st].delete(k); await noIdb((d, res, rej) => { const t = d.transaction(st, 'readwrite'); t.objectStore(st).delete(k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
-async function idbAll(st, comChave) {
+async function idbAll(st, comChave, comeco) {
   const m = new Map();
-  const r = await noIdb((d, res, rej) => { const o = new Map(); const q = d.transaction(st).objectStore(st).openCursor();
+  const r = await noIdb((d, res, rej) => { const o = new Map(); const q = d.transaction(st).objectStore(st).openCursor(comeco ? IDBKeyRange.bound(comeco, comeco + '\uffff') : null);
     q.onsuccess = () => { const c = q.result; if (c) { o.set(c.key, c.value); c.continue(); } else res(o); }; q.onerror = () => rej(q.error); });
   if (r.ok) for (const [k, v] of r.v) m.set(k, v);
-  for (const [k, v] of MEM[st]) m.set(k, v);   // o que está na memória vale por cima
+  for (const [k, v] of MEM[st]) if (!comeco || String(k).startsWith(comeco)) m.set(k, v);   // o que está na memória vale por cima
   return comChave ? [...m.entries()] : [...m.values()];
 }
-window.addEventListener('beforeunload', ev => { if (SEM_IDB && MEM.fila.size) ev.preventDefault(); });   // só na memória: fechar perderia
+window.addEventListener('beforeunload', ev => { if (SEM_IDB && (MEM.fila.size || [...MEM.cache.values()].some(f => f.row && !f.enviada))) ev.preventDefault(); });   // só na memória: fechar perderia
 const URLS = new Map();   // caminho/fid -> objectURL
 
 /* ======================= a fila ======================= */
@@ -78,6 +82,31 @@ const SAIU = new Set();   // já enviados nesta página (uma leitura da fila fei
 let SEQ = Date.now();
 async function enfileirar(obra, op) { op.k = op.k || uuid(); op.obra = obra; op.por = euEmail(); op.seq = ++SEQ; op.em = op.em || new Date().toISOString(); await idbPut('fila', op.k, op); return op; }
 const minhas = async () => (await idbAll('fila')).filter(o => !SAIU.has(o.k) && o.obra && o.por === euEmail()).sort((a, b) => a.seq - b.seq);
+
+/* ======================= conferências ======================= */
+// f: { id, obra, row (o que vai para o banco), estado (o que a tela precisa para continuar) }
+let VEZ = Promise.resolve(); const naVez = fn => VEZ = VEZ.then(fn, fn);   // uma gravação por vez: a mais nova nunca é coberta pela antiga
+const guardarFicha = f => naVez(async () => {
+  const k = 'ficha:' + f.id, velha = await idbGet('cache', k), igual = velha && JSON.stringify(velha.row) === JSON.stringify(f.row);
+  await idbPut('cache', k, Object.assign({}, f, { por: euEmail(), seq: ++SEQ, base: velha && velha.base, enviada: !!igual && velha.enviada, erro: igual ? velha.erro : '' })); });
+const fichas = async obra => (await idbAll('cache', false, 'ficha:')).filter(f => f.por === euEmail() && (!obra || f.obra === obra));
+const RECUSADA = new Set();   // o banco não aceitou: tenta de novo quando a resposta mudar ou a página abrir de novo
+const soltarFicha = id => naVez(() => idbDel('cache', 'ficha:' + id));
+async function enviarFichas() {
+  for (;;) {
+    const f = (await fichas()).find(x => !x.enviada && !RECUSADA.has(x.seq)); if (!f) return; let erro = '', base = f.base;
+    try {
+      const { data: at, error } = await sb.from('fvq_conferencias').select('itens,atualizado_em').eq('id', f.id).maybeSingle(); if (error) throw error;
+      if (at && at.atualizado_em !== f.base) {   // continuada em outro aparelho: de cada item vale a resposta mais nova
+        const la = new Map((at.itens || []).map(x => [x.id, x])), novos = [];
+        f.row.itens = f.row.itens.map(x => { const o = la.get(x.id); return o && o.st && (!x.st || String(o.em) > String(x.em)) ? (novos.push(o), o) : x; });
+        if (novos.length) { f.row.resumo = f.row.itens.reduce((r, x) => (r[x.st || 'vz']++, r), { ok: 0, nc: 0, na: 0, vz: 0 }); document.dispatchEvent(new CustomEvent('ficha-juntou', { detail: { id: f.id, itens: novos } })); }
+      }
+      const r = await sb.from('fvq_conferencias').upsert(f.row).select('atualizado_em').maybeSingle(); if (r.error) throw r.error; base = r.data && r.data.atualizado_em;
+    } catch (e) { if (semRede(e)) throw e; erro = (e && e.message) || 'erro'; RECUSADA.add(f.seq); console.warn('conferência', e); }
+    await naVez(async () => { const k = 'ficha:' + f.id, x = await idbGet('cache', k); if (!x) return; const mesma = x.seq === f.seq; x.base = base; if (mesma) { x.enviada = !erro; x.erro = erro; x.row = f.row; } await idbPut('cache', k, x); });
+  }
+}
 
 /* ======================= envio ======================= */
 const jaExiste = e => e && (String(e.code) === '23505' || String(e.statusCode) === '409' || /already exists|duplicate/i.test(e.message || ''));
@@ -130,6 +159,12 @@ async function comCodigo(op, fn, dados) {
   const r = await sb.rpc(fn, Object.assign({ p_codigo: op.k }, dados));
   return r.error && r.error.code === 'PGRST202' ? sb.rpc(fn, dados) : r;   // banco ainda sem o código
 }
+// reinspeção de outra pessoa depois do que esta viu na tela (op.visto = último evento conhecido): ninguém grava por cima calado
+async function outraReinsp(id, visto) {
+  const { data, error } = await sb.from('pendencia_eventos').select('id,por,em,acao,para').eq('pendencia', id).gt('id', visto).order('id', { ascending: false }); if (error) throw error;
+  return data.find(e => String(e.por).toLowerCase() !== euEmail() && (e.acao === 'reinspecao' || e.acao === 'status' && ['fechada', 'sem_correcao'].includes(e.para))) || null;
+}
+const RESULTADO = { continua: 'Continua', resolvida: 'Resolvida', sem_correcao: 'Aceita sem correção', fechada: 'Fechada' };
 async function executar(op) {
   if (op.op === 'criar') {
     if (!op.criada) { const row = Object.assign({ id: op.id, obra: op.obra, criado_em: op.em }, op.row);
@@ -139,7 +174,11 @@ async function executar(op) {
     await enviarFotos(op);
   } else if (op.op === 'fotos') await enviarFotos(op);
   else if (op.op === 'editar') await enviarEdicao(op);
-  else if (op.op === 'reinspecao') { await enviarFotos(op); if (await jaEntrou(op, 'reinspecao', op.resultado, op.comentario)) return;
+  else if (op.op === 'reinspecao') {
+    // shortcut: a conferência é daqui, não do banco: duas gravações no mesmo segundo ainda passam; se acontecer, levar para pendencia_reinspecionar
+    if (op.visto != null && !op.forcar && !await jaEntrou(op, 'reinspecao', op.resultado, op.comentario)) { const o = await outraReinsp(op.id, op.visto);
+      if (o) { op.conflito = true; throw new Error(nomeDe(o.por) + ' já marcou ' + (RESULTADO[o.para] || o.para) + ' nesta pendência depois que você abriu.'); } }
+    await enviarFotos(op); if (await jaEntrou(op, 'reinspecao', op.resultado, op.comentario)) return;
     const pr = { p_id: op.id, p_resultado: op.resultado, p_comentario: op.comentario || null, p_prazo: op.prazo || null };
     const { error } = await comCodigo(op, 'pendencia_reinspecionar', pr);
     if (error) { if (/pendencia_reinspecionar|reinspecao|schema cache/i.test(error.message || '')) error.message = 'Falta atualizar o banco (rode o banco.sql no Supabase) para registrar reinspeções.'; throw error; } }
@@ -148,9 +187,11 @@ async function executar(op) {
     if (error) { if (/pendencia_fechar_sem_correcao|schema cache/i.test(error.message || '')) error.message = 'Falta atualizar o banco (rode o banco.sql no Supabase) para fechar sem correção.'; throw error; } }
   else if (op.op === 'tirarseg') { const { error } = await sb.rpc('pendencia_tirar_seguranca', { p_id: op.id, p_motivo: op.comentario }); if (error) { if (error.code === 'PGRST202') error.message = 'Falta atualizar o banco (rode o banco.sql no Supabase) para tirar a marca de segurança.'; throw error; } }
   else if (op.op === 'comentario') { if (await jaEntrou(op, 'comentario', null, op.texto)) return; const { error } = await comCodigo(op, 'pendencia_comentar', { p_id: op.id, p_texto: op.texto }); if (error) throw error; }
+  // confirmação de leitura de modificação: repetir não duplica (o banco ignora a segunda da mesma pessoa)
+  else if (op.op === 'ciente') { const { error } = await sb.rpc('pers_ciente', op.args); if (error) throw error; }
   else if (op.op === 'excluir') { const { error } = await sb.rpc('pendencia_excluir', { p_id: op.id }); if (error) throw error; }   // vai para a lixeira (30 dias)
 }
-let envio = null;
+let envio = null, parada = false;   // parada: a última tentativa não chegou, mesmo com o aparelho dizendo que tem sinal
 const enviar = aoFalhar => envio = envio || mandar(aoFalhar).finally(() => { envio = null; });   // devolve os que foram
 async function mandar(aoFalhar) {
   const foram = [], travadas = new Set(); if (!NV || !navigator.onLine) return foram;
@@ -158,14 +199,15 @@ async function mandar(aoFalhar) {
     // outra pessoa entrou por outra aba: o envio sairia no nome dela
     const { data } = await comPrazo(sb.auth.getSession(), 15000, 'conferir quem está usando');
     if (!data.session || String(data.session.user.email).toLowerCase() !== euEmail()) return;
+    try { await enviarFichas(); } catch (e) { if (!semRede(e)) console.warn(e); }
     // uma operação com erro segura as seguintes da mesma pendência; o que entrar na fila durante o envio sai na mesma volta
     for (let op; (op = (await minhas()).find(o => !travadas.has(o.id)));) {
       try {
         const g = await noIdb((d, res, rej) => { const q = d.transaction('fila').objectStore('fila').getKey(op.k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
         if (!g.ok || g.v != null) { delete op.erro; delete op.conflito; await executar(op); }   // sem a chave: outra aba já enviou
-        SAIU.add(op.k); foram.push(op); await idbDel('fila', op.k);
+        parada = false; SAIU.add(op.k); foram.push(op); await idbDel('fila', op.k);
       } catch (e) {
-        if (semRede(e)) break;
+        if (semRede(e)) { parada = true; break; } parada = false;
         op.erro = (e && e.message) || 'erro'; await idbPut('fila', op.k, op); travadas.add(op.id); console.warn('envio', op, e); if (aoFalhar) aoFalhar(op);
       }
     }
@@ -179,7 +221,7 @@ async function mandar(aoFalhar) {
 function ligar(nv, sozinha) {
   NV = nv; sb = nv.cliente; if (!sozinha || ligar.ja) return; ligar.ja = true;
   const tenta = () => enviar(); tenta(); addEventListener('online', tenta); document.addEventListener('visibilitychange', () => { if (!document.hidden) tenta(); });
-  setInterval(async () => { if ((await minhas()).some(o => !o.erro)) tenta(); }, 20000);   // com sinal fraco o aparelho não avisa que o sinal voltou
+  setInterval(async () => { if ((await minhas()).some(o => !o.erro) || (await fichas()).some(f => !f.enviada && !f.erro)) tenta(); }, 20000);   // com sinal fraco o aparelho não avisa que o sinal voltou
 }
-window.PendFila = { ligar, enfileirar, minhas, enviar, semRede, comPrazo, idbPut, idbGet, idbDel, idbAll, URLS, SAIU, canon, JUNTOS, CAMPO };
+window.PendFila = { get parada() { return parada; }, emPortugues, outraReinsp, RESULTADO, guardarFicha, fichas, soltarFicha, ligar, enfileirar, minhas, enviar, semRede, comPrazo, idbPut, idbGet, idbDel, idbAll, URLS, SAIU, canon, JUNTOS, CAMPO };
 })();

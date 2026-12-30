@@ -41,5 +41,5 @@ async function planilha(nome, abas) {
 const abasHtml = (l, atual, nome) => `<nav class="abas" aria-label="${esc(nome)}">${l.map(([k, t, n]) => `<a href="${esc(endereco({ aba: k }))}" data-aba="${k}"${k === atual ? ' aria-current="page"' : ''}>${esc(t)}${n ? `<b class="num">${n}</b>` : ''}</a>`).join('')}</nav>`;
 function endereco(o) { const u = new URLSearchParams(location.search), n = new URLSearchParams(); n.set('obra', u.get('obra') || ''); for (const k in o) if (o[k]) n.set(k, o[k]); return location.pathname + '?' + n; }
 const irPara = o => history.replaceState(null, '', endereco(o));
-window.Material = { $, esc, limpo, aviso, perguntar, pedir, planilha, abasHtml, endereco, irPara };
+window.Material = { varrer, $, esc, limpo, aviso, perguntar, pedir, planilha, abasHtml, endereco, irPara };
 })();
