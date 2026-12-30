@@ -29,7 +29,7 @@ const esquecer = p => p.evaluate(async () => { for (let i = 0, k = 0; i < 40 && 
 const CASOS = {
   // o celular só abriu Pendências, na clássica: a lista já foi guardada
   'guarda ao entrar': async () => { const [c, p] = await entrar('eletricista', true); await p.goto(U + '/pendencias.html' + Q); await ate(() => p.evaluate(() => localStorage.getItem('casca_mod_modelo')), 8000, 'lista guardada');
-    await p.waitForFunction(async () => navigator.serviceWorker.controller?.state === 'activated' && await caches.match('/novo/apartamento.html'), null, { timeout: 30000 }); await c.setOffline(true);
+    await p.waitForFunction(async () => navigator.serviceWorker.controller?.state === 'activated' && await caches.match('/novo/apartamento.html'), null, { timeout: 30000 }); await p.reload(); await p.waitForTimeout(1500); await c.setOffline(true);
     await ap(p, 402, 1); await diz(p, /Reboco/, 8000, 'o que muda no 402'); await diz(p, /cópia de \d/, 3000, 'hora da cópia');
     await ap(p, 401); await diz(p, /Não sei, sem sinal\. Não comece: pergunte à Engenharia\. Na cópia deste aparelho, de \d/, 8000, '401 com cópia'); assert.doesNotMatch(await texto(p), ORIGINAL);
     await esquecer(p); await ap(p, 402, 1); await diz(p, /foi modificado: a placa da porta prova/, 8000, 'QR sem cópia'); assert.doesNotMatch(await texto(p), ORIGINAL);
