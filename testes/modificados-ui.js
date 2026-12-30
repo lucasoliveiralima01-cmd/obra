@@ -23,7 +23,8 @@ const entrar = async (quem, sw) => { const c = await L.contexto(null, true, sw),
 const texto = p => p.evaluate(() => document.querySelector('.miolo, main, body').innerText);
 const ap = (p, n, v) => p.goto(U + '/novo/apartamento.html' + Q + '&ap=' + n + (v ? '&v=' + v : ''));
 const diz = (p, re, ms, t) => ate(async () => re.test(await texto(p).catch(() => '')), ms, t).catch(async e => { throw Error(e.message + '\n' + (await texto(p)).slice(0, 700)); });
-const esquecer = p => p.evaluate(() => localStorage.removeItem('casca_mod_modelo'));
+// apaga até ficar apagado: uma resposta que ainda vinha pode gravar a cópia de novo
+const esquecer = p => p.evaluate(async () => { for (let i = 0, k = 0; i < 40 && k < 5; i++) { k = localStorage.casca_mod_modelo ? 0 : k + 1; localStorage.removeItem('casca_mod_modelo'); await new Promise(r => setTimeout(r, 100)); } });
 
 const CASOS = {
   // o celular só abriu Pendências, na clássica: a lista já foi guardada
