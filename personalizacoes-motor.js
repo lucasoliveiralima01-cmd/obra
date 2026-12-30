@@ -612,6 +612,13 @@ function assinar() {
 if (NOVA) { TELA = window.PERS_NOVA({ $, esc, fmtD, fmtDH, hoje, somaDias, lista, toast, erroMsg, nomeDe, ST, ehPdf, tamTxt, abrirArq, textoBlocos, comodosDe, ordPav, unidadesDe, edita, registraCiencia, veTudo, podeCiente, ciencia, cientes, txtCientes, irmas,
     RASC, carregar, recarregar, assinar, formPers, duplicar, unificar, fichaFrente, mudarSituacao, excluirMod, pdfPainel, pavsPainel, unsPainel, frentesEmRisco, mudouDepois, rotImped, openSheet, closeSheet, podeFechar, ROT_CAMPO,
     ligar: (nv, obra) => { NV = nv; sb = nv.cliente; OBRA = obra; }, get PERS() { return PERS; }, get FRENTES() { return FRENTES; }, get CFG() { return CFG; }, get OBRA_NOME() { return OBRA_NOME; }, get L() { return L; }, get enviando() { return ENVIANDO; } }); return; }
+// veio da placa ou do Início e a lista não abriu, ou é de outro ofício: o que o aparelho sabe deste apartamento (nuvem.js). Nunca "original"
+function doAparelho() {
+  const q = new URLSearchParams(location.search), un = q.get('ap'), M = un && NV && NV.modsAgora(OBRA), m = M && M.get(un); if (!M) return '';
+  const t = m && m.situacao !== 'original' ? '<b>O ' + esc(un) + ' é modificado.</b> ' + esc([...new Set(m.servicos.map(s => (s.servico ? s.servico + ': ' : '') + s.texto))].join('; ')) + (M.certo ? '' : '. Cópia de ' + (M.em ? NV.horaDe(M.em) : 'outro dia') + '. Confirme com a Engenharia.')
+    : M.certo ? '' : +q.get('v') ? '<b>O ' + esc(un) + ' foi modificado: a placa da porta prova.</b> Siga a placa, versão ' + +q.get('v') + ', e não o projeto original. Antes de começar, pergunte à Engenharia.' : esc(NV.naoSei(M));
+  return t ? '<div class="alerta">' + t + '</div>' : '';
+}
 (async function iniciar() {
   NV = await (window.NUVEM_PRONTA || Promise.resolve(null));
   if (!NV) { $('main').innerHTML = '<div class="vazio"><h3>Precisa do banco online</h3><p class="muted" style="margin:0">As modificações são compartilhadas pela equipe e precisam do Supabase configurado no config.js.</p></div>'; return; }
@@ -620,7 +627,7 @@ if (NOVA) { TELA = window.PERS_NOVA({ $, esc, fmtD, fmtDH, hoje, somaDias, lista
   catch (e) {
     if (e.naoTem) { $('main').innerHTML = '<div class="vazio"><h3>Obra não encontrada</h3><a class="btn" href="index.html" style="text-decoration:none">Ver as obras</a></div>'; return; }
     if (e.banco) { $('main').innerHTML = '<div class="vazio"><h3>Falta preparar o banco</h3><p class="muted" style="margin:0">Rode o arquivo <b>banco.sql</b> no Supabase (SQL Editor) e recarregue a página.</p></div>'; return; }
-    $('main').innerHTML = `<div class="vazio"><h3>Não foi possível carregar</h3><p class="muted" style="margin:0">${esc(erroMsg(e).replace(/^./, c => c.toUpperCase()))}</p><button class="btn" onclick="location.reload()">Recarregar</button></div>`; return;
+    $('main').innerHTML = `<div class="vazio"><h3>Não foi possível carregar</h3><p class="muted" style="margin:0">${esc(erroMsg(e).replace(/^./, c => c.toUpperCase()))}</p>${doAparelho()}<button class="btn" onclick="location.reload()">Recarregar</button></div>`; return;
   }
   $('obraNome').textContent = OBRA_NOME; document.title = OBRA_NOME + ' · Modificações';
   $('fab').onclick = () => formPers(null);
@@ -629,7 +636,7 @@ if (NOVA) { TELA = window.PERS_NOVA({ $, esc, fmtD, fmtDH, hoje, somaDias, lista
   render();
   // a placa e a versão nova abrem pelo apartamento
   if (q.get('ap') && !q.get('p')) { const m = PERS.filter(x => String(x.unidade) === q.get('ap') && x.status !== 'cancelada').sort((a, b) => (b.numero || 0) - (a.numero || 0))[0];
-    if (m) ficha(m.id); else openSheet('Apartamento ' + q.get('ap'), '<p style="margin:0">' + (veTudo() ? 'O ' + esc(q.get('ap')) + ' não tem modificação.' : 'O ' + esc(q.get('ap')) + ' não tem modificação do seu serviço.') + '</p>'); history.replaceState(null, '', location.pathname + '?obra=' + encodeURIComponent(OBRA)); }
+    if (m) ficha(m.id); else openSheet('Apartamento ' + q.get('ap'), '<p style="margin:0">' + (veTudo() ? 'O ' + esc(q.get('ap')) + ' não tem modificação.' : 'O ' + esc(q.get('ap')) + ' não tem modificação do seu serviço.') + '</p>' + doAparelho()); history.replaceState(null, '', location.pathname + '?obra=' + encodeURIComponent(OBRA)); }
   if (q.get('p')) { if (PERS.some(x => x.id === q.get('p'))) ficha(q.get('p')); else openSheet('Modificação não encontrada', '<p style="margin:0">' + (veTudo() ? 'Ela foi excluída ou juntada a outra do mesmo apartamento.' : 'Ela foi excluída, juntada a outra ou é de um serviço que não é o seu. Se tiver dúvida, pergunte à Engenharia.') + '</p>'); history.replaceState(null, '', location.pathname + '?obra=' + encodeURIComponent(OBRA)); }
   assinar();
 })();

@@ -28,11 +28,12 @@ const esquecer = p => p.evaluate(() => localStorage.removeItem('casca_mod_modelo
 const CASOS = {
   // o celular só abriu Pendências, na clássica: a lista já foi guardada
   'guarda ao entrar': async () => { const [c, p] = await entrar('eletricista', true); await p.goto(U + '/pendencias.html' + Q); await ate(() => p.evaluate(() => localStorage.getItem('casca_mod_modelo')), 8000, 'lista guardada');
-    await p.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.active && await caches.match('/novo/apartamento.html'), null, { timeout: 30000 }); await c.setOffline(true);
+    await p.waitForFunction(async () => navigator.serviceWorker.controller?.state === 'activated' && await caches.match('/novo/apartamento.html'), null, { timeout: 30000 }); await c.setOffline(true);
     await ap(p, 402, 1); await diz(p, /Reboco/, 8000, 'o que muda no 402'); await diz(p, /cópia de \d/, 3000, 'hora da cópia');
     await ap(p, 401); await diz(p, /Não sei, sem sinal\. Não comece: pergunte à Engenharia\. Na cópia deste aparelho, de \d/, 8000, '401 com cópia'); assert.doesNotMatch(await texto(p), ORIGINAL);
     await esquecer(p); await ap(p, 402, 1); await diz(p, /foi modificado: a placa da porta prova/, 8000, 'QR sem cópia'); assert.doesNotMatch(await texto(p), ORIGINAL);
     await ap(p, 402); await diz(p, /Não sei, sem sinal\. Não comece: pergunte à Engenharia\. Este aparelho ainda não tem/, 8000, 'sem cópia'); assert.match(await p.innerText('.miolo .sem-sinal, .sem-sinal'), /não tem a lista dos modificados/);
+    await esquecer(p); await p.goto(U + '/personalizacoes.html' + Q + '&ap=402&v=1'); await diz(p, /foi modificado: a placa da porta prova/, 9000, 'QR na clássica'); await ap(p, 402);
     await c.setOffline(false); await diz(p, /Reboco/, 12000, 'o sinal voltou e a ficha se acertou sozinha'); },
   'erro e resposta incompleta': async () => { const [, p] = await entrar('eng');
     for (const m of ['erro', 'incompleta']) { modo = m; await esquecer(p); await ap(p, 402, 1); await diz(p, /a placa da porta prova/, 9000, m); await ap(p, 401); await diz(p, /Não sei, o banco não respondeu/, 9000, m); assert.doesNotMatch(await texto(p), ORIGINAL); }
