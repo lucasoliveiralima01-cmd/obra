@@ -3238,6 +3238,35 @@ do $r$ declare t text; begin
   end if;
 end $r$;
 
+-- ---------------------------------------------------------------- cadastro da obra e produto de cerâmica: a tela já escondia, aqui o banco recusa
+-- Só pega gravação feita direto pelo site; excluir e restaurar a obra rodam como o dono do banco e passam.
+create or replace function public.obra_ao_alterar() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if current_user <> 'authenticated' then return new; end if;
+  -- a Segurança troca o modelo pelo Mapa de Riscos; o resto do cadastro não
+  if public.perfil_atual() = 'seguranca' and to_jsonb(new) - '{modelo,modelos,atualizado_em,atualizado_por}'::text[] is distinct from to_jsonb(old) - '{modelo,modelos,atualizado_em,atualizado_por}'::text[] then
+    raise exception 'Só a Engenharia muda o nome e a foto da obra.'; end if;
+  return new;
+end $$;
+drop trigger if exists obra_ao_alterar on public.obras;
+create trigger obra_ao_alterar before update on public.obras for each row execute function public.obra_ao_alterar();
+
+-- o almoxarife cria o produto ao receber o primeiro pallet; mudar as peças por caixa muda o previsto e o saldo de todos
+create or replace function public.cer_produto_quem() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if current_user = 'authenticated' and not public.cer_edita(old.obra) then raise exception 'Só a Engenharia muda o cadastro do produto.'; end if;
+  return new;
+end $$;
+drop trigger if exists cer_produto_quem on public.cer_produtos;
+create trigger cer_produto_quem before update on public.cer_produtos for each row execute function public.cer_produto_quem();
+drop policy if exists "grava cer_produtos" on public.cer_produtos; drop policy if exists "cria cer_produtos" on public.cer_produtos;
+drop policy if exists "edita cer_produtos" on public.cer_produtos; drop policy if exists "apaga cer_produtos" on public.cer_produtos;
+create policy "cria cer_produtos" on public.cer_produtos for insert to authenticated with check (public.cer_estoque(obra));
+create policy "edita cer_produtos" on public.cer_produtos for update to authenticated using (public.cer_estoque(obra)) with check (public.cer_estoque(obra));
+create policy "apaga cer_produtos" on public.cer_produtos for delete to authenticated using (public.cer_edita(obra));
+
 -- ---------------------------------------------------------------- concretagem encerrada: o mapa só volta a mudar quando o administrador reabre
 -- A tela já trava; isto vale para a aba antiga que ficou aberta. Só pega gravação feita direto pelo site: resetar e restaurar o mapa,
 -- excluir a obra e a cópia de segurança rodam como o dono do banco e passam.
@@ -3300,7 +3329,8 @@ begin
 
   if pf <> 'almoxarifado' then
     select count(*) filter (where status <> 'avaliacao')::int abertas, count(*) filter (where status in ('aberta', 'em_correcao') and prazo < hj)::int vencidas,
-      count(*) filter (where status = 'avaliacao' and case when pf = 'admin' then true when pf in ('engenharia', 'producao') then not seguranca when pf = 'seguranca' then seguranca else false end)::int avaliar
+      count(*) filter (where status = 'avaliacao' and case when pf = 'admin' then true when pf in ('engenharia', 'producao') then not seguranca when pf = 'seguranca' then seguranca else false end)::int avaliar,
+      count(*) filter (where status in ('aberta', 'em_correcao'))::int corrigir
       into pn from public.pendencias p where p.obra = p_obra and p.excluida_em is null and p.status <> 'fechada' and (pf in ('admin', 'engenharia', 'producao', 'consulta') or public.pend_ve(p.obra, p.seguranca, p.disciplina, p.status, p.criado_por));
     ct := ct || jsonb_build_object('pendencias', pn.abertas, 'vencidas', pn.vencidas, 'avaliar', pn.avaliar);
   end if;
@@ -3348,7 +3378,7 @@ begin
     r := r || jsonb_build_object('pedidos', coalesce(z, '[]'));
   end if;
   if pf = 'campo' then
-    r := r || jsonb_build_object('minhas', jsonb_build_object('abertas', pn.abertas, 'vencidas', pn.vencidas, 'cientes', (select count(*) from public.personalizacoes p, jsonb_array_elements(p.itens) i
+    r := r || jsonb_build_object('minhas', jsonb_build_object('abertas', pn.corrigir, 'vencidas', pn.vencidas, 'cientes', (select count(*) from public.personalizacoes p, jsonb_array_elements(p.itens) i
       where p.obra = p_obra and p.status = 'aprovada' and i ->> 'oficio' = any(ofs) and not exists (select 1 from public.pers_ciencias c where c.personalizacao = p.id and c.servico = i ->> 'servico' and c.por = eu))));
   end if;
   -- o prédio, de cima para baixo: o serviço em andamento de cada andar e a situação de cada apartamento

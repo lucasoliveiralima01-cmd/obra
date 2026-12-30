@@ -33,18 +33,32 @@ const edita = () => NV && ['admin', 'engenharia'].includes(NV.perfil);
 const SEL = { modelo: MODELOS[0] ? MODELOS[0].id : null, pav: '', un: '', comodo: '' };
 
 /* ======================= dados ======================= */
+const eu = () => String(NV.usuario.email).toLowerCase();
 async function carregar() {
-  const [lp, lc, lo, lh] = await Promise.all([
+  const k = 'conf:' + OBRA + ':' + eu(); let d;
+  try { if (!navigator.onLine) throw new Error('Failed to fetch'); d = await PendFila.comPrazo(ler(), 12000, 'network'); PendFila.idbPut('cache', k, d); }
+  catch (e) { if (!PendFila.semRede(e)) throw e; d = Object.assign({ copia: true }, await PendFila.idbGet('cache', k)); if (!d.c) throw new Error('Sem sinal, e esta obra ainda não foi aberta em Conferências neste aparelho. Abra uma vez com sinal para poder usar sem ele.'); }
+  L = LO.efetivas(LO.deTabela(d.listas), d.c.listas || null);
+  CFG = { pavimentos: (d.c.pavimentos && d.c.pavimentos.length) ? d.c.pavimentos : PAV_PADRAO };
+  OBRA_NOME = d.nome; HIST = d.hist; if (!HIST) return;
+  // a cópia do aparelho vale mais que a do banco, a não ser que a conferência tenha continuado em outro lugar
+  const m = new Map(HIST.map(h => [h.id, h]));
+  for (const f of await PendFila.fichas(OBRA)) { const h = m.get(f.id);
+    if (f.enviada && h && !d.copia && (h.status === 'concluida' || h.atualizado_em !== f.base)) { if (h.status === 'concluida') PendFila.soltarFicha(f.id); continue; }
+    m.set(f.id, Object.assign({ por: f.por }, h, f.row, { estado: f.estado, aqui: !f.enviada })); }
+  HIST = [...m.values()].sort((a, b) => String(b.inicio).localeCompare(String(a.inicio)));
+}
+async function ler() {
+  const [lp, lc, lo, lh, la] = await Promise.all([
     sb.from('pend_listas').select('tipo,valor,ordem,extra').order('ordem'),
     sb.from('pend_config').select('pavimentos,listas').eq('obra', OBRA).maybeSingle(),
     NV.obras.obter(OBRA),
-    sb.from('fvq_conferencias').select('*').eq('obra', OBRA).order('inicio', { ascending: false }).limit(40)
+    sb.from('fvq_conferencias').select('*').eq('obra', OBRA).order('inicio', { ascending: false }).limit(40),
+    sb.from('fvq_conferencias').select('*').eq('obra', OBRA).eq('status', 'andamento').eq('por', eu()).order('inicio', { ascending: false }).limit(20)
   ]);
+  for (const r of [lp, lc, lh, la]) if (r.error && PendFila.semRede(r.error)) throw r.error;
   if (!lo) { const e = new Error('obra não encontrada'); e.naoTem = true; throw e; }
-  const c = (lc && lc.data) || {};
-  L = LO.efetivas(LO.deTabela(lp.data || []), c.listas || null);
-  CFG = { pavimentos: (c.pavimentos && c.pavimentos.length) ? c.pavimentos : PAV_PADRAO };
-  OBRA_NOME = lo.nome; HIST = lh.error ? null : (lh.data || []);
+  return { listas: lp.data || [], c: lc.data || {}, nome: lo.nome, hist: lh.error ? null : [...new Map(lh.data.concat(la.data || []).map(h => [h.id, h])).values()] };
 }
 const comodos = () => LO.ativos(L.comodo || []).map(x => x.valor);
 
@@ -53,6 +67,7 @@ function inicio() {
   pararTudo();
   const m = $('main'), pav = CFG.pavimentos.find(p => p.nome === SEL.pav), uns = pav ? (pav.unidades || []) : [];
   m.innerHTML = TELA ? TELA.inicio(pav, uns) : `<nav class="crumbs" aria-label="Caminho"><a href="index.html">Obras</a><span>›</span><a href="index.html?obra=${encodeURIComponent(OBRA)}">${esc(OBRA_NOME)}</a><span>›</span><span>Conferências</span></nav>
+    ${porTerminar().length ? `<section class="secao" style="display:grid;gap:8px"><h3 style="margin:0;font:700 1.05rem var(--f-disp)">Conferências por terminar</h3><div class="hist">${porTerminar().slice(0, 5).map(h => { const r = h.resumo || {}; return `<button type="button" class="hi" data-cont="${esc(h.id)}"><span class="h"><b>Continuar: ${esc(h.modelo_nome)}, ${esc([h.pavimento, h.unidade ? 'Apto ' + h.unidade : '', h.comodo].filter(Boolean).join(', '))}</b><span class="muted">${fmtDH(h.inicio)}</span></span><span class="muted">${[r.vz ? r.vz + ' sem resposta' : '', r.foto ? r.foto + ' sem foto' : '', h.aqui ? 'guardada neste celular' : ''].filter(Boolean).join(', ')}</span></button>`; }).join('')}</div></section>` : ''}
     ${edita() ? `<section class="secao" style="display:grid;gap:10px"><h3 style="margin:0;font:700 1.05rem var(--f-disp)">Nova conferência</h3>
       <div class="mods">${MODELOS.map(md => `<button type="button" class="mod" data-m="${esc(md.id)}" aria-pressed="${SEL.modelo === md.id}"><b>${esc(md.nome)}</b><small>${md.itens.length} itens · ${esc(md.oficio)}</small></button>`).join('')}</div>
       <div class="cfg"><div class="row">
@@ -73,7 +88,7 @@ function inicio() {
       <div class="dica"><b>Dicas para falar:</b> responda do seu jeito (“tá ok”, “tá torto”, “deu 3 milímetros”). Dá para responder vários itens de uma vez (“esperas ok e o alçapão também”) e usar: <i>pula</i>, <i>volta</i>, <i>repete</i>, <i>não se aplica</i>, <i>quanto falta</i>, <i>pausa</i>, <i>o resto tá tudo ok</i>, <i>encerrar</i>. No não conforme, diga o que está errado e <i>tira</i> para fotografar. Com fone com microfone funciona melhor no barulho.</div></div></section>` : ''}
     <section class="secao" style="display:grid;gap:8px"><h3 style="margin:0;font:700 1.05rem var(--f-disp)">Conferências feitas</h3>
       ${HIST === null ? '<div class="dica">Falta preparar o banco para guardar as conferências: rode o <b>banco.sql</b> no Supabase. Dá para testar mesmo assim (as pendências são criadas normalmente).</div>'
-        : HIST.length ? `<div class="hist">${HIST.map(h => { const r = h.resumo || {}; return `<button type="button" class="hi" data-h="${esc(h.id)}"><span class="h"><b>${esc(h.modelo_nome)} · ${esc([h.pavimento, h.unidade ? 'Apto ' + h.unidade : '', h.comodo].filter(Boolean).join(' · '))}</b><span class="muted">${fmtDH(h.inicio)}</span></span><span class="muted">${r.ok || 0} conformes · ${r.nc || 0} não conformes · ${r.na || 0} não se aplica${r.vz ? ' · ' + r.vz + ' sem resposta' : ''}${h.status === 'andamento' ? ' · em andamento' : ''} · ${esc(nomeDe(h.por))}</span></button>`; }).join('')}</div>`
+        : HIST.length ? `<div class="hist">${HIST.map(h => { const r = h.resumo || {}; return `<button type="button" class="hi" data-h="${esc(h.id)}"><span class="h"><b>${esc(h.modelo_nome)} · ${esc([h.pavimento, h.unidade ? 'Apto ' + h.unidade : '', h.comodo].filter(Boolean).join(' · '))}</b><span class="muted">${fmtDH(h.inicio)}</span></span><span class="muted">${r.ok || 0} conformes · ${r.nc || 0} não conformes · ${r.na || 0} não se aplica${r.vz ? ' · ' + r.vz + ' sem resposta' : ''}${r.foto ? ' · ' + r.foto + ' sem foto' : ''}${h.status === 'andamento' ? ' · em andamento' : ''} · ${esc(nomeDe(h.por))}</span></button>`; }).join('')}</div>`
         : '<p class="muted" style="margin:0">Nenhuma ainda.</p>'}</section>`;
   m.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { SEL.modelo = b.dataset.m; inicio(); });
   if ($('cPav')) $('cPav').onchange = e => { SEL.pav = e.target.value; SEL.un = ''; inicio(); };
@@ -83,6 +98,7 @@ function inicio() {
   if ($('cVoz')) $('cVoz').onclick = () => comecar(true);
   ajustesVoz();
   if ($('cTela')) $('cTela').onclick = () => comecar(false);
+  m.querySelectorAll('[data-cont]').forEach(b => b.onclick = () => continuar(b.dataset.cont));
   m.querySelectorAll('[data-h]').forEach(b => b.onclick = () => verHist(b.dataset.h));
 }
 function ajustesVoz() {
@@ -190,18 +206,19 @@ function processar(txt, origem) {
   txt = String(txt || '').trim(); if (!txt || !C || MODO === 'fim') return;
   pararOuvir();
   balao('u', txt);
-  const e = V.entender(txt);
+  const e = V.entender(txt, { it: atual(), itens: itens() });
   // comandos que valem em qualquer momento
   if (MODO === 'pausa') { if (e.cmds.includes('continuar') || e.pol === 'sim') { dizer(fala('voltei'), () => repetirAtual()); } else ouvir(); return; }
-  if (e.cmds.includes('encerrar') && MODO !== 'confirmaEncerrar') { const c = contagem(); MODO = 'confirmaEncerrar'; dizer('Quer encerrar agora?' + (c.vz ? ' ' + (c.vz === 1 ? 'Um item fica' : c.vz + ' itens ficam') + ' sem resposta.' : ''), ouvir); return; }
+  if (e.cmds.includes('encerrar') && MODO !== 'confirmaEncerrar') { const c = contagem(); C.antes = MODO; MODO = 'confirmaEncerrar'; dizer('Quer encerrar agora?' + (c.vz ? ' ' + (c.vz === 1 ? 'Um item fica' : c.vz + ' itens ficam') + ' sem resposta.' : '') + (NC && NC.fotos.length ? ' A pendência com a foto fica aberta.' : ''), ouvir); return; }
   if (e.cmds.includes('pausa') && MODO !== 'descricao') { MODO = 'pausa'; dizer(fala('pausa'), ouvir); return; }
   if (e.cmds.includes('status') && MODO !== 'descricao') { const c = contagem(); dizer('Já foram ' + (c.ok + c.nc + c.na) + ' de ' + itens().length + '. ' + c.ok + ' conforme' + (c.ok === 1 ? '' : 's') + (c.nc ? ', ' + c.nc + ' não conforme' + (c.nc > 1 ? 's' : '') : '') + '.', () => repetirAtual()); return; }
   if (e.cmds.includes('repetir') && !['descricao'].includes(MODO)) { repetirAtual(true); return; }
   if (e.cmds.includes('voltar') && ['pergunta', 'medidaExata'].includes(MODO)) { voltar(); return; }
-  if (['pergunta', 'medidaExata'].includes(MODO) && !e.cmds.length && contraditoria(txt)) { dizer('Você disse que está bom, mas citou um problema. Diga só "conforme" ou "não conforme".', ouvir); return; }
+  if (['pergunta', 'medidaExata'].includes(MODO) && e.conflito && !e.cmds.some(k => ['na', 'pular', 'camera', 'foto'].includes(k))) { dizer('Você disse que está bom, mas citou um problema. Diga só "conforme" ou "não conforme".', ouvir); return; }
   ({ pergunta: emPergunta, medidaExata: emMedidaExata, foraTol: emForaTol, descricao: emDescricao, foto: emFoto, confirmaPend: emConfirmaPend, confirmaResto: emConfirmaResto, confirmaEncerrar: emConfirmaEncerrar }[MODO] || emPergunta)(e, txt);
 }
 function repetirAtual(outra) {
+  if (MODO === 'foraTol') { dizer(NC.desc + '. Marco como não conforme?', ouvir); return; }
   if (MODO === 'pausa') MODO = 'pergunta';
   const it = atual();
   if (MODO === 'pergunta' || !it) { if (!it) { perguntar(); return; } dizer(perguntaDe(it, outra), ouvir); }
@@ -215,14 +232,14 @@ function voltar() {
   // volta ao último item respondido (desfaz a resposta)
   const L2 = C.hist.slice(); const ult = L2.pop();
   if (!ult) { dizer('Ainda não tem nada pra voltar.', ouvir); return; }
-  C.hist = L2; delete C.res[ult]; C.cursor = itens().findIndex(x => x.id === ult); MODO = 'pergunta'; desenharAtual(); salvar();
+  C.hist = L2; delete C.res[ult]; C.cursor = itens().findIndex(x => x.id === ult); MODO = 'pergunta'; desenharAtual();
   dizer('Ok, voltando. ' + perguntaDe(atual(), true), ouvir);
 }
 function marcar(it, st, extra) {
   C.res[it.id] = Object.assign({ st, em: new Date().toISOString() }, extra || {});
   C.pulados = C.pulados.filter(x => x !== it.id);
   C.hist = C.hist.filter(x => x !== it.id).concat(it.id);
-  desenharAtual(); salvar();
+  desenharAtual();
 }
 function naoEntendi() {
   ERROS++;
@@ -230,25 +247,17 @@ function naoEntendi() {
   dizer(MODO === 'pergunta' && atual().tipo === 'medida' ? 'Não peguei a medida. ' + fala('pedeNumero') : fala('naoEntendi'), ouvir);
 }
 
-// "ficou bom, mas tem uma trinca": diz que está bom e cita um problema. Não dá para marcar conforme
-const DEFEITO = '(trincas?|trincad[oa]s?|fissuras?|rachaduras?|rachad[oa]s?|defeitos?|problemas?|manchas?|manchad[oa]s?|vazamentos?|vazando|infiltra\\w*|buracos?|furos?|riscos?|riscad[oa]s?|amassad[oa]s?|lascad[oa]s?|quebrad[oa]s?|solt[oa]s?|falhas?|faltas?|faltando|faltou)';
-function contraditoria(txt) {
-  const t = V.norm(txt).replace(new RegExp('\\b(sem|nao tem|nao ha|nao vi|nenhuma?|nada de)( (nenhuma?|mais|uma?))? ' + DEFEITO + '\\b', 'g'), ' ').replace(/\bnao (falta|faltou) nada\b/g, ' ');
-  const partes = t.split(/\b(?:so que|porem|exceto|menos|tirando|so)\b/).flatMap(x => V.pedacos(x)).map(p => ({ p: p.trim(), e: V.entender(p) }));
-  const bom = V.entender(V.norm(txt).replace(new RegExp('\\b' + DEFEITO + '\\b', 'g'), ' ')).pol === 'sim' || V.entender(txt).pol === 'sim' || partes.some(x => x.e.pol === 'sim' || x.e.num);
-  return bom && (/\b(so que|porem)\b/.test(t) || new RegExp('\\b' + DEFEITO + '\\b').test(t) || partes.some(x => x.e.pol === 'nao' && !/^(nao ?)+$/.test(x.p)));
-}
 // resposta ao item atual (e a outros citados na mesma frase)
 function emPergunta(e, txt) {
   const it = atual();
   if (e.cmds.includes('na')) { marcar(it, 'na'); perguntar(fala('na') + ' '); return; }
   if (e.cmds.includes('pular')) { C.pulados.push(it.id); C.cursor = Math.min(C.cursor + 1, itens().length); perguntar(fala('pulei') + ' '); return; }
-  if (e.cmds.includes('restotudo')) { pedirResto(it, e); return; }
+  if (e.cmds.includes('restotudo') && e.pol !== 'nao') { pedirResto(it, e); return; }
   if ((e.cmds.includes('camera') || e.cmds.includes('foto')) && e.pol !== 'sim') { iniciarNC(it, ''); return; }
   // outros itens citados (respondidos junto, ou "vamos pro nível")
   const extras = []; let doAtual = null;
   for (const p of V.pedacos(txt)) {
-    const ep = V.entender(p);
+    const ep = V.entender(p, { it, itens: itens() });
     const doItem = V.itensCitados(p, [it]).length > 0;
     const cit = doItem ? [] : V.itensCitados(p, itens()).filter(x => x !== it);
     if (!cit.length) { if (ep.pol || ep.num) doAtual = doAtual || ep; continue; }
@@ -260,7 +269,8 @@ function emPergunta(e, txt) {
     }
   }
   const resto = extras.length ? ' ' + (extras.length === 1 ? 'Também marquei: ' : 'Também marquei: ') + extras.join(', ') + '.' : '';
-  const e2 = doAtual || e;
+  // "sim, tá espirrando água": o pedaço diz sim, a frase inteira não. Vale a frase
+  const e2 = doAtual && (doAtual.pol !== 'sim' || e.pol === 'sim') ? doAtual : e;
   // só citou outro item, sem responder: pula para ele
   if (!e2.pol && !e2.num && !extras.length) {
     const cit = V.itensCitados(txt, itens()).filter(x => x !== it && !respondido(x));
@@ -317,9 +327,9 @@ function emConfirmaResto(e) {
   if (e.pol === 'nao') { perguntar('Ok, vamos um por um. '); return; }
   naoEntendi();
 }
-function emConfirmaEncerrar(e) {
-  if (e.pol === 'sim') { finalizar(''); return; }
-  if (e.pol === 'nao' || e.cmds.includes('continuar')) { MODO = 'pergunta'; dizer(fala('voltei'), () => repetirAtual()); return; }
+async function emConfirmaEncerrar(e) {
+  if (e.pol === 'sim') { if (NC && NC.indo) return; if (C.antes === 'foraTol' && NC) marcarNC(); if (NC && NC.fotos.length) await pendenciaNaFila(NC, { desc: NC.desc, valor: NC.valor }); NC = null; finalizar(''); return; }
+  if (e.pol === 'nao' || e.cmds.includes('continuar')) { MODO = C.antes; dizer(fala('voltei'), () => repetirAtual()); return; }
   naoEntendi();
 }
 
@@ -333,41 +343,60 @@ function descricaoDe(txt) {
   t = t.replace(/^\s*(n[aã]o( est[aá]| t[aá])? conforme\b|negativo\b|n[aã]o(?=\s*[,.:;-]|\s+n[aã]o\s|\s+((t[aá]|est[aá]|ficou|tem)\s+)?(uma?\s+)?(tort|errad|quebrad|solt|trinc|rachad|manchad|empenad|amassad|desnivelad|desalinhad|faltando|falta\s|danificad|suj|frou|ruim)))[\s,.:;-]*/i, '').replace(/\b(abre|abrir) a c[aâ]mera\b.*$/i, '').trim();
   return t.split(/\s+/).length >= 2 ? t.charAt(0).toUpperCase() + t.slice(1) : '';
 }
+// fica guardado assim que a pessoa diz que não está certo; a foto e a pendência vêm depois
+const marcarNC = () => marcar(NC.item, 'nc', { desc: NC.desc, valor: NC.valor, semFoto: true });
 function iniciarNC(it, txt, resto) {
-  NC = { item: it, desc: descricaoDe(txt), fotos: [] };
+  NC = { item: it, desc: descricaoDe(txt), fotos: [] }; marcarNC();
   if (!NC.desc) { MODO = 'descricao'; dizer(((resto || '') + ' ' + fala('nc') + ' ' + fala('oQueErrado')).trim(), ouvir); return; }
   abrirFoto(((resto || '') + ' ' + fala('nc')).trim());
 }
 function emDescricao(e, txt) {
-  if (e.cmds.includes('pular') || (e.pol === 'sim' && V.norm(txt).split(' ').length <= 2)) { MODO = 'pergunta'; perguntar('Ok, deixei sem marcar. '); return; }
+  if (NC.reDesc && e.cmds.includes('pular')) { NC.reDesc = false; perguntarPendencia(); return; }
+  if (e.cmds.includes('pular') || (e.pol === 'sim' && V.norm(txt).split(' ').length <= 2)) { if (!NC.desc) { delete C.res[NC.item.id]; C.hist = C.hist.filter(x => x !== NC.item.id); C.pulados.push(NC.item.id); } NC = null; MODO = 'pergunta'; perguntar('Ok, deixei sem marcar. '); return; }
   // o "x" segura o "não" do começo ("não fecha a porta") e sai depois
   const d = (descricaoDe('x ' + txt) || 'x ' + txt).slice(2); NC.desc = d.charAt(0).toUpperCase() + d.slice(1);
+  if (!NC.fotos.length) marcarNC();
   if (NC.reDesc) { NC.reDesc = false; perguntarPendencia(); return; }
   abrirFoto('Anotado.');
 }
 async function abrirFoto(pre) {
-  MODO = 'foto'; desenharAtual();
+  MODO = 'foto'; if (!NC.fotos.length) marcarNC(); else desenharAtual();
   const ok = await ligarCamera();
-  dizer(pre + ' ' + (ok ? 'Câmera aberta. Diga "tira" para fotografar, ou "sem foto".' : 'Não consegui abrir a câmera. Toque em "Tirar foto" ou diga "sem foto".'), ouvir);
+  dizer(pre + ' ' + (ok ? 'Câmera aberta. Diga "tira" para fotografar, ou "depois".' : 'Não consegui abrir a câmera. Toque em "Tirar foto" ou "Galeria", ou diga "depois".'), ouvir);
 }
 function emFoto(e) {
   if (e.cmds.includes('foto')) { tirarFoto(); return; }
+  if (!NC.fotos.length && (e.cmds.includes('semfoto') || e.pol || e.cmds.includes('pular') || e.cmds.includes('continuar') || /\b(depois|pronto|chega)\b/.test(e.t))) { desligarCamera(); NC = null; perguntar('Guardei como não conforme, faltando a foto. No final eu cobro. '); return; }
   if (e.cmds.includes('semfoto') || e.pol === 'sim' || e.cmds.includes('continuar') || /\b(pronto|so isso|chega|ja foi|tirei)\b/.test(e.t)) { desligarCamera(); perguntarPendencia(); return; }
   if (e.pol === 'nao') { desligarCamera(); perguntarPendencia(); return; }
   dizer('Diga "tira" para fotografar, ou "pronto".', ouvir);
 }
-async function tirarFoto() {
+// foto da câmera do celular ou da galeria, para quando a câmera não abre dentro da página
+const ESCOLHE = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', id: 'fFoto', hidden: true });
+document.body.append(ESCOLHE);
+function escolherFoto(camera) { if (camera) ESCOLHE.setAttribute('capture', 'environment'); else ESCOLHE.removeAttribute('capture'); ESCOLHE.value = ''; ESCOLHE.click(); }
+ESCOLHE.onchange = async () => {
+  const arq = ESCOLHE.files[0], nc = NC; if (!arq || !nc) return; let blob = null, geo = null;
+  try { ({ blob, geo } = await FotoGeo.processar(arq, { origem: ESCOLHE.hasAttribute('capture') ? 'camera' : 'galeria', avisar: t => TELA ? nc.semLocal = true : toast(t, 7000) })); } catch (e) { console.warn('foto-geo', e); }
+  await entrouFoto(nc, blob || arq, geo);
+};
+async function entrouFoto(nc, blob, geo) {
+  const fid = uuid(); await PendFila.idbPut('blobs', fid, blob); if (NC !== nc) return;
+  nc.fotos.push({ fid, blob, url: URL.createObjectURL(blob), geo }); if (MODO !== 'foto') { salvar(); return; } desenharAtual();
+  dizer(nc.fotos.length === 1 ? 'Foto tirada. Mais uma, ou pronto?' : 'Mais uma tirada. Mais alguma, ou pronto?', ouvir);
+}
+async function tirarFoto(toque) {
+  const nc = NC;
   const v = document.querySelector('.cam video');
-  if (!v || !v.videoWidth) { dizer('A câmera ainda não está pronta. Toque em "Tirar foto".', ouvir); return; }
+  if (!v || !v.videoWidth) { if (toque) escolherFoto(true); else dizer('A câmera ainda não está pronta. Toque em "Tirar foto".', ouvir); return; }
   // com data, hora e localização (marca na foto e no arquivo); se falhar, a foto entra sem elas
   let blob = null, geo = null;
   if (window.FotoGeo) { try { const quando = new Date(); const cv0 = document.createElement('canvas'); cv0.width = v.videoWidth; cv0.height = v.videoHeight; cv0.getContext('2d').drawImage(v, 0, 0);
-    ({ blob, geo } = await FotoGeo.processar(null, { origem: 'camera', imagem: cv0, quando, qualidade: 0.82, avisar: t => TELA ? NC.semLocal = true : toast(t, 7000) })); cv0.width = cv0.height = 0; } catch (e) { console.warn('foto-geo', e); } }
+    ({ blob, geo } = await FotoGeo.processar(null, { origem: 'camera', imagem: cv0, quando, qualidade: 0.82, avisar: t => TELA ? nc.semLocal = true : toast(t, 7000) })); cv0.width = cv0.height = 0; } catch (e) { console.warn('foto-geo', e); } }
   if (!blob) { const k = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight)); const cv = document.createElement('canvas');
     cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k); cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
     blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.82)); }
-  NC.fotos.push({ blob, url: URL.createObjectURL(blob), geo }); desenharAtual();
-  dizer(NC.fotos.length === 1 ? 'Foto tirada. Mais uma, ou pronto?' : 'Mais uma tirada. Mais alguma, ou pronto?', ouvir);
+  await entrouFoto(nc, blob, geo);
 }
 function perguntarPendencia() {
   MODO = 'confirmaPend'; desenharAtual();
@@ -382,27 +411,23 @@ function emConfirmaPend(e, txt) {
   naoEntendi();
 }
 const comodoDe = d => { const n = V.norm(d); return comodos().find(c => n.includes(V.norm(c))) || null; };
+async function pendenciaNaFila(nc, x) { nc.indo = true; nc.pid = nc.pid || uuid(); await salvando; await criarPendencia(nc.item, nc); NC = null; if (C) marcar(nc.item, 'nc', Object.assign(x, { pend: nc.pid, naFila: true })); }
 async function fecharNC(abrir) {
-  const it = NC.item, x = { desc: NC.desc, valor: NC.valor };
-  const nfotos = NC.fotos.length;
-  marcar(it, 'nc', x);
-  if (!abrir) { NC = null; perguntar('Fica só anotado na ficha. ' + fala('transicao')); return; }
-  const nc = NC; NC = null;
-  dizer('Registrando a pendência…');
-  const r = C.res[it.id]; r.pend = await criarPendencia(it, nc); r.naFila = true; salvar();
+  const nc = NC, it = nc.item, x = { desc: nc.desc, valor: nc.valor }, nfotos = nc.fotos.length; if (nc.indo) return;
+  if (!abrir) { NC = null; marcar(it, 'nc', x); nc.fotos.forEach(f => PendFila.idbDel('blobs', f.fid)); perguntar('Fica só anotado na ficha. ' + fala('transicao')); return; }
+  // primeiro a pendência entra na fila, depois o item muda: se a página cair no meio, nada se perde nem repete (nc.pid)
+  dizer('Registrando a pendência…'); await pendenciaNaFila(nc, x); if (!C) return; const r = C.res[it.id];
   await Promise.race([PendFila.enviar(), new Promise(ok => setTimeout(ok, 20000))]); await conferirFila(); if (!C) return; desenharAtual();   // sinal fraco: a conversa segue e o envio continua
   perguntar((r.naFila ? (r.pendErro ? 'O banco não aceitou a pendência (' + r.pendErro + '). Ela ficou guardada neste celular. ' : 'Sem sinal agora. A pendência ficou guardada neste celular e vai sozinha quando o sinal voltar. ')
     : 'Pendência ' + (r.pnum ? 'número ' + r.pnum + ' ' : '') + 'registrada' + (nfotos ? ' com ' + (nfotos === 1 ? 'a foto' : nfotos + ' fotos') : '') + '. ') + fala('transicao'));
 }
 // entra na mesma fila de Pendências: a pendência e as fotos ficam no aparelho até chegarem, mesmo saindo desta página
 async function criarPendencia(it, nc) {
-  const id = uuid(), fotos = [];
-  for (const f of nc.fotos) { const fid = uuid(); await PendFila.idbPut('blobs', fid, f.blob); fotos.push(Object.assign({ fid, tipo: 'antes' }, f.geo || {})); }
+  const id = nc.pid, fotos = nc.fotos.map(f => Object.assign({ fid: f.fid, tipo: 'antes' }, f.geo || {}));
   await PendFila.enfileirar(OBRA, { op: 'criar', k: 'criar:' + id, id, fotos,
     row: { pavimento: C.pavimento, local_tipo: C.unidade ? 'Apartamento' : 'Outro', unidade: C.unidade, comodo: C.unidade ? (comodoDe(nc.desc) || C.comodo) : null,
       tipo: C.modelo.tipo, disciplina: C.modelo.oficio, prioridade: 'media', seguranca: false, bloqueios: [],
       descricao: it.txt + ': ' + nc.desc, observacoes: 'Registrada na conferência por voz (' + C.modelo.nome + ').' } });
-  return id;
 }
 // as que já chegaram ganham o número; as outras continuam na fila
 async function conferirFila() {
@@ -416,10 +441,10 @@ document.addEventListener('pend-fila', async () => { if (C && MODO === 'fim') { 
 
 /* ---------- fim ---------- */
 function finalizar(pre) {
-  MODO = 'fim'; pararOuvir(); desligarCamera();
+  MODO = 'fim'; pararOuvir(); desligarCamera(); const ff = semFoto().length;
   C.fim = new Date().toISOString(); salvar(true);
   const c = contagem(), np = itens().filter(it => resp(it) && resp(it).pend).length;
-  dizer((pre || '') + 'Fechou! ' + c.ok + ' conforme' + (c.ok === 1 ? '' : 's') + (c.nc ? ', ' + c.nc + ' não conforme' + (c.nc > 1 ? 's' : '') : '') + (c.na ? ', ' + c.na + ' não se aplica' : '') + (c.vz ? ' e ' + c.vz + ' sem resposta' : '') + '.' + (np ? ' ' + (np === 1 ? 'Uma pendência aberta.' : np + ' pendências abertas.') : '') + ' Bom trabalho.');
+  dizer((pre || '') + 'Fechou! ' + c.ok + ' conforme' + (c.ok === 1 ? '' : 's') + (c.nc ? ', ' + c.nc + ' não conforme' + (c.nc > 1 ? 's' : '') : '') + (c.na ? ', ' + c.na + ' não se aplica' : '') + (c.vz ? ' e ' + c.vz + ' sem resposta' : '') + '.' + (np ? ' ' + (np === 1 ? 'Uma pendência aberta.' : np + ' pendências abertas.') : '') + (ff ? ' Falta a foto de ' + (ff === 1 ? 'um item' : ff + ' itens') + '. Coloque agora, ou depois em Conferências por terminar.' : ' Bom trabalho.'));
   liberarTela();
   resumo();
 }
@@ -431,6 +456,7 @@ function resumo() {
     <div class="res">${itens().map(itemRes).join('')}</div>
     ${itens().some(it => resp(it) && resp(it).naFila) ? '<p class="muted" style="margin:0">Há pendência guardada neste celular. Ela vai sozinha quando o sinal voltar, mesmo com esta página fechada, na próxima vez que o site for aberto.</p><button class="btn" type="button" id="rePend">Enviar agora</button>' : ''}
     <div class="go"><button class="btn" type="button" id="nova">Nova conferência</button>${itens().some(it => !respondido(it)) && edita() ? '<button class="btn ghost" type="button" id="cont">Responder os que faltam</button>' : ''}</div>`;
+  $('main').querySelectorAll('[data-foto]').forEach(b => b.onclick = () => colocarFoto(b.dataset.foto));
   if ($('voltaIni')) $('voltaIni').onclick = ev => { ev.preventDefault(); recarregarInicio(); };
   $('nova').onclick = () => recarregarInicio();
   if ($('cont')) $('cont').onclick = () => { MODO = 'pergunta'; C.fim = null; telaConversa(); perguntar('Vamos nos que faltam. '); };
@@ -439,24 +465,44 @@ function resumo() {
 function itemRes(it) {
   const x = resp(it) || {}; const st = x.st || 'vz'; const ic = { ok: '✓', nc: '✗', na: '—', vz: '?' }[st];
   return `<div class="ri ${st}"><span class="ic">${ic}</span><span>${it.id.includes('.') ? '<b>' + esc(it.id) + '</b> ' : ''}${esc(it.txt)}</span>
-    <small>${st === 'ok' ? (x.valor != null ? num(x.valor) + ' ' + it.unidade + ' · ' : '') + (x.lote ? 'conforme (no “resto tudo ok”)' : x.semMedida ? 'conforme, dentro da tolerância' : 'conforme') : st === 'na' ? 'não se aplica' : st === 'nc' ? esc(x.desc || 'não conforme') + (x.pnum ? ' · <a href="pendencias.html?obra=' + encodeURIComponent(OBRA) + '">pendência #' + x.pnum + '</a>' : x.naFila ? ' · <b style="color:var(--bad)">pendência ainda não enviada' + (x.pendErro ? ': ' + esc(x.pendErro) : '') + '</b>' : x.pend ? ' · pendência aberta' : ' · só anotado') : 'sem resposta'}</small></div>`;
+    <small>${st === 'ok' ? (x.valor != null ? num(x.valor) + ' ' + it.unidade + ' · ' : '') + (x.lote ? 'conforme (no “resto tudo ok”)' : x.semMedida ? 'conforme, dentro da tolerância' : 'conforme') : st === 'na' ? 'não se aplica' : st === 'nc' ? esc(x.desc || 'não conforme') + (x.semFoto ? ' <b style="color:var(--bad)">Falta a foto.</b> <button class="btn" type="button" data-foto="' + esc(it.id) + '">Colocar foto</button>' : x.pnum ? ' · <a href="pendencias.html?obra=' + encodeURIComponent(OBRA) + '">pendência #' + x.pnum + '</a>' : x.naFila ? ' · <b style="color:var(--bad)">pendência ainda não enviada' + (x.pendErro ? ': ' + esc(x.pendErro) : '') + '</b>' : x.pend ? ' · pendência aberta' : ' · só anotado') : 'sem resposta'}</small></div>`;
 }
 async function recarregarInicio() { C = null; try { await carregar(); } catch (e) {} inicio(); }
 
 /* ---------- guardar no banco ---------- */
 let salvando = null;
+// cada resposta fica no aparelho na hora; o envio é da fila (pendencias-fila.js), que tenta de novo de qualquer página
 function salvar(agora) {
   if (!C || HIST === null) return;
-  clearTimeout(salvar.t);
-  const fazer = async () => {
-    const c = contagem();
-    const itensJ = itens().map(it => { const x = resp(it) || {}; return { id: it.id, txt: it.txt, st: x.st || null, valor: x.valor ?? null, unidade: it.unidade || null, desc: x.desc || null, pend: x.pend || null, pnum: x.pnum || null, lote: !!x.lote, em: x.em || null }; });
-    const row = { id: C.id, obra: OBRA, modelo: C.modelo.id, modelo_nome: C.modelo.nome, pavimento: C.pavimento, unidade: C.unidade, comodo: C.comodo,
-      itens: itensJ, resumo: c, status: C.fim ? 'concluida' : 'andamento', inicio: C.inicio, fim: C.fim || null, modo: VOZ.ouvir ? 'voz' : 'tela' };
-    const { error } = await sb.from('fvq_conferencias').upsert(row);
-    if (error && !salvar.avisou) { salvar.avisou = true; toast('Não foi possível guardar a conferência: ' + error.message); }
-  };
-  if (agora) salvando = fazer(); else salvar.t = setTimeout(() => { salvando = fazer(); }, 800);
+  const faltaFoto = semFoto().length, fim = MODO === 'fim' && !faltaFoto ? C.fim : null;
+  const row = { id: C.id, obra: OBRA, modelo: C.modelo.id, modelo_nome: C.modelo.nome, pavimento: C.pavimento, unidade: C.unidade, comodo: C.comodo,
+    itens: itens().map(it => { const x = resp(it) || {}; return Object.assign({ id: it.id, txt: it.txt, st: x.st || null, valor: x.valor ?? null, unidade: it.unidade || null, desc: x.desc || null, pend: x.pend || null, pnum: x.pnum || null, lote: !!x.lote, em: x.em || null }, x.semFoto ? { semFoto: true } : {}); }),
+    resumo: Object.assign(contagem(), faltaFoto ? { foto: faltaFoto } : {}), status: fim ? 'concluida' : 'andamento', inicio: C.inicio, fim, modo: VOZ.ouvir ? 'voz' : 'tela' };
+  salvando = PendFila.guardarFicha({ id: C.id, obra: OBRA, row, estado: JSON.parse(JSON.stringify({ res: C.res, pulados: C.pulados, cursor: C.cursor, hist: C.hist, modo: MODO === 'confirmaEncerrar' ? C.antes : MODO, falar: VOZ.falar,
+    nc: NC && { item: NC.item.id, desc: NC.desc, valor: NC.valor, pid: NC.pid, fotos: NC.fotos.map(f => ({ fid: f.fid, geo: f.geo })) } })) });
+  clearTimeout(salvar.t); const envia = () => salvando.then(() => PendFila.enviar()); if (agora) envia(); else salvar.t = setTimeout(envia, 800);
+}
+document.addEventListener('ficha-juntou', ev => { if (!C || C.id !== ev.detail.id) return; for (const x of ev.detail.itens) C.res[x.id] = doBanco(x); if (MODO === 'fim') resumo(); else desenharAtual(); });
+const doBanco = x => { const r = { st: x.st, em: x.em }; for (const k of ['valor', 'desc', 'pend', 'pnum', 'lote', 'semFoto']) if (x[k] != null && x[k] !== false) r[k] = x[k]; return r; };
+const semFoto = () => itens().filter(it => (resp(it) || {}).semFoto);
+// as que esta pessoa começou e não terminou: neste aparelho ou em outro, hoje ou em outro dia
+const porTerminar = () => edita() ? (HIST || []).filter(h => h.status === 'andamento' && String(h.por).toLowerCase() === eu()) : [];
+async function continuar(id) {
+  const h = HIST.find(x => x.id === id), md = h && MODELOS.find(x => x.id === h.modelo); if (!md) { toast('A ficha desta conferência não existe mais.'); return; }
+  const e = h.estado || {}, res = e.res || Object.fromEntries((h.itens || []).filter(x => x.st).map(x => [x.id, doBanco(x)]));
+  C = { id: h.id, modelo: md, pavimento: h.pavimento, unidade: h.unidade, comodo: h.comodo, res, pulados: e.pulados || [], cursor: e.cursor || 0, inicio: h.inicio, hist: e.hist || Object.keys(res) };
+  VOZ.falar = e.falar ?? h.modo === 'voz'; VOZ.ouvir = h.modo === 'voz' && !!SR; MODO = 'pergunta'; NC = null; ERROS = 0;
+  const n = e.nc, it = n && itens().find(x => x.id === n.item);
+  if (it) { NC = { item: it, desc: n.desc, valor: n.valor, pid: n.pid, fotos: [] }; C.cursor = itens().indexOf(it);
+    for (const f of n.fotos) { const b = await PendFila.idbGet('blobs', f.fid); if (b) NC.fotos.push({ fid: f.fid, geo: f.geo, blob: b, url: URL.createObjectURL(b) }); } }
+  telaConversa(); pedirTelaLigada(); if (PREF.bip) bip();
+  if (!NC) { perguntar('Continuando de onde parou. '); return; }
+  if (e.modo === 'foraTol') { MODO = 'foraTol'; dizer('Continuando. ' + NC.desc + '. Marco como não conforme?', ouvir); } else if (!NC.desc) { MODO = 'descricao'; dizer('Continuando. ' + fala('oQueErrado'), ouvir); }
+  else if (e.modo === 'confirmaPend' && NC.fotos.length) perguntarPendencia(); else abrirFoto('Continuando.');
+}
+function colocarFoto(id) {
+  const it = itens().find(x => x.id === id), x = resp(it); NC = { item: it, desc: x.desc || '', valor: x.valor, fotos: [] }; C.cursor = itens().indexOf(it); C.fim = null; MODO = 'foto'; telaConversa();
+  if (NC.desc) abrirFoto(''); else { MODO = 'descricao'; dizer(fala('oQueErrado'), ouvir); }
 }
 
 /* ======================= tela da conversa ======================= */
@@ -484,6 +530,7 @@ function balao(quem, txt, interino) {
 }
 function interino(txt) { const ch = $('chat'); if (!ch) return; let b = ch.querySelector('.bal.int'); if (!b) { b = document.createElement('div'); b.className = 'bal u int'; ch.appendChild(b); } b.textContent = txt; ch.scrollTop = ch.scrollHeight; }
 function desenharAtual() {
+  if (C && MODO !== 'fim') salvar();
   const el = $('atual'); if (!el || !C) return; $('prog').innerHTML = barraProg();
   const it = atual(); const c = contagem();
   const NOMESEC = { inicio: 'Condições de início', execucao: 'Execução do serviço', pos: 'Pós-execução' };
@@ -491,7 +538,7 @@ function desenharAtual() {
   const b = (cls, txt, fala2) => `<button type="button" class="${cls}" data-f="${esc(fala2)}">${txt}</button>`;
   let h = '';
   if (MODO === 'foto') h = `<span class="q">Não conforme: ${esc(NC ? NC.desc : '')}</span><div class="cam"><video playsinline muted autoplay></video></div>
-      <div class="fts">${(NC ? NC.fotos : []).map(f => `<img src="${f.url}" alt="Foto">`).join('')}</div><div class="bts">${b('b-pri', '📷 Tirar foto', 'tira')}${b('', 'Pronto', 'pronto')}${b('', 'Sem foto', 'sem foto')}</div>`;
+      <div class="fts">${(NC ? NC.fotos : []).map(f => `<img src="${f.url}" alt="Foto">`).join('')}</div><div class="bts">${b('b-pri', '📷 Tirar foto', 'tira')}${b('', 'Galeria', 'galeria')}${NC && NC.fotos.length ? b('', 'Pronto', 'pronto') : b('', 'Colocar depois', 'sem foto')}</div>`;
   else if (MODO === 'descricao') h = `${cab}<div class="digitar"><input id="dDesc" placeholder="O que está errado?" autocomplete="off"><button class="btn" type="button" id="dOk">OK</button></div><div class="bts">${b('', 'Pular', 'pula')}</div>`;
   else if (MODO === 'confirmaPend') h = `<span class="q">Abrir pendência: ${esc(NC ? NC.desc : '')}</span><span class="meta">${esc([C.unidade ? 'Apto ' + C.unidade : C.pavimento, NC && comodoDe(NC.desc) || C.comodo].filter(Boolean).join(' · '))} · ${esc(C.modelo.oficio)} · ${NC ? NC.fotos.length : 0} foto(s)</span><div class="bts">${b('b-pri', 'Abrir pendência', 'sim')}${b('', 'Só anotar', 'só anota')}${b('', 'Mudar descrição', 'muda a descrição')}</div>`;
   else if (['confirmaResto', 'confirmaEncerrar', 'foraTol'].includes(MODO)) h = `${cab}<div class="bts">${b('b-ok', 'Sim', 'sim')}${b('', 'Não', 'não')}</div>`;
@@ -500,7 +547,7 @@ function desenharAtual() {
       <div class="bts">${it.tipo === 'medida' && !it.aceitaSim ? '' : b('b-ok', '✓ Conforme', 'sim')}${b('b-nc', '✗ Não conforme', 'não conforme')}${b('', 'Não se aplica', 'não se aplica')}${b('', 'Pular', 'pula')}</div>`;
   h += `<div class="digitar"><input id="dTxt" placeholder="Ou digite como falaria…" autocomplete="off" aria-label="Digitar resposta"><button class="btn ghost" type="button" id="dEnv">Enviar</button></div>`;
   el.innerHTML = TELA ? TELA.atual(it, c) : h;
-  el.querySelectorAll('[data-f]').forEach(x => x.onclick = () => { if (x.dataset.f === 'tira' && MODO === 'foto') { pararOuvir(); balao('u', TELA ? 'Foto' : '📷'); tirarFoto(); return; } processar(x.dataset.f, 'botao'); });
+  el.querySelectorAll('[data-f]').forEach(x => x.onclick = () => { if (x.dataset.f === 'galeria') { pararOuvir(); escolherFoto(false); return; } if (x.dataset.f === 'tira' && MODO === 'foto') { pararOuvir(); balao('u', TELA ? 'Foto' : '📷'); tirarFoto(true); return; } processar(x.dataset.f, 'botao'); });
   if ($('nOk')) $('nOk').onclick = () => { const v = $('nVal').value; if (v) processar(v + ' ' + atual().unidade, 'botao'); };
   if ($('dOk')) $('dOk').onclick = () => { const v = $('dDesc').value.trim(); if (v) processar(v, 'botao'); };
   const env = () => { const v = $('dTxt').value.trim(); if (v) { $('dTxt').value = ''; processar(v, 'digitado'); } };
@@ -556,7 +603,7 @@ function ouvir() {
         return;
       }
       // entre as alternativas, a primeira que faz sentido para o momento
-      usar(alts.find(a => { const e = V.entender(a); return e.pol || e.cmds.length || e.num; }) || alts[0] || txt);
+      usar(alts.find(a => { const e = V.entender(a, { it: atual(), itens: itens() }); return (e.pol && (e.pol !== 'sim' || a === alts[0])) || e.cmds.length || e.num; }) || alts[0] || txt);   // conforme, só se foi o que o celular mais ouviu
     };
     r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { VOZ.ouvir = false; micTxt('Microfone bloqueado: libere nas permissões do navegador, ou use os botões'); const b = $('tOuvir'); if (b) b.setAttribute('aria-pressed', 'false'); } };
     r.onend = () => { if (REC !== r) return;
@@ -602,7 +649,7 @@ function verHist(id) {
   const h = (HIST || []).find(x => x.id === id); if (!h) return;
   if (TELA) return TELA.guardada(h);
   openSheet(h.modelo_nome, `<p class="muted" style="margin:0">${esc([h.pavimento, h.unidade ? 'Apto ' + h.unidade : '', h.comodo].filter(Boolean).join(' · '))} · ${fmtDH(h.inicio)} · ${esc(nomeDe(h.por))} · ${h.modo === 'voz' ? 'por voz' : 'na tela'}</p>
-    <div class="res">${(h.itens || []).map(x => { const st = x.st || 'vz'; return `<div class="ri ${st}"><span class="ic">${{ ok: '✓', nc: '✗', na: '—', vz: '?' }[st]}</span><span>${esc(x.txt)}</span><small>${st === 'ok' ? (x.valor != null ? num(x.valor) + ' ' + (x.unidade || '') + ' · ' : '') + 'conforme' + (x.lote ? ' (no “resto tudo ok”)' : '') : st === 'na' ? 'não se aplica' : st === 'nc' ? esc(x.desc || '') + (x.pnum ? ' · pendência #' + x.pnum : x.pend ? ' · pendência aberta' : ' · só anotado') : 'sem resposta'}</small></div>`; }).join('')}</div>`);
+    <div class="res">${(h.itens || []).map(x => { const st = x.st || 'vz'; return `<div class="ri ${st}"><span class="ic">${{ ok: '✓', nc: '✗', na: '—', vz: '?' }[st]}</span><span>${esc(x.txt)}</span><small>${st === 'ok' ? (x.valor != null ? num(x.valor) + ' ' + (x.unidade || '') + ' · ' : '') + 'conforme' + (x.lote ? ' (no “resto tudo ok”)' : '') : st === 'na' ? 'não se aplica' : st === 'nc' ? esc(x.desc || '') + (x.semFoto ? ' · falta a foto' : x.pnum ? ' · pendência #' + x.pnum : x.pend ? ' · pendência aberta' : ' · só anotado') : 'sem resposta'}</small></div>`; }).join('')}</div>`);
 }
 function openSheet(t, body, foot) { const o = $('ovl'); $('ovlT').textContent = t; $('ovlB').innerHTML = body; $('ovlF').innerHTML = foot || ''; o.hidden = false; }
 function closeSheet() { $('ovl').hidden = true; $('ovlB').innerHTML = ''; }
@@ -613,7 +660,7 @@ window.addEventListener('beforeunload', ev => { if (C && MODO !== 'fim') { salva
 /* ======================= início ======================= */
 (async function iniciar() {
   if (window.CONF_NOVA) TELA = window.CONF_NOVA({ esc, num, SR, MODELOS, SEL, VOZ, PREF, nomeDe, edita, comodos, comodoDe, limitesTxt, barraProg, contagem, itens, resp, respondido, recarregarInicio,
-    get C() { return C; }, get NC() { return NC; }, get MODO() { return MODO; }, get HIST() { return HIST; }, get CFG() { return CFG; }, salvar: () => { if (C && MODO !== 'fim') { salvar(true); return salvando; } } });
+    get C() { return C; }, get NC() { return NC; }, get MODO() { return MODO; }, get HIST() { return HIST; }, porTerminar, get CFG() { return CFG; }, salvar: () => { if (C && MODO !== 'fim') { salvar(); return salvando; } } });
   NV = await (window.NUVEM_PRONTA || Promise.resolve(null));
   if (!NV) { $('main').innerHTML = '<div class="vazio"><h3>Precisa do banco online</h3></div>'; return; }
   sb = NV.cliente; OBRA = NV.obraId; PendFila.ligar(NV, true);

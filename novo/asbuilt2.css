@@ -22,6 +22,7 @@ html{scrollbar-gutter:auto}
 @media (min-width:1200px){.ed{height:calc(var(--pag) - 78px)}.edcorpo>.lado{max-height:none}.ed-plano{height:auto}}
 
 /* botões do alto */
+body .hctl .quem,body .hctl .quem:hover{color:var(--tinta2)} .cel-topo .hctl .quem,.cel-topo .hctl .quem:hover{color:#fff}   /* o nuvem.js pinta para o topo escuro da clássica */
 .hctl .hbtn{background:var(--fundo);color:var(--acao);border:1.5px solid var(--contorno);border-radius:var(--canto);font-weight:600;font-size:16px}.hctl .hbtn:hover{background:var(--escolhido)}
 .passos>.hbtn{border-radius:var(--canto) 0 0 var(--canto)}.passos summary.hbtn{border-radius:0 var(--canto) var(--canto) 0}.passos .hbtn:focus-visible{outline-color:var(--acao)}
 

@@ -688,9 +688,9 @@
   const pendNaoEnviadas = () => new Promise(ok => {
     const eu = String((usuario && usuario.email) || '').toLowerCase(), q = indexedDB.open('pendencias_obra');
     q.onupgradeneeded = () => q.transaction.abort(); q.onerror = () => ok(0);   // nunca usou Pendências aqui
-    q.onsuccess = () => { const d = q.result, g = d.transaction('fila').objectStore('fila').getAll(); g.onerror = () => ok(0);
-      g.onsuccess = () => { d.close(); ok(new Set(g.result.filter(o => !o.por || o.por === eu).map(o => o.id)).size); }; }; });
-  // pendências registradas sem sinal saem de qualquer página, não só de Pendências (que já traz a fila)
+    q.onsuccess = () => { const d = q.result, t = d.transaction(['fila', 'cache']), g = t.objectStore('fila').getAll(), h = t.objectStore('cache').getAll(IDBKeyRange.bound('ficha:', 'ficha:\uffff')); t.onerror = t.onabort = () => ok(0);
+      t.oncomplete = () => { d.close(); ok(new Set(g.result.filter(o => !o.por || o.por === eu).concat(h.result.filter(f => f.por === eu && !f.enviada)).map(o => o.id)).size); }; }; });
+  // pendências e conferências registradas sem sinal saem de qualquer página, não só de Pendências (que já traz a fila)
   const enviarPendencias = async () => {
     if (comoQuem || !await pendNaoEnviadas()) return;
     const ir = () => { if (window.PendFila) return; const s = document.createElement('script'); s.src = RAIZ + 'pendencias-fila.js'; s.onload = () => window.PendFila.ligar(window.Nuvem, true); document.head.append(s); };

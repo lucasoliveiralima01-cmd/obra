@@ -262,6 +262,22 @@ select pg_temp.eu('adm'); select pg_temp.nao('nem o administrador muda sem reabr
 select pg_temp.t('resetar o mapa funciona', $$public.painel_resetar('concretagem:mod') = 3$$); select pg_temp.da('e restaurar também', $$select public.admin_restaurar('painel', id::text) from public.lixeira_paineis where painel = 'concretagem:mod'$$); select pg_temp.nao('volta encerrada', pg_temp.reg('concretagem:mod', 'concretagens', 'k1', '{}'), 'encerrada');
 select pg_temp.da('o administrador reabre', pg_temp.reg('concretagem:mod', 'config', 'encerramento', '{"em": "2026-01-02", "reaberta": "x"}')); select pg_temp.eu('en'); select pg_temp.da('reaberta: grava', pg_temp.reg('concretagem:mod', 'concretagens', 'k1', '{"a": 4}')); select pg_temp.da('e encerra de novo', pg_temp.reg('concretagem:mod', 'config', 'encerramento', '{"em": "2026-01-03"}'));
 
+-- ---- cadastro da obra e produto de cerâmica: cada cargo só no que é seu ----
+select pg_temp.eu('sg'); select pg_temp.nao('Segurança não renomeia a obra', $$update public.obras set nome = 'Trocada' where id = 'mod'$$, 'Engenharia'); select pg_temp.nao('nem troca a foto', $$update public.obras set foto = '{}' where id = 'mod'$$, 'Engenharia');
+select pg_temp.nao('nem manda para a lixeira', $$update public.obras set excluida_em = now() where id = 'mod'$$, ''); select pg_temp.da('mas troca o modelo, que o Mapa de Riscos usa', $$update public.obras set modelo = '{"asset": "x"}', modelos = '[]', atualizado_em = now(), atualizado_por = 'sg@t.com' where id = 'mod'$$);
+select pg_temp.eu('en'); select pg_temp.da('Engenharia renomeia', $$update public.obras set nome = 'Modelo' where id = 'mod'$$); select pg_temp.nao('Engenharia não exclui por fora', $$update public.obras set excluida_em = now() where id = 'mod'$$, '');
+select pg_temp.eu('adm'); select pg_temp.da('administrador exclui', $$select public.obra_excluir('ob2')$$); select pg_temp.t('e foi', $$(select count(*) = 1 from public.admin_lixeira() where id = 'ob2')$$); select pg_temp.da('e restaura', $$select public.admin_restaurar('obra', 'ob2')$$);
+select pg_temp.eu('alm'); select pg_temp.da('almoxarife cria o produto ao receber', $$insert into public.cer_produtos (obra, nome, larg_cm, comp_cm, pecas_cx, cx_pallet) values ('mod', 'NOVO 60X60', 60, 60, 4, 40)$$);
+select pg_temp.da('e recebe o pallet dele', $$insert into public.cer_pallets (obra, produto, caixas) select 'mod', id, 10 from public.cer_produtos where nome = 'NOVO 60X60'$$); select pg_temp.da('e corrige a posição do pallet', $$update public.cer_pallets set posicao = 'fila B' where produto = (select id from public.cer_produtos where nome = 'NOVO 60X60')$$);
+select pg_temp.nao('mas não muda as peças por caixa', $$update public.cer_produtos set pecas_cx = 9 where nome = 'NOVO 60X60'$$, 'Engenharia'); select pg_temp.nao('nem o nome', $$update public.cer_produtos set nome = 'X' where nome = 'NOVO 60X60'$$, 'Engenharia'); select pg_temp.nao('nem apaga', $$delete from public.cer_produtos where nome = 'NOVO 60X60'$$, '');
+select pg_temp.eu('en'); select pg_temp.da('Engenharia corrige o produto', $$update public.cer_produtos set pecas_cx = 5 where nome = 'NOVO 60X60'$$);
+-- o Início do Campo conta só o que falta ele corrigir
+select pg_temp.eu('en'); insert into public.pendencias (id, obra, pavimento, local_tipo, unidade, tipo, prioridade, disciplina, status) select gen_random_uuid(), 'mod', '3º pavimento', 'Apartamento', '302', 'Contagem', 'media', 'Pedreiro', 'aberta' from generate_series(1, 3);
+create function pg_temp.minhas() returns int language sql as $$ select (public.inicio('mod') -> 'minhas' ->> 'abertas')::int $$;
+select pg_temp.eu('pedr2'); create temp table antes_m as select pg_temp.minhas() n; select pg_temp.eu(''); select set_config('app.mudanca_status', '1', false);
+update public.pendencias set status = 'corrigida' where id = (select id from public.pendencias where tipo = 'Contagem' limit 1); select set_config('app.mudanca_status', '', false); select pg_temp.eu('pedr2');
+select pg_temp.t('já corrigida não conta em Corrigir', $$pg_temp.minhas() = (select n - 1 from antes_m)$$);
+
 -- ---- Ver como ----
 create function pg_temp.vc(quem text, alvo text, q text) returns text language plpgsql as $$ declare r text; begin   -- um pedido do site com o cabeçalho; desfeito no fim
   begin perform pg_temp.eu(quem); perform set_config('request.headers', json_build_object('x-client-info', 'obra-ver-como/' || alvo)::text, true); perform public.antes_do_pedido(); execute q into r; raise exception 'VOLTA %', coalesce(r, 'ok');
