@@ -321,7 +321,7 @@ function montarFolha(si, corpo, alto, ar) {
   const its = itensDa(si).filter(i => (i.dias || []).length), n = sabado(its) ? 6 : 5, ld = 228 / n, folhas = []; let livre = 0;
   const alguns = (l, um) => { const c = um ? 1 : 3; return l.length > c + 1 ? l.slice(0, c).join(', ') + ' e mais ' + (l.length - c) : l.join(', '); };
   // o andar e o nome ficam dentro da faixa cinza, que são os dias do serviço; sem espaço, o nome quebra em duas linhas
-  const barra = i => { const t = trecho(i), ds = i.dias.slice().sort(), a = ds[0], b = ds[ds.length - 1], um = a === b, un = alguns([...new Set(t.mods.map(m => m.unidade))], um), nb = alguns([...new Set(t.bloq.map(x => x.unidade || curto(x.pav)))], um);
+  const barra = i => { const t = trecho(i), ds = i.dias.slice().sort(), a = ds[0], b = ds[ds.length - 1], um = a === b, un = alguns([...new Set(t.mods.map(m => m.unidade))].sort(), um), nb = alguns([...new Set(t.bloq.map(x => x.unidade || curto(x.pav)))].sort(), um);
     const p = andares(t.pavs), x0 = p ? larg(p, corpo + 1, true) + 1.5 : 0, dd = ds.length < b - a + 1 ? ' (' + ds.map(k => DIAS[k].toLowerCase()).join(', ') + ')' : '', tag = [un, nb].reduce((s, x) => s + (x ? larg(x, corpo, false) * 1.08 + 4 : 0), 0);
     let mm = (b - a + 1) * ld - 6.4 - tag, baixo = false; if (tag && mm - x0 < 34) { baixo = true; mm += tag; }   // faixa estreita: os apartamentos vão para a linha de baixo
     const linhas = x => linhasDe(x + dd, mm, corpo, false, x0), tx = nomeServ(i, t.pavs), tags = (nb ? `<em>${esc(nb)}</em>` : '') + (un ? `<i>${esc(un)}</i>` : '');
