@@ -1,6 +1,8 @@
 /* Almoxarifado, Cerâmicas e Planejamento na versão nova: os formulários dos motores da raiz com a cara do sistema,
    e as telas novas. As cores e as peças comuns vêm de sistema.css. */
 
+/* tablet em pé: os botões do alto descem para outra linha em vez de cobrir o título */
+.topo{flex-wrap:wrap}.topo>div:first-child{min-width:min-content}
 /* ---------- janelas do motor ---------- */
 dialog.motor[open]{display:flex;flex-direction:column;overflow:hidden}
 dialog.motor>.dentro{overflow:auto;overscroll-behavior:contain;align-content:start;padding-bottom:20px;min-height:0}
@@ -124,6 +126,7 @@ table.es .mut{color:var(--tinta2)}
 .passo .entra{margin-top:10px}
 .gente{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}
 .gente button,.achados button{min-height:56px;padding:6px 12px;border:1.5px solid var(--contorno);border-radius:var(--canto);background:var(--fundo);text-align:left;font-weight:600;line-height:1.2;overflow-wrap:anywhere}
+.gente .todas{color:var(--acao)}
 .gente small,.achados small{display:block;font-weight:400;color:var(--tinta2);font-size:15px}
 .achados{display:grid;gap:6px;margin-top:8px}
 .escolhida{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--escolhido);border-radius:var(--canto)}.escolhida>div{flex:1;min-width:0}.escolhida b{display:block;font-size:19px}

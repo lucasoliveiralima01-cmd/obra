@@ -20,13 +20,12 @@ const NOVA = window.ALM_NOVA || null;
 const perguntar = async t => NOVA ? NOVA.perguntar(t) : confirm(t), pedir = async (t, v) => NOVA ? NOVA.pedir(t, v) : prompt(t, v || '');
 const $ = id => document.getElementById(id);
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const C = window.MaterialContas, desenho = (el, html) => C.trocar(el, html, NOVA && NOVA.arruma);   // redesenha sem tirar o foco nem o toque do lugar
 function toast(t, ms) { if (NOVA) return NOVA.aviso(t, ms); const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms || 4000); }
 const fmtD = s => { if (!s) return '—'; const d = new Date(s.length === 10 ? s + 'T12:00:00' : s); return d.toLocaleDateString('pt-BR'); };
 const fmtH = s => new Date(s).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const diaDe = s => { const d = new Date(s); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-// "1.000" e "1.250,5": ponto antes de três algarismos é de milhar; "2.5" continua dois e meio
-const num = v => { if (typeof v === 'number') return isFinite(v) ? v : null; let t = String(v ?? '').replace(/\s/g, ''); if (/^-?\d{1,3}(\.\d{3})+(,\d*)?$/.test(t)) t = t.replace(/\./g, ''); const x = parseFloat(t.replace(',', '.')); return isFinite(x) ? x : null; };
-const noCampo = v => typeof v === 'number' ? String(v).replace('.', ',') : v ?? '';   // número guardado -> como se escreve no campo
+const { num, noCampo, lido } = C;
 const fq = v => (+v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
 const sem = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -36,7 +35,7 @@ const TIPOS = { entrada: 'Recebimento', saida: 'Entrega', devolucao: 'Devoluçã
 const ENTRA = t => ['entrada', 'devolucao', 'ajuste'].includes(t);
 
 let NV = null, sb = null, OBRA = null, OBRA_NOME = '';
-let MAT = [], COD = [], MOV = [], PES = [], FUNC = [], PAVS = [];
+let MAT = [], COD = [], MOV = [], PES = [], FUNC = [], TODOS = [], PAVS = [];   // TODOS: também quem já saiu da obra
 let SALDO = {};
 let TAB = 'estoque';
 const F = { busca: '', cat: '', so: '', tipo: '', quem: '', mbusca: '' };
@@ -66,6 +65,12 @@ const codsDe = m => COD.filter(c => c.material === m.id);
 const funcDe = id => FUNC.find(f => f.id === id) || null;
 const pesDe = id => PES.find(p => p.id === id) || null;
 function empresaDe(mv) { if (mv.empresa) return mv.empresa; const f = mv.funcionario && funcDe(mv.funcionario); return f ? (f.equipe === 'terceiro' ? 'Terceirizado' : f.equipe === 'proprio' ? 'Equipe própria' : '') : ''; }
+// a empresa no relatório: a mesma empresa entra uma vez só, venha do cadastro de funcionários (a empreiteira é o próprio nome) ou das pessoas avulsas
+function empresaRel({ empresa, funcionario, pessoa, nome }) {
+  if (empresa) return empresa; const n = sem(nome).trim(), av = pesDe(pessoa), f = funcionario ? TODOS.find(x => x.id === funcionario) : !pessoa && n && TODOS.find(x => sem(x.nome).trim() === n);
+  if (av && av.empresa) return av.empresa; if (f && f.equipe === 'proprio') return 'Equipe própria';
+  const p = n && PES.find(x => x.empresa && (sem(x.nome).trim() === n || sem(x.empresa).trim() === n)); return p ? p.empresa : f && f.equipe === 'terceiro' ? f.nome : '';
+}
 const quemTxt = mv => [mv.pessoa_nome, empresaDe(mv)].filter(Boolean).join(' · ');
 const destTxt = mv => [mv.pavimento, mv.local].filter(Boolean).join(' · ');
 // candidatos para "para quem": funcionários cadastrados (próprios e terceiros) e pessoas avulsas
@@ -92,7 +97,7 @@ async function carregar() {
   for (const r of [lc, lv, lp, lf]) if (r.error) throw r.error;   // leitura pela metade mostraria saldo errado
   if (!lo) { const e = new Error('obra não encontrada'); e.naoTem = true; throw e; }
   OBRA_NOME = lo.nome; MAT = lm.data || []; COD = lc.data || []; MOV = lv.data || []; PES = lp.data || [];
-  FUNC = (lf.data || []).filter(f => f.ativo !== false && (!f.obra || f.obra === OBRA));
+  TODOS = (lf.data || []).filter(f => !f.obra || f.obra === OBRA); FUNC = TODOS.filter(f => f.ativo !== false);
   PAVS = ((lpv.data && lpv.data.pavimentos) || []).map(p => p.nome).filter(Boolean);
   contar();
 }
@@ -128,7 +133,7 @@ function renderEstoque() {
   const vis = ativos.filter(m => (!F.cat || (m.categoria || 'Sem categoria') === F.cat) && (F.so !== 'baixo' || baixo(m)) && (F.so !== 'saldo' || saldo(m) > 0) && (F.so !== 'venc' || venc.has(m.id))
     && (!q || sem([m.nome, m.codigo, m.categoria, m.posicao].join(' ')).includes(q) || codsDe(m).some(c => c.codigo.includes(F.busca.trim()))));
   const grupos = new Map(); vis.forEach(m => { const k = m.categoria || 'Sem categoria'; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(m); });
-  B.innerHTML = `<div class="resumo">
+  desenho(B, `<div class="resumo">
       <div class="kpi"><b>${ativos.length}</b><span>materiais</span></div>
       <div class="kpi${baixos.length ? ' ruim' : ''}"><b>${baixos.length}</b><span>abaixo do mínimo</span></div>
       <div class="kpi"><b>${entHoje}</b><span>entregas hoje</span></div></div>
@@ -138,7 +143,7 @@ function renderEstoque() {
     <div class="filtros"><label class="busca"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="fBusca" placeholder="Buscar material, código ou prateleira" value="${esc(F.busca)}"></label>
       <select class="fsel${F.cat ? ' on' : ''}" id="fCat" aria-label="Categoria"><option value="">Todas as categorias</option>${cats.map(c => `<option ${c === F.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
       <select class="fsel${F.so ? ' on' : ''}" id="fSo" aria-label="Mostrar"><option value="">Todos</option><option value="saldo" ${F.so === 'saldo' ? 'selected' : ''}>Com saldo</option><option value="baixo" ${F.so === 'baixo' ? 'selected' : ''}>Abaixo do mínimo</option><option value="venc" ${F.so === 'venc' ? 'selected' : ''}>Validade próxima</option></select></div>
-    <div id="lista">${listaHtml(grupos, ativos.length)}</div>`;
+    <div id="lista">${listaHtml(grupos, ativos.length)}</div>`);
   if ($('bReceber')) $('bReceber').onclick = () => formReceber(null, {});
   if ($('bEtq2')) $('bEtq2').onclick = () => formEtiquetas([]);
   B.querySelectorAll('[data-so]').forEach(b => b.onclick = () => { F.so = b.dataset.so; renderEstoque(); });
@@ -161,12 +166,12 @@ function renderMovs() {
   const vis = MOV.filter(m => (!F.tipo || m.tipo === F.tipo) && (!F.quem || (F.quem.startsWith('p|') ? 'p|' + m.pessoa_nome === F.quem : empresaDe(m) === F.quem.slice(2)))
     && (!q || sem((matDe(m.material) || {}).nome + ' ' + (matDe(m.material) || {}).codigo + ' ' + (m.nf || '') + ' ' + (m.fornecedor || '')).includes(q)));
   const dias = new Map(); vis.forEach(m => { const d = diaDe(m.em); if (!dias.has(d)) dias.set(d, []); dias.get(d).push(m); });
-  B.innerHTML = `<div class="filtros"><label class="busca"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="fMb" placeholder="Material, nota fiscal ou fornecedor" value="${esc(F.mbusca)}"></label>
+  desenho(B, `<div class="filtros"><label class="busca"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="fMb" placeholder="Material, nota fiscal ou fornecedor" value="${esc(F.mbusca)}"></label>
       <select class="fsel${F.tipo ? ' on' : ''}" id="fTipo" aria-label="Tipo"><option value="">Todos os movimentos</option>${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}" ${F.tipo === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <select class="fsel${F.quem ? ' on' : ''}" id="fQuem" aria-label="Pessoa ou empresa"><option value="">Todas as pessoas e empresas</option>${emps.length ? '<optgroup label="Empresa">' + emps.map(e => `<option value="e|${esc(e)}" ${F.quem === 'e|' + e ? 'selected' : ''}>${esc(e)}</option>`).join('') + '</optgroup>' : ''}${pess.length ? '<optgroup label="Pessoa">' + pess.map(p => `<option value="${esc(p)}" ${F.quem === p ? 'selected' : ''}>${esc(p.slice(2))}</option>`).join('') + '</optgroup>' : ''}</select></div>
     ${F.quem && vis.length ? `<p class="muted" style="margin:0">${esc(F.quem.slice(2))}: ${resumoRetiradas(vis)}</p>` : ''}
     ${vis.length ? [...dias.entries()].map(([d, ms]) => `<section class="dia"><h3>${d === diaDe(new Date()) ? 'Hoje' : fmtD(d + 'T12:00:00')}</h3>${ms.map(x => movHtml(x)).join('')}</section>`).join('')
-      : `<div class="vazio"><h3>${MOV.length ? 'Nenhum movimento com estes filtros' : 'Nenhum movimento ainda'}</h3><p class="muted" style="margin:0">Recebimentos, entregas, devoluções e perdas aparecem aqui, com quem fez e quando.</p></div>`}`;
+      : `<div class="vazio"><h3>${MOV.length ? 'Nenhum movimento com estes filtros' : 'Nenhum movimento ainda'}</h3><p class="muted" style="margin:0">Recebimentos, entregas, devoluções e perdas aparecem aqui, com quem fez e quando.</p></div>`}`);
   $('fTipo').onchange = e => { F.tipo = e.target.value; renderMovs(); };
   $('fQuem').onchange = e => { F.quem = e.target.value; renderMovs(); };
   $('fMb').oninput = e => { F.mbusca = e.target.value; const y = e.target.selectionStart; renderMovs(); const i = $('fMb'); i.focus(); i.setSelectionRange(y, y); };
@@ -185,7 +190,7 @@ function movHtml(m, naFicha) {
     : TIPOS[m.tipo] + (m.pessoa_nome ? ' · ' + esc(quemTxt(m)) : '');
   const det = [naFicha ? '' : mt.codigo + ' ' + mt.nome, m.tipo === 'saida' ? '' : '', m.lote ? 'lote ' + m.lote : '', m.validade ? 'validade ' + fmtD(m.validade) : '', 'por ' + nomeDe(m.por), m.obs || ''].filter(Boolean).map(esc).join(' · ');
   return `<div class="mv ${m.tipo}"><span class="h">${naFicha ? fmtD(m.em) : fmtH(m.em)}</span><span class="t">${tit}<small>${det}${m.foto ? ' · <button type="button" class="lnk" data-foto="' + esc(m.foto) + '" style="padding:0;font-size:.8rem">ver foto</button>' : ''}</small></span>
-    <span style="display:grid;justify-items:end"><span class="q">${ENTRA(m.tipo) && m.qtd > 0 ? '+' : '−'}${esc(qt(Math.abs(m.qtd), mt))}</span>${podeApagar(m) ? `<button type="button" class="x" data-del="${esc(m.id)}">Desfazer</button>` : ''}</span></div>`;
+    <span style="display:grid;justify-items:end"><span class="q">${ENTRA(m.tipo) && m.qtd > 0 ? '+' : '−'}${esc(qt(Math.abs(m.qtd), mt))}</span>${podeApagar(m) ? `<button type="button" class="x" data-del="${esc(m.id)}" aria-label="Desfazer ${esc(TIPOS[m.tipo].toLowerCase() + ' de ' + qt(Math.abs(m.qtd), mt) + ' de ' + mt.nome + (m.pessoa_nome ? ', ' + m.pessoa_nome : ''))}">Desfazer</button>` : ''}</span></div>`;
 }
 function ligarMovs(B) {
   B.querySelectorAll('[data-del]').forEach(b => b.onclick = () => desfazer(b.dataset.del));
@@ -262,16 +267,21 @@ function formMaterial(id) {
 }
 
 /* ---------------- Receber material ---------------- */
+// o recebimento que está sendo preenchido fica neste aparelho até registrar (voltar do navegador, página fechada); vale por um dia e só para esta pessoa
+const lugarR = () => 'receber|' + String(NV.usuario.email || '').toLowerCase() + '|' + OBRA;
+const guardaR = x => { try { if (x) localStorage.setItem(lugarR(), JSON.stringify(Object.assign({ dia: diaDe(new Date()) }, x))); else localStorage.removeItem(lugarR()); } catch (e) {} };
+const lembraR = () => { try { const x = JSON.parse(localStorage.getItem(lugarR())); return x && x.dia === diaDe(new Date()) ? x : null; } catch (e) { return null; } };
 function formReceber(matId, pre) {
   const f = Object.assign({ mat: matId || null, novo: false, np: {}, busca: '', barra: '', fator: 1, qtd: '', fornecedor: '', nf: '', lote: '', validade: '', obs: '' }, pre || {});
   if (!f.mat && f.barra && !acharCodigo(f.barra)) f.novo = true;
-  let foto = null; const ids = { mat: uuid(), cod: uuid(), mov: uuid() };
+  let foto = null, ids = { mat: uuid(), cod: uuid(), mov: uuid() }, volta = lembraR();
+  if (volta && (f.barra || matId && matId !== volta.f.mat || volta.f.mat && !matDe(volta.f.mat))) volta = null; if (volta) { Object.assign(f, volta.f); ids = volta.ids; }
   const desenhar = () => {
     const m = f.mat ? matDe(f.mat) : null;
     const lista = !m && !f.novo ? MAT.filter(x => x.ativo !== false && (!f.busca || sem(x.nome + ' ' + x.codigo + ' ' + (x.categoria || '')).includes(sem(f.busca)))).slice(0, 14) : [];
     const ultForn = (MOV.find(x => x.tipo === 'entrada' && x.fornecedor) || {}).fornecedor || '';
     const forns = [...new Set(MOV.map(x => x.fornecedor).filter(Boolean))];
-    openSheet('Receber material', `
+    openSheet('Receber material', `${volta ? `<div class="aviso2" id="rVolta">Continuamos de onde você parou.${volta.foto ? ' Tire a foto de novo.' : ''} <button type="button" class="lnk" id="rZera">Começar de novo</button></div>` : ''}
       ${m ? `<div class="palinfo"><b>${esc(m.codigo)} · ${esc(m.nome)}</b><span>Saldo agora: <b>${esc(qt(saldo(m), m))}</b>${m.posicao ? ' · prateleira ' + esc(m.posicao) : ''}</span>${!matId ? '<button type="button" class="lnk" id="rTroca" style="justify-self:start;padding:0">Trocar o material</button>' : ''}</div>`
         : f.novo ? `<div class="fld"><span class="l">Material novo</span></div>${camposMaterial(f.np)}${MAT.length ? '<button type="button" class="lnk" id="rExist" style="justify-self:start">Escolher um material já cadastrado</button>' : ''}`
         : `<div class="fld"><label for="rBusca">Qual material chegou? <span class="req">*</span></label><input id="rBusca" placeholder="Buscar pelo nome ou código" value="${esc(f.busca)}" autocomplete="off">
@@ -279,7 +289,7 @@ function formReceber(matId, pre) {
             <button type="button" class="btn ghost" id="rNovo" style="justify-self:start">+ Material novo (primeira vez que chega)</button></div>`}
       <div class="fld"><label for="rBar">Código de barras da embalagem (se tiver)</label><div style="display:flex;gap:8px"><input id="rBar" inputmode="numeric" placeholder="Ex.: 7891234567895" value="${esc(f.barra)}"><button class="btn ghost" type="button" id="rLer">Ler</button></div>
         ${f.barra && acharCodigo(f.barra) && (!m || acharCodigo(f.barra).m.id !== m.id) ? `<div class="aviso2 bad">Este código já está ligado a <b>${esc(acharCodigo(f.barra).m.nome)}</b>.</div>` : f.barra && !(m && acharCodigo(f.barra)) ? `<div class="g2"><div class="fld"><label for="rFat">Cada leitura deste código conta</label><input id="rFat" inputmode="decimal" value="${esc(noCampo(f.fator))}"></div></div><span class="muted">1 se o código está na unidade; 50 se está na caixa fechada com 50.</span>` : '<span class="muted">Fica ligado ao material: depois, ler este código já abre a entrega. Sem código de barras, use o QR Code da etiqueta.</span>'}</div>
-      <div class="fld"><span class="l">Quantidade recebida <span class="req">*</span></span><div class="qtd"><button type="button" id="rMenos" aria-label="Menos">−</button><input id="rQ" inputmode="decimal" value="${esc(noCampo(f.qtd))}" aria-label="Quantidade"><button type="button" id="rMais" aria-label="Mais">+</button><span>${esc(m ? m.unidade : (f.np.unidade || 'un'))}</span></div></div>
+      <div class="fld"><span class="l">Quantidade recebida <span class="req">*</span></span><div class="qtd"><button type="button" id="rMenos" aria-label="Menos">−</button><input id="rQ" inputmode="decimal" value="${esc(noCampo(f.qtd))}" aria-label="Quantidade"><button type="button" id="rMais" aria-label="Mais">+</button><span>${esc(m ? m.unidade : (f.np.unidade || 'un'))}</span></div><span class="muted" role="status">${esc(lido(f.qtd, m ? m.unidade : f.np.unidade || 'un'))}</span></div>
       <div class="g2"><div class="fld"><label for="rFo">Fornecedor</label><input id="rFo" list="rFol" placeholder="${esc(ultForn)}" value="${esc(f.fornecedor)}"><datalist id="rFol">${forns.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
         <div class="fld"><label for="rNf">Nota fiscal</label><input id="rNf" inputmode="numeric" value="${esc(f.nf)}"></div></div>
       <details class="mais"${f.lote || f.validade || f.obs || foto ? ' open' : ''}><summary>Lote, validade, foto e observação</summary><div class="g2">
@@ -288,7 +298,9 @@ function formReceber(matId, pre) {
         <div class="fld" style="margin-top:10px"><span class="l">Foto (nota ou material)</span><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">${foto ? `<img class="etq" src="${foto.url}" alt="Foto" style="max-height:110px">` : ''}<label class="addarq">${foto ? 'Trocar foto' : '📷 Tirar foto'}<input type="file" accept="image/*" capture="environment" id="rFoto"></label></div></div>
         <div class="fld" style="margin-top:10px"><label for="rObs">Observação</label><textarea id="rObs" placeholder="Ex.: 2 caixas amassadas">${esc(f.obs)}</textarea></div></details>`,
       `<span class="msg" id="rMsg"></span><button class="btn" type="button" id="rOk">Registrar recebimento</button>`, true);
-    const re = () => { const y = $('ovlB').scrollTop; desenhar(); $('ovlB').scrollTop = y; };
+    const re = () => { const y = $('ovlB').scrollTop; desenhar(); $('ovlB').scrollTop = y; }, guarda = () => { ler(); if ($('ovl').mexeu) guardaR({ f, ids, foto: !!foto }); };
+    $('ovl').aoLargar = () => guardaR(null); $('ovlB').oninput = guarda; if (volta) $('ovl').mexeu = true; guarda();
+    if ($('rZera')) $('rZera').onclick = () => { guardaR(null); closeSheet(); formReceber(matId, pre); };
     if ($('rBusca')) { $('rBusca').oninput = e => { f.busca = e.target.value; const l = MAT.filter(x => x.ativo !== false && sem(x.nome + ' ' + x.codigo + ' ' + (x.categoria || '')).includes(sem(f.busca))).slice(0, 14);
       $('rOpts').innerHTML = l.map(x => `<button type="button" class="opt" data-pick="${esc(x.id)}">${esc(x.nome)}<small>${esc(x.codigo)}</small></button>`).join('') || '<span class="muted">Nenhum material com esse nome. Toque em <b>+ Material novo</b>.</span>'; ligarPick(); }; }
     const ligarPick = () => $('ovlB').querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { ler(); f.mat = b.dataset.pick; re(); });
@@ -298,6 +310,7 @@ function formReceber(matId, pre) {
     if ($('rTroca')) $('rTroca').onclick = () => { ler(); f.mat = null; re(); };
     $('rLer').onclick = async () => { ler(); const c = await lerCodigo('Leia o código de barras da embalagem'); if (!c) return; const a = acharCodigo(c);
       if (a && !f.mat && !f.novo) { f.mat = a.m.id; f.barra = c; toast('Código já cadastrado: ' + a.m.nome); } else f.barra = c; re(); };
+    $('rBar').oninput = $('rQ').oninput = () => { ler(); re(); };
     $('rBar').onchange = () => { ler(); const a = acharCodigo(f.barra); if (a && !f.mat && !f.novo) f.mat = a.m.id; re(); };
     $('rMenos').onclick = () => { ler(); f.qtd = Math.max(0, (num(f.qtd) || 0) - 1); re(); };
     $('rMais').onclick = () => { ler(); f.qtd = (num(f.qtd) || 0) + 1; re(); };
@@ -326,7 +339,7 @@ function formReceber(matId, pre) {
       let caminho = null; const id = ids.mov;
       if (foto) { caminho = 'almoxarifado/' + OBRA + '/' + foto.id + '.jpg'; const { error } = await sb.storage.from('arquivos').upload(caminho, foto.blob, { contentType: 'image/jpeg', upsert: false }); if (error && !/exist|duplicate/i.test(error.message || '')) throw error; }
       const salvo = await gravarUma('alm_movs', { id, obra: OBRA, material: mid, tipo: 'entrada', qtd: q, fornecedor: f.fornecedor || null, nf: f.nf || null, lote: f.lote || null, validade: f.validade || null, foto: caminho, obs: f.obs || null });
-      if (foto) URL.revokeObjectURL(foto.url);
+      if (foto) URL.revokeObjectURL(foto.url); guardaR(null);
       delete $('ovl').dataset.form; await carregar(); render();
       const m = matDe(mid); if (+salvo.qtd !== q) toast(JA_ENTROU + qt(salvo.qtd, m) + '. Se mudou, desfaça e registre de novo.', 9000);
       openSheet('Recebido ✓', `<div class="palinfo"><b>${esc(m.codigo)} · ${esc(m.nome)}</b><span>Entrou: <b>${esc(qt(salvo.qtd, m))}</b> · saldo agora <b>${esc(qt(saldo(m), m))}</b></span></div>
@@ -393,7 +406,7 @@ function formSaida(matId, pre) {
       <div class="palinfo"><b>${esc(m.codigo)} · ${esc(m.nome)}</b><span>Em estoque: <b>${esc(qt(s, m))}</b>${m.posicao ? ' · prateleira ' + esc(m.posicao) : ''}</span></div>
       ${seletorQuem(f, false)}
       <div class="fld"><span class="l">Quantidade <span class="req">*</span></span><div class="qtd"><button type="button" id="sMenos" aria-label="Menos">−</button><input id="sQ" inputmode="decimal" value="${esc(noCampo(f.qtd))}" aria-label="Quantidade"><button type="button" id="sMais" aria-label="Mais">+</button><span>${esc(m.unidade)}</span></div>
-        <div id="sAv">${avisoQ()}</div></div>
+        <span class="muted" id="sLido" role="status">${esc(lido(f.qtd, m.unidade))}</span><div id="sAv">${avisoQ()}</div></div>
       <div class="fld"><span class="l">Para onde (opcional)</span>${PAVS.length ? `<div class="opts">${PAVS.map(p => `<button type="button" class="opt" data-pav="${esc(p)}" aria-pressed="${f.pav === p}">${esc(p)}</button>`).join('')}</div>` : ''}
         <input id="sLoc" placeholder="Apartamento, área ou serviço (ex.: 402, garagem)" value="${esc(f.local)}"></div>
       <div class="fld"><label for="sObs">Observação (opcional)</label><input id="sObs" value="${esc(f.obs)}"></div>`,
@@ -403,7 +416,7 @@ function formSaida(matId, pre) {
     $('ovlB').querySelectorAll('[data-pav]').forEach(b => b.onclick = () => { ler(); f.pav = f.pav === b.dataset.pav ? '' : b.dataset.pav; re(); });
     $('sMenos').onclick = () => { ler(); f.qtd = Math.max(0, (num(f.qtd) || 0) - 1); re(); };
     $('sMais').onclick = () => { ler(); f.qtd = (num(f.qtd) || 0) + 1; re(); };
-    $('sQ').oninput = () => { f.qtd = $('sQ').value.trim(); $('sAv').innerHTML = avisoQ(); };
+    $('sQ').oninput = () => { f.qtd = $('sQ').value.trim(); $('sAv').innerHTML = avisoQ(); $('sLido').textContent = lido(f.qtd, m.unidade); };
     $('sOk').onclick = async () => {
       ler(); const erro = t => { $('sMsg').className = 'msg err'; $('sMsg').textContent = t; };
       const q2 = num(f.qtd);
@@ -433,7 +446,8 @@ function formSaida(matId, pre) {
 function formMov(matId, tipo) {
   const m = matDe(matId); if (!m) return;
   const f = { id: uuid(), quem: null, qb: '', nova: null, qtd: '', obs: '', cont: '' };
-  const difTxt = () => { if (f.cont === '' || num(f.cont) == null) return ''; const dif = Math.round((num(f.cont) - saldo(m)) * 1000) / 1000;
+  const difTxt = () => { const t = lido(f.cont, m.unidade); return (t ? esc(t) + '. ' : '') + dif2(); };
+  const dif2 = () => { if (f.cont === '' || num(f.cont) == null) return ''; const dif = Math.round((num(f.cont) - saldo(m)) * 1000) / 1000;
     return dif === 0 ? 'Bate com o sistema.' : '<b style="color:var(--warn)">Diferença: ' + (dif > 0 ? '+' : '−') + esc(qt(Math.abs(dif), m)) + '</b> (o saldo passa a ser ' + esc(qt(num(f.cont), m)) + '; se alguém entregar agora, a diferença é refeita ao salvar)'; };
   const titulo = { devolucao: 'Devolução ao estoque', perda: 'Registrar perda', ajuste: 'Contagem (inventário)' }[tipo];
   const desenhar = () => {
@@ -443,11 +457,12 @@ function formMov(matId, tipo) {
       ${tipo === 'devolucao' ? seletorQuem(f, true) : ''}
       ${tipo === 'ajuste' ? `<div class="fld"><label for="cQ">Quanto tem na prateleira agora? <span class="req">*</span></label><div class="qtd"><input id="cQ" inputmode="decimal" value="${esc(f.cont)}"><span>${esc(m.unidade)}</span></div>
           <span class="muted" id="cDif">${difTxt()}</span></div>`
-        : `<div class="fld"><span class="l">Quantidade <span class="req">*</span></span><div class="qtd"><button type="button" id="mMenos" aria-label="Menos">−</button><input id="mQ" inputmode="decimal" value="${esc(noCampo(f.qtd))}"><button type="button" id="mMais" aria-label="Mais">+</button><span>${esc(m.unidade)}</span></div></div>`}
+        : `<div class="fld"><span class="l">Quantidade <span class="req">*</span></span><div class="qtd"><button type="button" id="mMenos" aria-label="Menos">−</button><input id="mQ" inputmode="decimal" value="${esc(noCampo(f.qtd))}"><button type="button" id="mMais" aria-label="Mais">+</button><span>${esc(m.unidade)}</span></div><span class="muted" id="mLido" role="status">${esc(lido(f.qtd, m.unidade))}</span></div>`}
       <div class="fld"><label for="mObs">${tipo === 'perda' ? 'O que aconteceu <span class="req">*</span>' : 'Observação (opcional)'}</label><input id="mObs" value="${esc(f.obs)}" placeholder="${tipo === 'perda' ? 'Ex.: caiu e quebrou; molhou na chuva' : tipo === 'ajuste' ? 'Ex.: inventário de novembro' : ''}"></div>`,
       `<span class="msg" id="mMsg"></span><button class="btn${tipo === 'perda' ? ' danger' : ''}" type="button" id="mOk">${{ devolucao: 'Registrar devolução', perda: 'Registrar perda', ajuste: 'Salvar contagem' }[tipo]}</button>`, true);
     const re = () => { const y = $('ovlB').scrollTop; desenhar(); $('ovlB').scrollTop = y; };
     if (tipo === 'devolucao') ligarQuem(f, re, ler);
+    if ($('mQ')) $('mQ').oninput = () => { $('mLido').textContent = lido($('mQ').value, m.unidade); };
     if ($('mMenos')) { $('mMenos').onclick = () => { ler(); f.qtd = Math.max(0, (num(f.qtd) || 0) - 1); re(); }; $('mMais').onclick = () => { ler(); f.qtd = (num(f.qtd) || 0) + 1; re(); }; }
     if ($('cQ')) $('cQ').oninput = () => { f.cont = $('cQ').value.trim(); $('cDif').innerHTML = difTxt(); };
     $('mOk').onclick = async () => {
@@ -529,7 +544,7 @@ function formEtiquetas(pre) {
     const re = () => { const y = $('ovlB').scrollTop; desenhar(); $('ovlB').scrollTop = y; };
     $('ovlB').querySelectorAll('[data-tam]').forEach(b => b.onclick = () => { tam = b.dataset.tam; re(); });
     $('ovlB').querySelectorAll('[data-sel]').forEach(b => b.onchange = () => { if (b.checked) sel.add(b.dataset.sel); else sel.delete(b.dataset.sel); re(); });
-    $('eCp').onchange = () => { copias = Math.max(1, Math.min(50, parseInt($('eCp').value, 10) || 1)); re(); };
+    $('eCp').oninput = () => { if ($('eCp').value) copias = Math.max(1, Math.min(50, parseInt($('eCp').value, 10) || 1)); re(); };
     $('eBu').oninput = e => { busca = e.target.value; const y = e.target.selectionStart; re(); const i = $('eBu'); i.focus(); i.setSelectionRange(y, y); };
     $('eTodos').onclick = () => { vis.forEach(m => sel.add(m.id)); re(); };
     $('eNenhum').onclick = () => { sel.clear(); re(); };
@@ -668,10 +683,10 @@ function escolherMaterial(titulo, cb) {
 }
 
 /* ---------------- janelas ---------------- */
-function openSheet(t, body, foot, form) { const o = $('ovl'); delete o.dataset.mat; delete o.dataset.pal; $('ovlT').textContent = t; $('ovlB').innerHTML = body; $('ovlF').innerHTML = foot || ''; o.hidden = false; if (form) o.dataset.form = '1'; else delete o.dataset.form; $('ovlB').scrollTop = 0; }
+function openSheet(t, body, foot, form) { C.janela($('ovl'), t, body, foot, form, NOVA && NOVA.arruma); }
 function closeSheet() { const o = $('ovl'); o.hidden = true; $('ovlB').innerHTML = ''; $('ovlF').innerHTML = ''; delete o.dataset.form; delete o.dataset.mat; render(); }
 $('ovl').addEventListener('click', ev => { if (ev.target === $('ovl') && !$('ovl').dataset.form) closeSheet(); });
-$('ovlX').onclick = async () => { if ($('ovl').dataset.form && !await perguntar('Fechar sem salvar?')) return; closeSheet(); };
+$('ovlX').onclick = () => C.fecharJanela($('ovl'), perguntar, closeSheet);
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !NOVA) { if (!$('viewer').hidden) { $('viewer').hidden = true; return; } if (!$('ovl').hidden && !$('ovl').dataset.form) closeSheet(); } });
 $('viewer').onclick = () => { $('viewer').hidden = true; };
 $('viewerX').onclick = ev => { ev.stopPropagation(); $('viewer').hidden = true; };
@@ -714,7 +729,7 @@ async function comprimir(arq) {
   const q = new URLSearchParams(location.search);
   if (q.get('aba') === 'movs') TAB = 'movs';
   if (NOVA) await NOVA.pronta({ get MAT() { return MAT; }, get MOV() { return MOV; }, get PES() { return PES; }, get FUNC() { return FUNC; }, get PAVS() { return PAVS; }, F,
-    estoque, edita, nomeDe, erroMsg, saldo, baixo, qt, matDe, codsDe, empresaDe, quemTxt, destTxt, candidatos, candDe, recentes, recarregar, podeApagar, resolver, abrirCodigo, lerCodigo, fichaMat, formReceber, formEtiquetas, listaPessoas,
+    estoque, edita, nomeDe, erroMsg, saldo, baixo, qt, matDe, codsDe, empresaDe, empresaRel, quemTxt, destTxt, candidatos, candDe, recentes, recarregar, podeApagar, resolver, abrirCodigo, lerCodigo, fichaMat, formReceber, formEtiquetas, listaPessoas,
     renderEstoque, renderMovs, quemDoMov, num, fq, sem, uuid, desfazer });
   render();
   // aberto pelo QR Code da etiqueta (câmera comum do celular): já abre o material

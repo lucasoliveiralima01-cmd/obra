@@ -24,7 +24,8 @@ let ABA = q0.get('aba') === 'movs' ? 'estoque' : q0.get('aba') || '', VER = q0.g
 
 /* ---------------- ligação com os motores ---------------- */
 const chegou = {}, espera = Promise.all(['A', 'K'].map(k => new Promise(ok => { chegou[k] = ok; })));
-const comum = { aviso, perguntar: Material.perguntar, pedir: Material.pedir, render: () => render() };
+const desenho = (el, html) => C.trocar(el, html, Material.varrer);   // redesenha sem tirar o foco nem o toque do lugar
+const comum = { arruma: Material.varrer, aviso, perguntar: Material.perguntar, pedir: Material.pedir, render: () => render() };
 window.ALM_NOVA = Object.assign({ pronta: m => { chegou.A(m); return espera; }, levar }, comum);
 window.CER_NOVA = Object.assign({ pronta: m => { chegou.K(m); return espera; }, entregar, noDestino, ler: () => { ir('balcao'); lerVarios(); } }, comum);
 
@@ -32,7 +33,7 @@ Promise.all([espera, Casca.pronta]).then(async ([[a, k], c]) => {
   if (!c) return; EU = c; A = a; K = k; sb = c.sb; OBRA = c.obra.id;
   const abas = lista(); if (!abas.some(x => x[0] === ABA)) ABA = abas.length ? abas[0][0] : '';
   if (!abas.length) { $('main').innerHTML = '<div class="vazio"><h2>Seu cargo não vê esta parte</h2><p>Peça à Engenharia se você precisa dela.</p></div>'; return; }
-  if (A) lembraB(); for (const e of ['online', 'offline']) addEventListener(e, () => { if (ABA === 'balcao') { const f = document.activeElement, id = f && f.id, v = id && f.value; balcao(); if (id && $(id)) { $(id).focus(); if (v != null) $(id).value = v; } } });
+  if (A) lembraB(); for (const e of ['online', 'offline']) addEventListener(e, () => { if (ABA === 'balcao') balcao() });
   if (A && VER === 'baixo') { ABA = 'estoque'; VER = 'materiais'; A.F.so = 'baixo'; }   // link do Início
   await extras(); pronto = true; desenhar();
   if (K && q0.get('ap')) abrirApto(q0.get('ap'));
@@ -65,14 +66,16 @@ function subs() {
 async function ir(aba, ver) { if (!await largar()) return; ABA = aba; VER = ver || ''; desenhar(); window.scrollTo(0, 0); }
 // atualização que chega sozinha não apaga o que a pessoa está escrevendo
 function render() { if (!pronto) return; const f = document.activeElement; if (f && $('main').contains(f) && /^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName)) { pendente = true; return; } desenhar(); }
-$('pagina').addEventListener('focusout', () => setTimeout(() => { if (pendente) { pendente = false; render(); } }, 150));
+$('pagina').addEventListener('focusout', () => setTimeout(() => C.aoSoltar(() => { if (pendente) { pendente = false; render(); } }), 150));
+let tela = '';
 function desenhar() {
   const s = subs(); if (s.length && VER !== 'medidas' && !s.some(x => x[0] === VER)) VER = s[0][0]; if (!s.length) VER = '';
   irPara({ aba: ABA, ver: VER });
   const quant = VER === 'quantitativos' || VER === 'medidas';
   Casca.topo({ titulo: 'Almoxarifado', voltar: EU.perfil === 'almoxarifado' ? false : undefined, acoes: acoes() });
-  $('main').innerHTML = abasHtml(lista().map(([k, t]) => [k, t, k === 'ceramicas' ? PED.filter(p => p.situacao === (K.edita() ? 'aberto' : 'autorizado')).length : 0]), ABA, 'Partes do almoxarifado')
-    + (s.length ? `<div class="conta sub" role="group" aria-label="Ver">${s.map(([k, t, n]) => `<button type="button" data-ver="${k}" aria-pressed="${VER === k || (quant && k === 'quantitativos')}">${t}${n ? `<b class="num">${n}</b>` : ''}</button>`).join('')}</div>` : '') + '<div id="tabBody"></div>';
+  if (tela !== ABA + VER && $('tabBody')) $('tabBody').innerHTML = ''; tela = ABA + VER;
+  desenho($('main'), abasHtml(lista().map(([k, t]) => [k, t, k === 'ceramicas' ? PED.filter(p => p.situacao === (K.edita() ? 'aberto' : 'autorizado')).length : 0]), ABA, 'Partes do almoxarifado')
+    + (s.length ? `<div class="conta sub" role="group" aria-label="Ver">${s.map(([k, t, n]) => `<button type="button" data-ver="${k}" aria-pressed="${VER === k || (quant && k === 'quantitativos')}">${t}${n ? `<b class="num">${n}</b>` : ''}</button>`).join('')}</div>` : '') + '<div id="tabBody" data-fica></div>');
   $('main').querySelectorAll('[data-aba]').forEach(b => b.onclick = ev => { if (ev.ctrlKey || ev.metaKey) return; ev.preventDefault(); ir(b.dataset.aba); });
   $('main').querySelectorAll('[data-ver]').forEach(b => b.onclick = () => ir(ABA, b.dataset.ver));
   const m = $('main').querySelector('.sub [aria-pressed=true]'); if (m) m.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -83,7 +86,7 @@ function acoes() {
   if (ABA === 'relatorios') return [{ texto: 'Exportar planilha', icone: 'exportar', principal: true, onclick: () => exportarRel() }, { texto: 'Imprimir', icone: 'imprimir', onclick: () => imprimirRel() }];
   if (ABA === 'ceramicas' && (VER === 'quantitativos' || VER === 'medidas')) { const n = Q.mud.size; return [...(K.edita() && VER === 'quantitativos' ? [{ texto: n ? 'Salvar ' + plural(n, 'alteração', 'alterações') : 'Tudo salvo', principal: !!n, id: 'salvar', onclick: () => Q.mud.size ? salvarQuant() : aviso('Não há mudança para salvar.') }] : []), { texto: 'Exportar planilha', icone: 'exportar', onclick: exportarQuant },
     ...(K.edita() ? [{ texto: 'Incluir área', icone: 'mais', onclick: incluirArea }, { texto: 'Produtos', icone: 'ceramicas', onclick: K.listaProdutos }] : [])]; }
-  if (ABA === 'ceramicas') return K.estoque() ? [{ texto: 'Entregar cerâmica', icone: 'camera', principal: true, onclick: () => ir('balcao') }, { texto: 'Receber pallet', icone: 'mais', onclick: () => K.formPallet(null, {}) }] : [];
+  if (ABA === 'ceramicas') return K.estoque() ? [{ texto: 'Entregar cerâmica', icone: 'camera', principal: true, onclick: escolherPallet }, { texto: 'Receber pallet', icone: 'mais', onclick: () => K.formPallet(null, {}) }] : [];
   if (!A || !A.estoque()) return [];
   return [{ texto: 'Receber material', icone: 'mais', principal: ABA === 'estoque', onclick: () => A.formReceber(null, {}) }, ...(ABA === 'balcao' && K ? [{ texto: 'Receber pallet', icone: 'ceramicas', onclick: () => K.formPallet(null, {}) }] : []),
     { texto: 'Imprimir etiquetas', icone: 'imprimir', onclick: () => A.formEtiquetas([]) }, { texto: 'Pessoas e empresas', icone: 'pessoa', onclick: A.listaPessoas }];
@@ -91,14 +94,19 @@ function acoes() {
 
 /* =======================  BALCÃO  ======================= */
 const limpoB = () => ({ quem: null, nova: null, qb: '', itens: [], pav: '', local: '', obs: '', mb: '' });
-let B = limpoB();
+let B = limpoB(), ANT = null, TODOS = false;   // ANT: quem acabou de levar ("Mesma pessoa" com um toque); a pessoa é escolhida a cada entrega
 // o que está sendo montado fica neste aparelho até entregar (a página pode fechar sozinha no celular); vale por um dia e só para esta pessoa
 const lugarB = () => 'balcao|' + EU.nv.usuario.email.toLowerCase() + '|' + OBRA;
 const guardaB = () => { try { if (B.itens.length || nomeQuem()) localStorage.setItem(lugarB(), JSON.stringify({ dia: dia(), B })); else localStorage.removeItem(lugarB()); } catch (e) {} };
 const lembraB = () => { try { const x = JSON.parse(localStorage.getItem(lugarB())); if (x && x.dia === dia()) B = Object.assign(limpoB(), x.B, { qb: '', mb: '', editaNova: false }); else localStorage.removeItem(lugarB()); } catch (e) {} };
 const semSinal = () => navigator.onLine ? '' : `<div class="aviso pare-f" role="status" style="margin-bottom:18px">${ic('alerta')}<div class="corpo"><b>Sem sinal: agora não dá para entregar.</b> O que você escolher fica guardado aqui. Entregue quando o sinal voltar.</div></div>`;
-const nomeQuem = () => B.nova ? B.nova.nome : B.quem ? (A.candDe(B.quem) || {}).nome || '' : '';
-function gente() { const q = A.sem(B.qb), todos = A.candidatos(), rec = A.recentes(); return q ? todos.filter(c => c.busca.includes(q)).slice(0, 12) : rec.length ? rec : todos.slice(0, 8); }
+const nomeQuem = (x = B) => !x ? '' : x.nova ? x.nova.nome : x.quem ? (A.candDe(x.quem) || {}).nome || '' : '';
+// quem retirou há pouco vem antes; "Ver todas" abre a lista inteira
+function gente() { const q = A.sem(B.qb), todos = A.candidatos(), rec = A.recentes(); if (q) return todos.filter(c => c.busca.includes(q)).slice(0, 40);
+  const l = rec.concat(todos.filter(c => !rec.some(r => r.k === c.k)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))); return TODOS ? l : l.slice(0, 8); }
+const htmlGente = () => { const n = A.candidatos().length; return gente().map(botaoPessoa).join('') + (!B.qb && n > 8 && !TODOS ? `<button type="button" class="todas" id="bTodas">Ver todas (${n})</button>` : '') || '<p class="fraco">Ninguém com esse nome.</p>'; };
+// terminou com a pessoa: a próxima entrega começa sem ninguém escolhido
+const soltaPessoa = quem => { ANT = quem; B.quem = B.nova = null; guardaB(); };
 const botaoPessoa = c => `<button type="button" data-quem="${esc(c.k)}">${esc(c.nome)}${c.info ? `<small>${esc(c.info)}</small>` : ''}</button>`;
 function achados() {
   const q = A ? A.sem(B.mb) : ''; if (!q) return '';
@@ -114,39 +122,40 @@ function balcao() {
   if (!A) { $('tabBody').innerHTML = `<div class="passo">${botaoLer()}</div>`; ligarLer(); return; }
   B.itens = B.itens.filter(i => A.matDe(i.mat));
   const hoje = dia(), saidas = A.MOV.filter(m => m.tipo === 'saida' && dia(m.em) === hoje).map(m => ({ em: m.em, id: m.id, quem: m.pessoa_nome || 'Sem pessoa', oque: A.qt(m.qtd, A.matDe(m.material)) + ' de ' + (A.matDe(m.material) || {}).nome, onde: A.destTxt(m), pode: A.podeApagar(m) }))
-    .concat(K ? agrupar(K.MOV.filter(m => m.tipo === 'entrega' && dia(m.em) === hoje)).map(g => ({ em: g.em, cer: g.id, quem: g.quem, oque: g.oque, onde: g.onde })) : []).sort((a, b) => new Date(b.em) - new Date(a.em));
+    .concat(K ? agrupar(K.MOV.filter(m => m.tipo === 'entrega' && dia(m.em) === hoje)).map(g => ({ em: g.em, cer: g.id, quem: g.quem, oque: g.oque, onde: g.onde, pode: g.pode })) : []).sort((a, b) => new Date(b.em) - new Date(a.em));
   const ok = nomeQuem() && B.itens.length && !B.itens.some(erroItem) && navigator.onLine; guardaB();
-  $('tabBody').innerHTML = `<div class="balcao"><div>${semSinal()}
+  desenho($('tabBody'), `<div class="balcao"><div>${semSinal()}${respostas()}
     <section class="passo" id="pQuem"><h2>Quem vai levar</h2>${nomeQuem() && !B.editaNova ? `<div class="escolhida"><div><b>${esc(nomeQuem())}</b><span>${esc(B.nova ? B.nova.empresa || 'Pessoa nova' : (A.candDe(B.quem) || {}).info || '')}</span></div><button type="button" class="bt" id="bTroca">Trocar</button></div>`
-      : B.editaNova ? `<div class="g2"><label class="campo"><span>Nome</span><input class="entra" id="nNome" value="${esc(B.qb)}"></label><label class="campo"><span>Empresa</span><input class="entra" id="nEmp" list="nEmps"><datalist id="nEmps">${[...new Set(A.PES.map(p => p.empresa).filter(Boolean))].map(e => `<option value="${esc(e)}">`).join('')}</datalist></label></div><div class="pes" style="margin-top:12px"><button type="button" class="bt" id="nVolta">Voltar</button><button type="button" class="bt principal" id="nOk">Usar esta pessoa</button></div>`
-      : `<label class="entra busca" style="margin:0">${ic('buscar', 'p')}<input type="search" id="bQuem" placeholder="Nome, ofício ou empresa" aria-label="Buscar a pessoa" value="${esc(B.qb)}" autocomplete="off"></label><div class="gente" id="bGente">${gente().map(botaoPessoa).join('')}</div><button type="button" class="bt limpo" id="bNova" style="margin-top:8px">${ic('mais', 'p')}Pessoa que não está na lista</button>`}</section>
+      : B.editaNova ? `<div class="g2"><label class="campo"><span>Nome</span><input class="entra" id="nNome" value="${esc(B.qb)}"></label><label class="campo"><span>Empresa</span><input class="entra" id="nEmp" list="nEmps" value="${esc(B.ne || '')}"><datalist id="nEmps">${[...new Set(A.PES.map(p => p.empresa).filter(Boolean))].map(e => `<option value="${esc(e)}">`).join('')}</datalist></label></div><div class="pes" style="margin-top:12px"><button type="button" class="bt" id="nVolta">Voltar</button><button type="button" class="bt principal" id="nOk">Usar esta pessoa</button></div>`
+      : `<label class="entra busca" style="margin:0">${ic('buscar', 'p')}<input type="search" id="bQuem" placeholder="Nome, ofício ou empresa" aria-label="Buscar a pessoa" value="${esc(B.qb)}" autocomplete="off"></label>${nomeQuem(ANT) ? `<button type="button" class="bt" id="bMesma" style="margin-top:10px">Mesma pessoa: ${esc(nomeQuem(ANT))}</button>` : ''}<div class="gente" id="bGente">${htmlGente()}</div><button type="button" class="bt limpo" id="bNova" style="margin-top:8px">${ic('mais', 'p')}Pessoa que não está na lista</button>`}</section>
     <section class="passo" id="pItens"><h2>O que vai levar</h2>
       ${B.itens.length ? `<ul class="levar">${B.itens.map((i, k) => { const m = A.matDe(i.mat), e = erroItem(i), av = avisoItem(i); return `<li><div><b>${esc(m.nome)}</b><span class="fraco">${esc(A.qt(A.saldo(m), m))} em estoque</span></div>
-        <div class="qtd"><button type="button" data-menos="${k}" aria-label="Menos ${esc(m.nome)}">−</button><input data-q="${k}" inputmode="decimal" value="${esc(String(i.qtd).replace('.', ','))}" aria-label="Quantidade de ${esc(m.nome)}"><button type="button" data-mais="${k}" aria-label="Mais ${esc(m.nome)}">+</button><span>${esc(m.unidade || 'un')}</span></div>
-        <button type="button" class="so-ico" data-tira="${k}" aria-label="Tirar ${esc(m.nome)}">${ic('fechar', 'p')}</button>${e ? `<b class="pare erro">${esc(e)}</b>` : av ? `<span class="atencao erro">${esc(av)}</span>` : ''}</li>`; }).join('')}</ul>` : ''}
+        <div class="qtd"><button type="button" data-menos="${k}" aria-label="Menos ${esc(m.nome)}">−</button><input data-q="${k}" inputmode="decimal" value="${esc(C.noCampo(i.qtd))}" aria-label="Quantidade de ${esc(m.nome)}"><button type="button" data-mais="${k}" aria-label="Mais ${esc(m.nome)}">+</button><span>${esc(m.unidade || 'un')}</span></div>
+        <button type="button" class="so-ico" data-tira="${k}" aria-label="Tirar ${esc(m.nome)}">${ic('fechar', 'p')}</button>${C.lido(i.qtd, m.unidade || 'un') ? `<span class="fraco erro">${esc(C.lido(i.qtd, m.unidade || 'un'))}</span>` : ''}${e ? `<b class="pare erro">${esc(e)}</b>` : av ? `<span class="atencao erro">${esc(av)}</span>` : ''}</li>`; }).join('')}</ul>` : ''}
       <div style="margin-top:${B.itens.length ? 14 : 0}px">${botaoLer()}</div>
       <label class="entra busca">${ic('buscar', 'p')}<input type="search" id="bMat" placeholder="Ou busque pelo nome, código ou pallet" aria-label="Buscar o material" value="${esc(B.mb)}" autocomplete="off" enterkeyhint="done"></label><div class="achados" id="bAch">${achados()}</div></section>
     ${B.itens.length ? `<details class="mais passo"${B.pav || B.local || B.obs ? ' open' : ''}><summary>Para onde vai (se quiser)</summary><div class="g2"><label class="campo"><span>Pavimento</span><select class="entra" id="bPav"><option value="">Não dizer</option>${A.PAVS.map(p => `<option${p === B.pav ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
       <label class="campo"><span>Apartamento, área ou serviço</span><input class="entra" id="bLoc" value="${esc(B.local)}"></label><label class="campo"><span>Observação</span><input class="entra" id="bObs" value="${esc(B.obs)}"></label></div></details>
-    <div class="pe-balcao"><button type="button" class="bt principal" id="bOk"${ok ? '' : ' disabled'}>${!navigator.onLine ? 'Sem sinal para entregar' : nomeQuem() ? 'Entregar ' + plural(B.itens.length, 'item', 'itens') + ' para ' + esc(nomeQuem().split(' ')[0]) : 'Escolha quem vai levar'}</button></div>` : ''}
+    <div class="pe-balcao"><button type="button" class="bt principal" id="bOk"${ok ? '' : ' disabled'}>${!navigator.onLine ? 'Sem sinal para entregar' : nomeQuem() ? 'Entregar ' + plural(B.itens.length, 'item', 'itens') + ' para ' + esc(nomeQuem()) : 'Escolha quem vai levar'}</button></div>` : ''}
     </div><aside class="direita"><section class="secao" style="margin-top:0"><header><h2>Entregas de hoje</h2><span class="fraco">${saidas.length || ''}</span></header>
-      ${saidas.length ? `<ul class="feitas">${saidas.slice(0, 40).map(s => `<li><div><b>${esc(s.quem)}</b> <span class="fraco">${hora(s.em)}</span><br>${esc(s.oque)}${s.onde ? '<br><span class="fraco">' + esc(s.onde) + '</span>' : ''}</div>${s.pode ? `<button type="button" class="bt limpo" data-desf="${esc(s.id)}">Desfazer</button>` : ''}</li>`).join('')}</ul>${saidas.length > 40 ? '<p class="fraco">As mais antigas estão em Estoque, Entradas e saídas.</p>' : ''}` : '<p class="fraco" style="padding:14px 0">Nada entregue hoje.</p>'}</section></aside></div>`;
+      ${saidas.length ? `<ul class="feitas">${saidas.slice(0, 40).map(s => `<li><div><b>${esc(s.quem)}</b> <span class="fraco">${hora(s.em)}</span><br>${esc(s.oque)}${s.onde ? '<br><span class="fraco">' + esc(s.onde) + '</span>' : ''}</div>${s.pode ? `<button type="button" class="bt limpo" data-desf="${esc(s.id || s.cer)}"${s.cer ? ' data-cer="1"' : ''} aria-label="Desfazer a entrega de ${esc(s.oque + ' para ' + s.quem)}">Desfazer</button>` : ''}</li>`).join('')}</ul>${saidas.length > 40 ? '<p class="fraco">As mais antigas estão em Estoque, Entradas e saídas.</p>' : ''}` : '<p class="fraco" style="padding:14px 0">Nada entregue hoje.</p>'}</section></aside></div>`);
   const T = $('tabBody'), on = (id, ev, f) => { if ($(id)) $(id)[ev] = f; };
-  const pessoas = () => T.querySelectorAll('[data-quem]').forEach(b => b.onclick = () => { B.quem = b.dataset.quem; B.nova = null; B.qb = ''; balcao(); });
+  const pessoas = () => { T.querySelectorAll('[data-quem]').forEach(b => b.onclick = () => { B.quem = b.dataset.quem; B.nova = null; B.qb = ''; TODOS = false; balcao(); }); on('bTodas', 'onclick', () => { TODOS = true; balcao(); }); };
   pessoas(); ligarLer();
-  on('bTroca', 'onclick', () => { B.quem = B.nova = null; balcao(); $('bQuem').focus(); });
-  on('bQuem', 'oninput', ev => { B.qb = ev.target.value; $('bGente').innerHTML = gente().map(botaoPessoa).join('') || '<p class="fraco">Ninguém com esse nome.</p>'; pessoas(); });
+  on('bTroca', 'onclick', () => { B.quem = B.nova = null; balcao(); $('bQuem').focus(); }); on('nNome', 'oninput', ev => { B.qb = ev.target.value; }); on('nEmp', 'oninput', ev => { B.ne = ev.target.value; });
+  on('bQuem', 'oninput', ev => { B.qb = ev.target.value; $('bGente').innerHTML = htmlGente(); pessoas(); });
+  on('bMesma', 'onclick', () => { B.quem = ANT.quem; B.nova = ANT.nova; ANT = null; B.qb = ''; balcao(); });
   on('bNova', 'onclick', () => { B.editaNova = true; balcao(); $('nNome').focus(); }); on('nVolta', 'onclick', () => { B.editaNova = false; balcao(); });
-  on('nOk', 'onclick', () => { const nome = $('nNome').value.trim(); if (!nome) { aviso('Falta o nome da pessoa.'); $('nNome').focus(); return; } B.nova = { id: uuid(), nome, empresa: $('nEmp').value.trim() }; B.quem = null; B.editaNova = false; B.qb = ''; balcao(); });
+  on('nOk', 'onclick', () => { const nome = $('nNome').value.trim(); if (!nome) { aviso('Falta o nome da pessoa.'); $('nNome').focus(); return; } B.nova = { id: uuid(), nome, empresa: $('nEmp').value.trim() }; B.quem = null; B.editaNova = false; B.qb = B.ne = ''; balcao(); });
   const ach = () => T.querySelectorAll('#bAch [data-mat],#bAch [data-pal]').forEach(b => b.onclick = () => { B.mb = ''; if (b.dataset.pal) { balcao(); entregar(b.dataset.pal); } else levar(A.matDe(b.dataset.mat), 1); });
   ach(); on('bMat', 'oninput', ev => { B.mb = ev.target.value; $('bAch').innerHTML = achados(); ach(); });
   // leitor de mão (USB ou sem fio) digita o código e aperta Enter
   on('bMat', 'onkeydown', ev => { if (ev.key !== 'Enter') return; ev.preventDefault(); const t = ev.target.value.trim(); if (!t) return; const p = palLido(t), r = A.resolver(t); if (p || r.m) { B.mb = ''; ev.target.value = ''; tratar(t); } else { const b = T.querySelectorAll('#bAch button'); if (b.length === 1) b[0].click(); } });
   const mexe = (k, d) => { const i = B.itens[k]; i.qtd = Math.max(0, Math.round(((A.num(i.qtd) || 0) + d) * 1000) / 1000); balcao(); const b = $('tabBody').querySelector(`[data-${d < 0 ? 'menos' : 'mais'}="${k}"]`); if (b) b.focus(); };
   T.querySelectorAll('[data-menos]').forEach(b => b.onclick = () => mexe(+b.dataset.menos, -1)); T.querySelectorAll('[data-mais]').forEach(b => b.onclick = () => mexe(+b.dataset.mais, 1));
-  T.querySelectorAll('[data-q]').forEach(i => { i.onfocus = () => i.select(); i.onchange = () => { B.itens[+i.dataset.q].qtd = i.value.trim(); balcao(); }; });
+  T.querySelectorAll('[data-q]').forEach(i => { i.onfocus = () => i.select(); i.oninput = () => { B.itens[+i.dataset.q].qtd = i.value.trim(); balcao(); }; });
   T.querySelectorAll('[data-tira]').forEach(b => b.onclick = () => { B.itens.splice(+b.dataset.tira, 1); balcao(); });
-  T.querySelectorAll('[data-desf]').forEach(b => b.onclick = () => A.desfazer(b.dataset.desf));
+  T.querySelectorAll('[data-desf]').forEach(b => b.onclick = () => (b.dataset.cer ? K : A).desfazer(b.dataset.desf)); ligarRespostas(T);
   on('bPav', 'onchange', ev => { B.pav = ev.target.value; guardaB(); }); on('bLoc', 'oninput', ev => { B.local = ev.target.value; guardaB(); }); on('bObs', 'oninput', ev => { B.obs = ev.target.value; guardaB(); });
   on('bOk', 'onclick', entregarItens);
 }
@@ -185,14 +194,14 @@ async function entregarItens() {
     const { error } = await sb.from('alm_movs').insert(rows);
     // a resposta pode ter se perdido no caminho: confere antes de dizer que falhou (os números nasceram com a lista)
     if (error) { const ja = await sb.from('alm_movs').select('id,material,qtd').in('id', ids); if (ja.error || ja.data.length !== rows.length || !rows.every(r => ja.data.some(j => j.id === r.id && +j.qtd === r.qtd))) throw error; }
-    const nome = quem.pessoa_nome; B = limpoB(); guardaB(); await A.recarregar(); if (ABA === 'balcao') balcao(); window.scrollTo(0, 0);
+    const nome = quem.pessoa_nome, foi = B.quem; B = limpoB(); soltaPessoa({ quem: foi }); await A.recarregar(); if (ABA === 'balcao') balcao(); window.scrollTo(0, 0);
     const poucos = rows.map(r => A.matDe(r.material)).filter(m => m && A.baixo(m)).map(m => m.nome);
     Casca.aviso('Entregue: ' + plural(rows.length, 'item', 'itens') + ' para ' + nome + '.' + (poucos.length ? ' Abaixo do mínimo: ' + poucos.join(', ') + '.' : ''), { desfazer: async () => { const r = await sb.from('alm_movs').delete().in('id', ids).select('id'); aviso(r.error ? 'Não foi possível desfazer: ' + A.erroMsg(r.error) : r.data.length < ids.length ? 'Só parte foi desfeita. Confira em Entregas de hoje.' : 'Entrega desfeita.'); await A.recarregar(); if (ABA === 'balcao') balcao(); } });
   } catch (e) { console.error(e); await A.recarregar(); if (ABA === 'balcao') balcao(); aviso('Não foi possível entregar: ' + A.erroMsg(e)); }
 }
 // linhas da mesma entrega de cerâmica viram uma só
 function agrupar(l) { const m = new Map(); for (const x of l) { const k = x.entrega || x.id; if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
-  return [...m.values()].map(v => { const p = K.palDe(v[0].pallet) || {}, n = p.id ? K.pcx(p) : 6; return { id: v[0].id, em: v[0].em, quem: v[0].funcionario_nome || 'Sem pessoa', oque: K.fmtQ(v.reduce((s, x) => s + x.pecas, 0), n) + ' de ' + K.prodDe(p.produto).nome, onde: v.map(x => [x.unidade || x.pavimento, x.ambiente].filter(Boolean).join(' ')).join(', ') }; }); }
+  return [...m.values()].map(v => { const p = K.palDe(v[0].pallet) || {}, n = p.id ? K.pcx(p) : 6; return { id: v[0].id, pode: K.podeApagar(v[0]), em: v[0].em, quem: v[0].funcionario_nome || 'Sem pessoa', oque: K.fmtQ(v.reduce((s, x) => s + x.pecas, 0), n) + ' de ' + K.prodDe(p.produto).nome, onde: v.map(x => [x.unidade || x.pavimento, x.ambiente].filter(Boolean).join(' ')).join(', ') }; }); }
 
 /* =======================  ENTREGA DE CERÂMICA  ======================= */
 const textoMod = u => { const m = MODS.get(String(u)); if (!m || m.situacao === 'original') return ''; const s = m.servicos || [], d = s.filter(x => /cer[aâ]m|revest|piso|azulej|porcel|assent/i.test([x.servico, x.oficio].join(' '))); return (d.length ? d : s).map(x => x.texto || x.titulo).filter(Boolean).join('. '); };
@@ -200,10 +209,14 @@ const selo = u => Casca.selo(u);
 function entregar(palId, pre) {
   const p = K.palDe(palId); if (!p) return; const pr = K.prodDe(p.produto), n = K.pcx(p); pre = pre || {};
   if (K.saldo(p) <= 0) { aviso(K.plt(p) + ' está vazio.'); return; }
-  const f = { ent: uuid(), ped: uuid(), ids: [], func: '', nome: '', todos: false, pav: pre.pav || ULT.pav, etapa: ULT.etapa, sel: pre.sel || [], cx: pre.cx || null, pc: pre.pc || 0, mao: !!pre.cx, motivo: pre.motivo || '', outro: false, obs: '', exc: '' };
-  if (A && nomeQuem()) { if (B.quem && B.quem[0] === 'f') { f.func = B.quem.slice(2); } else f.nome = nomeQuem(); }
+  const f = { ent: uuid(), ped: uuid(), ids: [], func: '', nome: '', todos: false, pav: pre.pav || ULT.pav, etapa: pre.sel ? pre.etapa || 'completo' : ULT.etapa, sel: pre.sel || [], cx: pre.cx || null, pc: pre.pc || 0, mao: !!pre.cx, motivo: pre.motivo || '', outro: false, obs: '', exc: '' };
+  // pedido liberado: vai no nome de quem pediu, e não de quem estava no Balcão
+  if (pre.pedido) { f.func = K.FUNC.some(x => x.id === pre.func) ? pre.func : ''; f.nome = f.func ? '' : pre.nome || ''; }
+  else if (A && nomeQuem()) { if (B.quem && B.quem[0] === 'f') { f.func = B.quem.slice(2); } else f.nome = nomeQuem(); }
   const assenta = K.FUNC.filter(x => (x.cargos || []).some(c => K.ASSENTA.includes(String(c).toLowerCase()))), Kd = d => K.destK(d.pav, d.un, d.amb);
+  const quemF = () => f.func ? { quem: 'f:' + f.func } : f.nome ? { nova: { id: uuid(), nome: f.nome, empresa: '' } } : null;
   const quem = () => f.func ? (K.FUNC.find(x => x.id === f.func) || {}).nome || '' : f.nome;
+  const temPrevisto = d => { const x = K.faltas(d.pav, d.un, d.amb, p.produto); return !!(x && x.tot); };
   const temEtapa = d => { const x = K.faltas(d.pav, d.un, d.amb, p.produto); return !!(x && x.et); };
   const precisa = d => { const x = K.faltas(d.pav, d.un, d.amb, p.produto); return !x ? null : f.etapa === 'completo' || !x.et ? x.total : x[f.etapa]; };
   const autorizado = d => PED.filter(x => x.situacao === 'autorizado' && x.produto === p.produto && K.destK(x.pavimento, x.unidade, x.ambiente) === Kd(d)).reduce((s, x) => s + (x.pecas_autorizadas ?? x.pecas), 0);
@@ -213,7 +226,7 @@ function entregar(palId, pre) {
     // piso e parede saem na conta certa (caixas e peças); completo, em caixa fechada
     if (!f.mao) { f.cx = !f.sel.length ? null : exato ? Math.floor(N / n) : Math.ceil(N / n - 1e-9); f.pc = exato ? N % n : 0; if (f.sel.length === 1 && !N) { f.cx = 1; f.pc = 0; } }
     const q = (f.cx || 0) * n + (f.pc || 0), um = f.sel.length === 1 ? f.sel[0] : null, x = um && K.faltas(um.pav, um.un, um.amb, p.produto);
-    const r = C.repartir(q, N, n, um ? { livre: K.edita(), autorizado: autorizado(um), resta: C.limCx(x.tot, n) + n - x.d.pecas } : { livre: true });
+    const r = um && !x ? { sai: q, pede: 0, acima: 0 } : C.repartir(q, N, n, um ? { livre: K.edita(), autorizado: autorizado(um), resta: C.limCx(x.tot, n) + n - x.d.pecas } : { livre: true });
     let nao = '';
     if (!um && r.acima) nao = 'É mais do que esses locais usam (' + K.fmtQ(C.limCx(N, n), n) + '). Para entregar a mais, marque só o local que precisa.';
     else if (r.sai > s) nao = 'O pallet tem só ' + K.fmtQ(s, n) + '.' + (f.sel.length > 1 ? ' Desmarque algum local.' : '');
@@ -231,18 +244,19 @@ function entregar(palId, pre) {
       <div class="fld"><span class="l">Pavimento</span><div class="opts">${pavs.map(y => { const b = outras(y.nome).length, k = f.sel.filter(d => d.pav === y.nome).length; return `<button type="button" class="opt" data-pav="${esc(y.nome)}" aria-pressed="${f.pav === y.nome}">${esc(y.nome)}${k ? ' (' + k + ')' : ''}${b ? '<small class="pare">outra partida</small>' : ''}</button>`; }).join('')}</div></div>
       ${etapa ? `<div class="fld"><span class="l">Etapa</span><div class="opts">${[['piso', 'Piso'], ['parede', 'Parede'], ['completo', 'Tudo junto']].map(([k, t]) => `<button type="button" class="opt" data-etapa="${k}" aria-pressed="${f.etapa === k}">${t}</button>`).join('')}</div></div>` : ''}
       ${o.length ? `<div class="aviso2 bad"><b>${esc(f.pav)} já recebeu outra partida:</b> ${o.map(y => esc(K.partidaTxt(y))).join(' e ')}. Este pallet é ${esc(K.partidaTxt(p))}. ${K.edita() ? `<label class="campo" style="margin-top:8px"><span>Liberar mesmo assim: por quê?</span><input class="entra" data-exc value="${esc(f.exc)}"></label>` : 'Use um pallet da mesma partida ou fale com a Engenharia.'}</div>` : ''}
-      ${f.pav ? locais.length ? `<div class="fld"><span class="l">Para onde</span><div class="locais">${locais.map((d, i) => { const on = f.sel.some(y => Kd(y) === Kd(d)), pn = precisa(d), m = d.un && textoMod(d.un); return `<button type="button" data-loc="${i}" aria-pressed="${on}"${!on && o.length && !livreExc() ? ' disabled' : ''}><b${m ? ' class="modif"' : ''}>${esc(d.un || 'Área comum')}</b> ${esc(d.amb)}<br><span class="fraco">${pn ? 'falta ' + tx(pn) : 'completo'}</span></button>`; }).join('')}</div>${!o.length || livreExc() ? '<button type="button" class="bt limpo" data-tudo style="justify-self:start">Marcar todos os que faltam neste andar</button>' : ''}</div>`
-        : `<p class="fraco">${uns.length ? 'Nenhuma área prevista com este produto neste andar. Veja em Cerâmicas, Quantitativos.' : 'Este pavimento não tem apartamentos no cadastro.'}</p>` : ''}
+      ${f.pav ? locais.length ? `<div class="fld"><span class="l">Para onde</span><div class="locais">${locais.map((d, i) => { const on = f.sel.some(y => Kd(y) === Kd(d)), pn = precisa(d), m = d.un && textoMod(d.un); return `<button type="button" data-loc="${i}" aria-pressed="${on}"${!on && o.length && !livreExc() ? ' disabled' : ''}><b${m ? ' class="modif"' : ''}>${esc(d.un || 'Área comum')}</b> ${esc(d.amb)}<br><span class="fraco">${pn ? 'falta ' + tx(pn) : temPrevisto(d) ? 'completo' : 'nada a entregar'}</span></button>`; }).join('')}</div>${!o.length || livreExc() ? '<button type="button" class="bt limpo" data-tudo style="justify-self:start">Marcar todos os que faltam neste andar</button>' : ''}</div>`
+        : `<p class="fraco">${uns.length ? 'Este produto não está previsto neste andar.' : 'Este pavimento não tem apartamentos no cadastro.'}</p>` : ''}
+      ${f.pav && !pre.pedido ? '<button type="button" class="bt limpo" data-fora style="justify-self:start">Entregar em outro lugar, onde não está previsto</button>' : ''}
       ${modsel.map(u => `<div class="aviso">${selo(u)}<div class="corpo">Modificado: ${esc(textoMod(u))}</div></div>`).join('')}
       ${f.sel.length ? `<div class="fld"><span class="l">Quanto</span><div class="qtd"><button type="button" data-menos aria-label="Menos uma caixa">−</button><input data-cx inputmode="numeric" value="${f.cx ?? ''}" aria-label="Caixas"><button type="button" data-mais aria-label="Mais uma caixa">+</button><span>${f.cx === 1 ? 'caixa' : 'caixas'}</span><input data-pc inputmode="numeric" value="${f.pc || ''}" placeholder="0" aria-label="Peças soltas" style="width:66px"><span>peças</span></div>
-        <span class="fraco">${f.sel.length === 1 ? 'Falta' : 'Faltam'} ${tx(N)} para ${f.sel.length === 1 ? 'completar ' + esc((um.un || um.pav) + ', ' + um.amb) : 'os ' + f.sel.length + ' locais marcados'}. Cada caixa tem ${n} peças.</span></div>` : ''}
+        <span class="fraco">${N ? `${f.sel.length === 1 ? 'Falta' : 'Faltam'} ${tx(N)} para ${f.sel.length === 1 ? 'completar ' + esc((um.un || um.pav) + ', ' + um.amb) : 'os ' + f.sel.length + ' locais marcados'}` : um && !temPrevisto(um) ? 'Não há nada previsto para este local' : 'O previsto já foi entregue'}. Cada caixa tem ${n} peças.</span></div>` : ''}
       ${c.nao ? `<div class="aviso2 bad">${esc(c.nao)}</div>` : c.menos ? `<div class="aviso2">Ainda vai faltar ${tx(N - c.q)}.</div>` : ''}
       ${!c.nao && precisaMotivo ? `<div class="aviso2" role="status"><b>${r.pede ? (r.sai ? `Saem ${tx(r.sai)} agora. ` : 'Nada sai agora. ') + `${tx(r.pede)} a mais ${r.pede > n ? 'esperam' : 'espera'} a Engenharia liberar.` : `${tx(r.acima)} acima do previsto. A Engenharia fica sabendo.`}</b><div class="fld" style="margin-top:10px"><span class="l">Por que precisa de mais?</span><div class="opts">${MOTIVOS.map(m => `<button type="button" class="opt" data-mot="${esc(m)}" aria-pressed="${f.motivo === m && !f.outro}">${m}</button>`).join('')}<button type="button" class="opt" data-outro aria-pressed="${f.outro}">Outro</button></div>${f.outro ? `<input class="entra" data-mott value="${esc(f.motivo)}" placeholder="Escreva o motivo" aria-label="Motivo">` : ''}</div></div>` : ''}
       ${f.sel.length ? `<label class="campo"><span>Observação (se quiser)</span><input class="entra" data-obs value="${esc(f.obs)}"></label>` : ''}
-      <button type="button" class="bt principal largo" data-ok style="min-height:56px"${pode ? '' : ' disabled'}>${!navigator.onLine ? 'Sem sinal para entregar' : !quem() ? 'Escolha quem vai levar' : !f.sel.length ? 'Marque para onde vai' : precisaMotivo && !f.motivo.trim() ? 'Diga o motivo' : r.pede ? (r.sai ? 'Entregar ' + tx(r.sai) + ' e pedir ' + tx(r.pede) : 'Pedir ' + tx(r.pede) + ' à Engenharia') : 'Entregar ' + tx(c.q)}</button>`;
+      <button type="button" class="bt principal largo" data-ok style="min-height:56px"${pode ? '' : ' disabled'}>${!navigator.onLine ? 'Sem sinal para entregar' : !quem() ? 'Escolha quem vai levar' : !f.sel.length ? 'Marque para onde vai' : precisaMotivo && !f.motivo.trim() ? 'Diga o motivo' : !c.q ? 'Diga a quantidade' : r.pede ? (r.sai ? 'Entregar ' + tx(r.sai) + ' e pedir ' + tx(r.pede) : 'Pedir ' + tx(r.pede) + ' à Engenharia') : 'Entregar ' + tx(c.q)}</button>`;
   }
   const guarda = () => { const b = J.el, v = s => b.querySelector(s); if (v('[data-obs]')) f.obs = v('[data-obs]').value; if (v('[data-exc]')) f.exc = v('[data-exc]').value; if (v('[data-mott]')) f.motivo = v('[data-mott]').value; };
-  function re() { const y = J.el.scrollTop, d = J.el.querySelector('.dentro'); d.innerHTML = html(); J.el.scrollTop = y; liga(d); }
+  function re() { const y = J.el.scrollTop, d = J.el.querySelector('.dentro'); desenho(d, html()); J.el.scrollTop = y; liga(d); }
   function liga(d) {
     const cl = (s, fn) => d.querySelectorAll(s).forEach(b => b.onclick = () => { guarda(); fn(b); re(); });
     cl('[data-func]', b => { f.func = b.dataset.func; f.nome = ''; }); cl('[data-troca]', () => { f.func = f.nome = ''; f.todos = false; }); cl('[data-todos]', () => { f.todos = true; });
@@ -252,8 +266,9 @@ function entregar(palId, pre) {
     cl('[data-tudo]', () => { for (const l of locais) if (precisa(l) && !f.sel.some(x => Kd(x) === Kd(l))) f.sel.push(l); f.mao = false; });
     cl('[data-menos]', () => { f.cx = Math.max(0, (f.cx || 0) - 1); f.mao = true; }); cl('[data-mais]', () => { f.cx = (f.cx || 0) + 1; f.mao = true; });
     cl('[data-mot]', b => { f.motivo = b.dataset.mot; f.outro = false; }); cl('[data-outro]', () => { f.motivo = ''; f.outro = true; });
-    d.querySelectorAll('[data-cx],[data-pc]').forEach(i => { i.onfocus = () => i.select(); i.onchange = () => { guarda(); f.cx = Math.max(0, parseInt(d.querySelector('[data-cx]').value, 10) || 0); const pc = Math.max(0, parseInt(d.querySelector('[data-pc]').value, 10) || 0); f.cx += Math.floor(pc / n); f.pc = pc % n; f.mao = true; re(); }; });
-    d.querySelectorAll('[data-exc],[data-mott]').forEach(i => i.onchange = () => { guarda(); re(); });
+    d.querySelectorAll('[data-cx],[data-pc]').forEach(i => { i.onfocus = () => i.select(); i.oninput = () => { const v = s => d.querySelector(s).value.trim(); f.cx = v('[data-cx]') === '' ? null : Math.max(0, parseInt(v('[data-cx]'), 10) || 0); f.pc = Math.max(0, parseInt(v('[data-pc]'), 10) || 0); f.mao = true; guarda(); re(); }; });
+    if (d.querySelector('[data-fora]')) d.querySelector('[data-fora]').onclick = () => { J.fechar(true); if (!B.itens.length) soltaPessoa(quemF()); K.formMov(p.id, 'fora', { func: f.func, nome: f.nome, pav: f.pav }); };
+    d.querySelectorAll('[data-exc],[data-mott]').forEach(i => i.oninput = () => { guarda(); re(); });
     d.querySelector('[data-ok]').onclick = salvar;
   }
   async function salvar() {
@@ -263,43 +278,84 @@ function entregar(palId, pre) {
     const fu = K.FUNC.find(x => x.id === f.func), nome = quem(); let resta = r.sai;
     const rows = f.sel.map((d, i) => { const dar = i === f.sel.length - 1 ? resta : Math.min(precisa(d) || 0, resta); resta -= dar;
       const row = { id: f.ids[i] || (f.ids[i] = uuid()), obra: OBRA, pallet: p.id, tipo: 'entrega', pecas: dar, pavimento: d.pav, unidade: d.un || null, ambiente: d.amb, entrega: f.ent, etapa: f.etapa !== 'completo' && temEtapa(d) ? f.etapa : null, funcionario: fu ? fu.id : null, funcionario_nome: nome, obs: f.obs.trim() || null, excecao: bloq.includes(d.pav) ? f.exc.trim() : null };
-      if (r.acima) row.motivo = f.motivo.trim(); return row; }).filter(x => x.pecas > 0);
+      if (r.acima) row.motivo = f.motivo.trim(); if (pre.pedido) row.pedido = pre.pedido; return row; }).filter(x => x.pecas > 0);
     try {
       if (rows.length) { const salvo = await K.gravarUma('cer_movs', rows, 'entrega'), t = l => l.map(x => K.destK(x.pavimento, x.unidade, x.ambiente) + x.pecas).sort().join();
         if (t(salvo) !== t(rows)) { salvando = false; await K.recarregar(); J.fechar(true); return aviso(K.JA_ENTROU + K.fmtQ(salvo.reduce((s, x) => s + x.pecas, 0), n) + K.REFAZ); } }
       if (r.pede) await K.gravarUma('cer_pedidos', { id: f.ped, obra: OBRA, pallet: p.id, produto: p.produto, pavimento: um.pav, unidade: um.un || null, ambiente: um.amb, etapa: f.etapa !== 'completo' && temEtapa(um) ? f.etapa : null, pecas: r.pede, motivo: f.motivo.trim(), funcionario: fu ? fu.id : null, funcionario_nome: nome });
     } catch (e) { salvando = false; console.error(e); await K.recarregar(); re(); return aviso('Não foi possível: ' + K.erroMsg(e)); }
-    ULT.pav = f.pav; ULT.etapa = f.etapa; J.fechar(true); await K.recarregar(); if (r.pede) await pedidos(); desenhar();
-    Casca.aviso((r.sai ? 'Entregue: ' + K.fmtQ(r.sai, n) + ' para ' + nome + '.' : '') + (r.pede ? ' Pedido enviado à Engenharia: ' + K.fmtQ(r.pede, n) + '.' : ''), r.sai ? { desfazer: async () => { const d = await sb.from('cer_movs').delete().eq('entrega', f.ent).select('id'); aviso(d.error ? 'Não foi possível desfazer: ' + K.erroMsg(d.error) : 'Entrega desfeita.'); await K.recarregar(); desenhar(); } } : {});
+    ULT.pav = f.pav; ULT.etapa = f.etapa; J.fechar(true); if (A && !pre.pedido && !B.itens.length) soltaPessoa(B.nova && B.nova.nome === nome ? { nova: B.nova } : B.quem && nomeQuem() === nome ? { quem: B.quem } : quemF()); await K.recarregar(); if (r.pede || pre.pedido) await pedidos(); desenhar();
+    Casca.aviso((r.sai ? 'Entregue: ' + K.fmtQ(r.sai, n) + ' para ' + nome + '.' : '') + (r.pede ? ' Pedido enviado à Engenharia: ' + K.fmtQ(r.pede, n) + '.' : ''), r.sai ? { desfazer: async () => { const d = await sb.from('cer_movs').delete().eq('entrega', f.ent).select('id'); aviso(d.error ? 'Não foi possível desfazer: ' + K.erroMsg(d.error) : 'Entrega desfeita.'); await K.recarregar(); if (pre.pedido) await pedidos(); desenhar(); } } : {});
   }
   if (!$('ovl').hidden) { $('ovl').hidden = true; delete $('ovl').dataset.form; }
   J = Casca.folha({ titulo: 'Entregar cerâmica', larga: true, html: '', aoFechar: () => salvando ? false : !(f.sel.length && !pre.sel) || Casca.pergunta({ titulo: 'Fechar sem entregar?', sim: 'Fechar', nao: 'Continuar', perigo: true }) }); re();
 }
 const ULT = { pav: '', etapa: 'piso' };
+// "Entregar cerâmica": já no primeiro passo, que é dizer qual pallet
+const sem = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function escolherPallet() {
+  let q = ''; const lista = () => { const l = K.PAL.filter(x => K.saldo(x) > 0 && sem([K.prodDe(x.produto).nome, x.serie, x.tonalidade, x.lote].join(' ')).includes(sem(q))); return l.slice(0, 40).map(x => `<button type="button" data-p="${esc(x.id)}">${esc(K.prodDe(x.produto).nome)}<small>${esc(K.plt(x))}, ${esc(K.partidaTxt(x))}, ${esc(K.fmtQ(K.saldo(x), K.pcx(x)))}</small></button>`).join('') || `<p class="fraco">${q ? 'Nenhum pallet com esse nome ou número.' : 'Nenhum pallet com saldo. Use Receber pallet quando chegar.'}</p>`; };
+  const f = Casca.folha({ titulo: 'Qual pallet vai sair?', html: `<button type="button" class="bt principal ler" data-ler>${ic('camera')}Ler código do pallet</button><label class="entra busca">${ic('buscar', 'p')}<input type="search" placeholder="Ou busque pelo produto ou número" aria-label="Buscar o pallet" autocomplete="off"></label><div class="achados"></div>` }), a = f.el.querySelector('.achados');
+  const mostra = () => { a.innerHTML = lista(); Material.varrer(a); a.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { f.fechar(true); entregar(b.dataset.p); }); }; mostra();
+  f.el.querySelector('input').oninput = ev => { q = ev.target.value; mostra(); }; f.el.querySelector('[data-ler]').onclick = () => { f.fechar(true); lerVarios(); };
+}
 
 /* ---------------- acima do previsto: pedidos e avisos ---------------- */
 const avisos = () => K.MOV.filter(m => m.situacao === 'aviso');
+const ondeP = p => (p.unidade || p.pavimento) + ', ' + p.ambiente + (p.etapa ? ', ' + K.ETAPAS[p.etapa].toLowerCase() : '');
+const liberadas = p => p.pecas_autorizadas ?? p.pecas;
+// o previsto e o que já saiu da mesma etapa e do mesmo produto do pedido, na mesma unidade
+function previstoDe(p) {
+  const x = K.faltas(p.pavimento, p.unidade, p.ambiente, p.produto); if (!x) return ''; const et = x.et && p.etapa, n = K.pcx(p);
+  const saiu = x.d.movs.filter(m => (K.palDe(m.pallet) || {}).produto === p.produto && (!et || m.etapa === et || (!m.etapa && et === 'piso'))).reduce((s, m) => s + (m.tipo === 'entrega' ? m.pecas : -m.pecas), 0);
+  return 'Previsto ' + K.fmtQ(et ? x.et[et] : x.tot, n) + ', já saíram ' + K.fmtQ(saiu, n) + '. ';
+}
 function telaPedidos() {
   const T = $('tabBody'), ab = PED.filter(p => p.situacao === 'aberto'), au = PED.filter(p => p.situacao === 'autorizado'), res = PED.filter(p => ['negado', 'entregue'].includes(p.situacao)).slice(0, 30), av = K.edita() ? avisos() : [];
-  const onde = p => (p.unidade ? selo(p.unidade) : `<b class="ap">${esc(p.pavimento)}</b>`), q = p => K.fmtQ(p.pecas_autorizadas ?? p.pecas, K.pcx(p)), n = p => K.pcx(p);
-  const lin = (p, bts) => { const e = K.estDe(p.unidade, p.ambiente, p.produto), d = K.noDestino(p.pavimento, p.unidade, p.ambiente); return `<li class="pedido">${onde(p)}<div><b>${esc(p.ambiente)}: mais ${esc(q(p))}</b><br>${esc(p.motivo || 'Sem motivo')}${p.funcionario_nome ? '. Para ' + esc(p.funcionario_nome) : ''}<br><span class="fraco">${e ? 'Previsto ' + Math.ceil(K.totalEst(e) / n(p)) + ' caixas, já saíram ' + esc(K.fmtQ(d.pecas, n(p))) + '. ' : ''}Pedido por ${esc(K.nomeDe(p.por))} em ${ddmm(dia(p.em))}${p.resposta ? '. Resposta: ' + esc(p.resposta) : ''}</span></div><div class="bts">${bts}</div></li>`; };
+  const onde = p => (p.unidade ? selo(p.unidade) : `<b class="ap">${esc(p.pavimento)}</b>`), qtd = v => p => K.fmtQ(v(p), K.pcx(p)), pediu = qtd(p => p.pecas), lib = qtd(liberadas);
+  const lin = (p, bts) => `<li class="pedido">${onde(p)}<div><b>${esc(p.ambiente + (p.etapa ? ', ' + K.ETAPAS[p.etapa].toLowerCase() : ''))}: ${p.situacao === 'autorizado' || p.situacao === 'entregue' ? `liberado ${esc(lib(p))}${liberadas(p) !== p.pecas ? ' <span class="fraco">(pediram ' + esc(pediu(p)) + ')</span>' : ''}` : 'mais ' + esc(pediu(p))}</b><br>${esc(K.prodDe(p.produto).nome)}<br>${esc(p.motivo || 'Sem motivo')}${p.funcionario_nome ? '. Para ' + esc(p.funcionario_nome) : ''}<br><span class="fraco">${esc(previstoDe(p))}Pedido por ${esc(K.nomeDe(p.por))} em ${ddmm(dia(p.em))}${p.resposta ? '. Resposta: ' + esc(p.resposta) : ''}</span></div><div class="bts">${bts}</div></li>`;
+  const bot = (a, p, t, cor) => `<button type="button" class="bt${cor ? ' principal' : ''}" data-${a}="${p.id}" aria-label="${t}: ${esc(ondeP(p))}">${t}</button>`;
   T.innerHTML = !TEM.ped ? '<div class="vazio"><h2>Falta atualizar o banco</h2><p>Os pedidos acima do previsto precisam do banco.sql mais novo.</p></div>' : !ab.length && !au.length && !av.length && !res.length ? '<div class="vazio"><h2>Nada acima do previsto</h2><p>Até 1 caixa a mais sai na hora, com motivo. Acima disso, o pedido aparece aqui para a Engenharia liberar.</p></div>'
-    : `${ab.length ? `<section class="grupo"><h2>Esperando a Engenharia</h2><ul>${ab.map(p => lin(p, K.edita() ? `<button type="button" class="bt" data-nega="${p.id}">Não liberar</button><button type="button" class="bt principal" data-libera="${p.id}">Liberar</button>` : '<span class="sit atencao">Esperando</span>')).join('')}</ul></section>` : ''}
-    ${au.length ? `<section class="grupo"><h2>Liberados, falta entregar</h2><ul>${au.map(p => lin(p, K.estoque() ? `<button type="button" class="bt principal" data-ent="${p.id}">Entregar</button>` : '<span class="sit certo">Liberado</span>')).join('')}</ul></section>` : ''}
-    ${av.length ? `<section class="grupo"><h2>Saíram acima do previsto, com motivo</h2><ul>${av.map(m => { const p = K.palDe(m.pallet) || {}; return `<li class="pedido">${onde(m)}<div><b>${esc(m.ambiente || '')}: ${esc(K.fmtQ(m.pecas, K.pcx(p)))}</b><br>${esc(m.motivo || 'Sem motivo')}<br><span class="fraco">${ddmm(dia(m.em))}, para ${esc(m.funcionario_nome || 'sem pessoa')}, por ${esc(K.nomeDe(m.por))}</span></div><div class="bts"><button type="button" class="bt" data-ciente="${m.id}">Conferido</button></div></li>`; }).join('')}</ul></section>` : ''}
-    ${res.length ? `<details class="mais"><summary>Respondidos (${res.length})</summary><ul>${res.map(p => lin(p, `<span class="sit">${p.situacao === 'negado' ? 'Não liberado' : 'Entregue'}</span>`)).join('')}</ul></details>` : ''}`;
-  const cada = (a, fn) => T.querySelectorAll(`[data-${a}]`).forEach(b => b.onclick = () => fn(b.dataset[a], b));
-  cada('libera', id => responder(PED.find(p => p.id === id), true)); cada('nega', id => responder(PED.find(p => p.id === id), false));
+    : `${ab.length ? `<section class="grupo"><h2>Esperando a Engenharia</h2><ul>${ab.map(p => lin(p, K.edita() ? bot('nega', p, 'Não liberar') + bot('libera', p, 'Liberar', 1) : '<span class="sit atencao">Esperando</span>')).join('')}</ul></section>` : ''}
+    ${au.length ? `<section class="grupo"><h2>Liberados, falta entregar</h2><ul>${au.map(p => lin(p, (K.edita() ? bot('desfaz', p, 'Desfazer') + bot('libera', p, 'Corrigir') : '') + (K.estoque() ? bot('ent', p, 'Entregar', 1) : '<span class="sit certo">Liberado</span>'))).join('')}</ul></section>` : ''}
+    ${av.length ? `<section class="grupo"><h2>Saíram acima ou fora do previsto, com motivo</h2><ul>${av.map(m => { const p = K.palDe(m.pallet) || {}; return `<li class="pedido">${onde(m)}<div><b>${esc(m.ambiente || '')}: ${esc(K.fmtQ(m.pecas, K.pcx(p)))}</b><br>${esc(K.prodDe(p.produto).nome)}<br>${esc(m.motivo || 'Sem motivo')}<br><span class="fraco">${ddmm(dia(m.em))}, para ${esc(m.funcionario_nome || 'sem pessoa')}, por ${esc(K.nomeDe(m.por))}</span></div><div class="bts"><button type="button" class="bt" data-ciente="${m.id}">Conferido</button></div></li>`; }).join('')}</ul></section>` : ''}
+    ${res.length ? `<details class="mais"><summary>Respondidos (${res.length})</summary><ul>${res.map(p => lin(p, `<span class="sit">${p.situacao === 'negado' ? 'Não liberado' : 'Entregue'}</span>${p.situacao === 'negado' && K.edita() ? bot('desfaz', p, 'Rever') : ''}`)).join('')}</ul></details>` : ''}`;
+  const cada = (a, fn) => T.querySelectorAll(`[data-${a}]`).forEach(b => b.onclick = () => fn(b.dataset[a], b)), ped = id => PED.find(p => p.id === id);
+  cada('libera', id => responder(ped(id), true)); cada('nega', id => responder(ped(id), false)); cada('desfaz', (id, b) => { b.disabled = true; voltarPedido(ped(id)); }); cada('ent', id => entregarPedido(ped(id)));
   cada('ciente', async (id, b) => { b.disabled = true; const { error } = await sb.from('cer_movs').update({ situacao: 'conferida' }).eq('id', id); if (error) aviso('Não foi possível: ' + K.erroMsg(error)); await K.recarregar(); });
-  cada('ent', id => { const p = PED.find(x => x.id === id), pal = [K.palDe(p.pallet), ...K.PAL.filter(x => x.produto === p.produto)].find(x => x && K.saldo(x) > 0); if (!pal) return aviso('Não há pallet com saldo deste produto.'); const t = p.pecas_autorizadas ?? p.pecas, n = K.pcx(pal);
-    entregar(pal.id, { pav: p.pavimento, sel: [{ pav: p.pavimento, un: p.unidade || '', amb: p.ambiente }], cx: Math.floor(t / n), pc: t % n, motivo: p.motivo }); });
+}
+function entregarPedido(p) {
+  const pal = [K.palDe(p.pallet), ...K.PAL.filter(x => x.produto === p.produto)].find(x => x && K.saldo(x) > 0); if (!pal) return aviso('Não há pallet com saldo deste produto.'); const n = K.pcx(pal), t = liberadas(p);
+  entregar(pal.id, { pedido: p.id, func: p.funcionario, nome: p.funcionario_nome, etapa: p.etapa, pav: p.pavimento, sel: [{ pav: p.pavimento, un: p.unidade || '', amb: p.ambiente }], cx: Math.floor(t / n), pc: t % n, motivo: p.motivo });
+}
+// a resposta volta para "esperando" enquanto o material não saiu
+async function voltarPedido(p) {
+  const { data, error } = await sb.from('cer_pedidos').update({ situacao: 'aberto', resposta: null, pecas_autorizadas: null }).eq('id', p.id).eq('situacao', p.situacao).select('id');
+  await pedidos(); if (ABA === 'ceramicas' || ABA === 'balcao') desenhar(); aviso(error ? 'Não foi possível: ' + K.erroMsg(error) : data.length ? 'O pedido voltou a esperar a Engenharia.' : 'Não deu: este pedido já foi entregue ou respondido de novo.');
 }
 function responder(p, sim) {
-  const n = K.pcx(p); let ocupado = false; const f = Casca.folha({ titulo: sim ? 'Liberar mais cerâmica' : 'Não liberar', html: `<p>${esc((p.unidade || p.pavimento) + ', ' + p.ambiente)}: pediram ${esc(K.fmtQ(p.pecas, n))}. Motivo: ${esc(p.motivo || 'sem motivo')}.</p>
-    ${sim ? `<label class="campo"><span>Quantas peças liberar (cada caixa tem ${n})</span><input class="entra" data-p inputmode="numeric" value="${p.pecas}"></label>` : ''}<label class="campo"><span>${sim ? 'Recado (se quiser)' : 'Por quê?'}</span><input class="entra" data-r></label><div class="pes"><button type="button" class="bt principal" data-ok>${sim ? 'Liberar' : 'Não liberar'}</button></div>`, aoFechar: () => !ocupado });
-  f.el.querySelector('[data-ok]').onclick = async ev => { const r = f.el.querySelector('[data-r]').value.trim(), pc = sim ? parseInt(f.el.querySelector('[data-p]').value, 10) : null; if (sim && !(pc > 0)) return aviso('Falta dizer quantas peças.'); if (!sim && !r) return aviso('Falta dizer o motivo.');
-    ev.target.disabled = ocupado = true; const { data, error } = await sb.from('cer_pedidos').update({ situacao: sim ? 'autorizado' : 'negado', resposta: r || null, pecas_autorizadas: sim ? pc : null }).eq('id', p.id).eq('situacao', 'aberto').select('id'); ocupado = false; ev.target.disabled = false;
-    if (error) return aviso('Não foi possível: ' + K.erroMsg(error)); f.fechar(true); await pedidos(); desenhar(); aviso(!data.length ? 'Outra pessoa já respondeu este pedido.' : sim ? 'Liberado. O almoxarifado já pode entregar.' : 'Respondido: não liberado.'); };
+  const n = K.pcx(p), corrige = p.situacao === 'autorizado', t0 = liberadas(p); let ocupado = false, cx = Math.floor(t0 / n), pc = t0 % n;
+  const f = Casca.folha({ titulo: !sim ? 'Não liberar' : corrige ? 'Corrigir o que foi liberado' : 'Liberar mais cerâmica', html: `<p><b>${esc(ondeP(p))}</b><br>${esc(K.prodDe(p.produto).nome)}<br>Pediram <b>${esc(K.fmtQ(p.pecas, n))}</b> (${plural(p.pecas, 'peça', 'peças')}). ${esc(previstoDe(p))}<br>Motivo: ${esc(p.motivo || 'sem motivo')}.</p>
+    ${sim ? `<div class="fld"><span class="l">Quanto liberar</span><div class="qtd"><button type="button" data-d="-1" aria-label="Menos uma caixa">−</button><input data-cx inputmode="numeric" aria-label="Caixas" value="${cx}"><button type="button" data-d="1" aria-label="Mais uma caixa">+</button><span>caixas</span><input data-pc inputmode="numeric" aria-label="Peças soltas" placeholder="0" style="width:66px" value="${pc || ''}"><span>peças</span></div><div data-t role="status"></div></div>` : ''}<label class="campo"><span>${sim ? 'Recado (se quiser)' : 'Por quê?'}</span><input class="entra" data-r value="${esc(corrige && p.resposta || '')}"></label><div class="pes"><button type="button" class="bt principal" data-ok>Não liberar</button></div>`, aoFechar: () => !ocupado });
+  const q = s => f.el.querySelector(s), tot = () => cx * n + pc;
+  if (sim) { const conta = () => { const t = tot(); q('[data-t]').innerHTML = `<span class="fraco">${plural(t, 'peça', 'peças')}. Cada caixa tem ${n}.</span>${t > p.pecas ? `<div class="aviso2 bad" style="margin-top:8px"><b>É mais do que pediram:</b> ${esc(K.fmtQ(t - p.pecas, n))} acima.</div>` : ''}`; q('[data-ok]').textContent = !t ? 'Diga quanto' : 'Liberar ' + K.fmtQ(t, n) + (t > p.pecas ? ', acima do pedido' : ''); q('[data-ok]').disabled = !t; }; conta();
+    q('[data-cx]').oninput = q('[data-pc]').oninput = () => { cx = Math.max(0, parseInt(q('[data-cx]').value, 10) || 0); pc = Math.max(0, parseInt(q('[data-pc]').value, 10) || 0); conta(); };
+    f.el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { cx = Math.max(0, cx + +b.dataset.d); q('[data-cx]').value = cx; conta(); }); }
+  q('[data-ok]').onclick = async ev => { const r = q('[data-r]').value.trim(), t = sim ? tot() : null; if (!sim && !r) return aviso('Falta dizer o motivo.');
+    ev.target.disabled = ocupado = true; const { data, error } = await sb.from('cer_pedidos').update({ situacao: sim ? 'autorizado' : 'negado', resposta: r || null, pecas_autorizadas: t }).eq('id', p.id).eq('situacao', p.situacao).select('id'); ocupado = false; ev.target.disabled = false;
+    if (error) return aviso('Não foi possível: ' + K.erroMsg(error)); f.fechar(true); await pedidos(); desenhar(); if (!data.length) return aviso('Não deu: outra pessoa já respondeu este pedido, ou o material já saiu.');
+    Casca.aviso(sim ? 'Liberado: ' + K.fmtQ(t, n) + '. O almoxarifado já pode entregar.' : 'Respondido: não liberado.', { desfazer: () => { const at = PED.find(x => x.id === p.id); if (at) return voltarPedido(at); } }); };
+}
+/* a resposta da Engenharia chega ao Balcão: o liberado fica até entregar; o não liberado, até a pessoa dizer que viu (ou 7 dias) */
+const lugarV = () => 'cer-visto|' + EU.nv.usuario.email.toLowerCase() + '|' + OBRA, vistos = () => { try { return JSON.parse(localStorage.getItem(lugarV())) || []; } catch (e) { return []; } };
+function respostas() {
+  if (!K || K.edita() || !K.estoque()) return ''; const v = vistos();
+  return PED.filter(p => p.situacao === 'autorizado' || (p.situacao === 'negado' && !v.includes(p.id) && Date.now() - new Date(p.respondido_em) < 7 * 864e5)).map(p => { const s = p.situacao === 'autorizado', t = `<b>${s ? 'A Engenharia liberou ' + esc(K.fmtQ(liberadas(p), K.pcx(p))) : 'A Engenharia não liberou ' + esc(K.fmtQ(p.pecas, K.pcx(p)))}</b> para ${esc(ondeP(p))}${p.funcionario_nome ? ', ' + esc(p.funcionario_nome) : ''}.${p.resposta ? ' ' + esc(p.resposta) : ''}`;
+    return `<div class="aviso ${s ? 'certo-f' : 'pare-f'}" style="margin-bottom:12px"><div class="corpo">${t}</div><button type="button" class="bt" data-${s ? 'pent' : 'pviu'}="${esc(p.id)}" aria-label="${s ? 'Entregar' : 'Entendi'}: ${esc(ondeP(p))}">${s ? 'Entregar' : 'Entendi'}</button></div>`; }).join('');
+}
+function ligarRespostas(T) {
+  T.querySelectorAll('[data-pent]').forEach(b => b.onclick = () => entregarPedido(PED.find(p => p.id === b.dataset.pent)));
+  T.querySelectorAll('[data-pviu]').forEach(b => b.onclick = () => { try { localStorage.setItem(lugarV(), JSON.stringify(vistos().concat(b.dataset.pviu).slice(-100))); } catch (e) {} balcao(); });
 }
 // na ficha de um local: o texto da modificação, o pedido em aberto e "assentamento pronto" (a estimativa aprende com os prontos)
 async function noDestino(pav, un, amb) {
@@ -335,7 +391,7 @@ function quantitativos() {
       ...apr.map(e => `<div class="aviso certo-f"><div class="corpo"><b>Final ${esc(e.final)}, ${esc(e.ambiente)}:</b> a perda passou sozinha de ${nBR(e.aprendido.de)}% para ${nBR(e.aprendido.para)}%, pelo que ${nBR(e.aprendido.aptos)} apartamentos prontos usaram.</div><button type="button" class="bt" data-apr="${esc(e.id)}" data-v="${e.aprendido.de}">Voltar para ${nBR(e.aprendido.de)}%</button></div>`)].join('') : ''}
     <div class="filtros"><div class="conta" role="group" aria-label="Mostrar">${[['', us.length, 'todos'], ...(coz.length ? [['coz', coz.length, 'com cozinha']] : []), ['mais', mais.length, 'gastaram mais que o previsto']].map(([k, n, t]) => `<button type="button" data-so="${k}" aria-pressed="${Q.so === k}"><b${k === 'mais' && n ? ' class="atencao"' : ''}>${n}</b>${t}</button>`).join('')}</div>
       <select class="entra" id="qPav" aria-label="Pavimento"><option value="">Todos os pavimentos</option>${pavs.map(p => `<option value="${esc(p.nome)}"${p.nome === Q.pav ? ' selected' : ''}>${esc(p.nome)}</option>`).join('')}</select><label class="entra busca" style="min-width:160px">${ic('buscar', 'p')}<input type="search" id="qBusca" inputmode="numeric" placeholder="Apartamento" aria-label="Apartamento" value="${esc(Q.busca)}"></label></div>
-    ${ed ? lote(pavs) : ''}
+    ${ed ? '<div id="qLotes">' + lote(pavs) + '</div>' : ''}
     ${l.length ? `<table class="tab q"><thead><tr><th style="width:74px">Apto</th><th>Área</th><th>Material</th><th class="n">m² do projeto</th><th class="n">Perda</th><th class="n">Caixas previstas</th><th class="n">Caixas entregues</th><th>Situação</th></tr></thead><tbody>${l.map(x => linhasApto(x, ed)).join('')}</tbody></table>` : '<div class="vazio"><h2>Nenhum apartamento com este filtro</h2></div>'}
     <p class="fraco">Caixas previstas: m² do projeto dividido pelos m² da peça, mais a perda, em caixas fechadas. Toque no número para ver a conta.${ed ? ' Contorno azul: mudou e ainda não foi salvo.' : ''}</p>
     <button type="button" class="bt" id="qMed" style="justify-self:start">Áreas comuns e medidas por final</button>`;
@@ -369,7 +425,7 @@ function ligarLinhas(T) {
   const refaz = (un, foco) => { const x = unidades().find(y => y.un === un), t = document.createElement('tbody'); t.innerHTML = linhasApto(x, K.edita()); const velhas = [...T.querySelectorAll('.q tbody tr')], ini = velhas.findIndex(r => r.querySelector('.ape .ap') && r.querySelector('.ape .ap').firstChild.data === un); if (ini < 0) return depois();
     let fim = ini + 1; while (fim < velhas.length && !velhas[fim].querySelector('.ape')) fim++; const antes = velhas[ini]; [...t.children].forEach(r => antes.before(r)); velhas.slice(ini, fim).forEach(r => r.remove()); ligarLinhas(T); botaoSalvar(); if (foco) { const f = T.querySelector(foco); if (f) f.focus(); } };
   const sel = () => { const a = document.activeElement, d = a && a.dataset; if (!d) return ''; for (const c of ['med', 'perda', 'prod', 'conta']) if (d[c]) return `[data-${c}="${CSS.escape(d[c])}"]` + (d.i ? `[data-i="${d.i}"]` : ''); return ''; };
-  const troca = (el, f) => { el.onchange = () => { if (f() === false) return; setTimeout(() => refaz(chave(el.dataset.med || el.dataset.perda || el.dataset.prod)[0], sel()), 0); }; if (el.tagName === 'INPUT') el.onfocus = () => el.select(); };
+  const troca = (el, f) => { el.onchange = () => { if (f() === false) return; C.aoSoltar(() => refaz(chave(el.dataset.med || el.dataset.perda || el.dataset.prod)[0], sel())); }; if (el.tagName === 'INPUT') el.onfocus = () => el.select(); };
   T.querySelectorAll('[data-med]').forEach(i => troca(i, () => { const [un, amb] = chave(i.dataset.med), v = K.num(i.value); if (v == null || v < 0) { aviso('Falta a medida. Se o cliente fornece, ponha 0.'); return; } mudar(un, amb, { partes: comMedida(espec(un, linhaDe(un, amb)), +i.dataset.i, v) }); }));
   T.querySelectorAll('[data-perda]').forEach(i => troca(i, () => { const [un, amb] = chave(i.dataset.perda), v = num(i.value); if (v == null || v < 0 || v >= 100) { aviso('Falta uma perda entre 0 e 99.'); return; } mudar(un, amb, { perda: v }); }));
   T.querySelectorAll('[data-prod]').forEach(i => troca(i, () => { const [un, amb] = chave(i.dataset.prod); mudar(un, amb, { produto: i.value }); }));
@@ -386,8 +442,8 @@ function lote(pavs) {
     <label class="campo"><span>Mudar</span><select class="entra" id="lCampo">${op(campos, Q.campo)}</select></label><label class="campo"><span>Para</span>${Q.campo === 'produto' ? `<select class="entra" id="lVal">${op(prods(), Q.valor)}</select>` : `<input class="entra" id="lVal" inputmode="decimal" style="width:110px" value="${esc(Q.valor)}">`}</label><button type="button" class="bt" id="lOk"${al.length ? '' : ' disabled'}>Aplicar em ${al.length}</button></div>`;
 }
 function ligarLote(pavs) {
-  if (!$('qLote')) return; const re = () => { $('qLote').outerHTML = lote(pavs); ligarLote(pavs); };
-  $('qLote').querySelectorAll('[data-fin]').forEach(b => b.onclick = () => { const f = b.dataset.fin; if (Q.fin.has(f)) Q.fin.delete(f); else Q.fin.add(f); re(); $('qLote').querySelector(`[data-fin="${f}"]`).focus(); });
+  if (!$('qLote')) return; const re = () => { desenho($('qLotes'), lote(pavs)); ligarLote(pavs); };
+  $('qLote').querySelectorAll('[data-fin]').forEach(b => b.onclick = () => { const f = b.dataset.fin; if (Q.fin.has(f)) Q.fin.delete(f); else Q.fin.add(f); re(); });
   $('lDe').onchange = ev => { Q.de = +ev.target.value; re(); }; $('lAte').onchange = ev => { Q.ate = +ev.target.value; re(); }; $('lAmb').onchange = ev => { Q.amb = ev.target.value; re(); }; $('lCampo').onchange = ev => { Q.campo = ev.target.value; Q.valor = ''; re(); $('lVal').focus(); }; $('lVal').oninput = ev => { Q.valor = ev.target.value; };
   $('lOk').onclick = () => { const v0 = $('lVal').value, v = Q.campo === 'produto' ? v0 : num(v0); if (Q.campo !== 'produto' && (v == null || v < 0 || (Q.campo === 'perda' && v >= 100))) { aviso('Falta o valor novo.'); $('lVal').focus(); return; }
     const al = alvosLote(pavs), antes = new Map(Q.mud); for (const x of al) { const s = espec(x.un, linhaDe(x.un, Q.amb)); mudar(x.un, Q.amb, Q.campo === 'perda' ? { perda: v } : Q.campo === 'produto' ? { produto: v } : { partes: s.partes.reduce((ps, p, i) => p.parte === Q.campo.slice(2) ? comMedida({ partes: ps }, i, v) : ps, s.partes) }); }
@@ -434,7 +490,7 @@ function exportarQuant() {
 const R = { per: '30', de: '', ate: '', cat: null };
 const somaDias = n => { const d = new Date(); d.setDate(d.getDate() + n); return dia(d); };
 const periodo = () => R.per === 'mes' ? [dia().slice(0, 8) + '01', dia()] : R.per === 'datas' ? [R.de || dia(), R.ate || dia()].sort() : [somaDias(1 - +R.per), dia()];
-const dadosRel = () => { const [de, ate] = periodo(); return Object.assign(C.relatorio({ MAT: A ? A.MAT : [], MOV: A ? A.MOV : [], empresaDe: A ? A.empresaDe : () => '', PROD: K ? K.PROD : [], PAL: K ? K.PAL : [], CMOV: K ? K.MOV : [], empresaCer: m => A ? A.empresaDe({ funcionario: m.funcionario }) || (A.PES.find(p => p.nome === m.funcionario_nome) || {}).empresa || '' : '' }, de, ate, R.cat), { de, ate }); };
+const dadosRel = () => { const [de, ate] = periodo(); return Object.assign(C.relatorio({ MAT: A ? A.MAT : [], MOV: A ? A.MOV : [], empresaDe: A ? m => A.empresaRel({ empresa: m.empresa, funcionario: m.funcionario, pessoa: m.pessoa, nome: m.pessoa_nome }) : () => '', PROD: K ? K.PROD : [], PAL: K ? K.PAL : [], CMOV: K ? K.MOV : [], empresaCer: m => A ? A.empresaRel({ funcionario: m.funcionario, nome: m.funcionario_nome }) : '' }, de, ate, R.cat), { de, ate }); };
 // saco não se soma com parafuso: a quantidade só aparece quando a unidade é a mesma
 const somaUn = (l, q) => { const us = [...new Set(l.map(x => x.un))]; return us.length === 1 ? nBR(Math.round(l.reduce((s, x) => s + q(x), 0) * 1000) / 1000) + ' ' + us[0] : ''; };
 const tituloRel = r => { const l = r.itens.filter(x => x.liquido > 0), t = somaUn(l, x => x.liquido);
@@ -444,12 +500,12 @@ const cats = () => [...new Set([...(A ? A.MAT.map(m => m.categoria || C.SEM_CAT)
 function relatorios() {
   const cs = cats(); if (R.cat === null || (R.cat && !cs.includes(R.cat))) R.cat = '';
   const r = dadosRel(), max = Math.max(1, ...r.itens.map(x => x.liquido)), T = $('tabBody');
-  T.innerHTML = `<div class="ft2" style="padding-top:0"><b>Período</b><div class="esc">${[['7', '7 dias'], ['30', '30 dias'], ['mes', 'Este mês'], ['datas', 'Escolher datas']].map(([k, t]) => `<button type="button" data-per="${k}" aria-pressed="${R.per === k}">${t}</button>`).join('')}</div>
+  desenho(T, `<div class="ft2" style="padding-top:0"><b>Período</b><div class="esc">${[['7', '7 dias'], ['30', '30 dias'], ['mes', 'Este mês'], ['datas', 'Escolher datas']].map(([k, t]) => `<button type="button" data-per="${k}" aria-pressed="${R.per === k}">${t}</button>`).join('')}</div>
     <b>Categoria</b><div class="esc">${[['', 'Todas'], ...cs.map(c => [c, c])].map(([k, t]) => `<button type="button" data-cat="${esc(k)}" aria-pressed="${R.cat === k}">${esc(t)}</button>`).join('')}</div></div>
     ${R.per === 'datas' ? `<div class="datas"><label class="campo"><span>De</span><input class="entra" type="date" id="rDe" value="${r.de}" max="${dia()}"></label><label class="campo"><span>até</span><input class="entra" type="date" id="rAte" value="${r.ate}" max="${dia()}"></label></div>` : ''}
     <p class="titulao" role="status">${esc(tituloRel(r))}</p>
     ${r.itens.length ? `<div class="colunas rel-c"><div><table class="tab rel"><thead><tr><th>Item</th><th>Saiu</th><th class="n">Entrou</th><th class="n">Em estoque</th><th></th></tr></thead><tbody>${r.itens.map(x => `<tr><td><b>${esc(x.nome)}</b> <span class="fraco">${esc(x.un)}</span></td><td><div class="bar"><b>${nBR(x.liquido)}</b><i style="width:${Math.max(0, x.liquido) / max * 100}%"></i></div></td><td class="n">${nBR(x.entrou)}</td><td class="n">${nBR(x.estoque)}</td><td>${x.estoque <= 0 && x.liquido > 0 ? '<b class="pare">Acabou</b>' : x.acaba != null ? `<b class="pare">Acaba em ${plural(x.acaba, 'dia', 'dias')}</b>` : ''}${x.perda ? `<span class="fraco"> Perda ${nBR(x.perda)}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
-      <aside class="secao" style="margin-top:0"><header><h2>Quem retirou</h2></header>${r.empresas.length ? `<table class="tab">${r.empresas.map(e => `<tr><td>${esc(e.nome)}</td><td class="n"><b>${esc(levou(e))}</b></td></tr>`).join('')}</table>` : '<p class="fraco" style="padding:12px 0">Ninguém neste período.</p>'}<p class="fraco" style="margin-top:14px">A planilha sai com três abas: por item, por empresa e cada retirada.</p></aside></div>` : '<div class="vazio"><h2>Nada neste período</h2><p>Escolha outro período ou outra categoria.</p></div>'}`;
+      <aside class="secao" style="margin-top:0"><header><h2>Quem retirou</h2></header>${r.empresas.length ? `<table class="tab">${r.empresas.map(e => `<tr><td>${esc(e.nome)}</td><td class="n"><b>${esc(levou(e))}</b></td></tr>`).join('')}</table>` : '<p class="fraco" style="padding:12px 0">Ninguém neste período.</p>'}<p class="fraco" style="margin-top:14px">A planilha sai com três abas: por item, por empresa e cada retirada.</p></aside></div>` : '<div class="vazio"><h2>Nada neste período</h2><p>Escolha outro período ou outra categoria.</p></div>'}`);
   T.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { if (b.dataset.per === 'datas') [R.de, R.ate] = periodo(); R.per = b.dataset.per; relatorios(); });
   T.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { R.cat = b.dataset.cat; relatorios(); });
   if ($('rDe')) $('rDe').onchange = ev => { if (ev.target.value) R.de = ev.target.value; relatorios(); }; if ($('rAte')) $('rAte').onchange = ev => { if (ev.target.value) R.ate = ev.target.value; relatorios(); };

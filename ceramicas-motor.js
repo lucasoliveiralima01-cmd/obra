@@ -18,15 +18,15 @@ const NOVA = window.CER_NOVA || null;
 const perguntar = async t => NOVA ? NOVA.perguntar(t) : confirm(t), pedir = async (t, v) => NOVA ? NOVA.pedir(t, v) : prompt(t, v || '');
 const $ = id => document.getElementById(id);
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const desenho = (el, html) => C.trocar(el, html, NOVA && NOVA.arruma);   // redesenha sem tirar o foco nem o toque do lugar
 function toast(t, ms) { if (NOVA) return NOVA.aviso(t, ms); const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms || 4000); }
 const fmtD = s => { if (!s) return '—'; const d = new Date(s); return d.toLocaleDateString('pt-BR'); };
 const fmtH = s => new Date(s).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const diaDe = s => { const d = new Date(s); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const n1 = v => (Math.round(v * 10) / 10).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const n2 = v => (+v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
-const num = v => { const x = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(x) ? x : null; };
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
-const LO = window.ListasObra, C = window.MaterialContas;
+const LO = window.ListasObra, C = window.MaterialContas, { num, noCampo } = C;
 const PAV_PADRAO = ['Térreo', 'Pavimento 02', 'Pavimento 03', 'Pavimento 04', 'Pavimento 05', 'Pavimento 06', 'Cobertura'].map(n => ({ nome: n, unidades: [] }));
 // ofícios de quem assenta cerâmica (aparecem primeiro na entrega)
 const ASSENTA = ['azulejista', 'ceramista', 'revestimento', 'ladrilheiro', 'assentador'];
@@ -76,11 +76,11 @@ const destTxt = m => [m.unidade ? 'Apto ' + m.unidade : m.pavimento, m.unidade ?
 const ordPav = n => { const i = CFG.pavimentos.findIndex(x => x.nome === n); return i < 0 ? 999 : i; };
 const unidadesDe = pav => ((CFG.pavimentos.find(x => x.nome === pav) || {}).unidades) || [];
 const finalDe = u => LO.finalDe(u);
-// ambientes da estimativa para um apartamento (pelo final; a medida só dele vale mais) ou para as áreas do pavimento
+// ambientes da estimativa para um apartamento (pelo final; a medida só dele vale mais) ou para as áreas do pavimento.
+// com o produto: só onde ele está previsto (a troca feita nos quantitativos já vem na estimativa)
 function ambientesDe(un, produto) {
-  let a = C.ambientesDe(EST, un, finalDe);
-  if (produto && a.some(e => e.produto === produto)) a = a.filter(e => e.produto === produto);
-  return a;
+  const a = C.ambientesDe(EST, un, finalDe);
+  return produto ? a.filter(e => !e.produto || e.produto === produto) : a;
 }
 const estDe = (un, amb, produto) => ambientesDe(un, produto).find(e => e.ambiente === amb) || null;
 // o que já foi para um destino: peças líquidas (total e por etapa) e as partidas
@@ -184,6 +184,15 @@ function prodHtml(pr) {
 }
 
 /* ---------------- Entregas (movimentos) ---------------- */
+const podeApagar = m => edita() || (estoque() && String(m.por || '').toLowerCase() === String(NV.usuario.email || '').toLowerCase() && Date.now() - new Date(m.em) < 864e5);
+// id: de um movimento; se ele é parte de uma entrega para vários locais, desfaz a entrega inteira
+async function desfazer(id) {
+  const m = MOV.find(x => x.id === id); if (!m) return; const ms = m.entrega ? MOV.filter(x => x.entrega === m.entrega) : [m];
+  const pl = palDe(m.pallet), volta = ms.reduce((s, x) => s + (x.tipo === 'devolucao' || x.tipo === 'ajuste' ? x.pecas : 0), 0);
+  if (pl && volta > saldo(pl)) { toast('Não dá para desfazer: essas peças já saíram de novo do pallet e o saldo ficaria negativo. Desfaça antes a saída.', 8000); return; }
+  if (!await perguntar('Desfazer ' + (ms.length > 1 ? 'esta entrega (' + ms.length + ' locais, ' : 'este movimento (' + TIPOS[m.tipo].toLowerCase() + ' de ') + fmtQ(ms.reduce((a, x) => a + x.pecas, 0), pcx(pl || {})) + ')? O saldo do pallet volta como estava.')) return;
+  const { error } = await sb.from('cer_movs').delete().eq(m.entrega ? 'entrega' : 'id', m.entrega || m.id); if (error) toast('Não foi possível: ' + erroMsg(error), 7000); else toast('Movimento desfeito.'); await recarregar();
+}
 function renderEntregas() {
   const B = $('tabBody');
   const pavs = [...new Set(MOV.map(m => m.pavimento).filter(Boolean))].sort((a, b) => ordPav(a) - ordPav(b));
@@ -195,27 +204,21 @@ function renderEntregas() {
     else grupos.push(Object.assign({}, m, { locais: [m], pecasT: m.pecas })); });
   const dias = new Map(); grupos.forEach(m => { const d = diaDe(m.em); if (!dias.has(d)) dias.set(d, []); dias.get(d).push(m); });
   const locTxt = m => m.locais.length > 1 ? m.locais.length + ' locais: ' + m.locais.map(x => (x.unidade || x.pavimento) + (x.unidade && ambientesDe(x.unidade).length > 1 ? ' ' + String(x.ambiente || '').replace(/^Banheiro\s*/i, '') : '')).join(', ') + ' · ' + [...new Set(m.locais.map(x => x.pavimento))].join(', ') : destTxt(m);
-  const podeApagar = m => edita() || (estoque() && String(m.por || '').toLowerCase() === String(NV.usuario.email || '').toLowerCase() && Date.now() - new Date(m.em) < 864e5);
-  B.innerHTML = `<div class="filtros">
+  desenho(B, `<div class="filtros">
       <select class="fsel${F.tipo ? ' on' : ''}" id="fTipo" aria-label="Tipo"><option value="">Todos os movimentos</option>${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}" ${F.tipo === k ? 'selected' : ''}>${k === 'devolucao' ? 'Devoluções' : t + 's'}</option>`).join('')}</select>
       <select class="fsel${F.pav ? ' on' : ''}" id="fPav" aria-label="Pavimento"><option value="">Todos os pavimentos</option>${pavs.map(n => `<option ${n === F.pav ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
       <select class="fsel${F.func ? ' on' : ''}" id="fFunc" aria-label="Pessoa"><option value="">Todas as pessoas</option>${pess.map(n => `<option ${n === F.func ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
     </div>
-    ${vis.length ? [...dias.entries()].map(([d, ms]) => `<section class="dia"><h3>${d === diaDe(new Date()) ? 'Hoje' : fmtD(d + 'T12:00:00')}</h3>${ms.map(m => { const p = palDe(m.pallet) || {}, n = p.id ? pcx(p) : 6;
+    ${vis.length ? [...dias.entries()].map(([d, ms]) => `<section class="dia"><h3>${d === diaDe(new Date()) ? 'Hoje' : fmtD(d + 'T12:00:00')}</h3>${ms.map(m => { const p = palDe(m.pallet) || {}, n = p.id ? pcx(p) : 6, oQue = esc(TIPOS[m.tipo].toLowerCase() + ' de ' + fmtQ(m.pecasT, n) + (m.funcionario_nome ? ', ' + m.funcionario_nome : '') + (m.unidade || m.pavimento ? ', ' + (m.unidade || m.pavimento) : ''));
         return `<div class="mv ${m.tipo}"><span class="h">${fmtH(m.em)}</span><span class="t">${m.tipo === 'entrega' ? esc(m.funcionario_nome || 'Sem pessoa') + ' · ' + esc(locTxt(m)) + (m.etapa ? ' <span class="tag">' + ETAPAS[m.etapa] + '</span>' : '') : TIPOS[m.tipo] + (m.unidade || m.pavimento ? ' · ' + esc(destTxt(m)) : '')}
           <small>${esc(plt(p))} · ${esc(partidaTxt(p))} · por ${esc(nomeDe(m.por))}${m.obs ? ' · ' + esc(m.obs) : ''}${m.excecao ? ' · <b style="color:var(--bad)">outra partida liberada pela Engenharia: ' + esc(m.excecao) + '</b>' : ''}</small></span>
-          <span style="display:grid;justify-items:end"><span class="q">${m.tipo === 'devolucao' ? '+' : ''}${fmtQ(m.pecasT, n)}</span>${edita() && m.tipo === 'entrega' ? `<button type="button" class="x" data-cor="${esc(m.id)}">Corrigir</button>` : ''}${podeApagar(m) ? `<button type="button" class="x" data-del="${esc(m.entrega || m.id)}" data-ent="${m.entrega ? 1 : ''}">Desfazer</button>` : ''}</span></div>`; }).join('')}</section>`).join('')
-      : `<div class="vazio"><h3>${MOV.length ? 'Nenhum movimento com estes filtros' : 'Nenhuma entrega registrada'}</h3><p class="muted" style="margin:0">${estoque() ? 'Para entregar, toque em <b>Ler etiqueta</b> e aponte o celular para o código do pallet.' : 'As entregas do almoxarifado aparecem aqui.'}</p></div>`}`;
+          <span style="display:grid;justify-items:end"><span class="q">${m.tipo === 'devolucao' ? '+' : ''}${fmtQ(m.pecasT, n)}</span>${edita() && m.tipo === 'entrega' ? `<button type="button" class="x" data-cor="${esc(m.id)}" aria-label="Corrigir ${oQue}">Corrigir</button>` : ''}${podeApagar(m) ? `<button type="button" class="x" data-del="${esc(m.id)}" aria-label="Desfazer ${oQue}">Desfazer</button>` : ''}</span></div>`; }).join('')}</section>`).join('')
+      : `<div class="vazio"><h3>${MOV.length ? 'Nenhum movimento com estes filtros' : 'Nenhuma entrega registrada'}</h3><p class="muted" style="margin:0">${estoque() ? 'Para entregar, toque em <b>Ler etiqueta</b> e aponte o celular para o código do pallet.' : 'As entregas do almoxarifado aparecem aqui.'}</p></div>`}`);
   B.querySelectorAll('[data-cor]').forEach(b => b.onclick = () => corrigirEntrega(b.dataset.cor));
   $('fTipo').onchange = e => { F.tipo = e.target.value; renderEntregas(); };
   $('fPav').onchange = e => { F.pav = e.target.value; renderEntregas(); };
   $('fFunc').onchange = e => { F.func = e.target.value; renderEntregas(); };
-  B.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-    const ent = !!b.dataset.ent, ms = MOV.filter(x => ent ? x.entrega === b.dataset.del : x.id === b.dataset.del), m = ms[0];
-    const pl = m && palDe(m.pallet), volta = ms.reduce((s, x) => s + (x.tipo === 'devolucao' || x.tipo === 'ajuste' ? x.pecas : 0), 0);
-    if (pl && volta > saldo(pl)) { toast('Não dá para desfazer: essas peças já saíram de novo do pallet e o saldo ficaria negativo. Desfaça antes a saída.', 8000); return; }
-    if (!m || !await perguntar('Desfazer ' + (ms.length > 1 ? 'esta entrega (' + ms.length + ' locais, ' : 'este movimento (' + TIPOS[m.tipo].toLowerCase() + ' de ') + fmtQ(ms.reduce((a, x) => a + x.pecas, 0), pcx(palDe(m.pallet) || {})) + ')? O saldo do pallet volta como estava.')) return;
-    const { error } = await sb.from('cer_movs').delete().eq(ent ? 'entrega' : 'id', b.dataset.del); if (error) { toast('Não foi possível: ' + erroMsg(error), 7000); await recarregar(); return; } toast('Movimento desfeito.'); await recarregar(); });
+  B.querySelectorAll('[data-del]').forEach(b => b.onclick = () => desfazer(b.dataset.del));
 }
 
 /* ---------------- Apartamentos: entregue × estimado ---------------- */
@@ -224,6 +227,7 @@ function situacao(pav, un, e) {
   const k = d.pecas <= 0 ? '' : d.pecas > lim ? 'acima' : d.pecas >= est ? 'ok' : 'parcial';
   return { d, est, k, mist: d.partidas.size > 1 };
 }
+const quanto = (s, np) => s.d.pecas ? fmtQ(s.d.pecas, np) + ' de ' + Math.ceil(s.est / np) + ' cx' : s.est ? Math.ceil(s.est / np) + ' cx · nada entregue' : 'nada a entregar';   // fornecida pelo cliente
 // "Piso ✓ · Parede falta 4 cx" (só quando o ambiente tem as etapas e já recebeu algo)
 function etapaTxt(pav, un, e) {
   const x = faltas(pav, un, e.ambiente, e.produto); if (!x || !x.et || x.d.pecas <= 0 || x.total === 0) return '';
@@ -238,9 +242,9 @@ function renderAptos() {
     const cel = [];
     for (const u of p.unidades || []) for (const e of ambientesDe(u)) { const s = situacao(p.nome, u, e); nTot++; if (s.k === 'ok') nOk++; else if (s.k === 'parcial') nPar++; else if (s.k === 'acima') nAc++; if (s.mist) nMist++;
       const np = pcx({ produto: e.produto });
-      cel.push(`<button type="button" class="ap ${s.k}${s.mist ? ' mist' : ''}" data-ap='${esc(JSON.stringify([p.nome, u, e.ambiente]))}'><b>${esc(u)}${ambientesDe(u).length > 1 ? ' · ' + esc(e.ambiente.replace(/^Banheiro\s*/i, '') || e.ambiente) : ''}</b><small>${s.d.pecas ? fmtQ(s.d.pecas, np) + ' de ' + Math.ceil(s.est / np) + ' cx' : Math.ceil(s.est / np) + ' cx · nada entregue'}${s.mist ? ' · <b style="color:var(--bad)">2 partidas</b>' : ''}</small>${etapaTxt(p.nome, u, e)}</button>`); }
+      cel.push(`<button type="button" class="ap ${s.k}${s.mist ? ' mist' : ''}" data-ap='${esc(JSON.stringify([p.nome, u, e.ambiente]))}'><b>${esc(u)}${ambientesDe(u).length > 1 ? ' · ' + esc(e.ambiente.replace(/^Banheiro\s*/i, '') || e.ambiente) : ''}</b><small>${quanto(s, np)}${s.mist ? ' · <b style="color:var(--bad)">2 partidas</b>' : ''}</small>${etapaTxt(p.nome, u, e)}</button>`); }
     for (const e of ambientesDe(null)) { const s = situacao(p.nome, '', e); nTot++; const np = pcx({ produto: e.produto });
-      cel.push(`<button type="button" class="ap ${s.k}${s.mist ? ' mist' : ''}" data-ap='${esc(JSON.stringify([p.nome, '', e.ambiente]))}'><b>${esc(e.ambiente)}</b><small>${s.d.pecas ? fmtQ(s.d.pecas, np) + ' de ' + Math.ceil(s.est / np) + ' cx' : Math.ceil(s.est / np) + ' cx · nada entregue'}</small></button>`); }
+      cel.push(`<button type="button" class="ap ${s.k}${s.mist ? ' mist' : ''}" data-ap='${esc(JSON.stringify([p.nome, '', e.ambiente]))}'><b>${esc(e.ambiente)}</b><small>${quanto(s, np)}</small></button>`); }
     return cel.length ? `<section class="pav"><h3>${esc(p.nome)}</h3><div class="aps">${cel.join('')}</div></section>` : '';
   }).join('');
   // entregas para destinos fora do cadastro (ex.: apartamento digitado)
@@ -253,8 +257,10 @@ function renderAptos() {
 }
 function fichaDestino(pav, un, amb) {
   const e = estDe(un, amb), d = noDestino(pav, un, amb), np = e ? pcx({ produto: e.produto }) : 6, est = e ? totalEst(e) : 0;
+  const troca = !e || !e.produto ? [] : [...new Set([...d.partidas.values()].filter(p => p.produto !== e.produto).map(p => prodDe(p.produto).nome))];
   openSheet((un ? 'Apto ' + un : pav) + ' · ' + amb, `<div style="display:grid;gap:12px">
     ${e ? `<div class="tot"><span>Estimado: <b>${est} peças (${fmtCx(est, np)})</b>${+e.perda ? ' · com ' + n2(e.perda) + '% de perda' : ''}</span><span>Entregue: <b>${d.pecas} peças (${fmtQ(d.pecas, np)})</b>${d.pecas > limCx(est, np) ? ' · <b style="color:var(--bad)">' + (d.pecas - est) + ' peças acima</b>' : d.pecas > est ? ' · ' + (d.pecas - est) + ' peças de sobra da última caixa' : d.pecas < est ? ' · faltam ' + (est - d.pecas) + ' peças' : ''}</span></div>` : ''}
+    ${troca.length ? `<div class="aviso2 bad"><b>Este ambiente recebeu ${troca.map(x => esc(x)).join(' e ')}, que não está previsto aqui.</b> Se foi engano, corrija ou desfaça a entrega.</div>` : ''}
     ${d.partidas.size > 1 ? `<div class="aviso2 bad"><b>Este ambiente recebeu ${d.partidas.size} partidas diferentes.</b> Tonalidade, tamanho ou lote diferentes no mesmo ambiente podem dar diferença de cor ou de junta. Confira antes de assentar.<br>${[...d.partidas.values()].map(p => esc(partidaTxt(p))).join('<br>')}</div>` : ''}
     ${(() => { const x = e ? faltas(pav, un, amb, e.produto) : null; if (!x || !x.et) return '';
       const lin = (t, est, falta) => `<span>${t}: estimado <b>${est} peças (${fmtQ(est, np)})</b> · ${falta ? 'falta <b>' + fmtQ(falta, np) + '</b>' : '<b style="color:var(--ok)">entregue ✓</b>'}</span>`;
@@ -278,7 +284,7 @@ function corrigirEntrega(movId) {
   const orig = MOV.filter(m => m.tipo === 'entrega' && (m1.entrega ? m.entrega === m1.entrega : m.id === m1.id));
   const ids = new Set(orig.map(m => m.id)), p = palDe(m1.pallet) || {}, prod = p.produto, n = pcx(p);
   const T = orig.reduce((a, m) => a + m.pecas, 0), base = MOV.filter(m => !ids.has(m.id));
-  const rotLocal = (un, amb) => un ? un + (ambientesDe(un, prod).length > 1 ? ' · ' + (String(amb || '').replace(/^Banheiro\s*/i, '') || amb) : '') : amb;
+  const rotLocal = (un, amb) => un ? un + (ambientesDe(un, prod).length > 1 || !estDe(un, amb, prod) ? ' · ' + (String(amb || '').replace(/^Banheiro\s*/i, '') || amb) : '') : amb;
   const etTxt = et => et === 'completo' ? 'Banheiro completo' : ETAPAS[et];
   // distribuição atual (começa como está registrada)
   let L = orig.map(m => ({ pav: m.pavimento || '', un: m.unidade || '', amb: m.ambiente || '', etapa: m.etapa || 'completo', pc: m.pecas }));
@@ -388,7 +394,7 @@ function renderEstimativa() {
 function formPerdaTodos() {
   openSheet('Margem de perda', `<div class="fld"><label for="pT">Perda (quebra e desperdício) para todos os ambientes, em %</label><input id="pT" type="number" min="0" max="50" step="0.5" inputmode="decimal" value="${esc(EST[0] ? EST[0].perda : 10)}"></div>
     <p class="muted" style="margin:0">Depois dá para ajustar um ambiente específico tocando na linha dele.</p>`, '<span class="msg" id="pMsg"></span><button class="btn" type="button" id="pOk">Aplicar a todos</button>', true);
-  $('pOk').onclick = async () => { const v = num($('pT').value); if (v == null || v < 0 || v >= 100) { $('pMsg').className = 'msg err'; $('pMsg').textContent = 'Informe um número entre 0 e 99.'; return; }
+  $('pOk').onclick = async () => { const v = $('pT').value === '' ? null : +$('pT').value; if (v == null || v < 0 || v >= 100) { $('pMsg').className = 'msg err'; $('pMsg').textContent = 'Informe um número entre 0 e 99.'; return; }
     $('pOk').disabled = true; const { error } = await sb.from('cer_estimativas').update({ perda: v }).eq('obra', OBRA);
     if (error) { $('pOk').disabled = false; $('pMsg').className = 'msg err'; $('pMsg').textContent = erroMsg(error); return; }
     delete $('ovl').dataset.form; closeSheet(); toast('Perda de ' + n2(v) + '% aplicada a todos os ambientes.'); await recarregar(); };
@@ -401,7 +407,7 @@ function formEst(id) {
   const finaisCad = [...new Set(CFG.pavimentos.flatMap(p => (p.unidades || []).map(finalDe)).filter(Boolean))].sort();
   const repet = fin => CFG.pavimentos.reduce((s, p) => s + (p.unidades || []).filter(u => finalDe(u) === fin).length, 0) - EST.filter(e => e.local === 'unidade' && finalDe(e.final) === fin && e.ambiente === f.ambiente).length;
   const ler = () => { const B = $('ovlB'); f.grupo = $('eG').value.trim(); f.local = $('eL').value; f.final = $('eF') ? $('eF').value.trim() : f.local === 'unidade' ? f.final : ''; f.ambiente = $('eA').value.trim(); f.qtd = Math.max(0, parseInt($('eQ').value, 10) || 0);
-    f.perda = num($('eP').value) || 0; f.produto = $('ePr').value || null; f.obs = $('eO').value.trim();
+    f.perda = +$('eP').value || 0; f.produto = $('ePr').value || null; f.obs = $('eO').value.trim();
     B.querySelectorAll('[data-pt]').forEach(r => { const pt = f.partes[+r.dataset.pt]; pt.parte = r.querySelector('[data-k=parte]').value.trim(); pt.tipo = r.querySelector('[data-k=tipo]').value; pt.medida = num(r.querySelector('[data-k=medida]').value);
       const h = r.querySelector('[data-k=altura_cm]'); if (h) pt.altura_cm = num(h.value) || 10; else delete pt.altura_cm;
       const pc = r.querySelector('[data-k=pecas]').value.trim(); pt.pecas = pc === '' ? null : Math.max(0, parseInt(pc, 10) || 0); }); };
@@ -417,8 +423,8 @@ function formEst(id) {
       <div class="fld"><span class="l">Partes (medidas de um ambiente)</span><div class="partes">${f.partes.map((pt, i) => `<div class="parte" data-pt="${i}">
           <label>Parte<input data-k="parte" value="${esc(pt.parte)}" placeholder="Piso"></label>
           <label>Tipo<select data-k="tipo"><option value="area" ${pt.tipo !== 'linear' ? 'selected' : ''}>Área (m²)</option><option value="linear" ${pt.tipo === 'linear' ? 'selected' : ''}>Linear (m)</option></select></label>
-          <label>${pt.tipo === 'linear' ? 'Perímetro (m)' : 'Área (m²)'}<input data-k="medida" inputmode="decimal" value="${pt.medida ?? ''}"></label>
-          ${pt.tipo === 'linear' ? `<label>Altura (cm)<input data-k="altura_cm" inputmode="decimal" value="${pt.altura_cm ?? 10}"></label>` : '<span></span>'}
+          <label>${pt.tipo === 'linear' ? 'Perímetro (m)' : 'Área (m²)'}<input data-k="medida" inputmode="decimal" value="${noCampo(pt.medida)}"></label>
+          ${pt.tipo === 'linear' ? `<label>Altura (cm)<input data-k="altura_cm" inputmode="decimal" value="${noCampo(pt.altura_cm ?? 10)}"></label>` : '<span></span>'}
           <label>Peças<input data-k="pecas" inputmode="numeric" placeholder="${pecasCalc(pt, pr)} (calc.)" value="${pt.pecas ?? ''}" title="Deixe vazio para usar o cálculo"></label>
           <button type="button" class="rm" data-rm="${i}" aria-label="Tirar esta parte">×</button></div>`).join('')}</div>
         <button type="button" class="lnk" id="eAdd" style="justify-self:start">+ Parte</button>
@@ -427,9 +433,9 @@ function formEst(id) {
       <div class="tot"><span>Por ambiente: ${baseEst(f)} peças${+f.perda ? ' + ' + n2(f.perda) + '% = <b>' + t + ' peças</b>' : ' (<b>sem margem de perda</b>)'} · ${fmtCx(t, n)} · ${n2(t * m2Peca(pr))} m²</span>
         <span>Na obra (× ${f.qtd}): <b>${(t * f.qtd).toLocaleString('pt-BR')} peças</b> · ${Math.ceil(t * f.qtd / n)} caixas</span></div>
       <div class="fld"><label for="eO">Observação</label><textarea id="eO" placeholder="Ex.: medidas conferidas na obra em 12/11">${esc(f.obs || '')}</textarea></div>`,
-      `<span class="msg" id="eMsg"></span>${ed ? '<button class="btn danger" type="button" id="eDel">Excluir</button>' : ''}<button class="btn" type="button" id="eOk">Salvar</button>`, true);
+      `<span class="msg" id="eMsg"></span>${ed ? '<button class="btn danger" type="button" id="eDel">Excluir</button>' : ''}<button class="btn" type="button" id="eOk">Salvar</button>`, 'medida');
     const B = $('ovlB');
-    B.querySelectorAll('input,select,textarea').forEach(x => x.addEventListener('change', () => { ler(); const y = B.scrollTop; desenhar(); $('ovlB').scrollTop = y; }));
+    B.querySelectorAll('input,select,textarea').forEach(x => x.onchange = () => { ler(); desenhar(); });
     B.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { ler(); f.partes.splice(+b.dataset.rm, 1); desenhar(); });
     $('eAdd').onclick = () => { ler(); f.partes.push({ parte: '', tipo: 'area', medida: null }); desenhar(); };
     if ($('eQs')) $('eQs').onclick = () => { ler(); f.qtd = repet(f.final); desenhar(); };
@@ -462,14 +468,14 @@ const formatoDe = nome => { const m = /(\d{2,3}(?:[.,]\d)?)\s*[xX×]\s*(\d{2,3}(
 function camposProduto(p) {
   return `<div class="g2"><div class="fld"><label for="prC">Código</label><input id="prC" inputmode="numeric" placeholder="8067005" value="${esc(p.codigo || '')}"></div>
     <div class="fld" style="grid-column:span 2"><label for="prN">Descrição (como na etiqueta) <span class="req">*</span></label><input id="prN" placeholder="SERRA AMENDOA ESM ACET 60X60R" value="${esc(p.nome || '')}"></div>
-    <div class="fld"><label for="prL">Peça: largura (cm)</label><input id="prL" inputmode="decimal" value="${esc(p.larg_cm ?? 60)}"></div><div class="fld"><label for="prW">Peça: comprimento (cm)</label><input id="prW" inputmode="decimal" value="${esc(p.comp_cm ?? 60)}"></div>
+    <div class="fld"><label for="prL">Peça: largura (cm)</label><input id="prL" inputmode="decimal" value="${esc(noCampo(p.larg_cm ?? 60))}"></div><div class="fld"><label for="prW">Peça: comprimento (cm)</label><input id="prW" inputmode="decimal" value="${esc(noCampo(p.comp_cm ?? 60))}"></div>
     <div class="fld"><label for="prPc">Peças por caixa</label><input id="prPc" type="number" min="1" inputmode="numeric" value="${esc(p.pecas_cx ?? 6)}"></div><div class="fld"><label for="prCx">Caixas por pallet</label><input id="prCx" type="number" min="1" inputmode="numeric" value="${esc(p.cx_pallet ?? 40)}"></div></div>`;
 }
 function lerProduto() {
   return { codigo: $('prC').value.trim() || null, nome: $('prN').value.trim(), larg_cm: num($('prL').value) || 60, comp_cm: num($('prW').value) || 60,
     pecas_cx: Math.max(1, parseInt($('prPc').value, 10) || 6), cx_pallet: Math.max(1, parseInt($('prCx').value, 10) || 40) };
 }
-function ligarFormato() { $('prN').addEventListener('change', () => { const fm = formatoDe($('prN').value); if (fm) { $('prL').value = fm[0]; $('prW').value = fm[1]; } }); }
+function ligarFormato() { $('prN').onchange = () => { const fm = formatoDe($('prN').value); if (fm) { $('prL').value = noCampo(fm[0]); $('prW').value = noCampo(fm[1]); } }; }
 function formProduto(id) {
   const ed = id ? PROD.find(p => p.id === id) : null, novoId = uuid();
   openSheet(ed ? 'Produto' : 'Novo produto', camposProduto(ed || {}), `<span class="msg" id="prMsg"></span>${ed && edita() && !PAL.some(p => p.produto === ed.id) ? '<button class="btn danger" type="button" id="prDel">Excluir</button>' : ''}<button class="btn" type="button" id="prOk">Salvar</button>`, true);
@@ -522,7 +528,7 @@ function formPallet(id, pre) {
         <div class="fld"><label for="fpPos">Posição no depósito</label><input id="fpPos" placeholder="Ex.: fila B, 3º" value="${esc(f.posicao || '')}"></div></div>
       <div class="fld"><span class="l">Foto da etiqueta</span><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">${foto ? `<img class="etq" src="${foto.url}" alt="Foto nova" style="max-height:120px">` : f.foto ? `<img class="etq" data-foto="${esc(f.foto)}" alt="Foto da etiqueta" style="max-height:120px">` : ''}
         <label class="addarq">${foto || f.foto ? 'Trocar foto' : '📷 Tirar foto da etiqueta'}<input type="file" accept="image/*" capture="environment" id="fpFoto"></label></div></div>
-      <details class="mais"><summary>Mais dados da etiqueta e nota fiscal</summary><div class="g2">${CAMPOS_MAIS.map(([k, t, ph]) => `<div class="fld"><label for="fp_${k}">${t}</label><input id="fp_${k}" placeholder="${ph}" value="${esc(f[k] ?? '')}"></div>`).join('')}
+      <details class="mais"><summary>Mais dados da etiqueta e nota fiscal</summary><div class="g2">${CAMPOS_MAIS.map(([k, t, ph]) => `<div class="fld"><label for="fp_${k}">${t}</label><input id="fp_${k}" placeholder="${ph}" value="${esc(noCampo(f[k]))}"></div>`).join('')}
         <div class="fld"><label for="fpNf">Nota fiscal</label><input id="fpNf" value="${esc(f.nf || '')}"></div></div>
         <div class="fld" style="margin-top:10px"><label for="fpObs">Observação</label><textarea id="fpObs" placeholder="Ex.: 2 caixas amassadas na chegada">${esc(f.obs || '')}</textarea></div></details>`,
       `<span class="msg" id="fpMsg"></span>${ed && edita() && !MOV.some(m => m.pallet === ed.id) ? '<button class="btn danger" type="button" id="fpDel">Excluir</button>' : ''}<button class="btn" type="button" id="fpOk">${ed ? 'Salvar' : 'Registrar pallet'}</button>`, true);
@@ -635,7 +641,8 @@ function formEntrega(palId) {
           ${edita() ? `<div class="fld" style="margin-top:8px"><label for="eExc">Liberar mesmo assim (Engenharia): justificativa</label><input id="eExc" value="${esc(f.exc)}" placeholder="Ex.: partida acabou; fornecedor sem estoque"></div>` : ''}</div>` : ''}
         ${locais.length ? `<div class="fld"><span class="l">Locais no ${esc(f.pav)}</span><div class="opts">${locais.map(chip).join('')}</div>
           ${outras.length && !liberadoPorExc ? '' : '<div class="opts"><button type="button" class="lnk" id="eTodosPav">Marcar todos os que faltam neste andar</button></div>'}</div>`
-          : `<p class="muted" style="margin:0">${uns.length ? 'Nenhum ambiente estimado para os apartamentos deste andar (engrenagem → Estimativa de cerâmicas).' : 'Este pavimento não tem apartamentos cadastrados (Listas e regras → Pavimentos).'}</p>`}` : ''}
+          : `<p class="muted" style="margin:0">${uns.length ? 'Este produto não está previsto neste andar (engrenagem → Estimativa de cerâmicas).' : 'Este pavimento não tem apartamentos cadastrados (Listas e regras → Pavimentos).'}</p>`}
+        <button type="button" class="lnk" id="eFora" style="justify-self:start">Entregar em outro lugar, onde não está previsto</button>` : ''}
       ${f.sel.length ? `<div class="tot"><span><b>${f.sel.length} local(is) marcado(s)</b> · precisam de <b>${fmtQ(N, n)}</b> (${N} peças) = <b>${B} cx</b></span>
         <span style="display:flex;flex-wrap:wrap;gap:4px 10px;font-size:.85rem">${f.sel.map(d => `<span>${esc(d.pav.replace(/Pavimento/i, 'Pav.'))} ${esc(rot(d))}: ${fmtQ(precisa(d) || 0, n)} <button type="button" class="lnk" data-tira='${esc(K(d))}' aria-label="Desmarcar" style="padding:0">×</button></span>`).join('')}</span></div>` : ''}
       <div class="fld"><span class="l">Quantidade <span class="req">*</span></span><div class="qtd"><button type="button" id="mMenos" aria-label="Menos uma caixa">−</button><input id="mCx" type="number" min="0" inputmode="numeric" value="${f.cx ?? ''}" aria-label="Caixas"><button type="button" id="mMais" aria-label="Mais uma caixa">+</button><span>caixas</span></div>
@@ -655,9 +662,10 @@ function formEntrega(palId) {
     Bx.querySelectorAll('[data-tira]').forEach(b => b.onclick = () => { ler(); f.sel = f.sel.filter(x => K(x) !== b.dataset.tira); f.cxMao = false; re(); });
     if ($('eTodosPav')) $('eTodosPav').onclick = () => { ler(); if (outras.length && !liberadoPorExc) return; for (const d of locais) if ((precisa(d) || 0) > 0 && !f.sel.some(x => K(x) === K(d))) f.sel.push(d); f.cxMao = false; re(); };
     if ($('eExc')) $('eExc').oninput = () => { const tinha = !!f.exc.trim(); f.exc = $('eExc').value; if (tinha !== !!f.exc.trim()) { re(); const x = $('eExc'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); } };
+    if ($('eFora')) $('eFora').onclick = () => { ler(); formMov(p.id, 'fora', { func: f.func, pav: f.pav, todos: f.todos }); };
     $('mMenos').onclick = () => { ler(); f.cx = Math.max(0, (f.cx || 0) - 1); f.cxMao = true; re(); };
     $('mMais').onclick = () => { ler(); f.cx = (f.cx || 0) + 1; f.cxMao = true; re(); };
-    $('mCx').onchange = () => { ler(); re(); }; if ($('mPc')) $('mPc').onchange = () => { ler(); re(); };
+    $('mCx').oninput = $('mPc').oninput = () => { ler(); re(); };
     $('mOk').onclick = async () => {
       ler(); const erro = t => { $('mMsg').className = 'msg err'; $('mMsg').textContent = t; };
       if (!f.func) return erro('Escolha para quem.');
@@ -685,67 +693,64 @@ function formEntrega(palId) {
   desenhar();
 }
 
-/* ---------------- Devolução e quebra (e entrega antiga, de um local) ---------------- */
-function formMov(palId, tipo) {
+/* ---------------- Devolução, quebra e entrega em outro lugar ----------------
+   Outro lugar: onde o produto não está previsto. É escolha à parte, com motivo, e fica com o nome do lugar + FORA:
+   assim não conta como piso nem parede de nenhum ambiente (nem na tela, nem no banco) e a Engenharia vê. */
+const FORA = ' (fora do previsto)';
+function formMov(palId, tipo, pre) {
   if (tipo === 'entrega') return formEntrega(palId);
   const p = palDe(palId); if (!p) return;
-  const pr = prodDe(p.produto), n = pcx(p);
-  const f = { id: uuid(), func: '', pav: '', un: '', amb: '', cx: null, pc: 0, obs: '', todos: false, texto: '' };
+  const pr = prodDe(p.produto), n = pcx(p), fora = tipo === 'fora';
+  const f = Object.assign({ id: uuid(), func: '', nome: '', pav: '', un: '', amb: '', motivo: '', cx: null, pc: 0, obs: '', todos: false }, pre);
   const assenta = FUNC.filter(x => (x.cargos || []).some(c => ASSENTA.includes(String(c).toLowerCase())));
+  // devolução: os ambientes do produto e os que receberam este pallet
+  const ambsDe = un => fora ? [] : [...new Set(ambientesDe(un || null, p.produto).map(e => e.ambiente).concat(MOV.filter(m => m.pallet === p.id && m.tipo === 'entrega' && m.pavimento === f.pav && (m.unidade || '') === (un || '')).map(m => m.ambiente)))].filter(Boolean);
   const desenhar = () => {
-    const s = saldo(p), uns = f.pav ? unidadesDe(f.pav) : [], ambs = f.pav ? ambientesDe(f.un || null, p.produto) : [];
-    if (f.pav && ambs.length === 1 && (f.un || !uns.length)) f.amb = ambs[0].ambiente;
-    const e = f.amb ? estDe(f.un || null, f.amb, p.produto) : null, d = f.pav && (f.amb || !ambs.length) ? noDestino(f.pav, f.un, f.amb) : null;
-    const est = e ? totalEst(e) : 0, falta = e ? Math.max(0, est - (d ? d.pecas : 0)) : 0;
-    if (f.cx == null && tipo === 'entrega' && e) f.cx = Math.min(Math.floor(s / n), Math.ceil(falta / n)) || null;
-    const qt = (f.cx || 0) * n + (f.pc || 0);
-    const outras = d ? [...d.partidas.values()].filter(x => partidaK(x) !== partidaK(p)) : [];
-    const pessoas = f.todos || !assenta.length ? FUNC : assenta;
-    const titulo = { entrega: 'Entregar', devolucao: 'Devolução ao estoque', quebra: 'Registrar quebra' }[tipo];
-    openSheet(titulo, `
+    const s = saldo(p), uns = f.pav ? unidadesDe(f.pav) : [], ambs = f.pav ? ambsDe(f.un) : [];
+    if (f.pav && ambs.length === 1 && (f.un || !uns.length)) f.amb = ambs[0];
+    const qt = (f.cx || 0) * n + (f.pc || 0), outras = fora && f.pav ? outrasPartidas(f.pav, p) : [], quem = f.func ? (FUNC.find(x => x.id === f.func) || {}).nome : f.nome;
+    openSheet({ fora: 'Entregar em outro lugar', devolucao: 'Devolução ao estoque', quebra: 'Registrar quebra' }[tipo], `
       <div class="palinfo"><b>${esc(plt(p))} · ${esc(pr.nome)}</b><span class="tags"><span class="tag">${esc(partidaTxt(p))}</span>${p.qualidade ? `<span class="tag${p.qualidade !== 'A' ? ' warn' : ''}">Qual ${esc(p.qualidade)}</span>` : ''}</span><span>Saldo do pallet: <b>${fmtQ(s, n)}</b></span></div>
-      ${tipo === 'entrega' ? `<div class="fld"><span class="l">Para quem <span class="req">*</span></span><div class="opts">${pessoas.map(x => `<button type="button" class="opt" data-func="${esc(x.id)}" aria-pressed="${f.func === x.id}">${esc(x.nome)}</button>`).join('')}
-        ${assenta.length && !f.todos ? '<button type="button" class="opt" data-todos style="border-style:dashed">Outra pessoa…</button>' : ''}</div>${!FUNC.length ? '<span class="muted">Nenhum funcionário cadastrado nesta obra (Listas e regras → Funcionários).</span>' : ''}</div>` : ''}
-      ${tipo !== 'quebra' ? `<div class="fld"><span class="l">${tipo === 'entrega' ? 'Para onde' : 'Voltou de onde'} ${tipo === 'entrega' ? '<span class="req">*</span>' : '(opcional)'}</span><div class="opts">${CFG.pavimentos.map(x => `<button type="button" class="opt" data-pav="${esc(x.nome)}" aria-pressed="${f.pav === x.nome}">${esc(x.nome)}</button>`).join('')}</div></div>
-        ${f.pav ? (uns.length ? `<div class="fld"><span class="l">Apartamento</span><div class="opts">${uns.map(u => `<button type="button" class="opt" data-un="${esc(u)}" aria-pressed="${f.un === u}">${esc(u)}</button>`).join('')}${ambientesDe(null, p.produto).length ? `<button type="button" class="opt" data-un="" aria-pressed="${!f.un && !!f.amb}">Áreas do pavimento</button>` : ''}</div></div>`
+      ${fora ? `<div class="aviso2"><b>Este produto não está previsto no lugar que você vai escolher.</b> A entrega fica registrada como fora do previsto: não conta como piso nem parede do apartamento, e a Engenharia fica sabendo.</div>
+      <div class="fld"><span class="l">Para quem <span class="req">*</span></span>${quem ? `<div class="quem"><b>${esc(quem)}</b><button type="button" class="lnk" id="mTroca" style="margin-left:auto">Trocar</button></div>` : `<div class="opts">${(f.todos || !assenta.length ? FUNC : assenta).map(x => `<button type="button" class="opt" data-func="${esc(x.id)}" aria-pressed="false">${esc(x.nome)}</button>`).join('')}
+        ${assenta.length && !f.todos ? '<button type="button" class="opt" data-todos style="border-style:dashed">Outra pessoa…</button>' : ''}</div>`}</div>` : ''}
+      ${tipo !== 'quebra' ? `<div class="fld"><span class="l">${fora ? 'Para onde <span class="req">*</span>' : 'Voltou de onde (opcional)'}</span><div class="opts">${CFG.pavimentos.map(x => `<button type="button" class="opt" data-pav="${esc(x.nome)}" aria-pressed="${f.pav === x.nome}">${esc(x.nome)}</button>`).join('')}</div></div>
+        ${f.pav ? (uns.length ? `<div class="fld"><span class="l">Apartamento</span><div class="opts">${uns.map(u => `<button type="button" class="opt" data-un="${esc(u)}" aria-pressed="${f.un === u}">${esc(u)}</button>`).join('')}${fora || ambsDe('').length ? `<button type="button" class="opt" data-un="" aria-pressed="${!f.un && (fora || !!f.amb)}">Áreas do pavimento</button>` : ''}</div></div>`
           : `<div class="fld"><label for="mUn">Apartamento</label><input id="mUn" inputmode="numeric" placeholder="Ex.: 201" value="${esc(f.un)}"></div>`) : ''}
-        ${f.pav && ambs.length > 1 && (f.un || !uns.length || f.amb) ? `<div class="fld"><span class="l">Qual ambiente <span class="req">*</span></span><div class="opts">${ambs.map(a => `<button type="button" class="opt" data-amb="${esc(a.ambiente)}" aria-pressed="${f.amb === a.ambiente}">${esc(a.ambiente)}</button>`).join('')}</div></div>` : ''}` : ''}
-      ${e && tipo === 'entrega' ? `<div class="tot"><span>${esc(f.amb)}: estimado <b>${fmtQ(est, n)}</b> (${est} peças) · já entregue <b>${fmtQ(d.pecas, n)}</b></span><span>${falta ? 'Falta <b>' + fmtQ(falta, n) + '</b>' : '<b>Já recebeu tudo o estimado.</b>'}</span></div>` : ''}
-      ${outras.length && tipo === 'entrega' ? `<div class="aviso2 bad"><b>Atenção: partida diferente.</b> Este ambiente já recebeu ${outras.map(x => esc(partidaTxt(x))).join(' e ')}. Este pallet é ${esc(partidaTxt(p))}. Misturar pode dar diferença de cor ou de junta.</div>` : ''}
+        ${f.pav && ambs.length > 1 && (f.un || !uns.length || f.amb) ? `<div class="fld"><span class="l">Qual ambiente <span class="req">*</span></span><div class="opts">${ambs.map(a => `<button type="button" class="opt" data-amb="${esc(a)}" aria-pressed="${f.amb === a}">${esc(a)}</button>`).join('')}</div></div>` : ''}` : ''}
+      ${fora ? `<div class="g2"><div class="fld"><label for="mAmb">Qual lugar <span class="req">*</span></label><input id="mAmb" placeholder="Ex.: Banheiro, Depósito" value="${esc(f.amb)}"></div><div class="fld"><label for="mMot">Por quê? <span class="req">*</span></label><input id="mMot" placeholder="Ex.: peça trocada pela Engenharia" value="${esc(f.motivo)}"></div></div>` : ''}
+      ${outras.length ? `<div class="aviso2 bad"><b>${esc(f.pav)} já recebeu outra partida deste produto:</b> ${outras.map(x => esc(partidaTxt(x))).join(' e ')}. Este pallet é ${esc(partidaTxt(p))}. ${edita() ? 'Se registrar, o motivo fica como a sua liberação.' : 'Use um pallet da mesma partida ou fale com a Engenharia.'}</div>` : ''}
       <div class="fld"><span class="l">Quantidade <span class="req">*</span></span><div class="qtd"><button type="button" id="mMenos" aria-label="Menos uma caixa">−</button><input id="mCx" type="number" min="0" inputmode="numeric" value="${f.cx ?? ''}" aria-label="Caixas"><button type="button" id="mMais" aria-label="Mais uma caixa">+</button><span>caixas</span></div>
         <details class="mais"${f.pc ? ' open' : ''}><summary>Peças avulsas (caixa aberta)</summary><div class="qtd"><input id="mPc" type="number" min="0" max="${n - 1}" inputmode="numeric" value="${f.pc || ''}" aria-label="Peças avulsas"><span>peças (cada caixa tem ${n})</span></div></details>
         ${qt ? `<span class="muted">${qt} peças · ${n2(qt * m2Peca(pr))} m²</span>` : ''}
-        ${tipo === 'entrega' && e && d && qt + d.pecas > limCx(est, n) ? `<div class="aviso2">Com esta entrega o ambiente passa do estimado em ${qt + d.pecas - est} peças (mais que a última caixa aberta).</div>` : ''}
-        ${(tipo !== 'devolucao') && qt > s ? `<div class="aviso2 bad">O pallet tem só ${fmtQ(s, n)}.</div>` : ''}</div>
+        ${tipo !== 'devolucao' && qt > s ? `<div class="aviso2 bad">O pallet tem só ${fmtQ(s, n)}.</div>` : ''}</div>
       <div class="fld"><label for="mObs">Observação${tipo === 'quebra' ? ' (onde/como quebrou)' : ' (opcional)'}</label><input id="mObs" value="${esc(f.obs)}" placeholder="${tipo === 'quebra' ? 'Ex.: caixa caiu no transporte' : ''}"></div>`,
-      `<span class="msg" id="mMsg"></span><button class="btn${tipo === 'quebra' ? ' danger' : ''}" type="button" id="mOk">${{ entrega: 'Registrar entrega', devolucao: 'Registrar devolução', quebra: 'Registrar quebra' }[tipo]}</button>`, true);
+      `<span class="msg" id="mMsg"></span><button class="btn${tipo === 'quebra' ? ' danger' : ''}" type="button" id="mOk">${{ fora: 'Registrar entrega', devolucao: 'Registrar devolução', quebra: 'Registrar quebra' }[tipo]}</button>`, true);
     const B = $('ovlB');
-    const ler = () => { f.cx = $('mCx').value === '' ? null : Math.max(0, parseInt($('mCx').value, 10) || 0); f.pc = Math.max(0, Math.min(n - 1, parseInt(($('mPc') || {}).value, 10) || 0)); f.obs = $('mObs').value.trim(); if ($('mUn')) f.un = $('mUn').value.trim(); };
-    const redesenhar = () => { const y = $('ovlB').scrollTop; desenhar(); $('ovlB').scrollTop = y; };
-    B.querySelectorAll('[data-func]').forEach(b => b.onclick = () => { ler(); f.func = b.dataset.func; redesenhar(); });
-    B.querySelectorAll('[data-todos]').forEach(b => b.onclick = () => { ler(); f.todos = true; redesenhar(); });
-    B.querySelectorAll('[data-pav]').forEach(b => b.onclick = () => { ler(); if (f.pav !== b.dataset.pav) { f.pav = b.dataset.pav; f.un = ''; f.amb = ''; if (tipo === 'entrega') f.cx = null; } redesenhar(); });
-    B.querySelectorAll('[data-un]').forEach(b => b.onclick = () => { ler(); f.un = b.dataset.un; f.amb = ''; if (tipo === 'entrega') f.cx = null; redesenhar(); });
-    B.querySelectorAll('[data-amb]').forEach(b => b.onclick = () => { ler(); f.amb = b.dataset.amb; if (tipo === 'entrega') f.cx = null; redesenhar(); });
-    if ($('mUn')) $('mUn').onchange = () => { ler(); f.amb = ''; redesenhar(); };
-    $('mMenos').onclick = () => { ler(); f.cx = Math.max(0, (f.cx || 0) - 1); redesenhar(); };
-    $('mMais').onclick = () => { ler(); f.cx = (f.cx || 0) + 1; redesenhar(); };
-    $('mCx').onchange = () => { ler(); redesenhar(); }; if ($('mPc')) $('mPc').onchange = () => { ler(); redesenhar(); };
+    const ler = () => { f.cx = $('mCx').value === '' ? null : Math.max(0, parseInt($('mCx').value, 10) || 0); f.pc = Math.max(0, Math.min(n - 1, parseInt(($('mPc') || {}).value, 10) || 0)); f.obs = $('mObs').value.trim(); if ($('mUn')) f.un = $('mUn').value.trim(); if (fora) { f.amb = $('mAmb').value.trim(); f.motivo = $('mMot').value.trim(); } };
+    const toca = (s, fn) => B.querySelectorAll(s).forEach(b => b.onclick = () => { ler(); fn(b); desenhar(); });
+    toca('[data-func]', b => { f.func = b.dataset.func; }); toca('[data-todos]', () => { f.todos = true; }); toca('#mTroca', () => { f.nome = f.func = ''; });
+    toca('[data-pav]', b => { if (f.pav !== b.dataset.pav) { f.pav = b.dataset.pav; f.un = ''; if (!fora) f.amb = ''; } });
+    toca('[data-un]', b => { f.un = b.dataset.un; if (!fora) f.amb = ''; }); toca('[data-amb]', b => { f.amb = b.dataset.amb; });
+    toca('#mMenos', () => { f.cx = Math.max(0, (f.cx || 0) - 1); }); toca('#mMais', () => { f.cx = (f.cx || 0) + 1; });
+    if ($('mUn')) $('mUn').oninput = () => { ler(); if (!fora) f.amb = ''; desenhar(); };
+    $('mCx').oninput = $('mPc').oninput = () => { ler(); desenhar(); };
     $('mOk').onclick = async () => {
       ler(); const q = (f.cx || 0) * n + (f.pc || 0), ms = $('mMsg'); const erro = t => { ms.className = 'msg err'; ms.textContent = t; };
-      if (tipo === 'entrega' && !f.func) return erro('Escolha para quem.');
-      if (tipo === 'entrega' && !f.pav) return erro('Escolha o pavimento.');
-      if (tipo === 'entrega' && uns.length && !f.un && !f.amb) return erro('Escolha o apartamento.');
-      if (f.pav && ambs.length > 1 && !f.amb && (f.un || tipo === 'entrega')) return erro('Escolha o ambiente.');
+      if (fora && !f.func && !f.nome) return erro('Escolha para quem.');
+      if (fora && !f.pav) return erro('Escolha o pavimento.');
+      if (fora && !f.amb) return erro('Diga qual lugar.');
+      if (fora && !f.motivo) return erro('Diga por quê.');
+      if (f.pav && ambs.length > 1 && !f.amb && f.un) return erro('Escolha o ambiente.');
       if (!q) return erro('Informe a quantidade.');
       if (tipo !== 'devolucao' && q > saldo(p)) return erro('O pallet tem só ' + fmtQ(saldo(p), n) + '.');
       $('mOk').disabled = true;
-      const fu = FUNC.find(x => x.id === f.func);
-      const row = { id: f.id, obra: OBRA, pallet: p.id, tipo, pecas: q, pavimento: f.pav || null, unidade: f.un || null, ambiente: f.amb || null,
-        funcionario: fu ? fu.id : null, funcionario_nome: fu ? fu.nome : null, obs: f.obs || null };
+      const fu = FUNC.find(x => x.id === f.func), nome = fu ? fu.nome : f.nome || null;
+      const row = { id: f.id, obra: OBRA, pallet: p.id, tipo: fora ? 'entrega' : tipo, pecas: q, pavimento: f.pav || null, unidade: f.un || null, ambiente: f.amb ? f.amb + (fora ? FORA : '') : null, funcionario: fu ? fu.id : null, funcionario_nome: nome, obs: f.obs || null };
+      if (fora) Object.assign(row, { motivo: f.motivo, excecao: outras.length && edita() ? f.motivo : null });
       let salvo; try { [salvo] = await gravarUma('cer_movs', row); } catch (error) { $('mOk').disabled = false; return erro('Não foi possível: ' + erroMsg(error)); }
       delete $('ovl').dataset.form; closeSheet(); await recarregar();
-      toast(salvo.pecas !== q ? JA_ENTROU + fmtQ(salvo.pecas, n) + REFAZ : tipo === 'entrega' ? 'Entregue: ' + fmtQ(q, n) + ' para ' + (fu ? fu.nome : '') + ' · ' + destTxt(row) + '.' : tipo === 'devolucao' ? 'Devolução registrada: ' + fmtQ(q, n) + ' voltaram ao pallet.' : 'Quebra registrada: ' + fmtQ(q, n) + '.', 5000);
+      toast(salvo.pecas !== q ? JA_ENTROU + fmtQ(salvo.pecas, n) + REFAZ : fora ? 'Entregue: ' + fmtQ(q, n) + ' para ' + nome + ' · ' + destTxt(row) + '.' : tipo === 'devolucao' ? 'Devolução registrada: ' + fmtQ(q, n) + ' voltaram ao pallet.' : 'Quebra registrada: ' + fmtQ(q, n) + '.', 5000);
     };
   };
   desenhar();
@@ -836,10 +841,10 @@ async function lerEtiqueta() {
 }
 
 /* ---------------- janelas ---------------- */
-function openSheet(t, body, foot, form) { const o = $('ovl'); delete o.dataset.pal; delete o.dataset.mat; $('ovlT').textContent = t; $('ovlB').innerHTML = body; $('ovlF').innerHTML = foot || ''; o.hidden = false; if (form) o.dataset.form = '1'; else delete o.dataset.form; $('ovlB').scrollTop = 0; }
+function openSheet(t, body, foot, form) { C.janela($('ovl'), t, body, foot, form, NOVA && NOVA.arruma); }
 function closeSheet() { const o = $('ovl'); o.hidden = true; $('ovlB').innerHTML = ''; $('ovlF').innerHTML = ''; delete o.dataset.form; delete o.dataset.pal; render(); }
 $('ovl').addEventListener('click', ev => { if (ev.target === $('ovl') && !$('ovl').dataset.form) closeSheet(); });
-$('ovlX').onclick = async () => { if ($('ovl').dataset.form && !await perguntar('Fechar sem salvar?')) return; closeSheet(); };
+$('ovlX').onclick = () => C.fecharJanela($('ovl'), perguntar, closeSheet);
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !NOVA) { if (!$('viewer').hidden) { $('viewer').hidden = true; return; } if (!$('ovl').hidden && !$('ovl').dataset.form) closeSheet(); } });
 $('viewer').onclick = () => { $('viewer').hidden = true; };
 $('viewerX').onclick = ev => { ev.stopPropagation(); $('viewer').hidden = true; };
@@ -881,7 +886,7 @@ async function comprimir(arq) {
   const q = new URLSearchParams(location.search);
   if (['estoque', 'entregas', 'aptos', 'estimativa'].includes(q.get('aba'))) TAB = q.get('aba');
   if (NOVA) await NOVA.pronta({ get PROD() { return PROD; }, get EST() { return EST; }, get PAL() { return PAL; }, get MOV() { return MOV; }, get FUNC() { return FUNC; }, get PAVS() { return CFG.pavimentos; }, ASSENTA, ETAPAS, JA_ENTROU, REFAZ,
-    estoque, edita, nomeDe, erroMsg, saldo, prodDe, palDe, pcx, fmtQ, partidaTxt, partidaK, plt, destK, destTxt, finalDe, ambientesDe, estDe, totalEst, noDestino, faltas, outrasPartidas, situacao, gravarUma, recarregar,
+    estoque, edita, nomeDe, erroMsg, saldo, prodDe, palDe, pcx, fmtQ, partidaTxt, partidaK, plt, destK, destTxt, finalDe, ambientesDe, estDe, totalEst, noDestino, faltas, outrasPartidas, situacao, podeApagar, desfazer, gravarUma, recarregar,
     renderEstoque, renderEntregas, renderAptos, renderEstimativa, fichaPallet, fichaDestino, formPallet, formMov, formProduto, listaProdutos, openSheet, closeSheet, uuid, num, n2 });
   render();
   // carrega o leitor em segundo plano (a primeira leitura fica rápida)
