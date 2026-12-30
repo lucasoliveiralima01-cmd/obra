@@ -5,8 +5,8 @@
 'use strict';
 const { chromium } = require('playwright'), abrir = chromium.launch.bind(chromium), TESTE = process.argv[1];
 const nova = u => u.replace(/\/asbuilt2\.html(\?|$)/, (t, q) => '/novo/asbuilt2.html' + (q || '?obra=teste'));
-const NUVEM = `(() => { const nada = new Proxy(function () {}, { get: (o, k) => k === 'then' ? ok => ok({ data: [], error: null }) : nada, apply: () => nada });
-  const casca = { usuario: { email: 'ana@teste' }, perfil: 'engenharia', perfilNome: 'Engenharia', podeVer: () => true, podeEditar: () => true, cliente: nada, naoEnviadas: async () => 0, todas: async () => ({ data: [] }), pessoas: { nome: e => String(e).split('@')[0] } };
+const NUVEM = `(() => { const MODS = Object.assign(new Map(), { certo: true }), nada = new Proxy(function () {}, { get: (o, k) => k === 'then' ? ok => ok({ data: [], error: null }) : nada, apply: () => nada });
+  const casca = { usuario: { email: 'ana@teste' }, perfil: 'engenharia', perfilNome: 'Engenharia', podeVer: () => true, podeEditar: () => true, cliente: nada, naoEnviadas: async () => 0, todas: async () => ({ data: [] }), pessoas: { nome: e => String(e).split('@')[0] }, modificados: async () => MODS, modsAgora: () => MODS, naoSei: () => '', horaDe: () => '' };
   const obras = { listar: async () => [{ id: 'teste', nome: 'Obra de teste' }], obter: async () => null };
   if (!location.pathname.includes('/novo/')) return void (window.NUVEM_PRONTA = window.NUVEM_PRONTA || Promise.resolve(null));
   if (window.NUVEM_PRONTA) return void window.NUVEM_PRONTA.then(N => { for (const k in casca) if (!(k in N)) N[k] = casca[k]; if (N.papel !== 'editor') N.perfil = 'consulta'; N.obras = Object.assign({}, obras, N.obras); });
