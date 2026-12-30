@@ -39,23 +39,35 @@
 
   /* ---------- a lista da reunião de sexta ----------
      ctx: { si (segunda da semana que vem), itens (PCP desta semana), marcas, atv (médio prazo aberto: { id, atividade, local, grupo, equipe, i, f }),
-            ligar(item) → id da atividade, util(dia) → bool }
+            ligar(item) → id da atividade, util(dia) → bool, antes: itens dos PCPs mais velhos (só para saber quem faz o quê) }
      sobrou: não terminou; continua: "+3 dias" ou o médio prazo já começou; começa: começa na semana que vem */
   function montar(ctx) {
     const { si, itens, marcas, atv, ligar, util } = ctx, dias = [0, 1, 2, 3, 4].filter(k => util(somaDias(si, k))), out = [], usadas = new Set(), vistos = new Set();
-    const por = (o) => { if (vistos.has(o.ref)) return; vistos.add(o.ref); out.push(o); };
+    const por = (o) => { if (vistos.has(o.ref)) return; vistos.add(o.ref); out.push(o); }, noSab = i => (i.dias || []).includes(5), comSab = sim => sim ? [...dias, 5] : dias;
     for (const i of itens) { const a = ligar(i), mais = PP.diasAMais(i.texto), f = fechar(i, marcas); if (a) usadas.add(a);
       if (!mais && f.ok === 'OK') continue;
       if (f.ok === 'OK' && f.fim) continue;                                    // era para continuar, mas terminou antes
-      const n = mais || Math.max(1, (i.dias || []).filter(k => k < 5).length - marcas.filter(x => x.chave === chave(i) && x.estado === 'andou').length);
-      por({ origem: mais ? 'continua' : 'sobrou', equipe: i.frente || '', empresa: i.empresa || '', texto: semMais(i.texto) + (n > dias.length && dias.length ? ' (+' + (n - dias.length) + ' DIAS)' : ''), dias: dias.slice(0, n), ref: chave(i), atividade: a || null, motivo: f.motivo || '' }); }
-    const sf = somaDias(si, 4), eq = new Map(); itens.forEach(i => { for (const n of [i.frente, i.empresa]) if (n && !eq.has(norm(n))) eq.set(norm(n), i); });
+      const ds = comSab(noSab(i)), n = mais || Math.max(1, (i.dias || []).length - marcas.filter(x => x.chave === chave(i) && x.estado === 'andou').length);
+      por({ origem: mais ? 'continua' : 'sobrou', equipe: i.frente || '', empresa: i.empresa || '', texto: semMais(i.texto) + (n > ds.length && ds.length ? ' (+' + (n - ds.length) + ' DIAS)' : ''), dias: ds.slice(0, n), ref: chave(i), atividade: a || null, motivo: f.motivo || '' }); }
+    const sf = somaDias(si, 4), sab = somaDias(si, 5), hist = itens.concat(ctx.antes || []);
     for (const a of atv) { if (usadas.has(a.id) || !a.i || a.i > sf || !a.f || a.f < si) continue; const comeca = a.i >= si;
-      const ds = dias.filter(k => { const d = somaDias(si, k); return d >= a.i && d <= a.f; }); if (!ds.length) continue;
-      let extra = 0; for (let d = somaDias(si, 5); d <= a.f && extra < 99; d = somaDias(d, 1)) if (util(d)) extra++;
-      const e = eq.get(norm(a.equipe)), loc = String(a.local || '').trim();
-      por({ origem: comeca ? 'comeca' : 'continua', equipe: e ? e.frente : a.equipe || a.grupo || '', empresa: e ? e.empresa || '' : '', texto: (a.atividade + ' ' + (/^\d+\s*[º°]?$/.test(loc) ? loc.replace(/\s*[º°]?$/, '') + 'º PAVIMENTO' : loc)).toUpperCase().replace(/\s+/g, ' ').trim() + (extra ? ' (+' + extra + (extra === 1 ? ' DIA)' : ' DIAS)') : ''), dias: ds, ref: 'mp|' + a.id, atividade: a.id, motivo: '' }); }
+      // sábado só entra se o médio prazo termina nele, ou se a equipe já trabalha aos sábados e o serviço passa da semana
+      const q = quemFaz(a, hist), e = q.item, ate = a.termino && a.termino > a.f ? a.termino : a.f;
+      const ds = comSab(ate === sab || (ate > sab && e && itens.some(i => i.frente === e.frente && noSab(i)))).filter(k => { const d = somaDias(si, k); return d >= a.i && d <= ate; }); if (!ds.length) continue;
+      let extra = 0; for (let d = sab; d <= a.f && extra < 99; d = somaDias(d, 1)) if (util(d)) extra++;
+      const loc = String(a.local || '').trim();
+      por({ origem: comeca ? 'comeca' : 'continua', equipe: e ? e.frente : a.equipe || a.grupo || '', empresa: e ? e.empresa || '' : '', texto: (a.atividade + ' ' + (/^\d+\s*[º°]?$/.test(loc) ? loc.replace(/\s*[º°]?$/, '') + 'º PAVIMENTO' : loc)).toUpperCase().replace(/\s+/g, ' ').trim() + (extra ? ' (+' + extra + (extra === 1 ? ' DIA)' : ' DIAS)') : ''), dias: ds, ref: 'mp|' + a.id, atividade: a.id, motivo: '', duvida: q.duvida }); }
     return ordenar(out, itens);
+  }
+  /* A equipe do PCP que faz uma atividade do médio prazo, que só diz a empresa. Uma equipe: é ela. Mais de uma: a que já fez o mesmo serviço
+     (ou tem o nome dele). Empate ou nada parecido: duvida = as equipes entre as quais a pessoa escolhe. */
+  function quemFaz(a, itens) {
+    const alvo = norm(a.equipe), mapa = new Map(), entra = campo => itens.forEach(i => { if (alvo && norm(i[campo]) === alvo) { const k = norm(i.frente); if (!mapa.has(k)) mapa.set(k, []); mapa.get(k).push(i); } });
+    entra('frente'); if (!mapa.size) entra('empresa'); const eqs = [...mapa.values()]; if (eqs.length < 2) return { item: eqs.length ? eqs[0][0] : null, duvida: null };
+    const so = t => [...palavras(t)].filter(w => !/^\d/.test(w)), nota = (t, eq) => { const x = so(t), y = so(eq[0].frente); if (!x.length) return 0; if (y.length && y.every(w => x.includes(w))) return 1;
+      return Math.max(...eq.map(i => { const z = so(i.texto); return x.filter(w => z.includes(w)).length / Math.max(x.length, 1); })); };
+    const ns = eqs.map(eq => [Math.max(nota(a.atividade, eq), nota(a.servico, eq)), eq[0]]).sort((x, y) => y[0] - x[0]);
+    return ns[0][0] >= 0.6 && ns[0][0] > ns[1][0] ? { item: ns[0][1], duvida: null } : { item: null, duvida: eqs.map(eq => ({ frente: eq[0].frente, empresa: eq[0].empresa || '' })) };
   }
   // na ordem das equipes do último PCP; equipe nova vai para o fim
   function ordenar(lista, itens) {

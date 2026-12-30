@@ -42,3 +42,12 @@ test('na folha, só divide a linha quem não se cruza nos dias', () => {
   const i = (n, ...dias) => ({ n, dias }), r = S.raias([i(1, 0, 1), i(2, 1, 2), i(3, 2, 3), i(4, 4), i(5, 0, 1, 2, 3, 4)]).map(l => l.map(x => x.n));
   assert.deepEqual(r, [[1, 3, 4], [2], [5]]);
 });
+test('reunião: empresa com mais de uma equipe, casa pelo serviço e na dúvida pergunta', () => {
+  const i = (frente, texto, dias = [0, 1, 2]) => ({ frente, empresa: 'GESSO SUL', texto, dias, ok: 'OK' }), itens = [i('MARCAÇÃO', 'MARCAÇÃO DAS PAREDES 9º PAVIMENTO'), i('CHAPAS', 'PLAQUEAMENTO DRYWALL 7º PAVIMENTO', [0, 1, 2, 3, 4, 5])];
+  const a = (id, atividade, mais) => Object.assign({ id, atividade, local: '8º', equipe: 'Gesso Sul', i: '2026-11-23', f: '2026-11-25' }, mais), atv = [a('p', 'Plaqueamento drywall'), a('m', 'Marcação das paredes'), a('x', 'Forro'), a('s', 'Plaqueamento do forro', { equipe: 'chapas', f: '2026-11-27', termino: '2026-11-28' }), a('h', 'Fitamento')];
+  const L = S.montar({ si: '2026-11-23', itens, marcas: [], atv, ligar: () => null, util, antes: [i('ACABAMENTO', 'FITAMENTO 3º PAVIMENTO')] }), de = id => L.find(x => x.ref === 'mp|' + id);
+  assert.equal(de('p').equipe, 'CHAPAS'); assert.equal(de('m').equipe, 'MARCAÇÃO'); assert.equal(de('h').equipe, 'ACABAMENTO'); assert.equal(de('p').empresa, 'GESSO SUL');
+  assert.equal(de('x').equipe, 'Gesso Sul'); assert.deepEqual(de('x').duvida.map(e => e.frente), ['MARCAÇÃO', 'CHAPAS', 'ACABAMENTO']); assert.equal(de('p').duvida, null);
+  assert.deepEqual(de('s').dias, [0, 1, 2, 3, 4, 5]);                                                                   // o médio prazo termina no sábado
+  const c = i('CHAPAS', 'FORRO 2º PAVIMENTO (+6 DIAS)', [0, 1, 2, 3, 4, 5]); assert.deepEqual(S.montar({ si: '2026-11-23', itens: [c], marcas: [], atv: [], ligar: () => null, util })[0].dias, [0, 1, 2, 3, 4, 5]);
+});
