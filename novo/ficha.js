@@ -10,6 +10,7 @@
     if (s.situacao === 'pronta' || s.conferido_em) return ['certo', 'ok', 'Feito e conferido'];
     if (!s.servico) return ['atencao', '', 'Sem serviço marcado'];
     if (s.ciente) return ['fraco', '', 'Equipe avisada' + (s.ciente_em ? ' em ' + dia(local(s.ciente_em)) : '')];
+    if (s.avisado_em) return ['atencao', '', 'Aviso enviado, falta a equipe confirmar'];
     return ['pare', 'avisar', s.mudou ? 'Mudou, avisar de novo' : 'Falta avisar a equipe'];
   }
   // situação de uma pendência

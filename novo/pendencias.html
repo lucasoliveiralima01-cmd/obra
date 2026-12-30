@@ -54,16 +54,23 @@
 .par .q1.falta{border:2px dashed var(--contorno);background:none;gap:8px;align-content:center;padding:8px}
 .par .trocar{position:absolute;right:0;bottom:0;border-radius:6px 0 0 0;background:#fff;color:#12202b;border:0;min-height:44px}
 .res{display:flex;flex-wrap:wrap;gap:8px} .res button{flex:1 1 130px;max-width:240px} .res [data-r=resolvida][aria-pressed=true]{background:var(--certo);border-color:var(--certo);color:var(--fundo)} .res [data-r=continua][aria-pressed=true]{background:var(--pare);border-color:var(--pare);color:var(--fundo)}
-@media (max-width:1100px){.pd>li{grid-template-columns:84px 70px minmax(0,1fr) 118px minmax(0,150px)}.pd .q{display:none}.pd .so-med{display:inline!important}.pav2{grid-template-columns:minmax(0,1fr)}.ri2{grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:28px}}
+@media (max-width:1100px){.pav2{grid-template-columns:minmax(0,1fr)}.ri2{grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:28px}}
+/* tablet: o menu ao lado deixa pouca largura, então a lista usa o arranjo do celular */
+@media (max-width:1100px){
+  .pd>li{grid-template-columns:96px minmax(0,1fr);gap:0 14px;padding:14px 0;align-items:start} .pd .cap{width:96px;height:112px;grid-row:1/6} .pd li>*{grid-column:2} .pd li>.cap{grid-column:1} .pd .num .ap{font-size:22px} .pd .num{padding-bottom:3px} .pd .corpo{display:contents} .pd .corpo>*{grid-column:2} .pd .lo,.pd .q,.pd .z{display:none} .pd .s{margin-top:2px}
+  .pd .so-cel{display:block!important}
+}
+@media (max-width:1000px){
+  .rg,.ri2{grid-template-columns:minmax(0,1fr)} .ri2 aside{position:static}
+}
 @media (min-width:761px){.miolo.longe .topo .bt{white-space:nowrap}}
 @media (max-width:760px){
   #main{padding-top:14px}
   body:has(.rod.fixo) .baixo{display:none}
   .conta{overflow-x:auto;scrollbar-width:none;margin:0 -16px;border-radius:0;border-width:1px 0;flex:1 0 calc(100% + 32px)} .conta button{min-height:48px}
   .filtros .busca{min-width:0}
-  .pd>li{grid-template-columns:96px minmax(0,1fr);gap:0 14px;padding:14px 0;align-items:start} .pd .cap{width:96px;height:112px;grid-row:1/6} .pd li>*{grid-column:2} .pd li>.cap{grid-column:1} .pd .num .ap{font-size:22px} .pd .num{padding-bottom:3px} .pd .corpo{display:contents} .pd .corpo>*{grid-column:2} .pd .lo,.pd .q,.pd .z{display:none} .pd .s{margin-top:2px}
   .secao>header{display:block} .secao>header .bts{margin-top:10px;flex-wrap:wrap} .secao>header .bts .bt{flex:1}
-  .rg,.ri2{grid-template-columns:minmax(0,1fr)} .rg{gap:16px} .rg .ft1{margin:-14px -16px 0;border-radius:0;min-height:200px} .ft1>img{height:226px}
+  .rg{gap:16px} .rg .ft1{margin:-14px -16px 0;border-radius:0;min-height:200px} .ft1>img{height:226px}
   .esc.rol{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:3px 16px} .rol button{flex:none}
   .rod.fixo{position:fixed;left:0;right:0;bottom:0;margin:0;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:var(--fundo);border-top:1px solid var(--linha);z-index:7} .rod.fixo .bt{flex:1;min-height:56px;font-size:18px} .rod.fixo .msg:empty{display:none}
   .ri2{gap:18px} .ri2 aside{position:static;padding-top:0} .par{gap:8px} .par .q1{height:200px} .aps{grid-template-columns:repeat(4,minmax(0,1fr))}

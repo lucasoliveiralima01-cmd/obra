@@ -4,13 +4,14 @@
 .placa,.cartaz{--ob:#000;--tp:#fff;--pr:#000}
 .placa.cor,.cartaz.cor{--ob:#0b5aa6;--tp:#ffd12b;--pr:#c8102e}
 .placa i,.cartaz i{display:block;flex:none;border-radius:50%;border:.5mm solid #000;box-sizing:border-box}
-.placa{width:210mm;height:297mm;overflow:hidden}.placa.a3{width:297mm;height:419.9mm}.placa.a3 .fl{zoom:1.41429}
-.placa .fl{width:210mm;height:296.8mm;display:flex;flex-direction:column}
+/* --k é o tamanho da folha (A3 = A4 x 1,414; na prévia, menor): a folha é sempre a mesma A4, só ampliada, então o que coube numa cabe na outra */
+.placa{--k:1;--l:210mm;--h:296.8mm;width:calc(var(--l)*var(--k));height:calc(var(--h)*var(--k));overflow:hidden}.placa.a3{--k:1.4142}.placa.deit{--l:297mm;--h:209.8mm}
+.placa .fl{width:var(--l);height:var(--h);display:flex;flex-direction:column;transform:scale(var(--k));transform-origin:0 0}
 .placa header,.cartaz header{background:var(--tp);display:flex;align-items:center;gap:6mm;padding:8mm 11mm 7mm;border-bottom:1.5mm solid #000}
 .placa .tri{width:32mm;height:32mm;flex:none}
 .placa h1{font-size:40pt;line-height:1;overflow-wrap:anywhere}.placa header p{font-size:15pt;margin-top:2mm;font-weight:600}
-.placa .meio{flex:1;min-height:0;overflow:hidden}
-.placa .meio>*{zoom:var(--z,1)}
+.placa .meio{flex:1;min-height:0;display:flex}.placa .col{flex:1;min-width:0;overflow:hidden}
+.placa .col>*{zoom:var(--z,1)}
 .placa .ri{padding:7mm 11mm 0}.placa .G{display:flex;align-items:center;gap:7mm}.placa .G b{display:block;font:700 31pt/1.03 var(--f-titulo)}.placa .G span{display:block;font-size:21pt;font-weight:600;margin-top:1.5mm}
 .placa .pq{display:grid;grid-template-columns:repeat(auto-fit,minmax(56mm,1fr));gap:4mm;margin-top:6mm;padding-top:5mm;border-top:.5mm solid #000}.placa .pq>div{display:flex;gap:3mm;align-items:center}
 .placa .pq b{display:block;font-size:14.5pt;line-height:1.1}.placa .pq span{font-size:13pt}
@@ -19,10 +20,17 @@
 .placa .ob svg{width:100%;display:block;border-radius:50%}.placa.cor .ob:not(.av) .s-obr{box-shadow:0 0 0 .8mm #fff}.placa .ob .s-ate{border-radius:0}.placa figcaption{text-align:center;font-weight:700;font-size:13pt;line-height:1.1;margin-top:2.5mm}
 .placa .co{padding:5mm 11mm 0}.placa .co h2,.placa .li h2{font-size:27pt;line-height:1.05;margin-bottom:3mm}.placa .li{padding:5mm 11mm 0}.placa .li p{font-size:19.5pt;line-height:1.2;font-weight:600;white-space:pre-line;overflow-wrap:anywhere}
 .placa .im{margin:6mm 11mm 0;display:grid;justify-items:start;gap:2mm}.placa .im img{display:block;max-width:100%;height:78mm;object-fit:contain;border:.5mm solid #000}.placa .im.p{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6mm}.placa .im.p img{height:42mm;max-width:90mm}.placa .im.g img{height:120mm}.placa .im figcaption{text-align:left;font-size:16pt;margin:0}.placa .im .sem{font-size:16pt;border:.5mm dashed #000;padding:8mm}
-.placa .meio>*:last-child{margin-bottom:2mm}.placa b,.placa h2,.placa figcaption,.placa li span{overflow-wrap:anywhere}
+.placa .col>*:last-child{margin-bottom:2mm}.placa b,.placa h2,.placa figcaption,.placa li span{overflow-wrap:anywhere}
 .placa ol{display:grid;counter-reset:n;gap:3.2mm}.placa li{counter-increment:n;display:grid;grid-template-columns:9mm 1fr;font-size:19.5pt;line-height:1.15;font-weight:600}.placa li::before{content:counter(n);font:700 21pt/1 var(--f-titulo)}
 .placa footer,.cartaz footer{display:flex;gap:9mm;align-items:center;border-top:1mm solid #000;margin:0 11mm;padding:3.5mm 0 6mm;flex-wrap:wrap}
 .placa footer span,.cartaz footer span{display:block;font-size:12.5pt}.placa footer b{font:700 21pt/1.1 var(--f-titulo)}.placa footer .q,.cartaz footer .q{display:flex;gap:4mm;align-items:center;margin-left:auto}.placa footer svg{width:23mm;height:23mm;flex:none}.placa footer p{font-size:12pt;line-height:1.3}
+.placa .ob.sete>div{grid-template-columns:repeat(7,minmax(0,1fr));gap:3mm}.placa .ob.sete figcaption{font-size:12pt}
+/* ícone que a pessoa trouxe: do mesmo tamanho dos outros */
+.ic{display:grid;place-items:center;width:100%;aspect-ratio:1;overflow:hidden}.ic img{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain}.ic.c{border-radius:50%;background:#fff;box-shadow:inset 0 0 0 .9mm #000}.ic.c img{width:66%;height:66%}.ic.c.cheia img{width:100%;height:100%;object-fit:cover}.ic.c.cheia{position:relative}.ic.c.cheia::after{content:"";position:absolute;inset:0;border-radius:50%;border:.9mm solid #000}.ic.c.fundo{background:var(--ob,#000);box-shadow:none}.placa.cor .ob .ic.c.fundo{box-shadow:0 0 0 .8mm #fff}.placa.cor .ob:not(.av) .ic:not(.c){background:#fff;border-radius:2mm}
+/* folha deitada: risco e proteção à esquerda, o que fazer à direita */
+.placa.deit header{padding:5.5mm 11mm 5mm}.placa.deit .tri{width:25mm;height:25mm}.placa.deit .col+.col{border-left:1mm solid #000}.placa.deit .col:first-child:not(:last-child){flex:1.42}
+.placa.deit .col{display:flex;flex-direction:column}.placa.deit .ri{padding:6mm 9mm 6mm 11mm}.placa.deit .pq{grid-template-columns:repeat(auto-fit,minmax(30%,1fr))}.placa.deit .ob{margin-top:0;padding:5mm 9mm 5mm 11mm;border-bottom:0;flex:1 0 auto}.placa.deit .ob:last-child{margin-bottom:0}.placa.deit .ob>div{grid-template-columns:repeat(6,minmax(0,1fr));gap:3.5mm}.placa.deit .ob.sete>div{grid-template-columns:repeat(7,minmax(0,1fr));gap:2.5mm}.placa.deit .ob.sete figcaption{font-size:11pt}
+.placa.deit .co,.placa.deit .li{padding:6mm 11mm 0 8mm}.placa.deit .co:last-child,.placa.deit .li:last-child{padding-bottom:6mm}.placa.deit ol{gap:5mm}.placa.deit .im{margin:6mm 11mm 0 8mm}.placa.deit footer{padding:3mm 0 5mm}
 
 /* cartaz do andar: a menor letra é 17,5 pt, que dá 4 mm de altura na maiúscula */
 .cartaz{width:297mm;height:419.9mm;display:flex;flex-direction:column;overflow:hidden;font-size:17.5pt;line-height:1.2}.cartaz.a4{width:210mm;height:296.8mm}

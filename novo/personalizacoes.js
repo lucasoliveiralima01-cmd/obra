@@ -81,7 +81,7 @@ function textoAviso(a, obra, link, aptos) {
 function historia(regs, avisos, confs) {
   const ACAO = { aprovada: 'aprovou', alterada: 'mudou', cancelada: 'cancelou', reativada: 'reativou', unificada: 'juntou outra modificação na' }, out = [];
   for (const p of regs) { const n = 'nº ' + (p.numero || '?'); out.push({ em: p.criado_em, por: p.criado_por, texto: `registrou a ${n}: ${p.titulo}` });
-    for (const h of p.historico || []) out.push({ em: h.em, por: h.por, texto: `${ACAO[h.acao] || h.acao || 'mudou'} a ${n}${h.versao ? '. Vale a versão ' + h.versao + ' dela' : ''}`, det: (h.servicos || []).map(s => ({ servico: s.servico, antes: s.antes, agora: s.saiu ? null : s.instrucao, saiu: !!s.saiu, projeto: !!s.projeto })), caiu: (h.ciencias || []).map(c => ({ servico: c.servico, por: c.por, em: c.em, obs: c.obs })) });
+    for (const h of p.historico || []) out.push({ em: h.em, por: h.por, texto: `${ACAO[h.acao] || h.acao || 'mudou'} a ${n}${h.versao && h.acao !== 'aprovada' ? '. Vale a versão ' + h.versao + ' dela' : ''}`, det: (h.servicos || []).map(s => ({ servico: s.servico, antes: s.antes, agora: s.saiu ? null : s.instrucao, saiu: !!s.saiu, projeto: !!s.projeto })), caiu: (h.ciencias || []).map(c => ({ servico: c.servico, por: c.por, em: c.em, obs: c.obs })) });
     for (const c of p.pers_ciencias || []) out.push({ em: c.em, por: c.por, texto: `confirmou ${c.servico}, ${n}${c.obs ? ': ' + c.obs : ''}` });
     for (const a of avisos || []) if (a.personalizacao === p.id) out.push({ em: a.em, por: a.por, texto: `enviou o aviso de ${a.servico}, ${n}` });
     for (const c of confs || []) if (c.personalizacao === p.id) { out.push({ em: c.em, por: c.por, texto: `conferiu ${c.servico}, ${n}` }); if (c.caiu_em) out.push({ em: c.caiu_em, por: null, texto: `A conferência de ${c.servico}, ${n}, deixou de valer` }); } }
@@ -99,7 +99,7 @@ window.TUTORIAL = [
 window.PERS_NOVA = function (M) {
   const { $, esc, hoje, fmtDH, nomeDe } = M, IC = (n, k) => Casca.icone(n, k), pl = (n, a, b) => n + ' ' + (n === 1 ? a : b), pg = $('pagina');
   const F = { aba: 'ap', q: '', sv: '', pav: '', falta: false };
-  let C = null, MODS = new Map(), APTOS = new Map(), ATIV = [], MUDOU = {}, AP = null, EXTRA = {}, SEM = false, N = 40;
+  let C = null, MODS = new Map(), APTOS = new Map(), ATIV = [], MUDOU = {}, AP = null, FC = [], EXTRA = {}, SEM = false, N = 40;
   const obraQ = () => '?obra=' + encodeURIComponent(C.obra.id), numPav = n => (String(n).match(/\d+/) || [n])[0] + (/\d/.test(n) ? 'º' : '');
   const curto = u => { const s = String(u); return /^\d{3,4}$/.test(s) ? s.slice(-2) : s.slice(0, 4); };
   const deck = p => p.slice().sort((a, b) => M.ordPav(b) - M.ordPav(a));
@@ -110,11 +110,11 @@ window.PERS_NOVA = function (M) {
   const regDe = id => M.PERS.find(p => p.id === id);
 
   /* ---------------- dados ---------------- */
+  const inicioDe = (s, p) => { const a = ATIV.filter(x => x.servico === s && (x.pavimentos || []).includes(p)).map(x => x.inicio || x.termino).filter(Boolean).sort()[0]; const f = M.FRENTES.find(x => x.servico === s && x.pavimento === p); const d = a || (f && f.previsto) || null, l = f && f.liberada_em && localDe(f.liberada_em); return l && (!d || d > hoje()) ? l : d; };   // liberada: a equipe já está no andar, a mesma conta do Início
   async function carregou() {
-    const pav = (s, p) => { const a = ATIV.filter(x => x.servico === s && (x.pavimentos || []).includes(p)).map(x => x.inicio).filter(Boolean).sort()[0]; const f = M.FRENTES.find(x => x.servico === s && x.pavimento === p); return a || (f && f.previsto) || null; };
-    const [m, at, ap] = await Promise.all([Casca.modificados(C.obra.id), C.ver('planejamento') ? C.nv.todas(() => C.sb.from('plan_atividades').select('id,servico,pavimentos,inicio').eq('obra', C.obra.id).eq('ativa', true).eq('concluida', false).order('id')) : { data: [] }, C.nv.todas(() => C.sb.from('pers_aptos').select('unidade,mudou_em').eq('obra', C.obra.id).order('unidade'))]);
+    const [m, at, ap] = await Promise.all([Casca.modificados(C.obra.id), C.ver('planejamento') ? C.nv.todas(() => C.sb.from('plan_atividades').select('id,servico,pavimentos,inicio,termino').eq('obra', C.obra.id).eq('ativa', true).eq('concluida', false).order('id')) : { data: [] }, C.nv.todas(() => C.sb.from('pers_aptos').select('unidade,mudou_em').eq('obra', C.obra.id).order('unidade'))]);
     MODS = m; ATIV = at.data || []; MUDOU = Object.fromEntries((ap.data || []).map(x => [x.unidade, x.mudou_em])); SEM = false;
-    APTOS = aptos(MODS, M.PERS); for (const x of APTOS.values()) for (const s of x.sv) if (s.servico) s.ini = pav(s.servico, x.pav);
+    APTOS = aptos(MODS, M.PERS); for (const x of APTOS.values()) for (const s of x.sv) if (s.servico) s.ini = inicioDe(s.servico, x.pav);
     if (AP) await extras();
     try { localStorage.setItem('mod_cfg_' + C.obra.id, JSON.stringify(M.CFG.pavimentos)); } catch (e) {}
   }
@@ -128,7 +128,7 @@ window.PERS_NOVA = function (M) {
   const sitHtml = s => { const [c, i, t] = situacao(s, hoje(), M.edita()); return `<${c === 'fraco' ? 'span' : 'b'} class="sit ${c}">${i ? IC(i) : ''}${esc(t)}</${c === 'fraco' ? 'span' : 'b'}>`; };
   const seloAp = u => `<a href="${link(u)}" data-ap="${esc(u)}"><b class="ap">${esc(u)}</b></a>`;
   const vale = s => (!F.sv || s.servico === F.sv) && (!F.falta || (produz() ? s.situacao === 'valendo' && !s.ciente && s.servico : meu(s)));
-  const meu = s => { const p = regDe(s.id); return !!p && !produz() && (p.itens || []).some(i => i.servico === s.servico && M.podeCiente(p, i)); };
+  const meu = s => { const p = regDe(s.id); return !!p && !produz() && !naFila(s) && (p.itens || []).some(i => i.servico === s.servico && M.podeCiente(p, i)); };
   const bate = (x, s) => { const q = F.q.trim().toLowerCase(); if (!q) return true; const p = regDe(s.id) || {}; return [x.un, x.pav, 'nº ' + s.numero, '#' + s.numero, s.servico, s.oficio, s.texto, s.titulo, s.comodo, p.descricao, M.edita() ? p.solicitante : ''].join(' ').toLowerCase().includes(q); };
   const lista = f => [...APTOS.values()].filter(x => !F.pav || x.pav === F.pav).map(x => Object.assign({}, x, { sv: x.sv.filter(s => f(s) && vale(s) && bate(x, s)) })).filter(x => x.sv.length);
   const grupos = l => { const g = new Map(); l.sort((a, b) => natural(a.un, b.un)).forEach(x => { if (!g.has(x.pav)) g.set(x.pav, []); g.get(x.pav).push(x); }); const urg = p => g.get(p).some(x => corApto(x, hoje()) === 'falta') ? 0 : g.get(p).every(x => corApto(x, hoje()) === 'ok') ? 2 : 1; return deck([...g.keys()]).sort((a, b) => urg(a) - urg(b)).map(p => [p, g.get(p)]); };
@@ -138,7 +138,7 @@ window.PERS_NOVA = function (M) {
   const noAndar = (pav, xs) => { const s = xs.flatMap(x => x.sv.filter(z => z.situacao !== 'pronta' && z.ini).map(z => ({ un: x.un, z }))).sort((a, b) => a.z.ini.localeCompare(b.z.ini))[0]; return !s ? '' : s.z.ini < hoje() ? s.z.servico + ' em andamento' : s.z.servico + ' ' + quando(s.z.ini, hoje()).replace('entra', 'entra no ' + s.un); };
   function predio(xs) {
     const pavs = M.pavsPainel(), maxU = Math.max(1, ...pavs.map(p => M.unsPainel(p).filter(u => curto(u).length < 3).length)), usadas = new Set(), n = [...APTOS.values()].filter(x => x.sv.length).length;
-    const h = pavs.map(p => { const us = M.unsPainel(p); if (!us.length) return ''; return `<div><b>${esc(numPav(p.nome))}</b>${us.map(u => { const x = APTOS.get(u), c = x ? corApto(x, hoje()) : ''; if (c) usadas.add(c); return `<button type="button" class="${c}${curto(u).length > 2 ? ' nome' : ''}" data-ap="${esc(u)}" aria-label="Apartamento ${esc(u)}${c ? ', ' + LEG[c][0].toLowerCase() : ''}">${esc(curto(u))}</button>`; }).join('')}</div>`; }).join('');
+    const h = pavs.map(p => { const us = M.unsPainel(p); if (!us.length) return ''; return `<div style="--fila:${Math.ceil(us.length / 6)}"><b>${esc(numPav(p.nome))}</b>${us.map(u => { const x = APTOS.get(u), c = x ? corApto(x, hoje()) : ''; if (c) usadas.add(c); return `<button type="button" class="${c}${curto(u).length > 2 ? ' nome' : ''}" data-ap="${esc(u)}" aria-label="Apartamento ${esc(u)}${c ? ', ' + LEG[c][0].toLowerCase() : ''}">${esc(curto(u))}</button>`; }).join('')}</div>`; }).join('');
     return `<h2 style="margin-bottom:12px">${pl(n, 'apartamento modificado', 'apartamentos modificados')}</h2><div class="predio" style="--por-andar:${maxU}">${h}</div><div class="legenda">${Object.keys(LEG).filter(k => usadas.has(k)).map(k => `<span><i style="${LEG[k][1]}"></i>${LEG[k][0]}</span>`).join('')}</div>`;
   }
   const LEG = { falta: ['Avisar agora', 'background:var(--pare)'], m: ['Falta avisar', 'background:var(--placa)'], avisada: ['Equipe avisada', 'background:var(--acao)'], aprovar: ['Falta aprovar', 'border:2px dashed var(--atencao)'], conf: ['Falta conferir', 'border:2px dashed var(--certo)'], ok: ['Feita e conferida', 'background:var(--certo-f);box-shadow:inset 0 0 0 1.5px var(--certo)'] };
@@ -152,12 +152,13 @@ window.PERS_NOVA = function (M) {
       { id: 'pdf', texto: 'PDF do prédio', icone: 'exportar', onclick: () => { Casca.aviso('Gerando o PDF…'); M.pdfPainel(); } }].filter(Boolean) });
   }
   function telaLista() {
-    const eq = produz() ? paraAvisar([...APTOS.values()], hoje()) : [], meus = produz() ? [] : [...APTOS.values()].flatMap(x => x.sv.filter(meu)), refaz = M.FRENTES.filter(f => M.mudouDepois(f).length), risco = M.frentesEmRisco();
+    const eq = produz() ? paraAvisar([...APTOS.values()], hoje()) : [], meus = produz() ? [] : [...APTOS.values()].flatMap(x => x.sv.filter(meu)), refaz = M.FRENTES.filter(f => M.mudouDepois(f).length), risco = M.frentesEmRisco(f => inicioDe(f.servico, f.pavimento));
     const servs = [...new Set([...APTOS.values()].flatMap(x => x.sv.map(s => s.servico)).filter(Boolean))].sort(natural), pavs = deck([...new Set([...APTOS.values()].map(x => x.pav))]), nA = conta.aprovar(), nC = conta.canc();
-    const aba = (k, t) => `<a href="#${k === 'ap' ? '' : k}" data-aba="${k}" ${F.aba === k ? 'aria-current="true"' : ''}>${t}</a>`, foco = document.activeElement && document.activeElement.id === 'fQ' ? $('fQ').selectionStart : null, rol = scrollY;
+    const rasc = M.edita() && !SEM ? M.RASC.ler() : null, aba = (k, t) => `<a href="#${k === 'ap' ? '' : k}" data-aba="${k}" ${F.aba === k ? 'aria-current="true"' : ''}>${t}</a>`, foco = document.activeElement && document.activeElement.id === 'fQ' ? $('fQ').selectionStart : null, rol = scrollY;
     pg.className = ''; pg.innerHTML = `<nav class="abas" aria-label="Vistas">${aba('ap', 'Por apartamento')}${aba('sv', 'Por serviço')}${aba('aprovar', 'A aprovar' + (nA ? ` (${nA})` : ''))}${aba('feitas', 'Já executadas')}${nC ? aba('canceladas', 'Canceladas') : ''}</nav>
       ${SEM ? `<p class="aviso" style="margin-top:20px">Sem sinal. Esta é a última cópia deste aparelho: dá para consultar, não para mudar.</p>` : ''}
       <div class="colunas"><div>
+      ${rasc ? `<div class="aviso" id="rasc" style="margin-top:20px;flex-wrap:wrap"><div class="corpo"><b>Modificação começada e não salva.</b> ${esc([rasc.f.titulo, rasc.f.unidade && 'no ' + rasc.f.unidade].filter(Boolean).join(', '))}</div><button type="button" class="bt" id="rCont">Continuar</button><button type="button" class="bt nu" id="rDesc">Descartar</button></div>` : ''}
       ${eq.length ? `<div class="aviso pare-f" id="avisar" style="margin-top:20px">${IC('avisar')}<div class="corpo"><b>${eq.length === 1 ? 'Avise uma equipe hoje.' : 'Avise ' + eq.length + ' equipes hoje.'}</b> ${esc(eq.slice(0, 4).map(e => fraseEquipe(e, hoje())).join('. '))}.${eq.length > 4 ? ' E mais ' + (eq.length - 4) + '.' : ''}</div>${M.edita() ? `<button type="button" class="bt" id="bAvisa">${eq.length === 1 ? 'Avisar a equipe' : 'Avisar as ' + eq.length + ' equipes'}</button>` : ''}</div>` : ''}
       ${meus.length ? `<div class="aviso pare-f" id="avisar" style="margin-top:20px">${IC('avisar')}<div class="corpo"><b>${pl(meus.length, 'mudança espera', 'mudanças esperam')} o seu "Estou ciente".</b> Leia o que muda em cada apartamento antes de montar.</div><button type="button" class="bt" id="bMeus">Ver as minhas</button></div>` : ''}
       ${refaz.slice(0, 6).map(f => `<div class="aviso pare-f" style="margin-top:12px">${IC('alerta')}<div class="corpo"><b>${esc(f.servico)}, ${esc(f.pavimento)}: liberada, mas algo mudou depois.</b> ${esc(junta([...new Set(M.mudouDepois(f).map(M.rotImped))].slice(0, 8)))}</div><button type="button" class="bt" data-fr="${esc(JSON.stringify([f.servico, f.pavimento]))}">Ver a frente</button></div>`).join('')}
@@ -172,7 +173,8 @@ window.PERS_NOVA = function (M) {
     $('fQ').oninput = e => { F.q = e.target.value; clearTimeout(telaLista.t); telaLista.t = setTimeout(corpo, 200); };
     $('fSv').onchange = e => { F.sv = e.target.value; corpo(); }; $('fPav').onchange = e => { F.pav = e.target.value; corpo(); };
     if ($('fFalta')) $('fFalta').onclick = () => { F.falta = !F.falta; $('fFalta').setAttribute('aria-pressed', F.falta); corpo(); };
-    if ($('bAvisa')) $('bAvisa').onclick = () => avisar(eq); if ($('bMeus')) $('bMeus').onclick = () => { F.falta = true; F.aba = 'ap'; telaLista(); };
+    if (rasc) { $('rCont').onclick = () => M.formPers(null, { rascunho: true }); $('rDesc').onclick = async () => { if (await Casca.pergunta({ titulo: 'Descartar o que você escreveu?', sim: 'Descartar', nao: 'Voltar', perigo: true })) { M.RASC.limpar(); telaLista(); } }; }
+    if ($('bAvisa')) $('bAvisa').onclick = () => avisar(eq); if ($('bMeus')) $('bMeus').onclick = () => { F.falta = true; F.aba = 'ap'; telaLista(); $('fFalta').scrollIntoView({ block: 'start' }); $('fFalta').focus({ preventScroll: true }); };
     ligar(pg);
   }
   const vazio = (t, p) => `<div class="vazio"><h2>${t}</h2><p>${p || ''}</p></div>`;
@@ -195,7 +197,7 @@ window.PERS_NOVA = function (M) {
     r.querySelectorAll('[data-ap]').forEach(a => a.onclick = ev => { if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return; ev.preventDefault(); abrir(a.dataset.ap); });
     r.querySelectorAll('[data-fr]').forEach(b => b.onclick = () => M.fichaFrente(...JSON.parse(b.dataset.fr))); r.querySelectorAll('[data-emp]').forEach(b => b.onclick = () => empreiteiro(...JSON.parse(b.dataset.emp)));
     r.querySelectorAll('[data-rsm]').forEach(b => b.onclick = () => resumo(b.dataset.rsm)); r.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => M.formPers(b.dataset.ed));
-    r.querySelectorAll('[data-apr]').forEach(b => b.onclick = async () => { b.disabled = true; await M.mudarSituacao(regDe(b.dataset.apr), 'aprovada', 'Aprovada. As equipes foram avisadas.', t => Casca.aviso(t, { erro: true })); b.disabled = false; });
+    r.querySelectorAll('[data-apr]').forEach(b => b.onclick = async () => { b.disabled = true; await M.mudarSituacao(regDe(b.dataset.apr), 'aprovada', 'Aprovada. O aviso saiu pelo site, falta a equipe confirmar a leitura.', t => Casca.aviso(t, { erro: true })); b.disabled = false; });
   }
   async function avisar(eq) {
     const t = eq.flatMap(e => [...e.pedidos]); let ok = 0; for (const [id, sv] of t) { if (!await chama('pers_avisar', { p_id: id, p_servicos: sv })) break; ok++; }
@@ -224,21 +226,35 @@ window.PERS_NOVA = function (M) {
       <aside class="prjs"><section class="secao" style="margin-top:22px"><header><h2>Projetos</h2>${x.regs.length ? '<button type="button" class="bt nu" data-ad>Antes e depois</button>' : ''}</header><div id="prjs"></div></section>${placaHtml(x)}</aside></div>`;
     if (scrollY !== rol) scrollTo(0, rol); hist(); projetos(x); ligar(pg); const q = (s, fn) => pg.querySelectorAll(s).forEach(b => b.onclick = async () => { b.disabled = true; try { await fn(b); } finally { b.disabled = false; } });
     q('[data-av]', () => avisar(avTodos)); q('[data-ad]', () => antesDepois(x)); q('[data-ja]', b => jaAvisei(x.sv[+b.dataset.ja]));
-    q('[data-ci]', async b => { const s = x.sv[+b.dataset.ci]; if (await chama('pers_ciente', { p_id: s.id, p_servico: s.servico, p_obs: null }, 'Obrigado. Sua confirmação foi registrada.')) await M.recarregar(); });
+    q('[data-ci]', async b => { const s = x.sv[+b.dataset.ci]; await confirma(s, null, 'Obrigado. Sua confirmação foi registrada.'); });
+    q('[data-tira]', async b => { await tirar(FC.filter(o => o.k === b.dataset.tira)); telaApto(); });
     q('[data-desf]', async b => { const s = x.sv[+b.dataset.desf]; if (await Casca.pergunta({ titulo: 'Desfazer a confirmação de ' + s.servico + '?', texto: 'A equipe vai precisar confirmar de novo.', sim: 'Desfazer', nao: 'Voltar' }) && await chama('pers_ciente_desfazer', { p_id: s.id, p_servico: s.servico })) await M.recarregar(); });
     q('[data-conf]', async b => { const s = x.sv[+b.dataset.conf]; if (await chama('pers_conferir', { p_id: s.id, p_servico: s.servico, p_conferido: s.situacao !== 'pronta' }, s.situacao === 'pronta' ? 'Conferência desfeita.' : 'Marcado como feito e conferido.')) await M.recarregar(); });
     q('[data-placa]', async b => { const v = b.dataset.placa ? +b.dataset.placa : null; if (await chama('pers_placa', { p_obra: C.obra.id, p_unidade: AP, p_versao: v }, v ? 'Placa registrada.' : 'Placa retirada.')) await M.recarregar(); });
     const diz = t => Casca.aviso(t, { erro: true }), P = b => regDe(b.dataset.r);
-    q('[data-st]', b => M.mudarSituacao(P(b), b.dataset.st, { aprovada: 'Aprovada. As equipes foram avisadas.', solicitada: 'Reativada. Falta aprovar.' }[b.dataset.st] || 'Situação atualizada.', diz));
+    q('[data-st]', b => M.mudarSituacao(P(b), b.dataset.st, { aprovada: 'Aprovada. O aviso saiu pelo site, falta a equipe confirmar a leitura.', solicitada: 'Reativada. Falta aprovar.' }[b.dataset.st] || 'Situação atualizada.', diz));
     q('[data-canc]', async b => { if (await Casca.pergunta({ titulo: 'Cancelar esta modificação?', texto: 'Ela deixa de cobrar confirmação e de travar as frentes. O registro continua guardado.', sim: 'Cancelar a modificação', nao: 'Voltar', perigo: true })) await M.mudarSituacao(P(b), 'cancelada', 'Modificação cancelada.', diz); });
     q('[data-del]', b => M.excluirMod(P(b), diz)); q('[data-dup]', b => M.duplicar(b.dataset.r)); q('[data-uni]', b => M.unificar(b.dataset.r)); q('[data-edr]', b => M.formPers(b.dataset.r));
   }
   const qual = (l, t, fn) => { if (l.length === 1) return fn(l[0]); const f = Casca.folha({ titulo: t, html: `<div class="acts" style="display:grid">${l.map(p => `<button type="button" class="bt" data-q="${esc(p.id)}">nº ${p.numero}: ${esc(p.titulo)}</button>`).join('')}</div>` }); f.el.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { f.fechar(true); fn(regDe(b.dataset.q)); }); };
+  // "Estou ciente" e "Já avisei" passam pela mesma fila das pendências: sem sinal, ficam no aparelho
+  const naFila = s => FC.find(o => o.id === s.id && o.args.p_servico === s.servico);
+  // sem sinal a tela não tem o registro: vale o ofício da pessoa, e o banco confere na chegada
+  const podeC = (s, p, it) => !SEM ? !!it && M.podeCiente(p, it) : s.situacao === 'valendo' && !!s.servico && !s.ciente && (produz() || (C.nv.oficios || C.nv.disciplinas || []).includes(s.oficio));
+  const lerFC = async () => { FC = (await PendFila.minhas()).filter(o => o.op === 'ciente' && o.obra === C.obra.id); };
+  const tirar = async ops => { for (const o of ops) { PendFila.SAIU.add(o.k); await PendFila.idbDel('fila', o.k); } await lerFC(); Casca.sinal(); };
+  async function confirma(s, obs, ok) {
+    const velhas = FC.filter(o => o.id === s.id && o.args.p_servico === s.servico); if (velhas.length) await tirar(velhas);
+    const o = await PendFila.enfileirar(C.obra.id, { op: 'ciente', id: s.id, args: { p_id: s.id, p_servico: s.servico, p_obs: obs } });
+    if (navigator.onLine) await PendFila.enviar(); await lerFC(); Casca.sinal(); const f = FC.find(z => z.k === o.k);
+    if (f && f.erro) { await tirar([f]); erro(new Error(PendFila.emPortugues(f.erro))); return render(); }
+    Casca.aviso(f ? 'Guardado neste aparelho. Vai quando houver sinal.' : ok); if (f) render(); else await M.recarregar();
+  }
   function servico(x, s, i) {
-    const p = regDe(s.id), it = p && (p.itens || []).find(z => z.servico === s.servico), ci = p ? M.txtCientes(p, s.servico).replace(/ · /g, ', ') : '', pode = !SEM && it && M.podeCiente(p, it), ed = M.edita() && !SEM && p;
+    const p = regDe(s.id), it = p && (p.itens || []).find(z => z.servico === s.servico), ci = p ? M.txtCientes(p, s.servico).replace(/ · /g, ', ') : '', op = naFila(s), pode = !(op && !op.erro) && podeC(s, p, it), blocos = M.textoBlocos(s.texto, { comodo: s.comodo, unidade: x.un }), ed = M.edita() && !SEM && p;
     return `<div class="sv"><div><h3>${esc(s.servico || 'Sem serviço marcado')}</h3>${esc(s.oficio || '')}${s.ini && s.situacao !== 'pronta' ? `<br><span class="fraco">${s.ini < hoje() ? 'Começou em ' + dm(s.ini) : s.ini === hoje() ? 'Começa hoje' : s.ini === mais(hoje(), 1) ? 'Começa amanhã' : 'Começa em ' + dm(s.ini)}</span>` : ''}</div>
-      <div>${s.comodo ? `<b>${esc(s.comodo)}</b>` : ''}${M.textoBlocos(s.texto, { comodo: s.comodo, unidade: x.un })}</div>
-      <div class="st">${sitHtml(s)}${ci ? `<span class="fraco">${ci}</span>` : ''}${pode ? produz() ? `<button type="button" class="bt" data-ja="${i}">Já avisei</button>` : `<button type="button" class="bt principal" data-ci="${i}">Estou ciente</button>` : ''}
+      <div>${s.comodo && !blocos.includes('tx-c') ? `<b>${esc(s.comodo)}</b>` : ''}${blocos}</div>
+      <div class="st">${op ? op.erro ? `<b class="sit pare">A sua confirmação não foi aceita: ${esc(PendFila.emPortugues(op.erro))}.</b><button type="button" class="bt nu" data-tira="${esc(op.k)}">Tirar o aviso</button>` : '<b class="sit atencao">Confirmação guardada neste aparelho. Vai quando houver sinal.</b>' : ''}${sitHtml(s)}${ci ? `<span class="fraco">${ci}</span>` : ''}${pode ? produz() ? `<button type="button" class="bt" data-ja="${i}">Já avisei</button>` : `<button type="button" class="bt principal" data-ci="${i}">Estou ciente</button>` : ''}
         ${ed && s.ciente && s.situacao === 'valendo' ? `<button type="button" class="bt" data-conf="${i}">Feito e conferido</button><button type="button" class="bt nu" data-desf="${i}">Desfazer a confirmação</button>` : ''}${ed && s.situacao === 'pronta' && s.servico ? `<button type="button" class="bt nu" data-conf="${i}">${s.status === 'executada' && !s.conferido_em ? '' : 'Desfazer a conferência'}</button>` : ''}</div></div>`.replace(/<button[^>]*><\/button>/, '');
   }
   function registro(p) {
@@ -253,7 +269,7 @@ window.PERS_NOVA = function (M) {
   }
   async function jaAvisei(s) {
     const f = Casca.folha({ titulo: 'Quem foi avisado, e como?', html: `<p>${esc(s.servico)}, no ${esc(AP)}.</p><div class="fld" style="margin-top:12px"><label for="jaT">Escreva quem da equipe você avisou</label><input id="jaT" maxlength="200" placeholder="Ex.: o encarregado, na reunião de segunda"></div><p class="pare" id="jaE" hidden>Escreva quem foi avisado.</p><div class="acts" style="margin-top:16px"><button type="button" class="bt principal" id="jaOk">Registrar</button></div>` });
-    const i = f.el.querySelector('#jaT'), vai = async () => { if (!i.value.trim()) { f.el.querySelector('#jaE').hidden = false; i.focus(); return; } if (await chama('pers_ciente', { p_id: s.id, p_servico: s.servico, p_obs: 'Avisada pessoalmente: ' + i.value.trim() }, 'Registrado que a equipe foi avisada.')) { f.fechar(true); await M.recarregar(); } };
+    const i = f.el.querySelector('#jaT'), vai = async () => { if (!i.value.trim()) { f.el.querySelector('#jaE').hidden = false; i.focus(); return; } const t = i.value.trim(); f.fechar(true); await confirma(s, 'Avisada pessoalmente: ' + t, 'Registrado que a equipe foi avisada.'); };
     f.el.querySelector('#jaOk').onclick = vai; i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); vai(); } }; i.focus();
   }
 
@@ -281,8 +297,8 @@ window.PERS_NOVA = function (M) {
     const l = arqsDe(x).map(z => z.a), op = [pav ? { caminho: pav.caminho, nome: 'Planta original do ' + x.pav, tipo: 'image/png' } : { nome: 'Sem a planta original' }].concat(l), dep = x.sv.filter(s => s.situacao !== 'a_aprovar'), ant = new Map();
     x.regs.forEach(p => (p.historico || []).forEach(h => (h.servicos || []).forEach(s => { if (s.antes && s.antes.trim() !== String(s.instrucao || '').trim()) ant.set(p.id + s.servico, s.antes); })));
     const lado = (id, t, i) => `<div><h3>${t}</h3>${l.length || pav ? `<select class="entra" id="${id}" aria-label="${t}">${op.map((a, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>${esc(a.nome || 'Projeto ' + (k + 1))}</option>`).join('')}</select><div id="${id}v" style="margin-top:10px"></div>` : ''}</div>`;
-    const c = f.el.querySelector('p').parentNode; c.innerHTML = `${!l.length && !pav ? '<p>Sem planta anexada. Compare pelo texto.</p>' : ''}<div class="lado2">${lado('adA', 'Antes', 0)}${lado('adD', 'Depois', op.length > 1 ? 1 : 0)}</div>
-      ${dep.length ? `<section class="secao"><header><h2>Em cada serviço</h2></header>${dep.map(s => { const a = ant.get(s.id + s.servico); return `<div class="lado2" style="padding:12px 0;border-bottom:1px solid var(--linha)"><div><b>${esc(s.servico || 'Sem serviço')}</b><br>${a ? esc(a) : 'Projeto original.'}</div><div><b class="so-cel">Depois</b> ${esc(s.texto)}</div></div>`; }).join('')}</section>` : ''}`;
+    const c = f.el.querySelector('p').parentNode; c.innerHTML = `${!l.length && !pav ? '<p>Sem planta anexada. Compare pelo texto.</p>' : ''}${l.length || pav ? `<div class="lado2">${lado('adA', 'Antes', 0)}${lado('adD', 'Depois', op.length > 1 ? 1 : 0)}</div>` : ''}
+      ${dep.length ? `<section class="secao"><header><h2>Em cada serviço</h2></header>${dep.map(s => { const a = ant.get(s.id + s.servico); return `<div class="lado2" style="padding:12px 0;border-bottom:1px solid var(--linha)"><div><b>${esc(s.servico || 'Sem serviço')}</b><br>${a ? esc(a) : 'Projeto original.'}</div><div>${l.length || pav ? '<b class="so-cel">Depois</b> ' : '<b>Depois</b><br>'}${esc(s.texto)}</div></div>`; }).join('')}</section>` : ''}`;
     for (const id of ['adA', 'adD']) { const s = c.querySelector('#' + id); if (!s) continue; const v = c.querySelector('#' + id + 'v'), vai = () => { const a = op[+s.value]; if (!a.caminho) { v.innerHTML = '<div class="papel planta">A planta original do andar aparece aqui depois que o Mapa de Risco gera as plantas. Se tiver o projeto antigo anexado, escolha acima.</div>'; return; } v.innerHTML = quadro(a, +s.value, true); pintar(v, op); }; s.onchange = vai; vai(); }
   }
 
@@ -343,17 +359,17 @@ window.PERS_NOVA = function (M) {
   }
 
   /* ---------------- abertura ---------------- */
-  const render = () => { if (!C) return; if (AP) telaApto(); else { topoLista(); telaLista(); } Casca.contar('personalizacao', produz() ? paraAvisar([...APTOS.values()], hoje()).length : 0); };
+  const render = () => { if (!C) return; if (AP) telaApto(); else { topoLista(); telaLista(); } Casca.contar('personalizacao', produz() ? new Set(paraAvisar([...APTOS.values()], hoje()).flatMap(e => e.aptos.map(a => a.un))).size + conta.aprovar() : 0); };   // o número do menu: apartamentos para avisar e modificações para aprovar, como no Início
   const peloEndereco = () => { const q = new URLSearchParams(location.search), h = location.hash.slice(1); AP = q.get('ap') || null; if (['sv', 'aprovar', 'feitas', 'canceladas'].includes(h)) F.aba = h; };
   (async function iniciar() {
-    C = await Casca.pronta; if (!C) return; M.ligar(C.nv, C.obra.id); Casca.topo({ titulo: 'Modificações' }); pg.innerHTML = '<p class="fraco">Abrindo…</p>';
+    C = await Casca.pronta; if (!C) return; M.ligar(C.nv, C.obra.id); PendFila.ligar(C.nv, true); await lerFC().catch(() => {}); document.addEventListener('pend-fila', async () => { const n = FC.length; await lerFC(); if (FC.length === n || !APTOS.size) return; if (SEM) render(); else M.recarregar(); }); Casca.topo({ titulo: 'Modificações' }); pg.innerHTML = '<p class="fraco">Abrindo…</p>';
     const q = new URLSearchParams(location.search); peloEndereco();
     if (q.get('aba') === 'frentes') return location.replace(Casca.link('planejamento.html' + obraQ() + '&aba=frentes'));
     if (q.get('ver') === 'aprovar') F.aba = 'aprovar'; if (q.get('ver') === 'avisar') F.falta = true;
     try { if (!navigator.onLine) throw Error('sem sinal'); await M.carregar(); }
     catch (e) { console.warn(e); MODS = await Casca.modificados(C.obra.id); APTOS = aptos(MODS, []); SEM = true; try { M.CFG.pavimentos = JSON.parse(localStorage.getItem('mod_cfg_' + C.obra.id)) || []; } catch (e2) {}
       if (!APTOS.size) { pg.innerHTML = `<div class="vazio"><h2>Não deu para carregar</h2><p>${esc(M.erroMsg(e).replace(/^./, c => c.toUpperCase()))}</p><button type="button" class="bt" onclick="location.reload()">Tentar de novo</button></div>`; addEventListener('online', () => location.reload(), { once: true }); return; } }
-    if (q.get('p')) { const p = regDe(q.get('p')), de = p ? String(p.unidade) : ([...APTOS.values()].find(x => x.sv.some(s => s.id === q.get('p'))) || {}).un; if (de) AP = de; else Casca.aviso('Esta modificação foi excluída ou juntada a outra do mesmo apartamento.'); }
+    if (q.get('p')) { const p = regDe(q.get('p')), de = p ? String(p.unidade) : ([...APTOS.values()].find(x => x.sv.some(s => s.id === q.get('p'))) || {}).un; if (de) AP = de; else { Casca.aviso('Esta modificação foi excluída ou juntada a outra do mesmo apartamento.'); await tirar(FC.filter(o => o.id === q.get('p') && o.erro)); } }
     history.replaceState(AP ? { ap: AP } : {}, '', AP ? link(AP) : obraQ() + (F.aba === 'ap' ? '' : '#' + F.aba)); if (AP) await extras().catch(() => {});
     render(); M.assinar(); if (q.get('ver') === 'placas' && produz() && !SEM) folhaPlacas(null, q.get('pav')); addEventListener('popstate', () => { const o = $('ovl'); if (!o.hidden && !o.dataset.form) M.closeSheet(); peloEndereco(); if (!location.hash) F.aba = 'ap'; render(); });
     if (SEM) addEventListener('online', () => location.reload(), { once: true });

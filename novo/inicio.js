@@ -16,11 +16,13 @@
     j = j || {}; fora = fora || {}; const c = j.contagens || {}, hoje = j.hoje || new Date().toISOString().slice(0, 10), out = [], campo = perfil === 'campo';
     const mais = (ordem, icone, titulo, texto, botao, href) => out.push({ ordem, icone, titulo, texto, botao, href });
     // avisos de modificação, por apartamento
-    const por = new Map(); for (const a of j.avisar || []) { const k = a.unidade; if (!por.has(k)) por.set(k, []); por.get(k).push(a); }
+    const por = new Map(); const avisados = campo ? [] : [...new Set((j.avisar || []).filter(a => a.avisado).map(a => a.unidade))];
+    for (const a of (j.avisar || []).filter(a => campo || !a.avisado)) { const k = a.unidade; if (!por.has(k)) por.set(k, []); por.get(k).push(a); }
     const aptos = [...por.values()].map(l => l.sort((a, b) => (b.liberada ? 1 : 0) - (a.liberada ? 1 : 0) || String(a.inicio || '9').localeCompare(String(b.inicio || '9')))).sort((a, b) => (b[0].liberada ? 1 : 0) - (a[0].liberada ? 1 : 0) || String(a[0].inicio || '9').localeCompare(String(b[0].inicio || '9')));
     aptos.slice(0, aptos.length > 4 ? 3 : 4).forEach((l, k) => { const a = l[0], perto = a.liberada || (a.inicio && dif(a.inicio, hoje) <= 1), of = junta([...new Set(l.map(x => { const e = (fora.equipes || []).find(q => q.servico === x.servico && q.pavimento === x.pavimento && q.equipe); return e ? e.equipe : x.oficio ? comArtigo(x.oficio, fora.oficios) : 'a equipe de ' + x.servico; }))]);
       mais((perto ? 0 : 4) + k / 10, 'modificacoes', campo ? 'Ler o que muda no ' + a.unidade : 'Avisar ' + of + ' sobre o ' + a.unidade, a.servico + ' ' + quando(a.inicio, hoje, a.liberada) + '. ' + (a.titulo || ''), campo ? 'Ler' : 'Ver e avisar', 'personalizacoes.html?p=' + a.id); });
     if (aptos.length > 4) mais(4.9, 'modificacoes', 'Mais ' + (aptos.length - 3) + ' apartamentos modificados para avisar', junta(aptos.slice(3, 9).map(l => l[0].unidade)) + (aptos.length > 9 ? ' e outros' : '') + '.', 'Ver', 'personalizacoes.html?ver=avisar');
+    if (avisados.length) mais(4.95, 'modificacoes', 'Falta a equipe confirmar a leitura ' + (avisados.length === 1 ? 'no ' + avisados[0] : 'em ' + avisados.length + ' apartamentos'), 'O aviso já saiu pelo site. ' + (avisados.length > 1 ? junta(avisados.slice(0, 6)) + (avisados.length > 6 ? ' e outros' : '') + '.' : 'Confirme com a equipe.'), 'Ver', avisados.length === 1 ? 'personalizacoes.html?p=' + j.avisar.find(a => a.unidade === avisados[0]).id : 'personalizacoes.html');
     const m = j.minhas || {};
     if (campo) { if (m.abertas) mais(m.vencidas ? 1 : 2, 'pendencias', 'Corrigir ' + plural(m.abertas, 'pendência', 'pendências'), m.vencidas ? plural(m.vencidas, 'já venceu', 'já venceram') + '.' : 'Nenhuma vencida.', 'Abrir', 'pendencias.html?ver=minhas');
       if (m.cientes && !aptos.length) mais(1.5, 'modificacoes', 'Ler ' + plural(m.cientes, 'modificação', 'modificações'), 'Falta a sua confirmação de leitura.', 'Ler', 'personalizacoes.html'); }

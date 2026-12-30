@@ -51,7 +51,7 @@ const link = h => V.link(h);
 const MENU = [['pendencias', 'pendencias', 'Pendências', 'pendencias'], ['personalizacao', 'modificacoes', 'Modificações', 'personalizacoes'], ['planejamento', 'planejamento', 'Planejamento', 'planejamento'],
   ['almox', 'almoxarifado', 'Almoxarifado', 'almoxarifado'], ['risco', 'riscos', 'Riscos', 'risco'], null,
   ['concretagem', 'concretagem', 'Concretagem', 'concretagem'], ['fachada', 'fachadas', 'Fachadas', 'fachadas'], ['asbuilt', 'asbuilt', 'As-built', 'asbuilt2'], ['conferencia', 'conferencias', 'Conferências', 'conferencia']];
-const NOBAIXO = ['pendencias', 'personalizacao', 'planejamento'];
+const NOBAIXO = ['pendencias', 'personalizacao', 'planejamento'], embaixo = () => EU.perfil === 'seguranca' ? ['pendencias', 'planejamento', 'risco'] : NOBAIXO;
 const atual = FERRAMENTA === 'ceramica' ? 'almox' : FERRAMENTA;
 let NV = null, EU = null;
 
@@ -85,8 +85,8 @@ function desenharMenu() {
     <nav aria-label="Ferramentas">${soAlmox() ? '' : `<a href="${link(comObra('index'))}"${INICIO && !MAIS() ? ' aria-current="page"' : ''}>${icone('inicio')}Início</a><hr>`}${itens.map(f => f ? `<a href="${link(comObra(f[3]))}" data-ferr="${f[0]}"${aqui(f[0])}>${icone(f[1])}${f[2]}${n[f[0]] ? `<em aria-label="${n[f[0]]} para resolver">${n[f[0]]}</em>` : ''}</a>` : '<hr>').join('')}</nav>
     <div class="pe"><button type="button" data-versao>${icone('desfazer')}Versão clássica</button>${soAlmox() ? `<button type="button" data-opcoes>${icone('tudo')}Mais</button>` : `<a href="${link('index.html?obra=' + encodeURIComponent(OBRA) + '&mais=1')}"${MAIS() ? ' aria-current="page"' : ''}>${icone('tudo')}Mais</a>`}</div>`;
   if (soAlmox()) baixoEl.innerHTML = `<a style="flex:1" href="${link(comObra('almoxarifado'))}"${aqui('almox')}>${icone('almoxarifado')}Almoxarifado</a>`;
-  else { const outro = !INICIO && !NOBAIXO.includes(atual) && V.pagina !== 'apartamento' && V.pagina !== 'andar';
-    baixoEl.innerHTML = `<a href="${link(comObra('index'))}"${INICIO && !MAIS() ? ' aria-current="page"' : ''}>${icone('inicio')}Início</a>` + MENU.filter(f => f && NOBAIXO.includes(f[0]) && EU.ver(f[0])).map(f => `<a href="${link(comObra(f[3]))}" data-ferr="${f[0]}"${aqui(f[0])}>${icone(f[1])}${f[2]}</a>`).join('')
+  else { const outro = !INICIO && !embaixo().includes(atual) && V.pagina !== 'apartamento' && V.pagina !== 'andar';
+    baixoEl.innerHTML = `<a href="${link(comObra('index'))}"${INICIO && !MAIS() ? ' aria-current="page"' : ''}>${icone('inicio')}Início</a>` + MENU.filter(f => f && embaixo().includes(f[0]) && EU.ver(f[0])).map(f => `<a href="${link(comObra(f[3]))}" data-ferr="${f[0]}"${aqui(f[0])}>${icone(f[1])}${f[2]}</a>`).join('')
       + `<a href="${link('index.html?obra=' + encodeURIComponent(OBRA) + '&mais=1')}" data-mais${outro || MAIS() ? ' aria-current="page"' : ''}>${icone('tudo')}Mais</a>`; }
   baixoEl.setAttribute('aria-label', 'Principal');
   ladoEl.querySelector('[data-versao]').onclick = trocarVersao;
@@ -173,8 +173,11 @@ async function sinal() {
   const m = window.Marcas ? Marcas.minhas() : [], pede = m.filter(o => o.erro), so = m.length === n;
   // a marca recusada espera a pessoa: o aviso leva à obra e ao dia dela
   if (pede.length && !fora) { semEl.innerHTML = icone('alerta', 'p') + `<span>${pede.length === 1 ? 'Um serviço do dia precisa' : pede.length + ' serviços do dia precisam'} da sua resposta. <a href="${esc(link('planejamento.html?obra=' + encodeURIComponent(pede[0].obra) + '&aba=hoje&dia=' + pede[0].row.dia))}">Abrir Serviços do dia</a></span>`; return; }
-  const reg = n === 1 ? '1 registro' : n + ' registros';
-  semEl.innerHTML = icone(fora ? 'alerta' : 'enviar', 'p') + `<span>${fora ? 'Sem sinal.' + (n ? ` ${reg} neste aparelho, ${n === 1 ? 'vai' : 'vão'} sozinho${n === 1 ? '' : 's'} quando o sinal voltar.` : '') : `${reg} esperando para ir. ${so || FERRAMENTA === 'pendencias' ? 'Enviando…' : 'Abra Pendências para enviar.'}`}</span>`;
+  // alteração que o banco recusou não sai sozinha: o aviso leva direto a ela
+  const rec = !fora && window.PendFila ? (await PendFila.minhas()).filter(o => o.erro) : [];
+  if (rec.length) { const o = rec[0], k = new Set(rec.map(x => x.id)).size; semEl.innerHTML = icone('alerta', 'p') + `<span>${k === 1 ? '1 alteração não foi aceita.' : k + ' alterações não foram aceitas.'} <a href="${esc(link((o.op === 'ciente' ? 'personalizacoes' : 'pendencias') + '.html?obra=' + encodeURIComponent(o.obra) + '&p=' + encodeURIComponent(o.id)))}">Ver</a></span>`; return; }
+  const parada = window.PendFila && PendFila.parada, reg = n === 1 ? '1 registro' : n + ' registros';
+  semEl.innerHTML = icone(fora ? 'alerta' : 'enviar', 'p') + `<span>${fora ? 'Sem sinal.' + (n ? ` ${reg} neste aparelho, ${n === 1 ? 'vai' : 'vão'} sozinho${n === 1 ? '' : 's'} quando o sinal voltar.` : '') : `${reg} esperando para ir. ${so || FERRAMENTA === 'pendencias' ? parada ? 'Esperando sinal.' : 'Enviando…' : 'Abra Pendências para enviar.'}`}</span>`;
 }
 
 /* ---------------- apartamentos modificados ---------------- */
@@ -219,7 +222,7 @@ const alvoDe = s => [...D.querySelectorAll(s)].find(e => { const r = e.getBoundi
 function tutorial(pedido) {
   const passos = (window.TUTORIAL || []).filter(p => !p.alvo || alvoDe(p.alvo)); if (!passos.length) { if (pedido) aviso('Esta tela não tem tutorial.'); return; }
   let n = 0; const d = el('dialog', 'tutorial', '<div class="tut-luz"></div><section class="tut-fala" aria-live="polite"></section>'), luz = d.firstChild, fala = d.lastChild; d.setAttribute('aria-label', 'Tutorial');
-  const fim = () => { window.removeEventListener('resize', lugar); const v = vistos(); if (v !== 'nao') { v[chaveTut()] = 1; por(TUT, v); } d.close(); d.remove(); };
+  const fim = pulou => { window.removeEventListener('resize', lugar); const v = vistos(); if (pulou) localStorage.setItem(TUT, 'nao'); else if (v !== 'nao') { v[chaveTut()] = 1; por(TUT, v); } d.close(); d.remove(); };
   const lugar = () => { const a = passos[n].alvo && alvoDe(passos[n].alvo), W = innerWidth, H = innerHeight, h = fala.offsetHeight, w = fala.offsetWidth; luz.classList.toggle('sem', !a);
     if (!a) { Object.assign(luz.style, { left: W / 2 + 'px', top: H / 2 + 'px', width: 0, height: 0 }); Object.assign(fala.style, { left: (W - w) / 2 + 'px', top: Math.max(12, (H - h) / 2) + 'px' }); return; }
     const r = a.getBoundingClientRect(), f = 6, L = Math.max(5, r.left - f), T = Math.max(5, r.top - f), R = Math.min(W - 5, r.right + f), B = Math.min(H - 5, r.bottom + f);
@@ -231,9 +234,9 @@ function tutorial(pedido) {
     if (a && getComputedStyle(a).position !== 'fixed' && !a.closest('.lado,.baixo,.cel-topo')) a.scrollIntoView({ block: 'center' });
     fala.innerHTML = `<h2 tabindex="-1">${esc(p.titulo)}</h2><p>${esc(p.texto)}</p><div class="tut-pontos" role="img" aria-label="Passo ${n + 1} de ${passos.length}">${passos.map((_, i) => `<i class="${i === n ? 'e' : i < n ? 'foi' : ''}"></i>`).join('')}</div>
       <div class="pes">${ult ? '' : '<button type="button" class="bt limpo" data-t="p">Pular tutorial</button>'}${n ? '<button type="button" class="bt" data-t="v">Voltar</button>' : ''}<button type="button" class="bt principal" data-t="a">${ult ? 'Pronto' : 'Avançar'}</button></div>`;
-    fala.querySelectorAll('[data-t]').forEach(b => b.onclick = () => b.dataset.t === 'p' ? fim() : ir(n + (b.dataset.t === 'v' ? -1 : 1)));
+    fala.querySelectorAll('[data-t]').forEach(b => b.onclick = () => b.dataset.t === 'p' ? fim(true) : ir(n + (b.dataset.t === 'v' ? -1 : 1)));
     lugar(); requestAnimationFrame(lugar); fala.querySelector('h2').focus({ preventScroll: true }); };
-  d.addEventListener('cancel', ev => { ev.preventDefault(); fim(); });
+  d.addEventListener('cancel', ev => { ev.preventDefault(); fim(true); });   // pular vale para todas as telas; "Ver tutorial", em Mais, liga de novo
   d.addEventListener('keydown', ev => { if (ev.key === 'ArrowRight' || (ev.key === 'Enter' && !ev.target.closest('button'))) { ev.preventDefault(); ir(n + 1); } else if (ev.key === 'ArrowLeft') ir(n - 1); });
   window.addEventListener('resize', lugar); corpo.append(d); d.showModal(); ir(0);
 }

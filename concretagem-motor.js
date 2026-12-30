@@ -100,7 +100,7 @@ const Store={
         setTimeout(()=>{ if(first){first=false; res()} },8000);
       });
       await new Promise(res=>{ let first=true; const fim=()=>{ if(first){ first=false; res() } };
-        db.collection('config').onSnapshot(snap=>{ const e=snap.docs.find(d=>d.id==='encerramento'), v=e?e.data():null; S.enc=v&&v.em&&!v.reaberta?v:null; S.encDoc=v; encerrada(); fim() },fim); setTimeout(fim,8000) });
+        db.collection('config').onSnapshot(snap=>{ const e=snap.docs.find(d=>d.id==='encerramento'); encerrou(e?e.data():null); fim() },fim); setTimeout(fim,8000) });
       this.pronto=true; this.travar();
     } else {
       this.kind='local';
@@ -294,7 +294,7 @@ function setupModel(res,name,isDemo){
   S.byGid=new Map(S.els.map(e=>[e.gid,e])); S.perByName=new Map(); for(const e of S.els) if(e.per){ for(const n of [e.name,e.tag]){ const k=(e.st.name)+'|'+norm(n); if(n&&!S.perByName.has(k)) S.perByName.set(k,e); const g='*|'+norm(n); if(n&&!S.perByName.has(g)) S.perByName.set(g,e) } }
   $('empty').hidden=true; invalidateData(); build3D(); fillPavSelect();
   if(!S.pav||!S.stByName.get(S.pav)) S.pav=(S.storeys.find(s=>S.conc.some(c=>c.pav===s.name))||S.storeys[Math.floor(S.storeys.length/2)]||{}).name||null;
-  $('selPav').value=S.pav||'';
+  $('selPav').value=S.pav||''; applyCut();
   resolvePillars(); invalidateVol();
 }
 // geometria 2D por elemento (faces de cima)
@@ -903,12 +903,14 @@ function truckForm(cid,tid,focusRes){
   bind();
   if(focusRes) setTimeout(()=>{ const s=AGES.map(a=>ageState(c,t,a)).find(x=>x&&x.st==='pend'); const el=s&&$('r'+s.a+'_0'); $('secCP').scrollIntoView({block:'start'}); if(el) el.focus() },60);
   $('tCan').onclick=closeSheet;
+  let horaVista='';   // depois da meia-noite o fim fica mesmo menor: avisa uma vez e deixa salvar
   const save=async(thenDraw)=>{
     readCps(); const nc=clone(c); delete nc._open; let nt=tid?truckById(nc,tid):null; if(!nt){ nt=clone(t); nc.caminhoes=nc.caminhoes||[]; nc.caminhoes.push(nt) }
     nt.ordem=Math.max(1,parseInt($('tOrd').value)||t.ordem); nt.nf=$('tNf').value.trim(); nt.vol=numBR($('tVol').value); nt.fck=numBR($('tFck').value); nt.traco=$('tTr').value.trim(); nt.slump=numBR($('tSl').value);
     nt.hChegada=$('tH1').value; nt.hInicio=$('tH2').value; nt.hFim=$('tH3').value; nt.pecas=$('tPec').value.trim(); nt.obs=$('tObs').value.trim(); nt.cps=cps; nt.data=nc.data; if(cor) nt.cor=cor; else delete nt.cor;
     if(nc.caminhoes.some(x=>x!==nt&&x.ordem===nt.ordem)){ $('tMsg').textContent='Já existe o C'+nt.ordem+' nesta concretagem.'; $('tMsg').className='msg err'; return }
     if(nt.nf&&S.conc.some(cc=>(cc.caminhoes||[]).some(x=>x.nf===nt.nf&&x.id!==nt.id))){ $('tMsg').textContent='Esta nota fiscal já está em outro caminhão.'; $('tMsg').className='msg err'; return }
+    const hs=[nt.hInicio,nt.hFim].join(); if(nt.hInicio&&nt.hFim&&nt.hFim<nt.hInicio&&horaVista!==hs){ horaVista=hs; $('tMsg').textContent='O fim da descarga ('+nt.hFim+') está antes do início ('+nt.hInicio+'). Corrija. Se passou da meia-noite, toque em Salvar de novo.'; $('tMsg').className='msg err'; $('tH3').focus(); return }
     const trava=v=>{ $('tSave').disabled=v; if($('tSaveDraw')) $('tSaveDraw').disabled=v }; trava(true); $('tMsg').textContent='Salvando…'; $('tMsg').className='msg'; const ok=await Store.saveConc(nc);
     if(ok===false){ trava(false); $('tMsg').textContent='Não foi salvo. O que você preencheu continua aqui: confira a internet e salve de novo.'; $('tMsg').className='msg err'; return }
     if(ok){ if(!$('ovlT').textContent.startsWith('Concreto abaixo')) closeSheet(); S.open.add(nc.id); invalidateVol(); afterDataChange(true); select({k:'t',cid:nc.id,tid:nt.id}); if(thenDraw) startDraw(nc.id,nt.id) } };
@@ -1569,6 +1571,7 @@ async function loadExample(){ if(S.readOnly){roMsg();return}
   invalidateVol(); afterDataChange(true); if(S.view==='plan'){fitPlan(); P.fitted=S.pav} toast('Exemplo carregado: 20 concretagens reais da planilha com as áreas dos mapas digitalizados + uma concretagem fictícia (TESTE) para mostrar as pendências.',7000) }
 
 // concretagem encerrada: nas duas versões o mapa fica só para ver, até um administrador reabrir
+function encerrou(v){ S.enc=v&&v.em&&!v.reaberta?v:null; S.encDoc=v; encerrada() }   // quem acabou de encerrar não espera o aviso do banco
 function encerrada(){ const f=!!S.enc; if(f===!!S.encTravou) return; S.encTravou=f;
   if(f){ S.encLeitor=S.roBase||S.readOnly&&!S.rev; S.roBase=true; if(S.mode) endMode() } else S.roBase=S.semLer||S.encLeitor; if(!S.rev) S.readOnly=S.roBase; if(S.semLer) S.leitor=f||S.encLeitor;
   ['bNewC','bBg','bRev'].forEach(id=>{ const e=$(id); if(e) e.hidden=S.roBase });
@@ -1576,7 +1579,7 @@ function encerrada(){ const f=!!S.enc; if(f===!!S.encTravou) return; S.encTravou
   if(b){ b.hidden=!f; if(f) b.innerHTML='<b>Concretagem encerrada em '+new Date(S.enc.em).toLocaleDateString('pt-BR')+'</b>, por '+esc(window.Nuvem&&Nuvem.pessoas?Nuvem.pessoas.nome(S.enc.por):'')+'. O mapa está só para consulta.' }
   if(Store.pronto) afterDataChange(false) }
 // a página nova (novo/concretagem.js) usa estas partes para encerrar e montar a pasta; a clássica não usa
-window.Mapa={S,Store,P,AGES,semFiltro(f){ const u=S.until,k=S.color; S.until=null; S.color='truck'; DI=null; try{ return f() }finally{ S.until=u; S.color=k; DI=null } },concForm,invalidateVol,fontsReady,esc,clone,toast,openSheet,closeSheet,select,setView,fitPlan,startDraw,truckForm,concById,truckById,truckLabel,truckStatus,truckColor,ageState,pendings,coverage,colOwner,elVolume,areaOf,tname,sortedConc,tocaPav,trucksOfPav,legendItems,sheetDefaults,buildSheet,buildQuadro,revsOf,lastRev,changedSince,nextRevNum,mudarPav(n){ $('selPav').value=n; $('selPav').onchange() },loadScript,libOk,fmtD,afterDataChange};
+window.Mapa={S,Store,encerrou,P,AGES,semFiltro(f){ const u=S.until,k=S.color; S.until=null; S.color='truck'; DI=null; try{ return f() }finally{ S.until=u; S.color=k; DI=null } },concForm,invalidateVol,fontsReady,esc,clone,toast,openSheet,closeSheet,select,setView,fitPlan,startDraw,truckForm,concById,truckById,truckLabel,truckStatus,truckColor,ageState,pendings,coverage,colOwner,elVolume,areaOf,tname,sortedConc,tocaPav,trucksOfPav,legendItems,sheetDefaults,buildSheet,buildQuadro,revsOf,lastRev,changedSince,nextRevNum,mudarPav(n){ $('selPav').value=n; $('selPav').onchange() },loadScript,libOk,fmtD,afterDataChange};
 
 /* ======================= início ======================= */
 (async function boot(){
