@@ -74,6 +74,11 @@
   /* ---------- relatório por período ---------- */
   const pad = n => String(n).padStart(2, '0');
   const diaDe = s => { const d = new Date(s); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  // o que a pessoa digitou em "outro lugar" é um dos ambientes previstos? "Cozinha" é "Cozinha, parede"; "Depósito" não é
+  function lugarPrevisto(texto, ambientes) {
+    const pal = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w && !/^(d[aeo]s?|n[ao]s?|piso|parede|rodape)$/.test(w)), x = pal(texto);
+    return ambientes.filter(a => { const y = pal(a); return x.every(w => y.includes(w)) || (y.length && y.every(w => x.includes(w))); });
+  }
   const r3 = v => Math.round(v * 1000) / 1000, CERAMICA = 'Cerâmica', SEM_CAT = 'Sem categoria', SEM_EMP = 'Sem empresa';
   const ENTRA = t => t === 'entrada' || t === 'devolucao' || t === 'ajuste';
   /* D: { MAT, MOV, empresaDe, PROD, PAL, CMOV, empresaCer, nomeDe }. de e ate: 'aaaa-mm-dd', os dois dentro */
@@ -181,6 +186,6 @@
   }
   async function fecharJanela(o, perguntar, fechar) { if (o.dataset.form && o.mexeu) { if (!await perguntar('Fechar sem salvar?')) return; if (o.aoLargar) o.aoLargar(); } fechar(); }
 
-  const API = { num, noCampo, extenso, lido, trocar, aoSoltar, janela, fecharJanela, PROD0, CERAMICA, SEM_CAT, pcx, m2Peca, rendRodape, pecasCalc, pecasParte, baseEst, totalEst, limCx, etapasDe, contaTxt, ambientesDe, aplicarMudancas, specK, repartir, relatorio, abas, diaDe };
+  const API = { num, noCampo, extenso, lido, trocar, aoSoltar, janela, fecharJanela, PROD0, CERAMICA, SEM_CAT, pcx, m2Peca, rendRodape, pecasCalc, pecasParte, baseEst, totalEst, limCx, etapasDe, contaTxt, ambientesDe, aplicarMudancas, specK, repartir, lugarPrevisto, relatorio, abas, diaDe };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.MaterialContas = API;
 })(typeof window !== 'undefined' ? window : globalThis);
