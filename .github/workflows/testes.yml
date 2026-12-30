@@ -6,7 +6,7 @@ on: [push, pull_request]
 jobs:
   testes:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,7 +27,7 @@ jobs:
   # criado na hora (testes/lab, só dados inventados; não usa nenhum segredo)
   telas:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions: { contents: read }
     strategy: { fail-fast: false, matrix: { parte: [1, 2, 3] } }   # as páginas das duas versões, divididas em três máquinas
     steps:
@@ -46,7 +46,7 @@ jobs:
         run: node testes/perda-ui.js && node testes/pendencias-nova-ui.js
       - name: Cargo Produção, Administração e Ver como
         if: always() && matrix.parte == 3
-        run: node testes/cargos-ui.js && node testes/conferencia-ui.js
+        run: node testes/cargos-ui.js && node testes/conferencia-ui.js && node testes/almox-ui.js
       - name: Os três mapas nas duas versões
         if: always() && matrix.parte == 2
         run: node testes/mapas-ui.js
