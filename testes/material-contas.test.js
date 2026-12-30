@@ -45,3 +45,7 @@ test('relatório: a mesma empresa escrita de dois jeitos é uma só; nada previs
   assert.deepEqual(C.relatorio(D, '2026-08-01', '2026-08-31', '').empresas.map(e => [e.nome, e.qtd]), [['Gesso Sul', 2], ['Sem empresa', 1]]);
   assert.ok(Object.is(C.totalEst({ partes: [], perda: 10 }, pr), 0));
 });
+test('outro lugar: reconhece o ambiente previsto e deixa passar o que não é', () => {
+  const l = ['Cozinha, parede', 'Banheiro social'];
+  for (const [t, r] of [['Cozinha', [l[0]]], ['parede da cozinha', [l[0]]], ['BANHEIRO', [l[1]]], ['Banheiro suíte', []], ['Depósito', []], ['Sacada, parede', []]]) assert.deepEqual(C.lugarPrevisto(t, l), r, t);
+});

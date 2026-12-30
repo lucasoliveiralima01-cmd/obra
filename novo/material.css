@@ -126,6 +126,8 @@ table.es .mut{color:var(--tinta2)}
 .passo .entra{margin-top:10px}
 .gente{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}
 .gente button,.achados button{min-height:56px;padding:6px 12px;border:1.5px solid var(--contorno);border-radius:var(--canto);background:var(--fundo);text-align:left;font-weight:600;line-height:1.2;overflow-wrap:anywhere}
+/* celular estreito: "Impermeabilizador" inteiro em duas colunas */
+@media(max-width:380px){.gente button{padding:6px 8px;font-size:16px}}
 .gente .todas{color:var(--acao)}
 .gente small,.achados small{display:block;font-weight:400;color:var(--tinta2);font-size:15px}
 .achados{display:grid;gap:6px;margin-top:8px}

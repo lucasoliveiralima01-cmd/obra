@@ -211,7 +211,7 @@ function entregar(palId, pre) {
   if (K.saldo(p) <= 0) { aviso(K.plt(p) + ' está vazio.'); return; }
   const f = { ent: uuid(), ped: uuid(), ids: [], func: '', nome: '', todos: false, pav: pre.pav || ULT.pav, etapa: pre.sel ? pre.etapa || 'completo' : ULT.etapa, sel: pre.sel || [], cx: pre.cx || null, pc: pre.pc || 0, mao: !!pre.cx, motivo: pre.motivo || '', outro: false, obs: '', exc: '' };
   // pedido liberado: vai no nome de quem pediu, e não de quem estava no Balcão
-  if (pre.pedido) { f.func = K.FUNC.some(x => x.id === pre.func) ? pre.func : ''; f.nome = f.func ? '' : pre.nome || ''; }
+  if (pre.pedido || pre.func || pre.nome) { f.func = K.FUNC.some(x => x.id === pre.func) ? pre.func : ''; f.nome = f.func ? '' : pre.nome || ''; }
   else if (A && nomeQuem()) { if (B.quem && B.quem[0] === 'f') { f.func = B.quem.slice(2); } else f.nome = nomeQuem(); }
   const assenta = K.FUNC.filter(x => (x.cargos || []).some(c => K.ASSENTA.includes(String(c).toLowerCase()))), Kd = d => K.destK(d.pav, d.un, d.amb);
   const quemF = () => f.func ? { quem: 'f:' + f.func } : f.nome ? { nova: { id: uuid(), nome: f.nome, empresa: '' } } : null;

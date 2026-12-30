@@ -592,10 +592,10 @@ function outrasPartidas(pav, p) {
     const k = partidaK(q); if (!net.has(k)) net.set(k, { p: q, v: 0 }); net.get(k).v += m.tipo === 'entrega' ? m.pecas : -m.pecas; }
   return [...net.entries()].filter(([k, o]) => k !== partidaK(p) && o.v > 0).map(([, o]) => o.p);
 }
-function formEntrega(palId) {
-  const p = palDe(palId); if (!p) return; if (NOVA) return NOVA.entregar(p.id);
+function formEntrega(palId, pre) {
+  const p = palDe(palId); if (!p) return; if (NOVA) return NOVA.entregar(p.id, pre);
   const pr = prodDe(p.produto), n = pcx(p);
-  const f = { ent: uuid(), ids: [], func: '', pav: ULT.pav || '', etapa: ULT.etapa || 'piso', sel: [], cx: null, cxMao: false, pc: 0, obs: '', todos: false, exc: '' };
+  const f = Object.assign({ ent: uuid(), ids: [], func: '', pav: ULT.pav || '', etapa: ULT.etapa || 'piso', sel: [], cx: null, cxMao: false, pc: 0, obs: '', todos: false, exc: '' }, pre);
   const assenta = FUNC.filter(x => (x.cargos || []).some(c => ASSENTA.includes(String(c).toLowerCase())));
   const K = d => destK(d.pav, d.un, d.amb);
   // quanto um local ainda precisa (peças), pela estimativa; null = sem estimativa
@@ -705,6 +705,9 @@ function formMov(palId, tipo, pre) {
   const assenta = FUNC.filter(x => (x.cargos || []).some(c => ASSENTA.includes(String(c).toLowerCase())));
   // devolução: os ambientes do produto e os que receberam este pallet
   const ambsDe = un => fora ? [] : [...new Set(ambientesDe(un || null, p.produto).map(e => e.ambiente).concat(MOV.filter(m => m.pallet === p.id && m.tipo === 'entrega' && m.pavimento === f.pav && (m.unidade || '') === (un || '')).map(m => m.ambiente)))].filter(Boolean);
+  // o lugar digitado é um dos previstos: a saída é a entrega normal dele, que desconta e respeita o limite
+  const previstos = () => fora && f.pav && f.amb ? C.lugarPrevisto(f.amb, ambientesDe(f.un || null, p.produto).map(e => e.ambiente)) : [];
+  const avisoPrev = () => previstos().map(a => `<div class="aviso2 bad"><b>Este produto está previsto em ${esc(f.un || f.pav)}, ${esc(a)}.</b> Use a entrega normal, que desconta do que falta ali. <button type="button" class="btn" data-normal="${esc(a)}">Ir para a entrega normal</button></div>`).join('');
   const desenhar = () => {
     const s = saldo(p), uns = f.pav ? unidadesDe(f.pav) : [], ambs = f.pav ? ambsDe(f.un) : [];
     if (f.pav && ambs.length === 1 && (f.un || !uns.length)) f.amb = ambs[0];
@@ -718,7 +721,7 @@ function formMov(palId, tipo, pre) {
         ${f.pav ? (uns.length ? `<div class="fld"><span class="l">Apartamento</span><div class="opts">${uns.map(u => `<button type="button" class="opt" data-un="${esc(u)}" aria-pressed="${f.un === u}">${esc(u)}</button>`).join('')}${fora || ambsDe('').length ? `<button type="button" class="opt" data-un="" aria-pressed="${!f.un && (fora || !!f.amb)}">Áreas do pavimento</button>` : ''}</div></div>`
           : `<div class="fld"><label for="mUn">Apartamento</label><input id="mUn" inputmode="numeric" placeholder="Ex.: 201" value="${esc(f.un)}"></div>`) : ''}
         ${f.pav && ambs.length > 1 && (f.un || !uns.length || f.amb) ? `<div class="fld"><span class="l">Qual ambiente <span class="req">*</span></span><div class="opts">${ambs.map(a => `<button type="button" class="opt" data-amb="${esc(a)}" aria-pressed="${f.amb === a}">${esc(a)}</button>`).join('')}</div></div>` : ''}` : ''}
-      ${fora ? `<div class="g2"><div class="fld"><label for="mAmb">Qual lugar <span class="req">*</span></label><input id="mAmb" placeholder="Ex.: Banheiro, Depósito" value="${esc(f.amb)}"></div><div class="fld"><label for="mMot">Por quê? <span class="req">*</span></label><input id="mMot" placeholder="Ex.: peça trocada pela Engenharia" value="${esc(f.motivo)}"></div></div>` : ''}
+      ${fora ? `<div class="g2"><div class="fld"><label for="mAmb">Qual lugar <span class="req">*</span></label><input id="mAmb" placeholder="Ex.: Banheiro, Depósito" value="${esc(f.amb)}"></div><div class="fld"><label for="mMot">Por quê? <span class="req">*</span></label><input id="mMot" placeholder="Ex.: peça trocada pela Engenharia" value="${esc(f.motivo)}"></div></div><div id="mPrev" role="status">${avisoPrev()}</div>` : ''}
       ${outras.length ? `<div class="aviso2 bad"><b>${esc(f.pav)} já recebeu outra partida deste produto:</b> ${outras.map(x => esc(partidaTxt(x))).join(' e ')}. Este pallet é ${esc(partidaTxt(p))}. ${edita() ? 'Se registrar, o motivo fica como a sua liberação.' : 'Use um pallet da mesma partida ou fale com a Engenharia.'}</div>` : ''}
       <div class="fld"><span class="l">Quantidade <span class="req">*</span></span><div class="qtd"><button type="button" id="mMenos" aria-label="Menos uma caixa">−</button><input id="mCx" type="number" min="0" inputmode="numeric" value="${f.cx ?? ''}" aria-label="Caixas"><button type="button" id="mMais" aria-label="Mais uma caixa">+</button><span>caixas</span></div>
         <details class="mais"${f.pc ? ' open' : ''}><summary>Peças avulsas (caixa aberta)</summary><div class="qtd"><input id="mPc" type="number" min="0" max="${n - 1}" inputmode="numeric" value="${f.pc || ''}" aria-label="Peças avulsas"><span>peças (cada caixa tem ${n})</span></div></details>
@@ -733,6 +736,8 @@ function formMov(palId, tipo, pre) {
     toca('[data-pav]', b => { if (f.pav !== b.dataset.pav) { f.pav = b.dataset.pav; f.un = ''; if (!fora) f.amb = ''; } });
     toca('[data-un]', b => { f.un = b.dataset.un; if (!fora) f.amb = ''; }); toca('[data-amb]', b => { f.amb = b.dataset.amb; });
     toca('#mMenos', () => { f.cx = Math.max(0, (f.cx || 0) - 1); }); toca('#mMais', () => { f.cx = (f.cx || 0) + 1; });
+    const liga = () => B.querySelectorAll('[data-normal]').forEach(b => b.onclick = () => { ler(); const d = { pav: f.pav, un: f.un, amb: b.dataset.normal }; delete $('ovl').dataset.form; closeSheet(); formEntrega(p.id, { func: f.func, nome: f.nome, pav: f.pav, etapa: 'completo', sel: [d] }); }); liga();
+    if (fora) $('mAmb').oninput = () => { ler(); $('mPrev').innerHTML = avisoPrev(); liga(); };
     if ($('mUn')) $('mUn').oninput = () => { ler(); if (!fora) f.amb = ''; desenhar(); };
     $('mCx').oninput = $('mPc').oninput = () => { ler(); desenhar(); };
     $('mOk').onclick = async () => {
@@ -740,6 +745,7 @@ function formMov(palId, tipo, pre) {
       if (fora && !f.func && !f.nome) return erro('Escolha para quem.');
       if (fora && !f.pav) return erro('Escolha o pavimento.');
       if (fora && !f.amb) return erro('Diga qual lugar.');
+      if (previstos().length) return erro('Este produto está previsto aí: use a entrega normal.');
       if (fora && !f.motivo) return erro('Diga por quê.');
       if (f.pav && ambs.length > 1 && !f.amb && f.un) return erro('Escolha o ambiente.');
       if (!q) return erro('Informe a quantidade.');
