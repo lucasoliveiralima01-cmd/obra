@@ -293,7 +293,8 @@ async function telaInicio() {
       C.ver('fachada') ? seguro(curas()) : null, NV.admin ? seguro(NV.administracao.listar().then(l => l.filter(u => u.tem_conta && !(u.perfil || u.papel) && !u.bloqueado_em).length)) : null,
       seguro(sb.from('pend_listas').select('valor').eq('tipo', 'disciplina').then(r => { if (r.error) throw r.error; return r.data.map(x => x.valor); })),
       (g.j.avisar || []).length && C.ver('planejamento') ? seguro(sb.from('plan_atividades').select('servico,equipe,pavimentos').eq('obra', OBRA).eq('ativa', true).not('servico', 'is', null).not('equipe', 'is', null).order('inicio').limit(1000).then(r => { if (r.error) throw r.error; return r.data.flatMap(x => (x.pavimentos || []).map(p => ({ servico: x.servico, equipe: x.equipe, pavimento: p }))); })) : null]);
-    g.fora = { romper, cura, liberar, oficios, equipes }; desenhar(g); try { localStorage.setItem(K, JSON.stringify(g)); } catch (e) {}
+    if ((g.j.avisar || []).length) await seguro(Casca.lerAcessos());
+    g.fora = { romper, cura, liberar, oficios, equipes, semLogin: [...new Set((g.j.avisar || []).map(a => a.oficio))].filter(Casca.semLogin) }; desenhar(g); try { localStorage.setItem(K, JSON.stringify(g)); } catch (e) {}
   }
   // fachada: quantas áreas terminam a cura hoje e nos próximos 3 dias
   async function curas() {

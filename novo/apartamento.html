@@ -36,7 +36,7 @@ const sit = (c, i, t) => `<span class="sit ${c}">${i ? icone(i) : ''}${esc(t)}</
 Casca.topo({ titulo: 'Apartamento', selo: AP });
 // desenha com o que já se sabe e acerta quando o banco responder: a ficha não espera o sinal
 const mods = () => C.nv.modsAgora(C.obra.id), estado = () => { const m = mods(); return [m.certo, m.em, m.size, !!m.indo].join(); }; let ULT = null, DESENHO = '';
-Casca.modificados(C.obra.id); if (guardado) desenhar(guardado, true); else { pagina.innerHTML = '<div class="avisos-ficha"></div><section class="secao" id="muda"></section><p class="carregando">Carregando o resto…</p>'; muda(mods()); }
+Casca.modificados(C.obra.id); Casca.lerAcessos().then(() => { if ($('#muda')) muda(mods()); }).catch(e => console.warn(e)); if (guardado) desenhar(guardado, true); else { pagina.innerHTML = '<div class="avisos-ficha"></div><section class="secao" id="muda"></section><p class="carregando">Carregando o resto…</p>'; muda(mods()); }
 document.addEventListener('obra-mods', () => { if (DESENHO === estado()) return; if (ULT) desenhar(...ULT); else if ($('#muda')) muda(mods()); });
 
 async function ler() {
@@ -66,7 +66,7 @@ function muda(M) {
   if (VPLACA && m && m.versao > VPLACA) av.push(['pare-f', 'alerta', `<b>Esta placa está vencida.</b> Ela é a versão ${VPLACA}. Vale a versão ${m.versao}, que está aqui embaixo.`]);
   if (VPLACA && !nao && (!m || m.situacao === 'original')) av.push(['pare-f', 'alerta', '<b>Esta placa não vale mais.</b> O apartamento voltou ao projeto original.']);
   if (!VPLACA && m && m.placa && m.placa.versao < m.versao) av.push(['pare-f', 'alerta', `<b>Trocar a placa da porta.</b> A pendurada é a versão ${m.placa.versao}, vale a ${m.versao}.`]);
-  if (sem.length) av.push(['pare-f', 'avisar', `<b>${esc(Ficha.junta([...new Set(sem.map(s => s.servico))]))}: ${sem.every(s => s.avisado_em) ? 'falta a equipe confirmar que leu' : 'falta avisar a equipe'}.</b> Não comece antes de ler o que muda.`]);
+  if (sem.length) av.push(['pare-f', 'avisar', `<b>${esc(Ficha.junta([...new Set(sem.map(s => s.servico))]))}: ${sem.every(s => s.avisado_em) ? 'a equipe ainda não confirmou que leu' : 'falta avisar a equipe'}.</b> Não comece antes de ler o que muda.`]);
   v.innerHTML = av.map(([c, i, t]) => `<div class="aviso ${c}">${icone(i)}<div class="corpo">${t}</div></div>`).join('');
 }
 function desenhar(d, velho) {
