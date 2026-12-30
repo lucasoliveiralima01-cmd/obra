@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Riscos</title>
+<link rel="stylesheet" href="sistema.css">
+<link rel="stylesheet" href="mapas.css">
+<link rel="stylesheet" href="papel-mapas.css">
+</head>
+<body class="mapa" data-ferramenta="risco">
+<main id="pagina"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="../versao.js"></script>
+<script src="../config.js"></script>
+<script>window.NUVEM_FERRAMENTA = 'risco';</script>
+<script src="../nuvem.js"></script>
+<script src="../app.js"></script>
+<script src="../listas-comum.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/polygon-clipping@0.15.7/dist/polygon-clipping.umd.min.js"></script>
+<script src="../ifc-leitor.js"></script>
+<script src="../carga-start.js"></script>
+<script src="casca.js"></script>
+<script src="mapas.js"></script>
+<script src="risco-placa.js"></script>
+<script src="risco-editor.js"></script>
+<script src="risco.js"></script>
+<script src="../risco-motor.js"></script>
+<script>RiscoNovo.comecar();</script>
+</body>
+</html>

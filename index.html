@@ -2,6 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<script src="versao.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="description" content="Ferramentas de obra sobre o modelo IFC: mapa de risco, mapa de concretagem e outras.">
 <title>Ferramentas da Obra</title>
@@ -297,7 +298,8 @@ const obraAtual = () => new URLSearchParams(location.search).get('obra');
 function redesenhar() { if (obraAtual()) telaObra(obraAtual()); else desenharLista(); }
 
 /* ---------------- resumo de cada obra (pendências, concretagens, mapa de risco) ---------------- */
-let RESUMO = {}, PENDS = [], ROMP = [], FACH = [], PERSZ = [], FRENTESZ = [];
+// ESTADO: por ferramenta, 'ok' ou 'erro' (vazio = ainda conferindo)
+let RESUMO = {}, ESTADO = {}, PENDS = [], ROMP = [], FACH = [], PERSZ = [], FRENTESZ = [];
 /* ---------------- "Meu dia": o que é de cada pessoa, em todas as obras ---------------- */
 const PRI_MD = { critica: 'Crítica', alta: 'Alta', media: 'Média', baixa: 'Baixa' }, PRI_ORD_MD = ['critica', 'alta', 'media', 'baixa'];
 let mdAba = '';   // lista mostrada no "Meu dia" ('' = a principal)
@@ -306,7 +308,7 @@ function meuDiaHtml() {
   const hoje = hojeIso(), eu = String(NV.usuario.email || '').toLowerCase(), nomeObra = id => ((lista || []).find(o => o.id === id) || { nome: id }).nome;
   const venc = p => (p.status === 'aberta' || p.status === 'em_correcao') && p.prazo && p.prazo < hoje;
   const ordem = (a, b) => (+venc(b) - +venc(a)) || PRI_ORD_MD.indexOf(a.prioridade) - PRI_ORD_MD.indexOf(b.prioridade) || String(a.prazo || '9').localeCompare(String(b.prazo || '9'));
-  const onde = p => [p.pavimento, p.local_tipo === 'Apartamento' && p.unidade ? 'Apto ' + p.unidade : [p.local_tipo, p.unidade].filter(Boolean).join(' '), p.comodo, p.numero ? '#' + p.numero : ''].filter(Boolean).join(' · ');
+  const onde = p => [p.pavimento, p.local_tipo === 'Apartamento' && p.unidade ? 'Apto ' + p.unidade : [p.local_tipo === 'Outro' && p.unidade ? '' : p.local_tipo, p.unidade].filter(Boolean).join(' '), p.comodo, p.numero ? '#' + p.numero : ''].filter(Boolean).join(' · ');
   const cartao = p => `<a class="md-c" href="pendencias.html?obra=${encodeURIComponent(p.obra)}&p=${encodeURIComponent(p.id)}"><span class="md-t"><b>${esc(p.tipo || 'Pendência')}</b><small>${esc(onde(p))}${venc(p) && mdAba ? ' · <b class="ruim">em atraso</b>' : ''}</small></span>${PRI_MD[p.prioridade] ? `<span class="md-pri pri-${p.prioridade}">${PRI_MD[p.prioridade]}</span>` : ''}<span class="md-ch" aria-hidden="true">›</span></a>`;
   // agrupa por obra; no máximo 6 por obra, o resto num link para a obra
   const grupos = arr => { const por = {}; arr.forEach(p => (por[p.obra] = por[p.obra] || []).push(p));
@@ -319,12 +321,12 @@ function meuDiaHtml() {
     listas.push({ id: '', arr: corr, tit: n => plural(n, 'pendência para corrigir', 'pendências para corrigir'), vazio: 'Nenhuma pendência para corrigir nos seus ofícios.', cor: corr.some(venc) ? 'ruim' : '' });
     listas.push({ id: 'aprov', arr: PENDS.filter(p => p.status === 'corrigida').sort(ordem), tit: n => plural(n, 'aguardando aprovação', 'aguardando aprovação'), nada: 'Nada aguardando aprovação' });
     listas.push({ id: 'sug', arr: PENDS.filter(p => p.status === 'avaliacao' && String(p.criado_por || '').toLowerCase() === eu).sort(ordem), tit: n => plural(n, 'sugestão em avaliação', 'sugestões em avaliação'), oculta: true });
-  } else if (['admin', 'engenharia', 'seguranca'].includes(pf)) {
+  } else if (['admin', 'engenharia', 'producao', 'seguranca'].includes(pf)) {
     // Segurança: as de segurança; Engenharia: as outras; administrador: todas
     const minhas = p => pf === 'admin' || (pf === 'seguranca' ? p.seguranca : !p.seguranca);
     listas.push({ id: '', arr: PENDS.filter(p => venc(p) && (pf !== 'seguranca' || p.seguranca)).sort(ordem), tit: n => plural(n, 'pendência em atraso', 'pendências em atraso'), vazio: 'Nenhuma pendência em atraso.', cor: 'ruim' });
     listas.push({ id: 'aval', arr: PENDS.filter(p => p.status === 'avaliacao' && minhas(p)).sort(ordem), tit: n => plural(n, pf === 'seguranca' ? 'pendência para a Segurança avaliar' : 'sugestão para avaliar', pf === 'seguranca' ? 'pendências para a Segurança avaliar' : 'sugestões para avaliar'), oculta: true });
-    listas.push({ id: 'aprov', arr: PENDS.filter(p => p.status === 'corrigida' && minhas(p)).sort(ordem), tit: n => plural(n, 'pendência para aprovar', 'pendências para aprovar'), nada: 'Nenhuma pendência para aprovar' });
+    if (pf !== 'producao') listas.push({ id: 'aprov', arr: PENDS.filter(p => p.status === 'corrigida' && minhas(p)).sort(ordem), tit: n => plural(n, 'pendência para aprovar', 'pendências para aprovar'), nada: 'Nenhuma pendência para aprovar' });
   }
   // corpos de prova e fachadas: cartões no mesmo formato, depois das pendências
   const extras = [];
@@ -337,24 +339,28 @@ function meuDiaHtml() {
   if (NV.podeVer('personalizacao')) {
     const lim = (() => { const d = new Date(); d.setDate(d.getDate() + 7); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
     const cards = [];
-    if (NV.perfil !== 'campo') for (const f of FRENTESZ.filter(x => x.previsto <= lim).sort((a, b) => a.previsto.localeCompare(b.previsto))) {
-      const fa = PERSZ.filter(p => p.obra === f.obra && p.pavimento === f.pavimento && persFaltas(p).some(i => i.servico === f.servico)); if (!fa.length) continue;
-      cards.push(`<a class="md-c" href="planejamento.html?obra=${encodeURIComponent(f.obra)}&aba=frentes"><span class="md-t"><b>${esc(f.servico)} · ${esc(f.pavimento)}</b><small>${esc(nomeObra(f.obra))} · ${f.previsto < hoje ? '<b class="ruim">devia ter começado em ' + fmtD(f.previsto) + '</b>' : 'começa em ' + fmtD(f.previsto)} · <b class="ruim">falta ciência em ${fa.length}</b></small></span><span class="md-ch" aria-hidden="true">›</span></a>`); }
+    if (NV.perfil !== 'campo') for (const f of FRENTESZ.filter(x => x.liberada_em || x.previsto <= lim).sort((a, b) => String(a.liberada_em ? '' : a.previsto).localeCompare(b.liberada_em ? '' : b.previsto))) {
+      // já liberada: só o que mudou ou entrou depois da liberação
+      const fa = PERSZ.filter(p => p.obra === f.obra && p.pavimento === f.pavimento && (!f.liberada_em || p.atualizado_em > f.liberada_em) && (f.liberada_em && p.status === 'solicitada' ? p.itens : persFaltas(p)).some(i => i.servico === f.servico)); if (!fa.length) continue;
+      cards.push(`<a class="md-c" href="planejamento.html?obra=${encodeURIComponent(f.obra)}&aba=frentes"><span class="md-t"><b>${esc(f.servico)} · ${esc(f.pavimento)}</b><small>${esc(nomeObra(f.obra))} · ${f.liberada_em ? '<b class="ruim">liberada, mas mudou depois: ' + esc(fa.map(p => 'apto ' + p.unidade).join(', ')) + '</b>' : (f.previsto < hoje ? '<b class="ruim">devia ter começado em ' + fmtD(f.previsto) + '</b>' : 'começa em ' + fmtD(f.previsto)) + ' · <b class="ruim">falta ciência em ' + fa.length + '</b>'}</small></span><span class="md-ch" aria-hidden="true">›</span></a>`); }
     const meus = NV.oficios || [];
     for (const p of PERSZ.filter(p => persFaltas(p).some(i => NV.perfil === 'campo' ? meus.includes(i.oficio) : false)))
       cards.push(`<a class="md-c" href="personalizacoes.html?obra=${encodeURIComponent(p.obra)}&p=${encodeURIComponent(p.id)}"><span class="md-t"><b>Apto ${esc(p.unidade)} · ${esc(p.titulo)}</b><small>${esc(nomeObra(p.obra))} · ${esc(p.pavimento)} · <b class="ruim">confirme que está ciente</b></small></span><span class="md-ch" aria-hidden="true">›</span></a>`);
     if (cards.length) extras.unshift(`<div class="md-o"><h3>Modificações</h3><div class="md-l">${cards.slice(0, 8).join('')}</div></div>`);
   }
-  if (!listas.length && !extras.length) return '';
+  // o que não respondeu: dizer isso, e nunca "nenhuma"
+  const semResposta = [['pendencias', 'as pendências'], ['personalizacao', 'as modificações'], ['rompimentos', 'os corpos de prova'], ['cura', 'as fachadas']].filter(([k]) => ESTADO[k] === 'erro' && (k !== 'pendencias' || listas.length)).map(x => x[1]);
+  const semPend = ESTADO.pendencias === 'erro';
+  if (!listas.length && !extras.length && !semResposta.length) return '';
   if (!listas.some(l => l.id === mdAba && (l.id === '' || l.arr.length))) mdAba = '';
   const atual = listas.find(l => l.id === mdAba);
-  const chips = listas.filter(l => l.id && (l.arr.length || !l.oculta)).map(l => l.arr.length
+  const chips = semPend ? '' : listas.filter(l => l.id && (l.arr.length || !l.oculta)).map(l => l.arr.length
     ? `<button type="button" class="md-chip on" data-md="${l.id}" aria-pressed="${mdAba === l.id}"><b>${l.arr.length}</b> ${esc(l.tit(l.arr.length).replace(/^\d+ /, ''))}</button>`
     : `<span class="md-chip"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(l.nada)}</span>`).join('');
-  let corpo = '';
-  if (atual) {
+  let corpo = semResposta.length ? `<div class="md-h"><h3 class="ruim">${navigator.onLine ? '' : 'Sem sinal: '}${navigator.onLine ? 'Não' : 'não'} deu para conferir ${esc(semResposta.join(', ').replace(/, ([^,]*)$/, ' e $1'))}. Recarregue a página para tentar de novo.</h3></div>` : '';
+  if (atual && !semPend) {
     const n = atual.arr.length;
-    corpo = `<div class="md-h"><h3 class="${n ? atual.cor || '' : 'bom'}">${n ? esc(atual.tit(n)) : esc(atual.vazio)}</h3>${mdAba ? '<button type="button" class="md-volta" data-md="">‹ Voltar</button>' : ''}</div>${grupos(atual.arr)}`;
+    corpo += `<div class="md-h"><h3 class="${n ? atual.cor || '' : 'bom'}">${n ? esc(atual.tit(n)) : esc(atual.vazio)}</h3>${mdAba ? '<button type="button" class="md-volta" data-md="">‹ Voltar</button>' : ''}</div>${grupos(atual.arr)}`;
   }
   return `<section class="md" aria-label="Meu dia"><div class="md-top"><h2>Meu dia</h2>${chips ? `<div class="md-chips">${chips}</div>` : ''}</div>${corpo}${mdAba ? '' : extras.join('')}</section>`;
 }
@@ -362,13 +368,11 @@ function ligarMeuDia() {
   const box = $('meuDia'); if (!box) return;
   box.querySelectorAll('[data-md]').forEach(b => b.onclick = () => { mdAba = mdAba === b.dataset.md ? '' : b.dataset.md; box.innerHTML = meuDiaHtml(); ligarMeuDia(); });
 }
-// leitura em páginas de 1000 (o Supabase corta a resposta aí); q() monta a consulta de novo a cada página, com uma ordem fixa
-async function todas(q) { const out = []; for (let de = 0; ; de += 1000) { const { data, error } = await q().range(de, de + 999); if (error) return { error }; out.push(...(data || [])); if (!data || data.length < 1000) return { data: out }; } }
 // fachadas: por obra, quantas aplicações terminam a cura hoje e nos próximos 3 dias
 async function liberacoesFachada(hoje) {
-  const { data, error } = await todas(() => NV.cliente.from('registros').select('painel,colecao,id,camada:dados->>camada,data:dados->>data,nome:dados->>nome,cura:dados->>cura,ordem:dados->>ordem')
+  const { data, error } = await NV.todas(() => NV.cliente.from('registros').select('painel,colecao,id,camada:dados->>camada,data:dados->>data,nome:dados->>nome,cura:dados->>cura,ordem:dados->>ordem')
     .like('painel', 'fachada:%').in('colecao', ['camadas', 'aplicacoes']).order('painel').order('colecao').order('id'));
-  if (error) return [];
+  if (error) throw error;
   const soma = (d, n) => { const t = new Date(d + 'T12:00:00'); t.setDate(t.getDate() + n); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
   const em3 = soma(hoje, 3), porObra = {};
   for (const r of data || []) { const ob = String(r.painel).split(':')[1]; const o = porObra[ob] || (porObra[ob] = { cam: {}, apl: [] });
@@ -387,67 +391,75 @@ async function liberacoesFachada(hoje) {
 const hojeIso = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const fmtD = s => { if (!s) return ''; const [y, m, d] = String(s).slice(0, 10).split('-'); return d + '/' + m + '/' + y; };
 async function carregarResumo() {
-  const R = {}; const g = id => R[id] || (R[id] = {});
   const sb = NV.cliente; const hoje = hojeIso();
   // as consultas saem todas ao mesmo tempo (antes, uma esperava a outra); cada uma pede só as colunas que a tela usa
   // e lê em páginas de 1000 (o Supabase corta a resposta aí, e as contas saíam erradas sem aviso)
-  PENDS = []; ROMP = []; FACH = []; PERSZ = []; FRENTESZ = [];
-  const tarefas = [];
-  if (NV.podeVer('concretagem')) tarefas.push((async () => { const { data, error } = await sb.rpc('rompimentos_resumo'); if (!error) ROMP = data || []; })());
-  if (NV.podeVer('fachada')) tarefas.push((async () => { FACH = await liberacoesFachada(hoje); })());
-  tarefas.push((async () => {
-    const { data, error } = await todas(() => sb.from('pendencias').select('id,obra,numero,status,pavimento,local_tipo,unidade,comodo,tipo,prioridade,seguranca,prazo,criado_por,responsavel').order('id'));
-    if (!error) PENDS = data || [];
+  // tarefa: preenche as chaves dela no resumo de cada obra; se falhar, a tela diz que não deu para conferir
+  const tarefa = async (fid, chave, fn) => { const m = {}; let ok = true;
+    try { await fn(id => m[id] || (m[id] = {})); } catch (e) { ok = false; console.warn('resumo', fid, e); }
+    for (const f of [].concat(fid)) ESTADO[f] = ok ? 'ok' : 'erro';
+    for (const c of [].concat(chave)) for (const r of Object.values(RESUMO)) delete r[c];
+    for (const [ob, x] of Object.entries(m)) Object.assign(RESUMO[ob] || (RESUMO[ob] = {}), x); };
+  const dia = [], resto = [];   // dia: o que o "Meu dia" usa; resto: só os números dos cartões
+  if (NV.podeVer('concretagem')) dia.push(tarefa('rompimentos', [], async () => { ROMP = []; const { data, error } = await sb.rpc('rompimentos_resumo'); if (error) throw error; ROMP = data || []; }));
+  if (NV.podeVer('fachada')) dia.push(tarefa('cura', [], async () => { FACH = []; FACH = await liberacoesFachada(hoje); }));
+  dia.push(tarefa('pendencias', 'pend', async g => { PENDS = [];
+    const { data, error } = await NV.todas(() => sb.from('pendencias').select('id,obra,numero,status,pavimento,local_tipo,unidade,comodo,tipo,prioridade,seguranca,prazo,criado_por,responsavel').neq('status', 'fechada').order('id')); if (error) throw error;
     // funcionário de campo: o que foi escolhido para ele, ou sem ninguém escolhido (não as dos colegas)
-    if (!error && NV.perfil === 'campo') { try { const eu = String(NV.usuario.email || '').toLowerCase();
-      const fs = await sb.from('pend_funcionarios').select('id,email'); const meus = new Set((fs.data || []).filter(f => String(f.email || '').toLowerCase() === eu).map(f => f.id));
-      PENDS = PENDS.filter(p => !p.responsavel || meus.has(p.responsavel)); } catch (e) {} }
-    if (!error) for (const p of data || []) { const r = g(p.obra); r.pend = r.pend || { abertas: 0, corrigidas: 0, fechadas: 0, venc: 0, aval: 0 };
+    let meus = null;
+    if (NV.perfil === 'campo') { const eu = String(NV.usuario.email || '').toLowerCase();
+      const fs = await NV.todas(() => sb.from('pend_funcionarios').select('id,email').order('id')); if (fs.error) throw fs.error; meus = new Set(fs.data.filter(f => String(f.email || '').toLowerCase() === eu).map(f => f.id)); }
+    PENDS = data.filter(p => !meus || !p.responsavel || meus.has(p.responsavel));
+    for (const p of data) { const r = g(p.obra); r.pend = r.pend || { abertas: 0, corrigidas: 0, venc: 0, aval: 0 };
       if (p.status === 'aberta' || p.status === 'em_correcao') { r.pend.abertas++; if (p.prazo && p.prazo < hoje) r.pend.venc++; }
-      else if (p.status === 'avaliacao') r.pend.aval++;
-      else if (p.status === 'corrigida') r.pend.corrigidas++; else r.pend.fechadas++; }
-  })());
+      else if (p.status === 'avaliacao') r.pend.aval++; else r.pend.corrigidas++; }
+  }));
   // modificações: faltas de ciência (de todos, para a Engenharia; as dos meus ofícios, para Campo) e frentes previstas
-  if (NV.podeVer('personalizacao')) tarefas.push((async () => {
-    const [lp, lf] = await Promise.all([todas(() => sb.from('personalizacoes').select('id,obra,numero,pavimento,unidade,titulo,status,itens,pers_ciencias(servico)').in('status', ['solicitada', 'aprovada', 'executada']).order('id')),
-      todas(() => sb.from('frentes').select('obra,servico,pavimento,previsto,liberada_em').is('liberada_em', null).not('previsto', 'is', null).order('obra'))]);
-    if (!lp.error) PERSZ = lp.data || []; if (!lf.error) FRENTESZ = lf.data || [];
+  if (NV.podeVer('personalizacao')) dia.push(tarefa('personalizacao', 'pers', async g => { PERSZ = []; FRENTESZ = [];
+    const lePers = async col => { const r = await NV.todas(() => sb.from('personalizacoes').select('id,obra,numero,pavimento,unidade,titulo,status,itens,atualizado_em,pers_ciencias(servico,por)' + col).in('status', ['solicitada', 'aprovada', 'executada']).order('id'));
+      return col && r.error && r.error.code === '42703' ? lePers('') : r; };   // banco antigo: sem a coluna versao
+    const [lp, lf] = await Promise.all([lePers(',versao'), NV.todas(() => sb.from('frentes').select('obra,servico,pavimento,previsto,liberada_em').or('liberada_em.not.is.null,previsto.not.is.null').order('id'))]);
+    if (lp.error || lf.error) throw lp.error || lf.error; PERSZ = lp.data; FRENTESZ = lf.data;
     const meus = NV.oficios || [];
     for (const p of PERSZ) { const r = g(p.obra); r.pers = r.pers || { ativas: 0, faltas: 0, sol: 0 }; r.pers.ativas++; if (p.status === 'solicitada') r.pers.sol++;
       if (p.status === 'aprovada' && persFaltas(p).some(i => NV.perfil !== 'campo' || meus.includes(i.oficio))) r.pers.faltas++; }
-  })());
+  }));
   // cerâmicas: pallets e caixas em estoque
-  if (NV.podeVer('ceramica')) tarefas.push((async () => {
-    const [lp, lm] = await Promise.all([todas(() => sb.from('cer_pallets').select('id,obra,caixas,cer_produtos(pecas_cx)').order('id')), todas(() => sb.from('cer_movs').select('pallet,tipo,pecas').order('pallet'))]);
-    if (!lp.error) { const sai = {}; for (const m of lm.data || []) sai[m.pallet] = (sai[m.pallet] || 0) + (m.tipo === 'entrega' || m.tipo === 'quebra' ? m.pecas : -m.pecas);
+  if (NV.podeVer('ceramica')) resto.push(tarefa('ceramica', 'cer', async g => {
+    const [lp, lm] = await Promise.all([NV.todas(() => sb.from('cer_pallets').select('id,obra,caixas,cer_produtos(pecas_cx)').order('id')), NV.todas(() => sb.from('cer_movs').select('pallet,tipo,pecas').order('id'))]);
+    if (lp.error || lm.error) throw lp.error || lm.error; { const sai = {}; for (const m of lm.data || []) sai[m.pallet] = (sai[m.pallet] || 0) + (m.tipo === 'entrega' || m.tipo === 'quebra' ? m.pecas : -m.pecas);
       for (const p of lp.data || []) { const pc = (p.cer_produtos && p.cer_produtos.pecas_cx) || 6, s = p.caixas * pc - (sai[p.id] || 0); const r = g(p.obra); r.cer = r.cer || { pallets: 0, cx: 0 };
         if (s > 0) { r.cer.pallets++; r.cer.cx += s / pc; } } }
-  })());
+  }));
   // almoxarifado: materiais e quantos estão abaixo do mínimo
-  if (NV.podeVer('almox')) tarefas.push((async () => {
+  if (NV.podeVer('almox')) resto.push(tarefa('almox', 'alm', async g => {
     const { data, error } = await sb.rpc('alm_resumo');
-    if (!error) for (const x of data || []) g(x.obra).alm = x;
-  })());
+    if (error) throw error;
+    for (const x of data || []) g(x.obra).alm = x;
+  }));
   // planejamento: atividades atrasadas, que começam nesta semana e erros no último médio prazo
-  if (NV.podeVer('planejamento')) tarefas.push((async () => {
+  if (NV.podeVer('planejamento')) resto.push(tarefa('planejamento', 'plan', async g => {
     const { data, error } = await sb.rpc('plan_resumo');
-    if (!error) for (const x of data || []) g(x.obra).plan = x;
-  })());
-  if (!['campo', 'almoxarifado'].includes(NV.perfil)) tarefas.push((async () => {
-    const { data, error } = await todas(() => sb.from('registros').select('painel,colecao,id,data:dados->>data,rev:dados->>rev').in('colecao', ['concretagens', 'revisoes', 'areas', 'aplicacoes']).order('painel').order('colecao').order('id'));
-    if (!error) for (const x of data || []) { const [fe, ob] = String(x.painel).split(':'); if (!ob) continue; const r = g(ob);
+    if (error) throw error;
+    for (const x of data || []) g(x.obra).plan = x;
+  }));
+  if (!['campo', 'almoxarifado'].includes(NV.perfil)) resto.push(tarefa(['concretagem', 'fachada', 'risco'], ['conc', 'fach', 'risco'], async g => {
+    const { data, error } = await NV.todas(() => sb.from('registros').select('painel,colecao,id,data:dados->>data,rev:dados->>rev').in('colecao', ['concretagens', 'revisoes', 'areas', 'aplicacoes']).order('painel').order('colecao').order('id'));
+    if (error) throw error;
+    for (const x of data || []) { const [fe, ob] = String(x.painel).split(':'); if (!ob) continue; const r = g(ob);
       if (fe === 'concretagem' && x.colecao === 'concretagens') { r.conc = r.conc || { n: 0, ultima: '' }; r.conc.n++; if (x.data && x.data > r.conc.ultima) r.conc.ultima = x.data; }
       if (fe === 'fachada' && x.colecao === 'aplicacoes') { r.fach = r.fach || { n: 0, ultima: '' }; r.fach.n++; if (x.data && x.data > r.fach.ultima) r.fach.ultima = x.data; }
       if (fe === 'risco' && x.colecao === 'areas') { r.risco = r.risco || { areas: 0 }; r.risco.areas++; }
       if (fe === 'risco' && x.colecao === 'revisoes') { r.risco = r.risco || { areas: 0 }; if (!r.risco.revData || (x.data || '') > r.risco.revData) { r.risco.revData = x.data || ''; r.risco.rev = x.rev; } } }
-  })());
-  await Promise.all(tarefas.map(t => t.catch(e => console.warn('resumo', e))));
-  RESUMO = R;
+  }));
+  await Promise.all(dia); return { resto: Promise.all(resto) };
 }
 // uma linha de resumo por ferramenta
 function resumoDe(id, fid) {
   const r = RESUMO[id] || {};
-  if (fid === 'pendencias') { const p = r.pend; if (!p) return 'Nenhuma pendência';
+  if (ESTADO[fid] === 'erro') return 'Não deu para conferir agora';
+  if (!ESTADO[fid] && ['pendencias', 'concretagem', 'fachada', 'personalizacao', 'ceramica', 'almox', 'planejamento', 'risco'].includes(fid)) return 'Conferindo…';
+  if (fid === 'pendencias') { const p = r.pend; if (!p) return 'Nenhuma pendência em andamento';
     return [p.abertas ? p.abertas + ' aberta' + (p.abertas > 1 ? 's' : '') : 'Nenhuma aberta', p.venc ? `<b class="ruim">${p.abertas === 1 ? 'em atraso' : (p.venc === 1 ? 'uma delas' : p.venc + ' delas') + ' em atraso'}</b>` : '', p.corrigidas ? p.corrigidas + ' para aprovar' : '', p.aval ? p.aval + ' em avaliação' : ''].filter(Boolean).join(' · '); }
   if (fid === 'concretagem') { const c = r.conc; return c ? c.n + ' concretage' + (c.n > 1 ? 'ns' : 'm') + (c.ultima ? ' · Última em ' + fmtD(c.ultima) : '') : 'Nenhuma concretagem'; }
   if (fid === 'fachada') { const c = r.fach; return c ? c.n + ' área' + (c.n > 1 ? 's' : '') + ' aplicada' + (c.n > 1 ? 's' : '') + (c.ultima ? ' · Última aplicação em ' + fmtD(c.ultima) : '') : 'Nenhuma aplicação'; }
@@ -460,7 +472,7 @@ function resumoDe(id, fid) {
 }
 // selo no ícone (como notificação de app): pendências abertas, em vermelho se alguma venceu
 // serviços de uma modificação aprovada que ainda não têm o "Estou ciente"
-const persFaltas = p => p.status === 'aprovada' ? (p.itens || []).filter(i => !(p.pers_ciencias || []).some(c => c.servico === i.servico)) : [];
+const persFaltas = p => p.status === 'aprovada' ? (p.itens || []).filter(i => !(p.pers_ciencias || []).some(c => c.servico === i.servico && (NV.perfil !== 'campo' || !('versao' in p) || c.por === String(NV.usuario.email || '').toLowerCase()))) : [];   // no Campo cada pessoa confirma a sua
 function seloDe(id, fid) {
   const r = RESUMO[id] || {};
   if (fid === 'personalizacao' && r.pers && r.pers.faltas) return `<span class="badge ruim" aria-label="${r.pers.faltas} sem ciência">${r.pers.faltas}</span>`;
@@ -505,9 +517,9 @@ async function telaObras() {
   if ($('bNova')) $('bNova').onclick = () => formNova(null);
   // as obras aparecem logo; o resumo (Meu dia, números dos cartões) completa a tela quando chegar
   const resumo = carregarResumo(); await carregar(); desenharLista();
-  await resumo;
+  const { resto } = await resumo;
   const md = meuDiaHtml(); if (md && !$('meuDia')) { $('main').insertAdjacentHTML('afterbegin', `<div id="meuDia">${md}</div>`); ligarMeuDia(); }
-  desenharLista();
+  desenharLista(); resto.then(desenharLista);
   cargaStart(null);
 }
 async function carregar() {
@@ -533,8 +545,9 @@ function desenharLista() {
 
 /* ---------------- tela 2: a obra e as suas ferramentas ---------------- */
 async function telaObra(id) {
-  if (!lista.length) await carregar();
-  const o = (lista || []).find(x => x.id === id);
+  if (!lista || !lista.length) await carregar();
+  if (!lista) { $('main').innerHTML = '<div class="vazio"><h3>Não foi possível carregar a obra</h3><p>Confira a conexão e recarregue a página.</p><button class="btn" onclick="location.reload()">Recarregar</button></div>'; return; }
+  const o = lista.find(x => x.id === id);
   if (!o) { $('main').innerHTML = `<div class="vazio"><h3>Obra não encontrada</h3><p>Esta obra não existe ou foi excluída.</p><a class="btn" href="index.html" style="text-decoration:none">Ver as obras</a></div>`; return; }
   const fs = ferramentasComPagina();
   if (fs.length === 1) { location.replace(fs[0].pagina + '?obra=' + encodeURIComponent(id)); return; }
@@ -748,7 +761,7 @@ function formFoto(f, o) {
 /* ---------------- administração (página admin.html) ---------------- */
 async function contarPendentes() {
   const b = $('bAdmin'); if (!b) return;
-  try { const l = await NV.administracao.listar(); const n = l.filter(u => u.tem_conta && !(u.perfil || u.papel)).length;
+  try { const l = await NV.administracao.listar(); const n = l.filter(u => u.tem_conta && !(u.perfil || u.papel) && !u.bloqueado_em).length;
     b.innerHTML = 'Administração' + (n ? ` <span class="cnt" title="${n} aguardando liberação">${n}</span>` : '');
     b.href = 'admin.html' + (n ? '?filtro=aguardando' : ''); } catch (e) {}
 }
@@ -795,9 +808,9 @@ async function cargaStart(f) {
     $('modeChip').after(a); contarPendentes();
   }
   if (!NV) { telaFerramentas(); return; }
-  if (obraAtual()) { await Promise.all([carregar(), carregarResumo()]); await telaObra(obraAtual()); }
+  if (obraAtual()) { const [, r] = await Promise.all([carregar(), carregarResumo()]); await telaObra(obraAtual()); await r.resto; if ($('ovl').hidden) redesenhar(); }
   else await telaObras();
-  NV.obras.aoMudar(async () => { if (!$('ovl').hidden) return; await Promise.all([carregar(), carregarResumo()]); redesenhar(); });
+  NV.obras.aoMudar(async () => { if (!$('ovl').hidden) return; const [, r] = await Promise.all([carregar(), carregarResumo()]); redesenhar(); await r.resto; if ($('ovl').hidden) redesenhar(); });
 })();
 })();
 </script>

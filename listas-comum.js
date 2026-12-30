@@ -109,5 +109,14 @@
     return mapa;
   }
 
-  window.ListasObra = { TIPOS, PRAZOS, lerFinais, finaisTxt, finalDe, numeroPav, normItem, normListas, deTabela, efetivas, ativos, normRegras, tipologiaDe, normNome, ordenarPlantas, mapaPlantas };
+  // Os pavimentos da obra mais os níveis do modelo que ela não cadastrou (térreo, subsolo, cobertura), cada um na sua altura.
+  // Serve para mostrar e escolher; quem edita a lista da obra não usa. "nivel" marca os que vieram do modelo.
+  function comNiveis(pavimentos, plantas) {
+    const pv = (pavimentos || []).filter(p => !p.nivel), mapa = mapaPlantas(pv, plantas), ligadas = new Set(Object.values(mapa)), nomes = new Set(pv.map(p => normNome(p.nome))), ord = ordenarPlantas(plantas), out = pv.slice();
+    ord.forEach((n, i) => { if (ligadas.has(n) || nomes.has(normNome(n))) return;
+      const k = out.findIndex(p => ord.indexOf(p.nivel ? p.nome : mapa[p.nome]) > i); out.splice(k < 0 ? out.length : k, 0, { nome: n, unidades: [], nivel: true }); });
+    return out;
+  }
+
+  window.ListasObra = { TIPOS, PRAZOS, lerFinais, finaisTxt, finalDe, numeroPav, normItem, normListas, deTabela, efetivas, ativos, normRegras, tipologiaDe, normNome, ordenarPlantas, mapaPlantas, comNiveis };
 })();

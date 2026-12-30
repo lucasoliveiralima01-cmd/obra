@@ -6,16 +6,47 @@ on: [push, pull_request]
 jobs:
   testes:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Testes de cálculo
         run: node --test testes/*.test.js
+      - name: Nome usado sem existir
+        run: npm install --no-save --no-package-lock eslint@9 globals@15 && npx eslint -c testes/nomes.config.js "*.js" "novo/*.js"
       - name: Banco (instalação e atualização num Postgres vazio)
         run: testes/banco.sh
       - name: Navegador para os testes de tela
         run: npm install --no-save --no-package-lock playwright && npx playwright install --with-deps chromium
       - name: Testes de tela (site de teste, sem banco)
         run: testes/montar-teste.sh && node testes/painel2-ui.js && node testes/nuvem2-ui.js && node testes/medir-ui.js && node testes/sinal-ui.js && node testes/versao-ui.js
+      - name: As-built na versão nova (os mesmos testes) e a mesma prancha nas duas
+        run: sudo apt-get install -y poppler-utils >/dev/null && for t in painel2 nuvem2 medir sinal versao; do node -r ./testes/ab2-nova.js testes/$t-ui.js || exit 1; done && node testes/prancha-igual-ui.js
+  # à parte, ao mesmo tempo que os outros: todas as páginas com cada cargo e os casos de perda de dados, com um banco de verdade
+  # criado na hora (testes/lab, só dados inventados; não usa nenhum segredo)
+  telas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions: { contents: read }
+    strategy: { fail-fast: false, matrix: { parte: [1, 2, 3] } }   # as páginas das duas versões, divididas em três máquinas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Navegador
+        run: npm install --no-save --no-package-lock playwright && npx playwright install --with-deps chromium
+      - name: Todas as páginas com cada cargo
+        run: PARTE=${{ matrix.parte }}/3 node testes/telas-ui.js
+      - name: Clássica e nova, com e sem sinal
+        if: always() && matrix.parte == 1
+        run: node testes/duas-versoes-ui.js && node testes/modificados-ui.js && node testes/listas-nova-ui.js && node testes/personalizacoes-nova-ui.js
+      - name: Casos de perda de dados
+        if: always() && matrix.parte == 2
+        run: node testes/perda-ui.js && node testes/pendencias-nova-ui.js
+      - name: Cargo Produção, Administração e Ver como
+        if: always() && matrix.parte == 3
+        run: node testes/cargos-ui.js && node testes/conferencia-ui.js && node testes/almox-ui.js
+      - name: Os três mapas nas duas versões
+        if: always() && matrix.parte == 2
+        run: node testes/mapas-ui.js

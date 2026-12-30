@@ -8,6 +8,7 @@
    ===================================================================== */
 (function () {
   'use strict';
+  const RAIZ = new URL('.', document.currentScript.src).pathname;   // pasta do site (novo/ usa este mesmo arquivo)
   const ehIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const instalado = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -95,6 +96,9 @@
   .mo-trilha .hbtn[hidden]{display:none}
   .mo-trilha .hbtn.pendchip{background:var(--warn-soft,#fbecd2);color:var(--warn,#b86e00);border-color:var(--warn,#b86e00)}
   .mo-trilha .hbtn.alerta{background:var(--bad-soft,#f8e0dc);color:var(--bad,#c23b2f);border-color:var(--bad,#c23b2f)}
+  .mo-convite{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;padding:6px 16px;background:var(--accent-soft,#dcebf2);color:var(--ink,#14222e);font:500 .95rem var(--f-body,sans-serif)}
+  .mo-convite span{flex:1 1 260px}
+  .mo-convite button{min-height:44px;background:none;border:0;padding:0 4px;color:var(--accent,#074669);font:700 .95rem var(--f-body,sans-serif);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
   @media (max-width:640px){.mo-abas{width:100%;justify-content:space-between;gap:2px;order:3}.mo-abas a{padding:2px}.mo-abas a img{width:31px;height:31px}
     .brand .hctl{width:auto;margin-left:auto;order:2}
     .brand .ttl{width:auto;flex:1 1 0;min-width:0}
@@ -225,12 +229,13 @@
 
   /* ---------------- instalar como app ---------------- */
   let pedido = null;
+  async function instalar() { const p = pedido, b = document.getElementById('bInstalar'); if (!p) return; pedido = null; if (b) b.remove(); try { p.prompt(); await p.userChoice; } catch (e) {} }
   function botaoInstalar() {
     if (!pedido || instalado() || document.getElementById('bInstalar')) return;
     const h = document.querySelector('.hctl'); if (!h) return;
     const b = document.createElement('button'); b.type = 'button'; b.className = 'hbtn'; b.id = 'bInstalar';
     b.textContent = '⬇ Instalar app'; b.title = 'Instala o painel como um aplicativo neste aparelho';
-    b.onclick = async () => { const p = pedido; pedido = null; b.remove(); try { p.prompt(); await p.userChoice; } catch (e) {} };
+    b.onclick = instalar;
     h.insertBefore(b, h.firstChild);
   }
   window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); pedido = ev; botaoInstalar(); });
@@ -247,12 +252,14 @@
   document.addEventListener('input', () => { mexeu = true; }, true);
   document.addEventListener('click', ev => { if (ev.target.type === 'file') mexeu = true; }, true);   // botão que abre a câmera por um campo escondido
   document.addEventListener('pointerdown', ev => { tocou = true; if (campo(ev.target)) mexeu = true; }, true);
+  // janela aberta (formulário, reinspeção, ficha…) ou conferência em andamento
+  function emUso() {
+    const ovl = document.getElementById('ovl'); if (ovl && !ovl.hidden) return true;
+    if (document.querySelector('.anot, dialog[open]')) return true;
+    try { return typeof window.paginaOcupada === 'function' && !!window.paginaOcupada(); } catch (e) { return true; }
+  }
   function podeRecarregar() {
-    if (mexeu || document.visibilityState !== 'visible') return false;
-    // janela aberta (formulário, reinspeção, ficha…): não recarrega por cima do que a pessoa está fazendo
-    const ovl = document.getElementById('ovl'); if (ovl && !ovl.hidden) return false;
-    if (document.querySelector('.anot, dialog[open]')) return false;
-    try { if (typeof window.paginaOcupada === 'function' && window.paginaOcupada()) return false; } catch (e) { return false; }
+    if (mexeu || document.visibilityState !== 'visible' || emUso()) return false;   // não recarrega por cima do que a pessoa está fazendo
     try { const k = 'app_recarga', u = +sessionStorage.getItem(k) || 0; if (Date.now() - u < 60000) return false; sessionStorage.setItem(k, String(Date.now())); } catch (e) {}
     return true;
   }
@@ -282,12 +289,25 @@
     const l = [...naVolta]; naVolta.clear(); l.forEach(f => { try { f(); } catch (e) { console.warn(e); } });
   });
 
-  window.AppObra = { ehIOS, instalado, registro: null, paraMenu, itemMenu, aplicarTema, pinca, lib, quandoVisivel };
-  if ('serviceWorker' in navigator) window.AppObra.registro = navigator.serviceWorker.register('sw.js').catch(e => { console.warn('sw', e); return null; });
+  window.AppObra = { ehIOS, instalado, registro: null, paraMenu, itemMenu, aplicarTema, pinca, lib, quandoVisivel, emUso, instalar, podeInstalar: () => !!pedido && !instalado() };
+  if ('serviceWorker' in navigator) window.AppObra.registro = navigator.serviceWorker.register(RAIZ + 'sw.js', { scope: RAIZ }).catch(e => { console.warn('sw', e); return null; });
+
+  /* ---------------- versão nova do site (versao.js) ---------------- */
+  function montarVersao(nv) {
+    const V = window.Versao; if (!V || V.nova || !nv) return;
+    const usa = V.escolha() === 'nova'; itemMenu(usa ? 'Voltar para a versão nova' : 'Ver a versão nova', V.trocar);
+    if (usa) itemMenu('Usar sempre a versão clássica', () => { try { localStorage.setItem('obra-versao', 'classica'); } catch (e) {} location.reload(); });
+    // convite: só no início, só para quem ainda não escolheu nem dispensou
+    let visto = 1; try { visto = localStorage.getItem('obra-versao-convite'); } catch (e) {}
+    const topo = document.querySelector('header.brand'); if (V.pagina !== 'index' || V.escolha() || visto || !topo) return;
+    const c = document.createElement('div'); c.className = 'mo-convite'; c.innerHTML = '<span>O site tem uma versão nova, com os mesmos dados. Dá para voltar quando quiser.</span><button type="button" data-ver>Ver a versão nova</button><button type="button" data-nao>Agora não</button>';
+    c.querySelector('[data-ver]').onclick = V.trocar; c.querySelector('[data-nao]').onclick = () => { try { localStorage.setItem('obra-versao-convite', '1'); } catch (e) {} c.remove(); };
+    topo.after(c);
+  }
 
   function iniciar() {
     montarMenu(); botaoInstalar();
-    Promise.resolve(window.NUVEM_PRONTA).then(nv => { montarTroca(nv); garantirBotao(); }).catch(() => {});
+    Promise.resolve(window.NUVEM_PRONTA).then(nv => { montarTroca(nv); garantirBotao(); montarVersao(nv); }).catch(() => {});
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();

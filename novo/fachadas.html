@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fachadas</title>
+<link rel="stylesheet" href="sistema.css">
+<link rel="stylesheet" href="mapas.css">
+<link rel="stylesheet" href="papel-mapas.css">
+<style>.fach .n1{text-align:center;font-size:9pt}.fach td.n{white-space:nowrap}@media (max-width:760px){.legend{flex-wrap:nowrap;overflow-x:auto;right:8px}.legend span{flex:none}.vbtns{flex-direction:row}}</style>
+</head>
+<body class="mapa" data-ferramenta="fachada">
+<main id="pagina"></main>
+<script src="https://cdn.jsdelivr.net/npm/polygon-clipping@0.15.7/dist/polygon-clipping.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="../versao.js"></script>
+<script src="../config.js"></script>
+<script>window.NUVEM_FERRAMENTA = 'fachada';</script>
+<script src="../nuvem.js"></script>
+<script src="../app.js"></script>
+<script src="casca.js"></script>
+<script src="mapas.js"></script>
+<script src="fachadas.js"></script>
+<script src="../fachadas-motor.js"></script>
+<script>FachadasNova.comecar();</script>
+</body>
+</html>
