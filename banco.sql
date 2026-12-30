@@ -3411,6 +3411,9 @@ $$;
 revoke all on function public.foto_de_ficha(text) from public, anon; grant execute on function public.foto_de_ficha(text) to authenticated;
 drop policy if exists "foto de ficha fica" on storage.objects;
 create policy "foto de ficha fica" on storage.objects as restrictive for delete to authenticated using (not public.foto_de_ficha(name));
+-- e só quem vê as fichas vê ou envia as fotos delas (a pasta obras/ é aberta a todos da obra)
+drop policy if exists "foto de ficha para quem ve fichas" on storage.objects;
+create policy "foto de ficha para quem ve fichas" on storage.objects as restrictive for all to authenticated using (name not like 'obras/%/conferencias/%' or public.fvq_ve(split_part(name, '/', 2)));
 revoke all on function public.inicio(text), public.inicio_obras() from public, anon;
 grant execute on function public.inicio(text), public.inicio_obras() to authenticated;
 $p41$;

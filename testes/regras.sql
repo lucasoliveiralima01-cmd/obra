@@ -294,9 +294,13 @@ select pg_temp.eu('adm'); select pg_temp.t('sem o cabeçalho, nada muda', $$publ
 -- ---- foto de conferência que ficou só anotada ----
 select pg_temp.eu(''); insert into storage.objects (bucket_id, name) select 'arquivos', 'obras/mod/conferencias/99999999-9999-4999-8999-999999999999/' || n || '.jpg' from unnest('{uso,solta}'::text[]) n;
 insert into public.fvq_conferencias (id, obra, modelo, modelo_nome, pavimento, itens) values ('99999999-9999-4999-8999-999999999999', 'mod', 'm', 'M', '1º', '[{"id": "a", "st": "nc", "fotos": [{"caminho": "obras/mod/conferencias/99999999-9999-4999-8999-999999999999/uso.jpg"}]}]');
-select pg_temp.eu('seg'); delete from storage.objects where name like 'obras/mod/conferencias/%'; select pg_temp.eu('adm'); delete from storage.objects where name like 'obras/mod/conferencias/%';
+insert into storage.objects (bucket_id, name) values ('arquivos', 'obras/mod/modelo.ifc');
+select pg_temp.eu('sg'); select pg_temp.t('foto de ficha: a Segurança não vê, o modelo da obra sim', $$(select string_agg(name, ',') = 'obras/mod/modelo.ifc' from storage.objects where name like 'obras/mod/%')$$);
+select pg_temp.nao('nem envia', $$insert into storage.objects (bucket_id, name) values ('arquivos', 'obras/mod/conferencias/x/y.jpg')$$, 'row-level security');
+select pg_temp.eu('en'); select pg_temp.t('foto de ficha: a Engenharia não vê, como a ficha', $$not exists (select 1 from storage.objects where name like 'obras/mod/conferencias/%')$$);
+select pg_temp.eu('adm'); select pg_temp.t('foto de ficha: o administrador vê', $$(select count(*) = 2 from storage.objects where name like 'obras/mod/conferencias/%')$$); delete from storage.objects where name like 'obras/mod/conferencias/%';
 select pg_temp.eu(''); select pg_temp.t('foto em uso na ficha não é apagada, a solta sim', $$(select string_agg(split_part(name, '/', 5), ',') from storage.objects where name like 'obras/mod/conferencias/%') = 'uso.jpg'$$);
-delete from public.fvq_conferencias where obra = 'mod'; delete from storage.objects where name like 'obras/mod/conferencias/%'; select pg_temp.eu('adm');
+delete from public.fvq_conferencias where obra = 'mod'; delete from storage.objects where name like 'obras/mod/%'; select pg_temp.eu('adm');
 
 -- ---- saiu da empresa ----
 select public.admin_definir_perfil('sai@t.com', 'campo', '{Pedreiro}', '{mod}'), public.admin_definir_perfil('fica@t.com', 'campo', '{Pedreiro}', '{mod}'); select pg_temp.nova('en', 'q5', false, 'aberta'); update public.pendencias set responsavel = (select id from public.pend_funcionarios where email = 'sai@t.com'), responsavel_nome = 'Sai' where id = pg_temp.i('q5');

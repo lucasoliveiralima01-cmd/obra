@@ -32,12 +32,14 @@ let CFG = { pavimentos: [] }, L = { comodo: [] }, HIST = [];
 const edita = () => NV && ['admin', 'engenharia'].includes(NV.perfil);
 const SEL = { modelo: MODELOS[0] ? MODELOS[0].id : null, pav: '', un: '', comodo: '' };
 
+const emPt = e => { const t = PendFila.emPortugues(e); return t.charAt(0).toUpperCase() + t.slice(1); };   // nada em inglês na tela
+
 /* ======================= dados ======================= */
 const eu = () => String(NV.usuario.email).toLowerCase();
 async function carregar() {
   const k = 'conf:' + OBRA + ':' + eu(); let d;
   try { if (!navigator.onLine) throw new Error('Failed to fetch'); d = await PendFila.comPrazo(ler(), 12000, 'network'); PendFila.idbPut('cache', k, d); }
-  catch (e) { if (!PendFila.semRede(e)) throw e; d = Object.assign({ copia: true }, await PendFila.idbGet('cache', k)); if (!d.c) throw new Error('Sem sinal, e esta obra ainda não foi aberta em Conferências neste aparelho. Abra uma vez com sinal para poder usar sem ele.'); }
+  catch (e) { if (!PendFila.semRede(e)) throw e; d = Object.assign({ copia: true }, await PendFila.idbGet('cache', k)); if (!d.c) throw Object.assign(new Error('Sem sinal, e esta obra ainda não foi aberta em Conferências neste aparelho. Abra uma vez com sinal para poder usar sem ele.'), { dito: true }); }
   L = LO.efetivas(LO.deTabela(d.listas), d.c.listas || null);
   CFG = { pavimentos: (d.c.pavimentos && d.c.pavimentos.length) ? d.c.pavimentos : PAV_PADRAO };
   OBRA_NOME = d.nome; HIST = d.hist; if (!HIST) return;
@@ -56,7 +58,8 @@ async function ler() {
     sb.from('fvq_conferencias').select('*').eq('obra', OBRA).order('inicio', { ascending: false }).limit(40),
     sb.from('fvq_conferencias').select('*').eq('obra', OBRA).eq('status', 'andamento').eq('por', eu()).order('inicio', { ascending: false }).limit(20)
   ]);
-  for (const r of [lp, lc, lh, la]) if (r.error && PendFila.semRede(r.error)) throw r.error;
+  // qualquer falha conta como falta de rede (usa a cópia do aparelho); só a tabela que ainda não existe é o banco por preparar
+  for (const r of [lp, lc, lh, la]) if (r.error && !/^(42P01|PGRST205)$/.test(r.error.code || '')) throw new Error('network: ' + r.error.message);
   if (!lo) { const e = new Error('obra não encontrada'); e.naoTem = true; throw e; }
   return { listas: lp.data || [], c: lc.data || {}, nome: lo.nome, hist: lh.error ? null : [...new Map(lh.data.concat(la.data || []).map(h => [h.id, h])).values()] };
 }
@@ -434,7 +437,7 @@ async function criarPendencia(it, nc) {
 async function conferirFila() {
   const c = C; if (!c) return; const espera = new Map((await PendFila.minhas()).map(o => [o.id, o])); let mudou = false;
   for (const it of itens()) { const x = c.res[it.id]; if (!x || !x.naFila) continue; const o = espera.get(x.pend);
-    if (o) { x.pendErro = o.erro || ''; continue; }
+    if (o) { x.pendErro = o.erro ? emPt(o.erro) : ''; continue; }
     mudou = true; delete x.naFila; delete x.pendErro; const { data } = await sb.from('pendencias').select('numero').eq('id', x.pend).maybeSingle(); if (data) x.pnum = data.numero; }
   if (mudou && C === c) salvar(MODO === 'fim');
 }
@@ -673,7 +676,7 @@ window.addEventListener('beforeunload', ev => { if (C && MODO !== 'fim') { salva
   try { await carregar(); }
   catch (e) {
     if (e.naoTem) { $('main').innerHTML = '<div class="vazio"><h3>Obra não encontrada</h3><a class="btn" href="index.html" style="text-decoration:none">Ver as obras</a></div>'; return; }
-    $('main').innerHTML = `<div class="vazio"><h3>Não foi possível carregar</h3><p class="muted" style="margin:0">${esc(e.message || e)}</p><button class="btn" onclick="location.reload()">Recarregar</button></div>`; return;
+    $('main').innerHTML = `<div class="vazio"><h3>Não foi possível carregar</h3><p class="muted" style="margin:0">${esc(e.dito ? e.message : emPt(e) + '.')}</p><button class="btn" onclick="location.reload()">Recarregar</button></div>`; return;
   }
   if (TELA) await TELA.pronta(); else { $('obraNome').textContent = OBRA_NOME; document.title = OBRA_NOME + ' · Conferências'; }
   inicio();
