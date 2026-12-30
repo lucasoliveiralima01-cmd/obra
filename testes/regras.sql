@@ -291,6 +291,13 @@ select pg_temp.eu('adm'); select pg_temp.t('pedido comum passa', format('pg_temp
 select pg_temp.t('ver como inválido é recusado', format('pg_temp.comum(%L) !~ ''^o(n|ff) ''', h)) from unnest(array['{"x-client-info": "obra-ver-como"}', '{"x-client-info": "obra-ver-como/"}', '{"x-client-info": "obra-ver-como/ninguem@t.com"}', '{"x-client-info": "OBRA-VER-COMO/' || repeat('z', 100000) || '"}', '{"x-client-info": "obra-ver-como/en@t.com"', '{"x-client-info": "obra-ver-como/en@t.com'' or 1=1"}']) h;
 select pg_temp.eu('adm'); select pg_temp.t('sem o cabeçalho, nada muda', $$public.quem_sou() = 'adm@t.com' and public.antes_do_pedido()::text = ''$$);
 
+-- ---- foto de conferência que ficou só anotada ----
+select pg_temp.eu(''); insert into storage.objects (bucket_id, name) select 'arquivos', 'obras/mod/conferencias/99999999-9999-4999-8999-999999999999/' || n || '.jpg' from unnest('{uso,solta}'::text[]) n;
+insert into public.fvq_conferencias (id, obra, modelo, modelo_nome, pavimento, itens) values ('99999999-9999-4999-8999-999999999999', 'mod', 'm', 'M', '1º', '[{"id": "a", "st": "nc", "fotos": [{"caminho": "obras/mod/conferencias/99999999-9999-4999-8999-999999999999/uso.jpg"}]}]');
+select pg_temp.eu('seg'); delete from storage.objects where name like 'obras/mod/conferencias/%'; select pg_temp.eu('adm'); delete from storage.objects where name like 'obras/mod/conferencias/%';
+select pg_temp.eu(''); select pg_temp.t('foto em uso na ficha não é apagada, a solta sim', $$(select string_agg(split_part(name, '/', 5), ',') from storage.objects where name like 'obras/mod/conferencias/%') = 'uso.jpg'$$);
+delete from public.fvq_conferencias where obra = 'mod'; delete from storage.objects where name like 'obras/mod/conferencias/%'; select pg_temp.eu('adm');
+
 -- ---- saiu da empresa ----
 select public.admin_definir_perfil('sai@t.com', 'campo', '{Pedreiro}', '{mod}'), public.admin_definir_perfil('fica@t.com', 'campo', '{Pedreiro}', '{mod}'); select pg_temp.nova('en', 'q5', false, 'aberta'); update public.pendencias set responsavel = (select id from public.pend_funcionarios where email = 'sai@t.com'), responsavel_nome = 'Sai' where id = pg_temp.i('q5');
 select pg_temp.nao('só o administrador', $$select public.admin_saiu('sai@t.com')$$, 'administradores'); select pg_temp.eu('adm'); select pg_temp.t('o que ele deixa', $$(select count(*) = 1 from public.admin_pessoa_deixa('sai@t.com'))$$);

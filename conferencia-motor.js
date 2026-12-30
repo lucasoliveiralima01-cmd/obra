@@ -204,7 +204,7 @@ function perguntar(prefixo) {
 /* ---------- entender a resposta ---------- */
 function processar(txt, origem) {
   txt = String(txt || '').trim(); if (!txt || !C || MODO === 'fim') return;
-  pararOuvir();
+  VEZ++; pararOuvir();
   balao('u', txt);
   const e = V.entender(txt, { it: atual(), itens: itens() });
   // comandos que valem em qualquer momento
@@ -232,7 +232,7 @@ function voltar() {
   // volta ao último item respondido (desfaz a resposta)
   const L2 = C.hist.slice(); const ult = L2.pop();
   if (!ult) { dizer('Ainda não tem nada pra voltar.', ouvir); return; }
-  C.hist = L2; delete C.res[ult]; C.cursor = itens().findIndex(x => x.id === ult); MODO = 'pergunta'; desenharAtual();
+  C.hist = L2; ((C.res[ult] || {}).fotos || []).forEach(f => PendFila.idbDel('blobs', f.fid)); delete C.res[ult]; C.cursor = itens().findIndex(x => x.id === ult); MODO = 'pergunta'; desenharAtual();
   dizer('Ok, voltando. ' + perguntaDe(atual(), true), ouvir);
 }
 function marcar(it, st, extra) {
@@ -414,7 +414,8 @@ const comodoDe = d => { const n = V.norm(d); return comodos().find(c => n.includ
 async function pendenciaNaFila(nc, x) { nc.indo = true; nc.pid = nc.pid || uuid(); await salvando; await criarPendencia(nc.item, nc); NC = null; if (C) marcar(nc.item, 'nc', Object.assign(x, { pend: nc.pid, naFila: true })); }
 async function fecharNC(abrir) {
   const nc = NC, it = nc.item, x = { desc: nc.desc, valor: nc.valor }, nfotos = nc.fotos.length; if (nc.indo) return;
-  if (!abrir) { NC = null; marcar(it, 'nc', x); nc.fotos.forEach(f => PendFila.idbDel('blobs', f.fid)); perguntar('Fica só anotado na ficha. ' + fala('transicao')); return; }
+  // sem pendência, a foto fica na própria ficha: o arquivo já está no aparelho e sobe junto com ela (enviarFichas)
+  if (!abrir) { NC = null; if (nfotos) x.fotos = nc.fotos.map(f => Object.assign({ fid: f.fid, caminho: 'obras/' + OBRA + '/conferencias/' + C.id + '/' + f.fid + '.jpg' }, f.geo || {})); marcar(it, 'nc', x); perguntar('Fica só anotado na ficha' + (nfotos ? ', com a foto. ' : '. ') + fala('transicao')); return; }
   // primeiro a pendência entra na fila, depois o item muda: se a página cair no meio, nada se perde nem repete (nc.pid)
   dizer('Registrando a pendência…'); await pendenciaNaFila(nc, x); if (!C) return; const r = C.res[it.id];
   await Promise.race([PendFila.enviar(), new Promise(ok => setTimeout(ok, 20000))]); await conferirFila(); if (!C) return; desenharAtual();   // sinal fraco: a conversa segue e o envio continua
@@ -456,7 +457,7 @@ function resumo() {
     <div class="res">${itens().map(itemRes).join('')}</div>
     ${itens().some(it => resp(it) && resp(it).naFila) ? '<p class="muted" style="margin:0">Há pendência guardada neste celular. Ela vai sozinha quando o sinal voltar, mesmo com esta página fechada, na próxima vez que o site for aberto.</p><button class="btn" type="button" id="rePend">Enviar agora</button>' : ''}
     <div class="go"><button class="btn" type="button" id="nova">Nova conferência</button>${itens().some(it => !respondido(it)) && edita() ? '<button class="btn ghost" type="button" id="cont">Responder os que faltam</button>' : ''}</div>`;
-  $('main').querySelectorAll('[data-foto]').forEach(b => b.onclick = () => colocarFoto(b.dataset.foto));
+  verFotos($('main')); $('main').querySelectorAll('[data-foto]').forEach(b => b.onclick = () => colocarFoto(b.dataset.foto));
   if ($('voltaIni')) $('voltaIni').onclick = ev => { ev.preventDefault(); recarregarInicio(); };
   $('nova').onclick = () => recarregarInicio();
   if ($('cont')) $('cont').onclick = () => { MODO = 'pergunta'; C.fim = null; telaConversa(); perguntar('Vamos nos que faltam. '); };
@@ -465,8 +466,13 @@ function resumo() {
 function itemRes(it) {
   const x = resp(it) || {}; const st = x.st || 'vz'; const ic = { ok: '✓', nc: '✗', na: '—', vz: '?' }[st];
   return `<div class="ri ${st}"><span class="ic">${ic}</span><span>${it.id.includes('.') ? '<b>' + esc(it.id) + '</b> ' : ''}${esc(it.txt)}</span>
-    <small>${st === 'ok' ? (x.valor != null ? num(x.valor) + ' ' + it.unidade + ' · ' : '') + (x.lote ? 'conforme (no “resto tudo ok”)' : x.semMedida ? 'conforme, dentro da tolerância' : 'conforme') : st === 'na' ? 'não se aplica' : st === 'nc' ? esc(x.desc || 'não conforme') + (x.semFoto ? ' <b style="color:var(--bad)">Falta a foto.</b> <button class="btn" type="button" data-foto="' + esc(it.id) + '">Colocar foto</button>' : x.pnum ? ' · <a href="pendencias.html?obra=' + encodeURIComponent(OBRA) + '">pendência #' + x.pnum + '</a>' : x.naFila ? ' · <b style="color:var(--bad)">pendência ainda não enviada' + (x.pendErro ? ': ' + esc(x.pendErro) : '') + '</b>' : x.pend ? ' · pendência aberta' : ' · só anotado') : 'sem resposta'}</small></div>`;
+    <small>${st === 'ok' ? (x.valor != null ? num(x.valor) + ' ' + it.unidade + ' · ' : '') + (x.lote ? 'conforme (no “resto tudo ok”)' : x.semMedida ? 'conforme, dentro da tolerância' : 'conforme') : st === 'na' ? 'não se aplica' : st === 'nc' ? esc(x.desc || 'não conforme') + (x.semFoto ? ' <b style="color:var(--bad)">Falta a foto.</b> <button class="btn" type="button" data-foto="' + esc(it.id) + '">Colocar foto</button>' : x.pnum ? ' · <a href="pendencias.html?obra=' + encodeURIComponent(OBRA) + '">pendência #' + x.pnum + '</a>' : x.naFila ? ' · <b style="color:var(--bad)">pendência ainda não enviada' + (x.pendErro ? ': ' + esc(x.pendErro) : '') + '</b>' : x.pend ? ' · pendência aberta' : ' · só anotado' + fotosHtml(x)) : 'sem resposta'}</small></div>`;
 }
+// fotos do que ficou só anotado: deste aparelho, se ainda não subiram, ou do sistema
+const fotosHtml = x => !(x.fotos || []).length ? '' : `<span class="fts">${x.fotos.map((f, i) => `<button type="button" data-cam="${esc(f.caminho)}" data-fid="${esc(f.fid)}" aria-pressed="false" aria-label="Ampliar a foto ${i + 1}"><img alt=""></button>`).join('')}</span>`;
+function verFotos(el) { el.querySelectorAll('[data-cam]').forEach(async b => { b.onclick = () => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
+  try { const local = await PendFila.idbGet('blobs', b.dataset.fid); b.firstChild.src = local ? URL.createObjectURL(local) : await NV.blobUrl(b.dataset.cam); }
+  catch (e) { b.outerHTML = navigator.onLine ? '<span>A foto ainda não chegou do aparelho de quem conferiu.</span>' : '<span>Sem sinal para abrir a foto.</span>'; } }); }
 async function recarregarInicio() { C = null; try { await carregar(); } catch (e) {} inicio(); }
 
 /* ---------- guardar no banco ---------- */
@@ -476,14 +482,14 @@ function salvar(agora) {
   if (!C || HIST === null) return;
   const faltaFoto = semFoto().length, fim = MODO === 'fim' && !faltaFoto ? C.fim : null;
   const row = { id: C.id, obra: OBRA, modelo: C.modelo.id, modelo_nome: C.modelo.nome, pavimento: C.pavimento, unidade: C.unidade, comodo: C.comodo,
-    itens: itens().map(it => { const x = resp(it) || {}; return Object.assign({ id: it.id, txt: it.txt, st: x.st || null, valor: x.valor ?? null, unidade: it.unidade || null, desc: x.desc || null, pend: x.pend || null, pnum: x.pnum || null, lote: !!x.lote, em: x.em || null }, x.semFoto ? { semFoto: true } : {}); }),
+    itens: itens().map(it => { const x = resp(it) || {}; return Object.assign({ id: it.id, txt: it.txt, st: x.st || null, valor: x.valor ?? null, unidade: it.unidade || null, desc: x.desc || null, pend: x.pend || null, pnum: x.pnum || null, lote: !!x.lote, em: x.em || null }, x.semFoto ? { semFoto: true } : {}, x.fotos ? { fotos: x.fotos } : {}); }),
     resumo: Object.assign(contagem(), faltaFoto ? { foto: faltaFoto } : {}), status: fim ? 'concluida' : 'andamento', inicio: C.inicio, fim, modo: VOZ.ouvir ? 'voz' : 'tela' };
   salvando = PendFila.guardarFicha({ id: C.id, obra: OBRA, row, estado: JSON.parse(JSON.stringify({ res: C.res, pulados: C.pulados, cursor: C.cursor, hist: C.hist, modo: MODO === 'confirmaEncerrar' ? C.antes : MODO, falar: VOZ.falar,
     nc: NC && { item: NC.item.id, desc: NC.desc, valor: NC.valor, pid: NC.pid, fotos: NC.fotos.map(f => ({ fid: f.fid, geo: f.geo })) } })) });
   clearTimeout(salvar.t); const envia = () => salvando.then(() => PendFila.enviar()); if (agora) envia(); else salvar.t = setTimeout(envia, 800);
 }
 document.addEventListener('ficha-juntou', ev => { if (!C || C.id !== ev.detail.id) return; for (const x of ev.detail.itens) C.res[x.id] = doBanco(x); if (MODO === 'fim') resumo(); else desenharAtual(); });
-const doBanco = x => { const r = { st: x.st, em: x.em }; for (const k of ['valor', 'desc', 'pend', 'pnum', 'lote', 'semFoto']) if (x[k] != null && x[k] !== false) r[k] = x[k]; return r; };
+const doBanco = x => { const r = { st: x.st, em: x.em }; for (const k of ['valor', 'desc', 'pend', 'pnum', 'lote', 'semFoto', 'fotos']) if (x[k] != null && x[k] !== false) r[k] = x[k]; return r; };
 const semFoto = () => itens().filter(it => (resp(it) || {}).semFoto);
 // as que esta pessoa começou e não terminou: neste aparelho ou em outro, hoje ou em outro dia
 const porTerminar = () => edita() ? (HIST || []).filter(h => h.status === 'andamento' && String(h.por).toLowerCase() === eu()) : [];
@@ -557,7 +563,7 @@ function desenharAtual() {
 }
 
 /* ======================= voz: falar e ouvir ======================= */
-let VOZES = null, FALANDO = false;
+let VOZES = null, FALANDO = false, VEZ = 0;
 function vozesPt() {
   if (!('speechSynthesis' in window)) return [];
   if (!VOZES || !VOZES.length) VOZES = speechSynthesis.getVoices();
@@ -571,8 +577,8 @@ if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { VOZES
 // fala o texto (e escreve no chat); depois chama "depois"
 function dizer(txt, depois) {
   txt = String(txt || '').replace(/\s+/g, ' ').trim(); if (!txt) { if (depois) depois(); return; }
-  pararOuvir(); balao('a', txt); desenharAtual();
-  const fim = () => { FALANDO = false; micEstado(); if (depois) setTimeout(depois, 120); };
+  const vez = ++VEZ; pararOuvir(); balao('a', txt); desenharAtual();
+  const fim = () => { FALANDO = false; micEstado(); if (depois) setTimeout(() => { if (vez === VEZ) depois(); }, 120); };   // quem respondeu antes do fim da fala já mudou o rumo da conversa
   if (!VOZ.falar || !('speechSynthesis' in window)) { fim(); return; }
   try {
     speechSynthesis.cancel();
@@ -649,7 +655,7 @@ function verHist(id) {
   const h = (HIST || []).find(x => x.id === id); if (!h) return;
   if (TELA) return TELA.guardada(h);
   openSheet(h.modelo_nome, `<p class="muted" style="margin:0">${esc([h.pavimento, h.unidade ? 'Apto ' + h.unidade : '', h.comodo].filter(Boolean).join(' · '))} · ${fmtDH(h.inicio)} · ${esc(nomeDe(h.por))} · ${h.modo === 'voz' ? 'por voz' : 'na tela'}</p>
-    <div class="res">${(h.itens || []).map(x => { const st = x.st || 'vz'; return `<div class="ri ${st}"><span class="ic">${{ ok: '✓', nc: '✗', na: '—', vz: '?' }[st]}</span><span>${esc(x.txt)}</span><small>${st === 'ok' ? (x.valor != null ? num(x.valor) + ' ' + (x.unidade || '') + ' · ' : '') + 'conforme' + (x.lote ? ' (no “resto tudo ok”)' : '') : st === 'na' ? 'não se aplica' : st === 'nc' ? esc(x.desc || '') + (x.semFoto ? ' · falta a foto' : x.pnum ? ' · pendência #' + x.pnum : x.pend ? ' · pendência aberta' : ' · só anotado') : 'sem resposta'}</small></div>`; }).join('')}</div>`);
+    <div class="res">${(h.itens || []).map(x => { const st = x.st || 'vz'; return `<div class="ri ${st}"><span class="ic">${{ ok: '✓', nc: '✗', na: '—', vz: '?' }[st]}</span><span>${esc(x.txt)}</span><small>${st === 'ok' ? (x.valor != null ? num(x.valor) + ' ' + (x.unidade || '') + ' · ' : '') + 'conforme' + (x.lote ? ' (no “resto tudo ok”)' : '') : st === 'na' ? 'não se aplica' : st === 'nc' ? esc(x.desc || '') + (x.semFoto ? ' · falta a foto' : x.pnum ? ' · pendência #' + x.pnum : x.pend ? ' · pendência aberta' : ' · só anotado' + fotosHtml(x)) : 'sem resposta'}</small></div>`; }).join('')}</div>`); verFotos($('ovlB'));
 }
 function openSheet(t, body, foot) { const o = $('ovl'); $('ovlT').textContent = t; $('ovlB').innerHTML = body; $('ovlF').innerHTML = foot || ''; o.hidden = false; }
 function closeSheet() { $('ovl').hidden = true; $('ovlB').innerHTML = ''; }
@@ -659,7 +665,7 @@ window.addEventListener('beforeunload', ev => { if (C && MODO !== 'fim') { salva
 
 /* ======================= início ======================= */
 (async function iniciar() {
-  if (window.CONF_NOVA) TELA = window.CONF_NOVA({ esc, num, SR, MODELOS, SEL, VOZ, PREF, nomeDe, edita, comodos, comodoDe, limitesTxt, barraProg, contagem, itens, resp, respondido, recarregarInicio,
+  if (window.CONF_NOVA) TELA = window.CONF_NOVA({ esc, num, SR, MODELOS, SEL, VOZ, PREF, nomeDe, edita, comodos, comodoDe, limitesTxt, barraProg, contagem, itens, resp, respondido, recarregarInicio, fotosHtml, verFotos,
     get C() { return C; }, get NC() { return NC; }, get MODO() { return MODO; }, get HIST() { return HIST; }, porTerminar, get CFG() { return CFG; }, salvar: () => { if (C && MODO !== 'fim') { salvar(); return salvando; } } });
   NV = await (window.NUVEM_PRONTA || Promise.resolve(null));
   if (!NV) { $('main').innerHTML = '<div class="vazio"><h3>Precisa do banco online</h3></div>'; return; }

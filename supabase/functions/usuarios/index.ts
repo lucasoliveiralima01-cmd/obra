@@ -44,15 +44,15 @@ async function acharUsuario(email: string) {
   return null;
 }
 // todos os arquivos de uma pasta (com as subpastas)
-async function listarTudo(prefixo: string): Promise<{ name: string; size: number }[]> {
-  const out: { name: string; size: number }[] = [];
+async function listarTudo(prefixo: string): Promise<{ name: string; size: number; em?: string }[]> {
+  const out: { name: string; size: number; em?: string }[] = [];
   for (let off = 0; ; off += 1000) {
     const { data, error } = await sb.storage.from(BUCKET).list(prefixo, { limit: 1000, offset: off });
     if (error) throw error;
     for (const f of data || []) {
       const caminho = prefixo ? prefixo + '/' + f.name : f.name;
       if (f.id === null) out.push(...await listarTudo(caminho));        // é uma pasta
-      else out.push({ name: caminho, size: Number((f.metadata || {}).size || 0) });
+      else out.push({ name: caminho, size: Number((f.metadata || {}).size || 0), em: f.created_at });
     }
     if (!data || data.length < 1000) break;
   }
@@ -128,6 +128,13 @@ async function limpeza() {
       await apagarArquivos([...velhos].filter(c => !usados.includes('"' + c + '"')));
     }
     await sb.from('lixeira_paineis').delete().eq('id', l.id); mapas++;
+  }
+  // fotos das conferências que nenhuma ficha usa mais (resposta refeita); as novas esperam: a ficha ainda pode estar num aparelho sem sinal
+  const { data: vivas, error: ev } = await sb.from('obras').select('id'); if (ev) throw ev;
+  for (const o of vivas || []) {
+    const fotos = (await listarTudo('obras/' + o.id + '/conferencias')).filter(f => f.em && f.em < limite); if (!fotos.length) continue;
+    const usadas = JSON.stringify(await todas(() => sb.from('fvq_conferencias').select('itens').eq('obra', o.id).order('id')));   // com erro, para aqui: não apaga foto em uso
+    await apagarArquivos(fotos.map(f => f.name).filter(c => !usadas.includes('"' + c + '"')));
   }
   if (pend || obras || mapas) await registrar('sistema', '', 'lixeira', 'limpeza: ' + obras + ' obra(s), ' + pend + ' pendência(s) e ' + mapas + ' mapa(s) resetado(s) apagados de vez');
   return { obras, pendencias: pend, mapas };
