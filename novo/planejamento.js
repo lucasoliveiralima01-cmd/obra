@@ -43,7 +43,7 @@ async function extras() { if (!sb) return; const de = S.somaDias(S.segunda(M.hoj
 const { semRede, DITO, ler: lerFila, gravar: gravarFila, enviar: sincronizar } = Marcas;   // a fila e o envio: marcas.js
 // a última lista desta pessoa nesta obra fica junto das cópias de arquivos (nuvem.js apaga ao sair)
 const lugarCopia = (nv, obra) => location.origin + '/__planejamento/' + encodeURIComponent(nv.usuario.email.toLowerCase() + '/' + obra);
-async function guardarCopia() { try { const d = JSON.stringify({ em: new Date().toISOString(), motor: M.copia, MARCAS, LISTA }); await (await caches.open('obra-arquivos')).put(lugarCopia(EU.nv, OBRA), new Response(d)); } catch (e) { console.warn('cópia', e); } }
+async function guardarCopia() { if (M.AVISO_LEITURA.length) return; try { const d = JSON.stringify({ em: new Date().toISOString(), motor: M.copia, MARCAS, LISTA }); await (await caches.open('obra-arquivos')).put(lugarCopia(EU.nv, OBRA), new Response(d)); } catch (e) { console.warn('cópia', e); } }
 async function lerCopia(nv) { try { const r = await (await caches.open('obra-arquivos')).match(lugarCopia(nv, nv.obraId)); if (!r) return null; const c = await r.json(); COPIA = c.em; MARCAS = c.MARCAS; LISTA = c.LISTA; return c.motor; } catch (e) { console.warn('cópia', e); return null; } }
 async function voltou() { await sincronizar(); await M.recarregar(); }
 

@@ -293,7 +293,9 @@ const comodosDe = u => { const r = regraComodos(u); return r ? r.comodos.slice()
 const comAtual = (arr, cur) => cur && !arr.includes(cur) ? arr.concat(cur) : arr;
 // aviso de modificação do apartamento (modificação pedida pelo comprador)
 const persDoApto = (pav, un) => un ? PERSZ.filter(x => x.pavimento === pav && String(x.unidade).trim() === String(un).trim()) : [];
-const avisoPers = (pav, un) => { const ps = persDoApto(pav, un); if (!ps.length) return '';
+const ehUnidade = un => CFG.pavimentos.some(p => (p.unidades || []).map(String).includes(String(un).trim()));   // "Elevador: esquerda" também usa o campo
+const avisoPers = (pav, un) => { const ps = persDoApto(pav, un), M = NV && NV.modsAgora && NV.modsAgora(OBRA), m = M && un && M.get(String(un).trim());
+  if (!ps.length) return !M || !un || !ehUnidade(un) ? '' : m && m.situacao !== 'original' ? '<div class="aviso"><b>Apartamento com modificação:</b> ' + esc([...new Set((m.servicos || []).map(s => s.texto).filter(Boolean))].slice(0, 3).join('; ')) + '. Confira antes de corrigir.</div>' : M.certo ? '' : '<div class="aviso"><b>Este apartamento é modificado?</b> ' + esc(NV.naoSei(M)) + '</div>';
   return `<div class="aviso"><b>Apartamento com modificação:</b> ${ps.map(x => `<a href="personalizacoes.html?obra=${encodeURIComponent(OBRA)}&p=${encodeURIComponent(x.id)}" target="_blank" rel="noopener">#${x.numero} ${esc(x.titulo)}${x.comodo ? ' (' + esc(x.comodo) + ')' : ''}</a>`).join(SEP)}. Confira antes de corrigir.</div>`; };
 
 // planta do IFC de cada pavimento (nomes diferentes são ligados pela ordem de altura; ver ListasObra.mapaPlantas)
@@ -362,7 +364,8 @@ async function carregarServidor() {
   ]);
   FUNC = lfu.error ? [] : (lfu.data || []);   // sem a tabela ainda: sem lista de funcionários
   // modificações do apartamento (quem pode ver; banco sem a tabela: nenhuma)
-  try { const r = await sb.from('personalizacoes').select('id,numero,pavimento,unidade,comodo,titulo,status').eq('obra', OBRA).in('status', ['solicitada', 'aprovada', 'executada', 'conferida']); PERSZ = r.error ? [] : (r.data || []); } catch (e) { PERSZ = []; }
+  try { const r = await sb.from('personalizacoes').select('id,numero,pavimento,unidade,comodo,titulo,status').eq('obra', OBRA).in('status', ['solicitada', 'aprovada', 'executada', 'conferida']); if (r.error) throw r.error; PERSZ = r.data || []; }
+  catch (e) { console.warn('modificações', e); if (!PERSZ.length) PERSZ = ((await idbGet('cache', OBRA)) || {}).PERSZ || []; }   // falhou: vale a lista de antes, nunca "nenhuma"
   // banco sem a altura das plantas: lê sem ela
   let pls = lpl; if (pls.error) pls = await sb.from('pend_plantas').select('pavimento,caminho,bb,w,h,modelo').eq('obra', OBRA);
   // banco sem as colunas novas (regras/listas): lê só os pavimentos
@@ -458,6 +461,7 @@ function status() {
 }
 window.addEventListener('online', () => { status(); sincronizar(); recarregar(); });
 window.addEventListener('offline', status);
+document.addEventListener('obra-mods', () => reabrirDetalhe());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { sincronizar(); recarregar(); } });
 let rt = null;
 function recarregar() { clearTimeout(rt); rt = setTimeout(() => AppObra.quandoVisivel(recarregarJa), 400); }

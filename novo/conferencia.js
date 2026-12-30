@@ -12,20 +12,20 @@ window.CONF_NOVA = function (M) {
   /* ---------- apartamento modificado ---------- */
   const mod = u => { const m = u && mods.get(String(u)); return m && m.situacao !== 'original' ? m : null; };
   function avisoModificado(pav, un) {
-    if (!un) { const l = [...mods].filter(([, m]) => m.pavimento === pav && m.situacao !== 'original').map(([u]) => u); if (!pav || !l.length) return '';
+    if (!un) { const l = [...mods].filter(([, m]) => m.pavimento === pav && m.situacao !== 'original').map(([u]) => u); if (!pav) return ''; const nao = Casca.naoSei(mods); if (!l.length) return nao ? `<div class="aviso">${ic('alerta')}<div class="corpo"><b>${esc(nao)}</b></div></div>` : '';
       return `<div class="aviso">${ic('alerta')}<div class="corpo"><b>Neste pavimento há ${pl(l.length, 'apartamento modificado', 'apartamentos modificados')}</b><p>${l.sort().map(u => `<span class="modif">${esc(u)}</span>`).join(' ')}</p></div></div>`; }
-    const m = mod(un); if (!m) return ''; const s = [...new Map(m.servicos.map(x => [x.servico + x.texto, x])).values()];
+    const m = mod(un); if (!m) { const nao = Casca.naoSei(mods); return nao ? `<div class="aviso">${ic('alerta')}<div class="corpo"><b>${esc(nao)}</b></div></div>` : ''; } const s = [...new Map(m.servicos.map(x => [x.servico + x.texto, x])).values()];
     return `<div class="aviso">${ic('alerta')}<div class="corpo"><b>${m.situacao === 'a_aprovar' ? `O ${esc(un)} tem modificação esperando aprovação` : `O ${esc(un)} é modificado: não confira pela planta padrão`}</b>
       ${s.length ? `<ul>${s.map(x => `<li>${x.servico ? `<b>${esc(x.servico)}:</b> ` : ''}${esc(x.texto)}</li>`).join('')}</ul>` : ''}<p><a href="${Casca.link('apartamento.html' + q(obra) + '&ap=' + encodeURIComponent(un))}" target="_blank" rel="noopener">Ver o que muda no ${esc(un)}</a></p></div></div>`;
   }
   const linhaItem = (nome, st, detalhe) => `<li><span class="sit" style="color:${COR[st]}">${SIT[st]}</span><b>${nome}</b>${detalhe ? `<p>${detalhe}</p>` : ''}</li>`;
 
   return {
-    async pronta() { await Casca.pronta; Casca.guardar(async () => { await M.salvar(); }); mods = await Casca.modificados(obra).catch(() => new Map()); },
+    async pronta() { await Casca.pronta; Casca.guardar(async () => { await M.salvar(); }); mods = await Casca.modificados(obra); document.addEventListener('obra-mods', () => { mods = window.Nuvem.modsAgora(obra); if ($('cMod')) $('cMod').innerHTML = avisoModificado(M.SEL.pav, M.SEL.un); }); },
     recado: t => Casca.aviso(t, { erro: /^Não /.test(t) }),
     escolheu() { $('cMod').innerHTML = avisoModificado(M.SEL.pav, M.SEL.un); },
     // dito em voz alta junto com a abertura, e escrito na conversa
-    falaModificado() { const m = mod(M.C.unidade); return !m ? '' : m.situacao === 'a_aprovar' ? ' Atenção: este apartamento tem modificação esperando aprovação.' : ' Atenção: este apartamento é modificado. Confira pela modificação, não pela planta padrão.'; },
+    falaModificado() { const m = mod(M.C.unidade); return !m ? (mods.certo ? '' : ' Atenção: não sei se este apartamento é modificado. Pergunte à Engenharia.') : m.situacao === 'a_aprovar' ? ' Atenção: este apartamento tem modificação esperando aprovação.' : ' Atenção: este apartamento é modificado. Confira pela modificação, não pela planta padrão.'; },
 
     inicio(pav, uns) {
       Casca.topo({ titulo: 'Conferências' });
