@@ -100,7 +100,7 @@ window.PEND_NOVA = function (M) {
   function topoLista() {
     topo('Pendências', M.OBRA_NOME, null, [
       M.podeCriar() && { id: 'rap', texto: M.sugere() ? 'Sugerir pendência' : 'Registro rápido', icone: 'camera', principal: true, onclick: () => ir('#rapido') },
-      M.podeCriar() && { id: 'conf', texto: 'Conferir pavimento', icone: 'andar', onclick: () => ir('#pavimento') },
+      M.podeCriar() && { id: 'conf', texto: 'Conferir pavimento', curto: 'Conferir andar', icone: 'andar', onclick: () => ir('#pavimento') },
       { id: 'pdf', texto: 'Exportar PDF', icone: 'exportar', onclick: M.formRelatorio },
       M.NV.admin && { texto: 'Listas e regras', icone: 'editar', href: Casca.link('listas.html' + obraQ) }].filter(Boolean));
   }
@@ -129,7 +129,7 @@ window.PEND_NOVA = function (M) {
     // muitas: mostra aos poucos, para o aparelho simples não travar
     const grupos = lin ? pavsCom(vis).map(n => [n, vis.filter(p => p.pavimento === n)]) : [['', vis]], porVez = F.pav || F.q || grupos.length < 3 ? N : 5;
     $('main').innerHTML = `${avisos()}${ABAS()}
-      <div class="filtros">${contas}<label class="entra busca">${IC('buscar')}<input id="fQ" type="search" placeholder="Apartamento ou problema" aria-label="Buscar por apartamento, número ou problema" value="${esc(F.q)}" style="border:0;background:none;flex:1;min-width:0;outline:0;min-height:40px"></label>
+      <div class="filtros">${contas}<label class="entra busca">${IC('buscar')}<input id="fQ" type="search" placeholder="Buscar" aria-label="Buscar por apartamento, número ou problema" value="${esc(F.q)}" style="border:0;background:none;flex:1;min-width:0;outline:0;min-height:40px"></label>
         <select class="entra so-pc" id="fResp" aria-label="Responsável"><option value="">Todos os responsáveis</option>${resp.map(v => `<option ${v === F.resp ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
         <button type="button" class="bt" id="bFil">${IC('filtro')}Mais filtros${outros ? ' (' + outros + ')' : ''}</button></div>
       ${outros || F.resp ? `<p style="padding-top:10px"><button type="button" class="lnk" data-limpar>Limpar os filtros</button></p>` : ''}
@@ -340,7 +340,7 @@ window.PEND_NOVA = function (M) {
   function telaPronta(p) {
     topo('Registro rápido', 'Uma pendência só', paraLista); const sv = M.editor(p) && p.status === 'aberta' && !(p.bloqueios || []).length ? M.LO.ativos(M.L.servico).filter(s => (s.extra || {}).oficio === p.disciplina).map(s => s.valor) : [], lug = p.unidade || M.lugarDe(p);
     const quem = quemTxt(p);
-    $('main').innerHTML = `<div class="fim" data-pronta="${esc(p.id)}"><span class="certo">${IC('ok', 'g')}</span><h1 tabindex="-1">${navigator.onLine ? p.status === 'avaliacao' ? 'Enviada' : 'Registrada' : 'Guardada neste aparelho'}</h1><p style="font-size:19px" id="pQuem" role="status">${esc(quem)}</p>
+    $('main').innerHTML = `<div class="fim" data-pronta="${esc(p.id)}"><span class="certo">${IC('ok', 'g')}</span><h1 tabindex="-1">${navigator.onLine ? p.status === 'avaliacao' ? 'Enviada' : 'Registrada' : 'Guardada neste aparelho'}</h1><p style="font-size:calc(19px*var(--letra))" id="pQuem" role="status">${esc(quem)}</p>
       <ul class="lista" style="margin-top:22px;border-top:2px solid"><li>${capa(p)}<div class="corpo">${aptoHtml(p)}<b class="t" style="margin-top:6px">${esc(tituloDe(p))}</b><span class="fraco">${esc([p.comodo, p.pavimento].filter(Boolean).join(', '))}</span></div><button type="button" class="bt limpo" data-p="${esc(p.id)}">Abrir</button></li></ul>
       ${sv.length ? `<div id="trava"><p class="aviso" style="margin-top:20px">Esta pendência trava ${sv.length === 1 ? `<b>${esc(sv[0].toLowerCase())}</b>` : 'algum serviço'} no ${esc(lug)}?</p><div class="esc" style="margin-top:12px">${sv.map(s => `<button type="button" data-tv="${esc(s)}">${sv.length === 1 ? 'Trava' : esc(s)}</button>`).join('')}<button type="button" data-tv="">Não trava</button></div></div>` : ''}
       <div class="rod fixo"><button type="button" class="bt" id="rOutra">${IC('camera')}Registrar outra</button><button type="button" class="bt principal" id="rPronto">Pronto</button></div></div>`;
@@ -354,7 +354,7 @@ window.PEND_NOVA = function (M) {
   function desenharFim(c) {
     const naFila = M.itens().filter(p => c.feitas.includes(p.id) && p._fila).length, ps = M.itens().filter(p => c.feitas.includes(p.id));
     topo('Conferência do ' + c.pav, 'Terminada', paraLista); const quem = porResponsavel(ps);
-    $('main').innerHTML = `<div class="fim" style="max-width:820px"><span class="certo">${IC('ok', 'g')}</span><h1>${pl(c.feitas.length, 'pendência registrada', 'pendências registradas')}</h1><p style="font-size:19px">Em ${pl(new Set(ps.map(M.lugarDe)).size, 'lugar', 'lugares')} do ${esc(c.pav)}. ${naFila ? pl(naFila, 'ainda está', 'ainda estão') + ' neste aparelho e ' + (naFila === 1 ? 'vai sozinha' : 'vão sozinhas') + ' quando houver sinal.' : 'Já estão no sistema. Quem não usa o site recebe pelo PDF.'}</p>
+    $('main').innerHTML = `<div class="fim" style="max-width:820px"><span class="certo">${IC('ok', 'g')}</span><h1>${pl(c.feitas.length, 'pendência registrada', 'pendências registradas')}</h1><p style="font-size:calc(19px*var(--letra))">Em ${pl(new Set(ps.map(M.lugarDe)).size, 'lugar', 'lugares')} do ${esc(c.pav)}. ${naFila ? pl(naFila, 'ainda está', 'ainda estão') + ' neste aparelho e ' + (naFila === 1 ? 'vai sozinha' : 'vão sozinhas') + ' quando houver sinal.' : 'Já estão no sistema. Quem não usa o site recebe pelo PDF.'}</p>
       <section class="secao"><header><h2>Por responsável</h2></header><ul class="lista">${quem.map(([q, a]) => `<li><div class="corpo"><b class="t">${esc(q)}</b><span class="fraco">${esc([...new Set(a.map(p => p.unidade || M.lugarDe(p)))].join(', '))}</span></div><b>${a.length}</b></li>`).join('')}</ul></section>
       <div class="rod"><button type="button" class="bt principal" id="cCada">PDF de cada responsável</button><button type="button" class="bt" id="cFim">Voltar para a lista</button></div></div>`;
     $('cCada').onclick = () => pdfsDeCada(ps.filter(p => p.status !== 'avaliacao'), 'aberto', { pav: c.pav }); $('cFim').onclick = () => ir('#');
@@ -459,7 +459,7 @@ window.PEND_NOVA = function (M) {
     if (!vistas.length) return ir('#');
     topo('Reinspeção do ' + ses.pav, 'Terminada', paraLista); const continuam = its.filter(p => p.pavimento === ses.pav && ['aberta', 'em_correcao'].includes(p.status));
     $('main').innerHTML = `<div class="fim" style="max-width:820px"><span class="certo">${IC('ok', 'g')}</span><h1>${pl(vistas.length, 'pendência reinspecionada', 'pendências reinspecionadas')}</h1>
-      <p style="font-size:19px">${[n('resolvida') && pl(n('resolvida'), 'resolvida', 'resolvidas'), n('continua') && pl(n('continua'), 'continua', 'continuam'), n('sem_correcao') && pl(n('sem_correcao'), 'aceita sem correção', 'aceitas sem correção'), nFalta && pl(nFalta, 'ficou sem ver', 'ficaram sem ver')].filter(Boolean).join(', ')}.</p>
+      <p style="font-size:calc(19px*var(--letra))">${[n('resolvida') && pl(n('resolvida'), 'resolvida', 'resolvidas'), n('continua') && pl(n('continua'), 'continua', 'continuam'), n('sem_correcao') && pl(n('sem_correcao'), 'aceita sem correção', 'aceitas sem correção'), nFalta && pl(nFalta, 'ficou sem ver', 'ficaram sem ver')].filter(Boolean).join(', ')}.</p>
       <section class="secao"><header><h2>O que ainda falta corrigir</h2></header>${continuam.length ? `<ul class="lista">${porResponsavel(continuam).map(([q, a]) => `<li><div class="corpo"><b class="t">${esc(q)}</b><span class="fraco">${esc([...new Set(a.map(p => p.unidade || M.lugarDe(p)))].join(', '))}</span></div><b>${a.length}</b></li>`).join('')}</ul>` : '<p style="padding-top:12px">Nada em aberto neste andar.</p>'}</section>
       <div class="rod"><button type="button" class="bt principal" id="zRi">${IC('exportar')}PDF da reinspeção</button>${continuam.length ? '<button type="button" class="bt" id="zCada">PDF de cada responsável</button>' : ''}<button type="button" class="bt" id="zFim">Voltar para a lista</button></div></div>`;
     $('zRi').onclick = () => pdfReinsp(ses.pav, hoje(), vistas.map(p => p.id)); if ($('zCada')) $('zCada').onclick = () => pdfsDeCada(M.itens().filter(p => p.pavimento === ses.pav && ['aberta', 'em_correcao'].includes(p.status)), 'aberto', { pav: ses.pav }); $('zFim').onclick = () => ir('#'); scrollTo(0, 0);
