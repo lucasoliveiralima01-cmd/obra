@@ -1,6 +1,7 @@
 /* As-built na versão nova: a barra, o alto e as cores são da casca; o miolo é o asbuilt2.css da raiz.
    Aqui ficam só a separação entre os dois (nomes de classe iguais) e a altura da planta dentro da casca. */
 body{font:400 16px/1.42 var(--f)}
+@media screen and (max-width:760px){body{font-size:15px}}
 html{scrollbar-gutter:auto}
 :root{--bg:var(--chao);--r:6px}
 
@@ -20,12 +21,12 @@ html{scrollbar-gutter:auto}
 @media (min-width:1200px){.ed{height:calc(var(--pag) - 78px)}.edcorpo>.lado{max-height:none}.ed-plano{height:auto}}
 
 /* botões do alto */
-.hctl .hbtn{background:var(--fundo);color:var(--acao);border:1.5px solid var(--contorno);border-radius:var(--canto);font-weight:600;font-size:16px}.hctl .hbtn:hover{background:var(--escolhido)}
+.hctl .hbtn{background:var(--fundo);color:var(--acao);border:1.5px solid var(--contorno);border-radius:var(--canto);font-weight:600;font-size:calc(16px*var(--letra))}.hctl .hbtn:hover{background:var(--escolhido)}
 .passos>.hbtn{border-radius:var(--canto) 0 0 var(--canto)}.passos summary.hbtn{border-radius:0 var(--canto) var(--canto) 0}.passos .hbtn:focus-visible{outline-color:var(--acao)}
 
 /* abas da casca: linha embaixo, sem cara de botão */
 .tabs{gap:4px;border-bottom:1px solid var(--linha)}
-.tabs .tab{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--tinta2);font-weight:600;font-size:16px;margin-bottom:-1px;min-height:44px}
+.tabs .tab{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--tinta2);font-weight:600;font-size:calc(16px*var(--letra));margin-bottom:-1px;min-height:44px}
 .tab[aria-pressed=true]{background:none;color:var(--tinta);border-color:var(--acao);box-shadow:none}.tab[aria-pressed=true] svg{color:var(--acao)}
 .btn,.opt,.fin,.ibtn,.fld input:not([type=file]):not([type=checkbox]),.fld select,.fld textarea{border-color:var(--contorno);border-radius:var(--canto)}.btn{border-color:var(--acao)}
 .fld>label,.fld>.l{font:600 .92rem var(--f);letter-spacing:0;text-transform:none;color:var(--tinta)}

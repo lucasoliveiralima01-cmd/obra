@@ -85,9 +85,9 @@ function vazio(t, p, importar) { $('tabBody').innerHTML = `<div class="vazio"><h
 const importa = () => $('arqPdf').click();
 function acoes() {
   const imp = { texto: 'Importar PDF', icone: 'enviar', onclick: importa }, l = [];
-  if (ABA === 'semana' && VER === 'equipes' && itensDa(SI).length) l.push({ texto: 'Folha da semana', icone: 'imprimir', principal: true, onclick: () => folhaSemana(SI) }, { texto: 'Folha por empreiteiro', icone: 'imprimir', onclick: () => escolherEmpresas(SI) });
+  if (ABA === 'semana' && VER === 'equipes' && itensDa(SI).length) l.push({ texto: 'Folha da semana', icone: 'imprimir', principal: true, onclick: () => folhaSemana(SI) }, { texto: 'Folha por empreiteiro', curto: 'Por empreiteiro', icone: 'imprimir', onclick: () => escolherEmpresas(SI) });
   if (enge() && !['hoje', 'frentes'].includes(ABA)) l.push(imp);
-  if (ABA === 'mp' && VER !== 'historico' && enge()) l.push({ texto: 'Ligar serviços e locais', icone: 'editar', onclick: () => M.ATV.length ? M.ligacoes() : aviso('Importe um médio prazo primeiro.') });
+  if (ABA === 'mp' && VER !== 'historico' && enge()) l.push({ texto: 'Ligar serviços e locais', curto: 'Ligar serviços', icone: 'editar', onclick: () => M.ATV.length ? M.ligacoes() : aviso('Importe um médio prazo primeiro.') });
   if (ABA === 'mp' && VER === 'historico' && enge()) l.push({ texto: 'Desfazer a última importação', icone: 'desfazer', onclick: () => M.desfazerImportacao() }, { texto: 'Zerar o planejamento', icone: 'excluir', perigo: true, onclick: () => M.zerar() });
   return l;
 }

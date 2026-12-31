@@ -10,8 +10,8 @@
 .escolher{background:var(--barra);min-height:100vh;color:#fff;padding:calc(34px + env(safe-area-inset-top)) 40px 60px}
 .escolher>div{max-width:1240px;margin:0 auto}
 .escolher header{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
-.escolher h1{font-size:38px}
-.escolher header p{color:var(--barra-fraca);font-size:18px;margin-top:4px}
+.escolher h1{font-size:calc(38px*var(--letra))}
+.escolher header p{color:var(--barra-fraca);font-size:calc(18px*var(--letra));margin-top:4px}
 .escolher header>div:first-child{flex:1 1 260px}
 .escolher :focus-visible{outline-color:#fff}
 .escolher .bt{background:none;color:#fff;border-color:#7d9ab0}
@@ -24,8 +24,8 @@
 .retrato img{position:absolute;inset:0;width:100%;height:100%}
 .retrato:has(img:not([hidden]))>:is(.i,span){display:none}
 .retrato .i{position:absolute;right:18px;bottom:-14px;width:128px;height:128px;stroke-width:.7}
-.retrato span{position:absolute;left:18px;bottom:12px;font:700 40px/1 var(--f-titulo);color:#d7e6f0}
-.obras a.nome{display:block;color:#fff;padding:14px 56px 0 0;font:700 25px/1.2 var(--f-titulo)}
+.retrato span{position:absolute;left:18px;bottom:12px;font:700 calc(40px*var(--letra))/1 var(--f-titulo);color:#d7e6f0}
+.obras a.nome{display:block;color:#fff;padding:14px 56px 0 0;font:700 calc(25px*var(--letra))/1.2 var(--f-titulo)}
 .obras a.nome::after{content:"";position:absolute;inset:0}
 .obras li:hover .retrato{outline:3px solid #fff;outline-offset:2px}
 .obras p{color:var(--barra-fraca);padding-right:56px;margin-top:3px}
@@ -53,11 +53,11 @@ input[type=file]::file-selector-button{border:0;background:none;color:var(--acao
 .corte li{position:relative;display:grid;grid-template-columns:var(--rot,56px) minmax(0,1fr) minmax(0,calc(var(--n)*47px + 8px));align-items:center;border-bottom:1px solid var(--linha)}
 .corte li:last-child{border:0}
 .corte li:hover{background:var(--recuo)}
-.corte .p{font:700 21px/1.1 var(--f-titulo);color:inherit}.corte .p.longo{font-size:17px}
+.corte .p{font:700 calc(21px*var(--letra))/1.1 var(--f-titulo);color:inherit}.corte .p.longo{font-size:calc(17px*var(--letra))}
 .corte .p::after{content:"";position:absolute;inset:0}
 .sv1{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:0 14px;padding-right:16px}.sv1>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cs{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:4px;padding:4px 0;position:relative;z-index:1}
-.cs a{display:grid;place-items:center;height:42px;border-radius:3px;background:var(--recuo);color:var(--tinta2);font-size:16px;overflow:hidden}
+.cs a{display:grid;place-items:center;height:42px;border-radius:3px;background:var(--recuo);color:var(--tinta2);font-size:calc(16px*var(--letra));overflow:hidden}
 .sv1 .nenhum{grid-column:1/3}
 .corte li:hover .cs a:not(.m){background:var(--linha)}
 .cs .m{background:var(--placa);color:var(--placa-tinta);font-weight:700}
@@ -70,7 +70,7 @@ input[type=file]::file-selector-button{border:0;background:none;color:var(--acao
   .corte li{grid-template-columns:var(--rot-cel,46px) minmax(0,1fr);padding:9px 0 7px}.corte .cs{grid-column:1/3}.sv1{padding:0;grid-template-columns:minmax(0,1fr) auto}
 }
 @media (max-width:760px){
-  .escolher{padding:calc(24px + env(safe-area-inset-top)) 16px 40px}.escolher h1{font-size:30px}.obras{gap:30px;margin-top:22px}.escolher header .bt{width:100%}
+  .escolher{padding:calc(24px + env(safe-area-inset-top)) 16px 40px}.escolher h1{font-size:calc(30px*var(--letra))}.obras{gap:30px;margin-top:22px}.escolher header .bt{width:100%}
   .ir{width:100%;margin-top:10px}.ir input{height:45px}
   .res li{display:grid;grid-template-columns:28px minmax(0,1fr) 24px;gap:0 12px;padding:14px 0;position:relative}.res li:first-child{align-items:start}
   .res li:first-child .bt{grid-column:2;justify-self:start;margin-top:10px}.res li:first-child .vv{display:none}
@@ -79,7 +79,7 @@ input[type=file]::file-selector-button{border:0;background:none;color:var(--acao
   .secao>header.pr{display:block}
   .mais-dois{display:block}
 }
-@media (max-width:390px){.cs a{font-size:15px;letter-spacing:-.03em}}
+@media (max-width:390px){.cs a{font-size:calc(15px*var(--letra));letter-spacing:-.03em}}
 </style>
 </head>
 <body>
@@ -253,7 +253,7 @@ async function telaMais() {
 async function telaInicio() {
   if (C.perfil === 'almoxarifado') { location.replace(aobra('almoxarifado.html')); return; }
   const K = 'casca_inicio_' + OBRA + '_' + C.email, registra = C.ver('pendencias') && !['consulta'].includes(C.perfil);
-  const acoes = registra ? [{ id: 'registro', texto: 'Registro rápido', icone: 'camera', principal: true, href: aobra('pendencias.html#rapido') }, ...(C.perfil === 'campo' ? [] : [{ id: 'conferir', texto: 'Conferir pavimento', icone: 'andar', href: aobra('pendencias.html#pavimento') }])] : [];
+  const acoes = registra ? [{ id: 'registro', texto: 'Registro rápido', icone: 'camera', principal: true, href: aobra('pendencias.html#rapido') }, ...(C.perfil === 'campo' ? [] : [{ id: 'conferir', texto: 'Conferir pavimento', curto: 'Conferir andar', icone: 'andar', href: aobra('pendencias.html#pavimento') }])] : [];
   const hoje = new Date(), porExtenso = hoje.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }), data = porExtenso[0].toUpperCase() + porExtenso.slice(1);
   Casca.topo({ titulo: 'O que resolver hoje', cel: C.obra.nome, onde: data, acoes, sino: true });
   $('.cel-topo span').textContent = data.replace('-feira', '');

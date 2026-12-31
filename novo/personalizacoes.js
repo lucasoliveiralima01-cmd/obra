@@ -41,7 +41,7 @@ function situacao(s, hj, avisa) {
   if (!s.servico) return ['atencao', '', 'Sem serviço marcado', 'm'];
   if (s.ciente) return ['fraco', '', 'Equipe avisada' + (s.ciente_em ? ' em ' + dm(localDe(s.ciente_em)) : ''), 'avisada'];
   // o site não sabe se o aviso chegou: só diz o que é certo
-  if (s.avisado_em) return typeof Casca !== 'undefined' && Casca.semLogin(s.oficio) ? ['atencao', 'avisar', 'Ninguém desta equipe usa o site. Avise e registre', 'm'] : ['atencao', '', maius(equipe(s.oficio)) + ' ainda não confirmou', 'm'];
+  if (s.avisado_em) return typeof Casca !== 'undefined' && Casca.semLogin(s.oficio) ? ['atencao', 'avisar', 'Avisar pessoalmente', 'm'] : ['atencao', '', maius(equipe(s.oficio)) + ' ainda não confirmou', 'm'];
   if (s.mudou) return ['pare', 'avisar', 'Mudou, avisar de novo', 'falta'];
   if (s.ini && s.ini <= mais(hj, DIAS)) return ['pare', 'avisar', 'Avisar ' + eq + ' hoje', 'falta'];
   return ['atencao', '', s.ini ? 'Avisar ' + eq + ' até ' + dm(s.ini) : 'Falta avisar ' + eq, 'm'];
@@ -199,7 +199,7 @@ window.PERS_NOVA = function (M) {
   function porServico() {
     const m = new Map(); lista(s => s.situacao !== 'pronta').forEach(x => x.sv.forEach(s => { const k = s.servico || 'Sem serviço marcado'; if (!m.has(k)) m.set(k, { of: s.oficio, p: new Map() }); const g = m.get(k).p; if (!g.has(x.pav)) g.set(x.pav, []); g.get(x.pav).push([x, s]); }));
     return [...m].sort((a, b) => natural(a[0], b[0])).map(([sv, { of, p }]) => `<section class="secao"><header><h2>${esc(sv)}</h2><span class="fraco">${esc(of || '')}</span></header><ul class="modl">${deck([...p.keys()]).map(pav => { const l = p.get(pav), ini = l[0][1].ini, f = M.FRENTES.find(z => z.servico === sv && z.pavimento === pav);
-      return `<li><b class="ap" style="min-width:0;font-size:21px">${esc(numPav(pav))}</b><div><dl>${l.map(([x, s]) => `<div><dt><a href="${link(x.un)}" data-ap="${esc(x.un)}">${esc(x.un)}</a></dt><dd>${esc(s.texto)}</dd><dd>${sitHtml(s)}</dd></div>`).join('')}</dl>
+      return `<li><b class="ap" style="min-width:0;font-size:calc(21px*var(--letra))">${esc(numPav(pav))}</b><div><dl>${l.map(([x, s]) => `<div><dt><a href="${link(x.un)}" data-ap="${esc(x.un)}">${esc(x.un)}</a></dt><dd>${esc(s.texto)}</dd><dd>${sitHtml(s)}</dd></div>`).join('')}</dl>
         <div class="acts" style="align-items:center"><span class="fraco">${f && f.liberada_em ? 'Frente liberada em ' + dm(localDe(f.liberada_em)) : ini ? (ini < hoje() ? 'Começou em ' : 'Começa em ') + dm(ini) : 'Sem data'}</span>${sv !== 'Sem serviço marcado' && C.ver('planejamento') ? `<button type="button" class="bt" data-fr="${esc(JSON.stringify([sv, pav]))}">${M.edita() && !(f && f.liberada_em) ? 'Liberar a frente' : 'Ver a frente'}</button>` : ''}${produz() && f && f.liberada_em ? `<button type="button" class="bt" data-emp="${esc(JSON.stringify([sv, pav]))}">${IC('enviar')}Aviso ao empreiteiro</button>` : ''}</div></div></li>`; }).join('')}</ul></section>`).join('');
   }
   function ligar(r) {

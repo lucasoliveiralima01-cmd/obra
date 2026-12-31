@@ -391,7 +391,7 @@ function renderQuadro() {
   const nomeSem = si === segunda(h) ? 'Esta semana' : si === proxSeg ? 'Próxima semana' : '';
   const per = x => (x.i === x.f ? fmtDs(x.i) : fmtDs(x.i) + ' → ' + fmtDs(x.f));
   $('tabBody').innerHTML = `<div class="semnav"><button class="btn ghost sm" id="qAnt" type="button" aria-label="Semana anterior">‹</button><h2>${nomeSem ? nomeSem + ' · ' : ''}${fmtDs(si)} a ${fmtD(dias[4])}</h2>${si !== proxSeg ? '<button class="btn ghost sm" id="qProx2" type="button">Próxima</button>' : ''}${si !== segunda(h) ? '<button class="btn ghost sm" id="qHoje" type="button">Esta</button>' : ''}<button class="btn ghost sm" id="qProx" type="button" aria-label="Semana seguinte">›</button></div>
-    <div class="filtros" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select class="fsel${QPAV ? ' on' : ''}" id="qPav" aria-label="Pavimento"><option value="">Todos os pavimentos</option>${pavs.map(p => `<option${p === QPAV ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select>
+    <div class="filtros" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select class="fsel${QPAV ? ' on' : ''}" id="qPav" aria-label="Pavimento"><option value="">Pavimentos</option>${pavs.map(p => `<option${p === QPAV ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select>
       <span class="muted" style="flex:1 1 160px">${plural(linhas.length, 'atividade')} nesta semana</span>${linhas.length || antes.length || semData.length ? '<button class="btn ghost sm" id="qPdf" type="button">⇩ Baixar PDF</button>' : ''}</div>
     ${blocoSobrou(si, antes)}${blocoSemDia(semData)}
     <div class="qd"><table><colgroup><col>${dias.map(() => '<col class="d">').join('')}</colgroup>
@@ -471,7 +471,7 @@ function renderMP() {
   const v = ultimaMP(), notas = v ? (v.notas || []) : [];
   const at = ATV.filter(a => a.ativa);
   const grupos = [...new Set(at.map(a => a.grupo))];
-  const SITS = [['', 'Todas as situações'], ['atr', 'Atrasadas'], ['and', 'Em andamento'], ['sem', 'Esta semana'], ['prox', 'Próximas 3 semanas'], ['mais', 'Mais adiante'], ['nd', 'Sem data'], ['conc', 'Concluídas'], ['err', 'Com erro ou atenção'], ['rep', 'Reprogramadas']];
+  const SITS = [['', 'Situações'], ['atr', 'Atrasadas'], ['and', 'Em andamento'], ['sem', 'Esta semana'], ['prox', 'Próximas 3 semanas'], ['mais', 'Mais adiante'], ['nd', 'Sem data'], ['conc', 'Concluídas'], ['err', 'Com erro ou atenção'], ['rep', 'Reprogramadas']];
   const q = norm(F.q);
   const vis = at.filter(a => (!F.grupo || a.grupo === F.grupo) && (!F.pav || (a.pavimentos || []).includes(F.pav))
     && (!F.sit || (F.sit === 'err' ? avisosDe(a.chave).length : F.sit === 'rep' ? a.n_mudancas > 0 : situacao(a)[0] === F.sit))
@@ -481,8 +481,8 @@ function renderMP() {
   const pavs = pavNomes().filter(p => at.some(a => (a.pavimentos || []).includes(p)));
   $('tabBody').innerHTML = `<div class="filtros">
       <label class="busca"><svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13 13l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><input id="fQ" type="search" placeholder="Buscar atividade, local ou equipe" value="${esc(F.q)}" aria-label="Buscar"></label>
-      <select class="fsel${F.grupo ? ' on' : ''}" id="fG" aria-label="Disciplina"><option value="">Todas as disciplinas</option>${grupos.map(g => `<option ${g === F.grupo ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>
-      <select class="fsel${F.pav ? ' on' : ''}" id="fP" aria-label="Pavimento"><option value="">Todos os pavimentos</option>${pavs.map(p => `<option ${p === F.pav ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
+      <select class="fsel${F.grupo ? ' on' : ''}" id="fG" aria-label="Disciplina"><option value="">Disciplinas</option>${grupos.map(g => `<option ${g === F.grupo ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>
+      <select class="fsel${F.pav ? ' on' : ''}" id="fP" aria-label="Pavimento"><option value="">Pavimentos</option>${pavs.map(p => `<option ${p === F.pav ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
       <select class="fsel${F.sit ? ' on' : ''}" id="fS" aria-label="Situação">${SITS.map(([k, t]) => `<option value="${k}" ${k === F.sit ? 'selected' : ''}>${t}</option>`).join('')}</select>
     </div>
     <p class="muted" style="margin:0">${plural(vis.length, 'atividade')}${vis.length !== at.length ? ' de ' + at.length : ''}</p>

@@ -2,7 +2,7 @@
 .duas>div>.secao:first-child{margin-top:20px}
 .duas{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:0 48px;align-items:start}
 .sv{display:grid;grid-template-columns:170px minmax(0,1fr) auto;gap:4px 22px;padding:16px 0;border-bottom:1px solid var(--linha)}
-.sv h3{font-size:19px}
+.sv h3{font-size:calc(19px*var(--letra))}
 .sv .sit{max-width:200px;align-self:start}
 .par{display:flex;gap:16px;justify-content:space-between;align-items:baseline;padding:13px 0;border-bottom:1px solid var(--linha)}
 .par>:first-child{flex:1;min-width:0}.par b{display:block}
@@ -18,7 +18,7 @@
 .vizinhos .aqui{outline:3px solid var(--tinta);outline-offset:1px;color:var(--tinta)}.vizinhos .aqui.m{color:var(--placa-tinta)}
 .aviso+.aviso{margin-top:10px}.avisos-ficha{margin-top:4px}.avisos-ficha:empty{display:none}
 .vai{width:max-content}.vai a{width:44px;height:44px;display:grid;place-items:center}.vai a:not([href]){opacity:.35}
-.resumo{font-size:18px;margin-top:4px}
+.resumo{font-size:calc(18px*var(--letra));margin-top:4px}
 .aptos>li{position:relative;align-items:flex-start}
 .aptos .n{width:84px;flex:none}
 .aptos a.cobre::after{content:"";position:absolute;inset:0}.aptos a{color:inherit}

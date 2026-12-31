@@ -5,14 +5,14 @@
 <style>
 .gente{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.5fr) minmax(0,1fr);gap:4px 20px;align-items:center;width:100%;min-height:60px;padding:8px 0;border:0;border-bottom:1px solid var(--linha);background:none;text-align:left}
 .gente:hover{background:var(--recuo)}
-.gente b{font-size:17px}
-.gente small{display:block;font-size:15px;color:var(--tinta2);overflow-wrap:anywhere}
+.gente b{font-size:calc(17px*var(--letra))}
+.gente small{display:block;font-size:calc(15px*var(--letra));color:var(--tinta2);overflow-wrap:anywhere}
 .gente>span:last-child{text-align:right}
 .ficha{max-width:760px;display:grid;gap:26px;padding-top:4px}
 .ficha h2{margin-bottom:10px}
 #det:empty,#muda:empty{display:none!important}
 .ficha fieldset{border:0;margin:0;padding:0;min-width:0}
-.ficha legend{font:700 21px/1.18 var(--f-titulo);padding:0;margin-bottom:10px}
+.ficha legend{font:700 calc(21px*var(--letra))/1.18 var(--f-titulo);padding:0;margin-bottom:10px}
 .cargo{display:flex;gap:12px;align-items:flex-start;min-height:var(--toque);padding:10px 0;border-bottom:1px solid var(--linha);cursor:pointer}
 .cargo input,.marca input{width:22px;height:22px;margin:1px 0 0;flex:none;accent-color:var(--acao)}
 .cargo span{color:var(--tinta2)} .cargo b{color:var(--tinta);display:block;font-weight:600}
@@ -23,7 +23,7 @@
 .uso{display:grid;gap:6px;margin-top:14px} .uso>div:first-child{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .uso i{display:block;height:10px;border-radius:5px;background:var(--acao);min-width:2px} .uso .tr{background:var(--linha);border-radius:5px;overflow:hidden}
 .uso .cheio i{background:var(--pare)}
-.tab .nao{color:var(--tinta2)} .tab small{display:block;color:var(--tinta2);font-weight:400;font-size:15px}
+.tab .nao{color:var(--tinta2)} .tab small{display:block;color:var(--tinta2);font-weight:400;font-size:calc(15px*var(--letra))}
 .rolar{overflow-x:auto}
 .texto{max-width:680px;margin-top:10px}
 .linha-campos{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-top:12px} .linha-campos .campo{flex:1 1 150px}

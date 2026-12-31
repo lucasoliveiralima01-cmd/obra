@@ -117,7 +117,7 @@ function topo(o) {
   celEl.innerHTML = `${volta && !padrao ? (volta.href ? `<a href="${esc(volta.href)}" aria-label="Voltar para ${esc(volta.texto)}">` : `<button type="button" data-volta aria-label="Voltar para ${esc(volta.texto)}">`) + icone('voltar') + (volta.href ? '</a>' : '</button>') : ''}<div><b role="heading" aria-level="1">${o.cel ? esc(o.cel) : tit}</b><span>${esc(o.sub || (EU.obra || {}).nome || '')}</span></div>${o.sino ? `<button type="button" data-sino aria-label="Avisos">${icone('sino')}</button>` : ''}<button type="button" data-sobra aria-label="Outras opções">${icone('engrenagem')}</button>`;
   if (volta && volta.onclick) D.querySelectorAll('button.volta,[data-volta]').forEach(b => b.onclick = volta.onclick);
   const q = s => celEl.querySelector(s); q('[data-sobra]').onclick = () => opcoes(sobra.concat(o.menu ? o.menu() : [])); if (q('[data-sino]')) q('[data-sino]').onclick = avisos;
-  acCel.hidden = !cel.length; acCel.innerHTML = cel.map(a => botao(a, ac.indexOf(a))).join(''); ligar(acCel, ac);
+  acCel.hidden = !cel.length; acCel.innerHTML = cel.map(a => botao(a.curto ? { ...a, texto: a.curto } : a, ac.indexOf(a))).join(''); ligar(acCel, ac);
   let ab = quadro.querySelector('.acoes-baixo'); if (ab) ab.remove();
   baixoEl.hidden = !!bx.length; if (bx.length) { ab = el('div', 'acoes-baixo', bx.map((a, k) => botao(a, k)).join('')); ligar(ab, bx); quadro.append(ab); }
 }
