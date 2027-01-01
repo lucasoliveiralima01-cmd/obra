@@ -2,6 +2,7 @@
 .duas>div>.secao:first-child{margin-top:20px}
 .duas{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:0 48px;align-items:start}
 .sv{display:grid;grid-template-columns:170px minmax(0,1fr) auto;gap:4px 22px;padding:16px 0;border-bottom:1px solid var(--linha)}
+.tx{display:grid;gap:8px;overflow-wrap:anywhere}.tx-c{display:block;font-weight:700}.tx ul{list-style:disc;padding-left:20px}
 .sv h3{font-size:calc(19px*var(--letra))}
 .sv .sit{max-width:200px;align-self:start}
 .par{display:flex;gap:16px;justify-content:space-between;align-items:baseline;padding:13px 0;border-bottom:1px solid var(--linha)}
@@ -26,7 +27,7 @@
 .aptos p+p{margin-top:3px}
 .limpos{padding:14px 0;color:var(--tinta2)}.limpos a{display:inline-grid;place-items:center;min-width:52px;min-height:44px;font-weight:600}
 @media (max-width:1000px){.duas{display:block}}
-@media (max-width:760px){.sv{display:block}.sv p{margin:6px 0 10px}.sv .sit{max-width:none}
+@media (max-width:760px){.sv{display:block}.sv .tx0{margin:6px 0 10px}.sv p{margin:0}.sv .sit{max-width:none}
   .pend .foto{width:72px;height:72px}.pend .sit{margin:4px 0 0;max-width:none;text-align:left}.pend a{align-items:flex-start}.pend .corpo .sit{display:flex}
   .aptos .n{width:68px}.avisos-ficha{margin-top:16px}.resumo{margin-top:16px}}
 

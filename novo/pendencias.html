@@ -77,6 +77,10 @@
   .predio.p12 i{height:34px;font-size:calc(15px*var(--letra))} .predio.p12>button,.predio.p12 .fin{grid-template-columns:34px repeat(var(--n,12),minmax(0,1fr));gap:2px} .predio.p12>button:has(>span){grid-template-columns:minmax(108px,auto) 1fr} .predio.p12 b{font-size:max(13px,14px*var(--letra));padding-left:1px}
 }
 @media (max-width:760px){.nums{display:grid;grid-template-columns:1fr 1fr}}
+.esc.seis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px} .esc.seis button{position:relative;min-width:0;min-height:40px;padding:0 2px} .esc.seis #rOutro{grid-column:1/-1;border-style:dashed} .esc.seis em{position:absolute;top:-6px;right:-4px;min-width:19px;border-radius:10px;background:var(--certo);color:var(--fundo);font:700 13px/19px var(--f);text-align:center}
+.esc.mini{gap:6px} .esc.mini button{min-height:38px;min-width:0;padding:0 11px}
+.falta1{outline:2px solid var(--pare);outline-offset:5px;border-radius:4px} .faixa .dois{display:flex;gap:10px}
+@media (max-width:760px){.faixa .corpo{flex:1 1 100%}.faixa .dois{width:100%}.faixa .dois .bt{flex:1}}
 </style>
 </head>
 <body data-ferramenta="pendencias">

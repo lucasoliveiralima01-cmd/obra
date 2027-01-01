@@ -118,5 +118,17 @@
     return out;
   }
 
-  window.ListasObra = { TIPOS, PRAZOS, lerFinais, finaisTxt, finalDe, numeroPav, normItem, normListas, deTabela, efetivas, ativos, normRegras, tipologiaDe, normNome, ordenarPlantas, mapaPlantas, comNiveis };
+  // "Banheiro suíte: • uma coisa • outra" vira o cômodo em negrito e uma linha para cada coisa. coms: nomes de cômodo que podem abrir um grupo
+  function textoBlocos(txt, coms) {
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]), t = String(txt || '').trim(); if (!t) return '';
+    const nomes = [...new Set(coms.filter(Boolean))].sort((a, b) => b.length - a.length), grupos = []; let g = null;
+    t.split(/\n+/).forEach(l => { l = l.trim(); if (!l) return;
+      const c = nomes.find(c2 => l.toLowerCase().startsWith(c2.toLowerCase() + ':')) || (/^(?:banheiro|su[ií]te|cozinha|estar|sala|dormit[oó]rio|quarto|sacada|[aá]rea de servi[cç]o|lavabo|hall|closet|studio)[^:.;•]{0,25}(?=:\s)/i.exec(l) || [])[0];
+      if (c) { g = { c, it: [] }; grupos.push(g); l = l.slice(c.length + 1).trim(); } else if (!g) { g = { c: '', it: [] }; grupos.push(g); }
+      l = l.replace(/^[•\-*–]\s*/, '').replace(/;\s*$/, '').trim(); if (l) g.it.push(l); });
+    if (!grupos.some(x => x.c) && grupos.length === 1 && grupos[0].it.length === 1) return `<p class="tx-p">${esc(grupos[0].it[0])}</p>`;
+    return `<div class="tx">${grupos.map(x => `<div class="tx-b">${x.c ? `<span class="tx-c">${esc(x.c)}</span>` : ''}${x.it.length > 1 ? `<ul>${x.it.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : `<p>${esc(x.it[0] || '')}</p>`}</div>`).join('')}</div>`;
+  }
+
+  window.ListasObra = { textoBlocos, TIPOS, PRAZOS, lerFinais, finaisTxt, finalDe, numeroPav, normItem, normListas, deTabela, efetivas, ativos, normRegras, tipologiaDe, normNome, ordenarPlantas, mapaPlantas, comNiveis };
 })();

@@ -44,6 +44,11 @@ function montar(c) {
   // no celular a barra é do andar: Planta e 3D vão para dentro dos filtros
   const v = c.vistas && cx.querySelector('.barra-mapa .conta'), cel = matchMedia('(max-width:760px)'), por = () => cel.matches ? $('filtros').prepend(v) : cx.querySelector('.filtro').before(v);
   if (v) { por(); cel.addEventListener('change', por); }
+  // celular deitado: o mapa ocupa a tela inteira; em pé, volta ao normal
+  const deitado = matchMedia('(max-height:500px) and (orientation:landscape) and (pointer:coarse)'), vira = () => porCheia(deitado.matches); if (deitado.matches) vira(); deitado.addEventListener('change', vira);
+  // Cancelar ou tocar fora da janela com algo escrito pergunta antes
+  const o = $('ovl'); o.addEventListener('click', async ev => { const b = ev.target === o ? o : ev.target.closest('button'); if (!o.dataset.mexeu || !b || b !== o && b.textContent.trim() !== 'Cancelar') return; ev.stopImmediatePropagation(); ev.preventDefault();
+    if (await Casca.pergunta({ titulo: 'Fechar sem salvar?', texto: 'O que você preencheu será perdido.', sim: 'Fechar', nao: 'Continuar aqui', perigo: true })) { delete o.dataset.mexeu; b.click(); } }, true);
 }
 
 /* ---------------- barra ---------------- */
@@ -84,10 +89,19 @@ function marcar() {
   $('mvPuxa').lastElementChild.textContent = ficha ? 'Ficha' : C.puxa(); $('mvNova').hidden = !C.nova.pode() || desenho;
   desfazivel(); if (C.mudou) C.mudou();
 }
+// no celular a barra de desenho cobria metade da planta: fica uma frase curta e os botões, e o resto abre em "Mais"
+const PEQ = matchMedia('(max-width:760px),(max-height:500px) and (pointer:coarse)');
+function barra() {
+  const b = $('drawbar'); if (b.hidden) { b.classList.remove('mais'); return; } if (!PEQ.matches || b.querySelector('.curta')) return;
+  const q = s => b.querySelector(s), t = q('[data-t][aria-pressed=true]'), n = +(/(\d+) ponto/.exec(b.textContent) || [])[1] || 0, salvas = /\d+ áreas? salvas?/.exec(b.textContent), e = D.createElement('b'); e.className = 'curta';
+  e.textContent = (salvas ? salvas[0] + '. ' : '') + (q('.sympal') ? 'Escolha o símbolo' : t ? { pano: 'Toque numa parede', ret: 'Arraste de um canto ao outro', pol: 'Toque nos cantos da área' }[t.dataset.t] : q('#dRl') ? 'Toque na planta para colocar' : q('#dClose') ? (n ? n + (n === 1 ? ' ponto' : ' pontos') : 'Toque nos cantos da área') : (q('.who') || b).textContent.split('·')[0].split(',')[0].trim());
+  b.prepend(e); const u = q('#dUndo'); if (u) u.textContent = 'Desfazer';
+  if (q('#dLen')) { const m = D.createElement('button'); m.type = 'button'; m.className = 'ibtn'; m.textContent = 'Mais'; m.setAttribute('aria-expanded', b.classList.contains('mais')); m.onclick = () => m.setAttribute('aria-expanded', b.classList.toggle('mais')); b.append(m); }
+}
 // os textos do motor vêm da versão clássica, com pontinho no meio; aqui viram vírgula
 function virgulas(raiz) { const w = D.createTreeWalker(raiz, NodeFilter.SHOW_TEXT); for (let t; (t = w.nextNode());) if (/ ?· /.test(t.data)) t.data = t.data.replace(/^ ?· /, ' ').replace(/ ?· /g, ', '); }
 function vigiar() {
-  const o = new MutationObserver(() => { if (!vez) vez = requestAnimationFrame(() => { vez = 0; olhar(false); virgulas($('painel')); virgulas($('legend')); virgulas($('ovl')); virgulas($('drawbar')); virgulas($('revbar')); marcar(); olhar(true); }); });
+  const o = new MutationObserver(() => { if (!vez) vez = requestAnimationFrame(() => { vez = 0; olhar(false); virgulas($('painel')); virgulas($('legend')); virgulas($('ovl')); virgulas($('drawbar')); virgulas($('revbar')); barra(); marcar(); olhar(true); }); });
   const olhar = v => { if (!v) return o.disconnect(); for (const e of [$('painel'), $('ovl'), $('drawbar'), $('legend'), $('loading'), $('empty'), $('revbar'), sel()]) o.observe(e, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] }); };
   olhar(true); marcar();
 }

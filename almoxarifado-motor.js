@@ -165,16 +165,17 @@ function renderMovs() {
   const q = sem(F.mbusca);
   const vis = MOV.filter(m => (!F.tipo || m.tipo === F.tipo) && (!F.quem || (F.quem.startsWith('p|') ? 'p|' + m.pessoa_nome === F.quem : empresaDe(m) === F.quem.slice(2)))
     && (!q || sem((matDe(m.material) || {}).nome + ' ' + (matDe(m.material) || {}).codigo + ' ' + (m.nf || '') + ' ' + (m.fornecedor || '')).includes(q)));
-  const dias = new Map(); vis.forEach(m => { const d = diaDe(m.em); if (!dias.has(d)) dias.set(d, []); dias.get(d).push(m); });
+  const cabe = vis.slice(0, 50 * (F.pag || 1)), dias = new Map(); cabe.forEach(m => { const d = diaDe(m.em); if (!dias.has(d)) dias.set(d, []); dias.get(d).push(m); });
   desenho(B, `<div class="filtros"><label class="busca"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="fMb" placeholder="Material, nota fiscal ou fornecedor" value="${esc(F.mbusca)}"></label>
-      <select class="fsel${F.tipo ? ' on' : ''}" id="fTipo" aria-label="Tipo"><option value="">Todos os movimentos</option>${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}" ${F.tipo === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
-      <select class="fsel${F.quem ? ' on' : ''}" id="fQuem" aria-label="Pessoa ou empresa"><option value="">Todas as pessoas e empresas</option>${emps.length ? '<optgroup label="Empresa">' + emps.map(e => `<option value="e|${esc(e)}" ${F.quem === 'e|' + e ? 'selected' : ''}>${esc(e)}</option>`).join('') + '</optgroup>' : ''}${pess.length ? '<optgroup label="Pessoa">' + pess.map(p => `<option value="${esc(p)}" ${F.quem === p ? 'selected' : ''}>${esc(p.slice(2))}</option>`).join('') + '</optgroup>' : ''}</select></div>
+      <select class="fsel${F.tipo ? ' on' : ''}" id="fTipo" aria-label="Tipo"><option value="">Todos os tipos</option>${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}" ${F.tipo === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <select class="fsel${F.quem ? ' on' : ''}" id="fQuem" aria-label="Pessoa ou empresa"><option value="">Pessoas</option>${emps.length ? '<optgroup label="Empresa">' + emps.map(e => `<option value="e|${esc(e)}" ${F.quem === 'e|' + e ? 'selected' : ''}>${esc(e)}</option>`).join('') + '</optgroup>' : ''}${pess.length ? '<optgroup label="Pessoa">' + pess.map(p => `<option value="${esc(p)}" ${F.quem === p ? 'selected' : ''}>${esc(p.slice(2))}</option>`).join('') + '</optgroup>' : ''}</select></div>
     ${F.quem && vis.length ? `<p class="muted" style="margin:0">${esc(F.quem.slice(2))}: ${resumoRetiradas(vis)}</p>` : ''}
-    ${vis.length ? [...dias.entries()].map(([d, ms]) => `<section class="dia"><h3>${d === diaDe(new Date()) ? 'Hoje' : fmtD(d + 'T12:00:00')}</h3>${ms.map(x => movHtml(x)).join('')}</section>`).join('')
+    ${vis.length ? [...dias.entries()].map(([d, ms]) => `<section class="dia"><h3>${d === diaDe(new Date()) ? 'Hoje' : fmtD(d + 'T12:00:00')}</h3>${ms.map(x => movHtml(x)).join('')}</section>`).join('') + (cabe.length < vis.length ? `<button type="button" class="btn ghost" id="mMais" style="margin-top:14px">Mostrar mais (faltam ${vis.length - cabe.length})</button>` : '')
       : `<div class="vazio"><h3>${MOV.length ? 'Nenhum movimento com estes filtros' : 'Nenhum movimento ainda'}</h3><p class="muted" style="margin:0">Recebimentos, entregas, devoluções e perdas aparecem aqui, com quem fez e quando.</p></div>`}`);
-  $('fTipo').onchange = e => { F.tipo = e.target.value; renderMovs(); };
-  $('fQuem').onchange = e => { F.quem = e.target.value; renderMovs(); };
-  $('fMb').oninput = e => { F.mbusca = e.target.value; const y = e.target.selectionStart; renderMovs(); const i = $('fMb'); i.focus(); i.setSelectionRange(y, y); };
+  $('fTipo').onchange = e => { F.tipo = e.target.value; F.pag = 1; renderMovs(); };
+  $('fQuem').onchange = e => { F.quem = e.target.value; F.pag = 1; renderMovs(); };
+  if ($('mMais')) $('mMais').onclick = () => { F.pag = (F.pag || 1) + 1; renderMovs(); };
+  $('fMb').oninput = e => { F.mbusca = e.target.value; F.pag = 1; const y = e.target.selectionStart; renderMovs(); const i = $('fMb'); i.focus(); i.setSelectionRange(y, y); };
   ligarMovs(B);
 }
 // o que uma pessoa/empresa retirou, somado por material

@@ -43,7 +43,7 @@ jobs:
         run: node testes/duas-versoes-ui.js && node testes/modificados-ui.js && node testes/listas-nova-ui.js && node testes/personalizacoes-nova-ui.js
       - name: Casos de perda de dados
         if: always() && matrix.parte == 2
-        run: node testes/perda-ui.js && node testes/pendencias-nova-ui.js
+        run: node testes/perda-ui.js && node testes/pendencias-nova-ui.js && node testes/voltar-ui.js && node testes/celular-ui.js
       - name: Cargo Produção, Administração e Ver como
         if: always() && matrix.parte == 3
         run: node testes/cargos-ui.js && node testes/conferencia-ui.js && node testes/almox-ui.js

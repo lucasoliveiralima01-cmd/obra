@@ -14,7 +14,7 @@ const nova = async (quem, celular, u = 'almoxarifado.html?obra=grande') => { con
 const classica = async (quem, u) => { const p = await (await L.contexto(quem)).newPage(); await p.goto(L.url + '/' + u); await p.waitForFunction(() => window.Nuvem && !/Carregando/.test(document.querySelector('#main').innerText)); await p.waitForTimeout(300); return p; };
 // aperta no lugar onde o botão está, como um dedo: se a tela troca o botão no meio do toque, o toque se perde
 const toca = async (p, alvo) => { const l = p.locator(alvo).first(); await l.scrollIntoViewIfNeeded(); const b = await l.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await p.waitForTimeout(90); await p.mouse.up(); };
-const abrePallet = async (p, n) => { await p.locator('#bMat').fill('S' + n); await p.locator('#bAch [data-pal="' + PAL(n) + '"]').click(); await p.waitForSelector('dialog.folha[open] [data-pav]'); };
+const abrePallet = async (p, n) => { await p.locator('#bMat').fill('S' + n); await p.locator('#bAch [data-pal="' + PAL(n) + '"]').click(); await p.waitForSelector('dialog.folha[open] :is([data-pav],[data-andar])'); const t = p.locator('dialog.folha[open] [data-andar]'); if (await t.count()) await t.click(); };   // no celular o andar da última entrega já vem escolhido
 const F = 'dialog.folha[open] ';
 const cer = w => +L.sql('select count(*) from public.cer_movs where obra = \'grande\' and ' + w);
 const pessoa = async (p, nome) => { await p.fill('#bQuem', nome); await p.locator('#bGente [data-quem]').first().click(); };

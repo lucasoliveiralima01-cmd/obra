@@ -30,6 +30,7 @@ window.PLAN_NOVA = { aviso: (t, ms, acao) => acao ? Casca.aviso(Material.limpo(S
 Promise.all([espera, Casca.pronta]).then(async ([m, c]) => { if (!c || !m) return; EU = c; sb = c.sb; OBRA = c.obra.id;
   DIA = M.hoje(); if (/^\d{4}-\d\d-\d\d$/.test(q0.get('dia')) && q0.get('dia') < DIA) DIA = q0.get('dia'); SI = S.segunda(M.hoje()); SR = S.somaDias(SI, 7); tabMotor = M.TAB;
   await extras(); pronto = true; desenhar();
+  Material.aoVoltar((a, v) => { ABA = a || 'hoje'; VER = v; desenhar(); });
   addEventListener('online', voltou); addEventListener('offline', () => render());
   for (const t of ['plan_dia', 'plan_lista']) try { sb.channel('novo-' + t + '-' + OBRA).on('postgres_changes', { event: '*', schema: 'public', table: t, filter: 'obra=eq.' + OBRA }, () => { clearTimeout(extras.t); extras.t = setTimeout(() => AppObra.quandoVisivel(async () => { await extras(); render(); }), 600); }).subscribe(); } catch (e) {}
 }).catch(e => { console.error(e); $('main').innerHTML = `<div class="vazio"><h2>Não foi possível abrir o planejamento</h2><p>${esc(M ? M.erroMsg(e) : PendFila.emPortugues(e))}</p><button class="bt principal" type="button" onclick="location.reload()">Tentar de novo</button></div>`; });
@@ -56,9 +57,9 @@ function marcas() { const f = minhaFila(); if (!f.length) return MARCAS;
   return [...m.values()]; }
 
 /* ---------------- abas ---------------- */
-const abas = () => [['hoje', 'Hoje'], ['semana', 'Semana'], ...(marca() ? [['reuniao', 'Reunião de sexta']] : []), ['mp', 'Médio prazo'], ['frentes', 'Frentes']];
+const abas = () => [['hoje', 'Hoje'], ['semana', 'Semana'], ...(marca() ? [['reuniao', 'Reunião']] : []), ['mp', 'Médio prazo'], ['frentes', 'Frentes']];
 const erros = () => M.avisosAtuais().filter(x => x.nivel !== 'ajuste').length;
-const subs = () => ({ semana: [['equipes', 'Por equipe'], ['dias', 'Dia a dia'], ['quadro', 'Quadro']], reuniao: enge() ? [['fechar', '1. Fechar a semana'], ['lista', '2. Semana que vem'], ['passar', '3. Passar para o sistema'], ['conferir', '4. Conferir o PDF']] : [['lista', 'Semana que vem']],
+const subs = () => ({ semana: [['equipes', 'Por equipe'], ['dias', 'Dia a dia'], ['quadro', 'Quadro']], reuniao: enge() ? [['fechar', '1. Fechar'], ['lista', '2. Semana que vem'], ['passar', '3. Passar'], ['conferir', '4. Conferir']] : [['lista', 'Semana que vem']],
   mp: [['atividades', 'Atividades'], ['cruzar', 'Comparar com o PCP'], ['revisar', 'Revisar', erros()], ['historico', 'PDFs importados']] })[ABA] || [];
 function ir(aba, ver) { ABA = aba; VER = ver || ''; desenhar(); window.scrollTo(0, 0); }
 function render() { if (!pronto) return;
@@ -78,7 +79,7 @@ function desenhar() {
   $('main').querySelectorAll('.sub [data-ver]').forEach(b => b.onclick = () => ir(ABA, b.dataset.ver));
   for (const q of ['.sub [aria-pressed=true]', '.abas [aria-current]']) { const m = $('main').querySelector(q); if (m && m.parentNode.scrollWidth > m.parentNode.clientWidth) m.parentNode.scrollLeft = m.offsetLeft - 16; }
   if (!M.VERS.length && ABA !== 'frentes') return vazio('Nenhum planejamento importado', enge() ? 'Importe o PDF do médio prazo e o do PCP da semana. O site lê as atividades e as datas, mostra os erros e liga tudo às frentes e às modificações.' : 'Quando a Engenharia importar o planejamento, ele aparece aqui.', enge());
-  ({ hoje, semana: () => ({ equipes, dias: M.renderSemana, quadro: M.renderQuadro })[VER](), reuniao: () => ({ fechar, lista, passar, conferir })[VER](), frentes: M.renderFrentes,
+  ({ hoje, semana: () => ({ equipes, dias: M.renderSemana, quadro: M.renderQuadro })[VER](), reuniao: () => ({ fechar, lista, passar, conferir })[VER](), frentes,
     mp: () => ({ atividades: M.renderMP, cruzar, revisar: M.renderRevisar, historico: M.renderHist })[VER]() })[ABA]();
 }
 function vazio(t, p, importar) { $('tabBody').innerHTML = `<div class="vazio"><h2>${esc(t)}</h2><p>${esc(p)}</p>${importar ? `<button class="bt principal" type="button" id="vImp">${ic('enviar', 'p')}Importar PDF</button>` : ''}</div>`; if ($('vImp')) $('vImp').onclick = importa; }
@@ -86,10 +87,24 @@ const importa = () => $('arqPdf').click();
 function acoes() {
   const imp = { texto: 'Importar PDF', icone: 'enviar', onclick: importa }, l = [];
   if (ABA === 'semana' && VER === 'equipes' && itensDa(SI).length) l.push({ texto: 'Folha da semana', icone: 'imprimir', principal: true, onclick: () => folhaSemana(SI) }, { texto: 'Folha por empreiteiro', curto: 'Por empreiteiro', icone: 'imprimir', onclick: () => escolherEmpresas(SI) });
-  if (enge() && !['hoje', 'frentes'].includes(ABA)) l.push(imp);
+  if (enge() && !['hoje', 'frentes'].includes(ABA)) l.push(['conferir', 'atividades', 'historico'].includes(VER) ? imp : { ...imp, menu: true });
   if (ABA === 'mp' && VER !== 'historico' && enge()) l.push({ texto: 'Ligar serviços e locais', curto: 'Ligar serviços', icone: 'editar', onclick: () => M.ATV.length ? M.ligacoes() : aviso('Importe um médio prazo primeiro.') });
-  if (ABA === 'mp' && VER === 'historico' && enge()) l.push({ texto: 'Desfazer a última importação', icone: 'desfazer', onclick: () => M.desfazerImportacao() }, { texto: 'Zerar o planejamento', icone: 'excluir', perigo: true, onclick: () => M.zerar() });
+  if (ABA === 'mp' && VER === 'historico' && enge()) l.push({ texto: 'Desfazer a última importação', curto: 'Desfazer', icone: 'desfazer', onclick: () => M.desfazerImportacao() }, { texto: 'Zerar o planejamento', icone: 'excluir', perigo: true, onclick: () => M.zerar() });
   return l;
+}
+
+/* ---------------- frentes ----------------
+   No computador, a tabela do motor. No celular, um andar por vez: cada serviço dele numa linha, com o mesmo botão da tabela. */
+let PAVF = '';
+function frentes() {
+  M.renderFrentes(); const T = $('tabBody'), t = T.querySelector('table.fr'); if (!t || !matchMedia('(max-width:760px)').matches) return;
+  const add = $('fAdd'), svs = [...t.querySelectorAll('thead th')].slice(1).map(x => x.textContent), lin = [...t.querySelectorAll('tbody tr')].map(r => ({ pav: r.cells[0].textContent, bs: [...r.querySelectorAll('button.fc')] })), tem = b => b.textContent.trim() !== '—', ruim = l => l.bs.filter(b => b.querySelector('.s-falta')).length;
+  const L = lin.find(x => x.pav === PAVF) || lin.find(x => ruim(x)) || lin.find(x => x.bs.some(tem)) || lin[0]; PAVF = L.pav;
+  T.innerHTML = `<label class="campo"><span>Andar</span><select class="entra" id="fAndar">${lin.slice().reverse().map(x => `<option value="${esc(x.pav)}"${x === L ? ' selected' : ''}>${esc(x.pav)}${ruim(x) ? ', ' + plural(ruim(x), 'com problema', 'com problema') : ''}</option>`).join('')}</select></label><div class="fr-l"></div><details class="caixa"><summary>Sem nada marcado neste andar</summary><div class="fr-l"></div></details>`;
+  const [cheias, vazias] = T.querySelectorAll('.fr-l'); L.bs.forEach((b, i) => { const n = document.createElement('b'); n.className = 'nm'; n.textContent = svs[i]; b.prepend(n); (tem(b) && b.querySelector('.s').textContent !== '—' ? cheias : vazias).append(b); });
+  if (!cheias.children.length) cheias.innerHTML = '<p class="nada">Nada planejado para este andar.</p>'; if (!vazias.children.length) vazias.parentNode.remove();
+  if (add) { T.append(add); add.style.margin = ''; const fn = add.onchange; add.onchange = e => { fn(e); frentes(); }; }
+  $('fAndar').onchange = e => { PAVF = e.target.value; e.target.blur(); frentes(); };
 }
 
 /* ---------------- o serviço do PCP: pavimento, modificados e bloqueados ---------------- */

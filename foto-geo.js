@@ -182,7 +182,7 @@
       quando = o.quando || new Date();
       geo = await esperar(preparar(), 8000);
       if (!geo && ex && ex.lat != null) geo = { lat: ex.lat, lng: ex.lng };
-      if (!geo && negou && !avisouNegou && o.avisar) { avisouNegou = true; o.avisar('Sem permissão de localização: a foto sai só com data e hora. Libere a localização do navegador para este site.'); }
+      if (!geo && negou && !avisouNegou && o.avisar) { avisouNegou = true; let hoje = new Date().toDateString(), ja = ''; try { ja = localStorage.getItem('geo_aviso'); localStorage.setItem('geo_aviso', hoje); } catch (e) {} if (ja !== hoje) o.avisar('Foto sem o local: a localização está bloqueada neste site.'); }
     } else {
       quando = (ex && dataExif(ex.data, ex.fuso)) || (arq.lastModified ? new Date(arq.lastModified) : new Date());
       if (ex && ex.lat != null) geo = { lat: ex.lat, lng: ex.lng };

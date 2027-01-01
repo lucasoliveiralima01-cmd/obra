@@ -48,8 +48,8 @@ function topo() {
     ...(ed ? [{ id: 'protecoes', texto: 'Proteções por tipo de risco', icone: 'riscos', onclick: editarLista }] : []),
     ...(ed && r ? [{ id: 'sugerir', texto: 'Sugerir áreas de queda pelo modelo', icone: 'alerta', onclick: clicar('bSug') }, { id: 'fundo', texto: 'Imagem por baixo da planta', icone: 'mapa', onclick: clicar('bBgM') }] : []),
     ...(ed ? [{ id: 'ifc', texto: 'Modelo da obra (IFC)', icone: 'projeto', onclick: clicar('bIfc') }] : []),
-    { id: 'cheia', soCel: true, texto: 'Tela cheia', icone: 'telacheia', onclick: Mapas.cheia },
     ...(ed ? [{ id: 'desfazer', soCel: true, texto: 'Desfazer a última mudança', icone: 'desfazer', onclick: Mapas.desfazer }] : []),
+    { id: 'cheia', soCel: true, texto: 'Tela cheia', icone: 'telacheia', onclick: Mapas.cheia },
     ...(ed && C.nv.admin ? [{ id: 'reset', texto: 'Apagar todo o mapa', icone: 'excluir', perigo: true, onclick: clicar('bReset') }] : [])] });
   if ($('bSym')) $('bSym').hidden = !ed;
 }

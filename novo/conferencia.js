@@ -37,7 +37,7 @@ window.CONF_NOVA = function (M) {
           <label class="campo"><span>Apartamento</span><select class="entra" id="cUn"><option value="">Andar todo</option>${op(uns, S.un)}</select></label>
           <label class="campo"><span>Cômodo</span><select class="entra" id="cCo"><option value="">Todos</option>${op(M.comodos(), S.comodo)}</select></label></div>
         <div id="cMod" role="status" style="margin-top:14px">${avisoModificado(S.pav, S.un)}</div>
-        <div class="comeca"><button class="bt principal" type="button" id="cVoz">${ic('microfone')}Começar por voz</button><button class="bt" type="button" id="cTela">Conferir na tela</button></div>
+        <div class="comeca pe-fixo"><button class="bt principal" type="button" id="cVoz">${ic('microfone')}Começar por voz</button><button class="bt" type="button" id="cTela">Conferir na tela</button></div>
         ${M.SR ? '' : '<p class="fraco" style="margin-top:12px">Este navegador não reconhece voz. A conferência funciona tocando nos botões. Para falar, use o Chrome no Android ou o Safari no iPhone.</p>'}
         <details id="cVozCfg"><summary>Voz do assistente</summary><div class="voz">
           <label class="campo"><span>Voz</span><select class="entra" id="vVoz"></select></label>

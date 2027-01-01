@@ -37,7 +37,7 @@ if (typeof module !== 'undefined') { module.exports = { palpite, porResponsavel 
 
 window.TUTORIAL = [
   { alvo: '[data-acao=rap]', titulo: 'Registro rápido', texto: 'Viu um problema? Tire a foto, diga onde e o quê. Registra uma pendência só e você segue o que estava fazendo.' },
-  { alvo: '[data-acao=conf]', titulo: 'Conferir pavimento', texto: 'Para conferir o andar inteiro, uma pendência depois da outra. O andar e o apartamento ficam marcados.' },
+  { alvo: '[data-acao=conf]', titulo: 'Conferir andar', texto: 'Para conferir o andar inteiro, uma pendência depois da outra. O andar e o apartamento ficam marcados.' },
   { alvo: '.abas', titulo: 'Lista, prédio e painel', texto: 'Veja em lista, pelo prédio, ou no painel da obra, que também roda na TV.' },
   { alvo: '.conta', titulo: 'O que olhar primeiro', texto: 'Toque em vencidas ou em para reinspecionar para ver só elas.' },
   { alvo: '[data-ri]', titulo: 'Reinspecionar o andar', texto: 'Abre o andar em quadradinhos. Em cada pendência, o antes e o hoje ficam lado a lado.' }
@@ -49,10 +49,12 @@ window.PEND_NOVA = function (M) {
   const pl = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
   let EU = null, MODS = new Map(), VISTA = 'lista', PAV = '', ABERTOS = new Set(), N = 60;
   const VISTAS = { '#rapido': 'registro', '#pavimento': 'registro', '#reinspecao': 'reinsp', '#pavimentos': 'pavs', '#fechadas': 'fechadas' };
-  const ir = h => { if (location.hash === h) abrirVista(); else location.hash = h; };
+  let LISTA_I = null, DEPOIS = null;   // onde a lista está no histórico: terminar um registro volta para ela, sem deixar a tela vazia para trás
+  const ir = h => { if (location.hash === h || h === '#' && !location.hash) abrirVista(); else if (h === '#' && LISTA_I != null && LISTA_I < Casca.posicao()) Casca.voltarPara(LISTA_I); else location.hash = h; };
+  const FK = () => 'pend_f:' + M.OBRA, guardarF = () => { try { sessionStorage.setItem(FK(), JSON.stringify({ ...F, st: [...F.st] })); } catch (e) {} };
   const obraQ = '?obra=' + encodeURIComponent(M.OBRA || new URLSearchParams(location.search).get('obra') || '');
   const topo = (titulo, sub, voltar, acoes) => Casca.topo({ titulo, sub, voltar, acoes: acoes || [] });
-  const paraLista = { texto: 'Pendências', href: '#' };
+  const paraLista = { texto: 'Pendências', onclick: () => ir('#') };
 
   /* ---------------- pedaços ---------------- */
   const aptoHtml = p => { const n = p.local_tipo === 'Apartamento' && p.unidade; return n ? Casca.selo(String(n).trim()) : `<span class="lugar">${esc(M.lugarDe(p))}</span>`; };
@@ -80,7 +82,7 @@ window.PEND_NOVA = function (M) {
   function faixaRasc() {
     const r = M.rascVer(); if (!r) return ''; const x = r.x, f = x.f || {}, p = x.id && M.itens().find(q => q.id === x.id), n = (x.fotos || []).length;
     const nome = x.cor ? 'uma correção não enviada' : x.id ? 'uma edição não salva' : 'um registro não terminado', onde = p ? M.rotLocal(p) : [f.unidade || f.local_tipo, f.comodo].filter(Boolean).join(', ');
-    return `<div class="aviso faixa" id="rasc">${IC('editar')}<span class="corpo"><b>Você tem ${nome}.</b> ${esc([onde, String(f.descricao || x.com || '').slice(0, 80), n ? pl(n, 'foto', 'fotos') : ''].filter(Boolean).join('. '))}</span><button type="button" class="bt" id="rasCont">Continuar</button><button type="button" class="bt perigo" id="rasDesc">Descartar</button></div>`;
+    return `<div class="aviso faixa" id="rasc"><span class="corpo"><b>Você tem ${nome}.</b> ${esc([onde, String(f.descricao || x.com || '').slice(0, 80), n ? pl(n, 'foto', 'fotos') : ''].filter(Boolean).join('. '))}</span><span class="dois"><button type="button" class="bt" id="rasCont">Continuar</button><button type="button" class="bt perigo" id="rasDesc">Descartar</button></span></div>`;
   }
   const avisos = () => `${faixaRasc()}${faixaReinsp()}
     ${M.DUVIDA.length ? `<div class="aviso">Este aparelho guarda ${new Set(M.DUVIDA.map(o => o.id)).size} registro(s) não enviado(s), sem dizer de quem é ou de qual obra. <button type="button" class="lnk" data-duv>Conferir</button></div>` : ''}
@@ -100,7 +102,7 @@ window.PEND_NOVA = function (M) {
   function topoLista() {
     topo('Pendências', M.OBRA_NOME, null, [
       M.podeCriar() && { id: 'rap', texto: M.sugere() ? 'Sugerir pendência' : 'Registro rápido', icone: 'camera', principal: true, onclick: () => ir('#rapido') },
-      M.podeCriar() && { id: 'conf', texto: 'Conferir pavimento', curto: 'Conferir andar', icone: 'andar', onclick: () => ir('#pavimento') },
+      M.podeCriar() && { id: 'conf', texto: 'Conferir andar', icone: 'andar', onclick: () => ir('#pavimento') },
       { id: 'pdf', texto: 'Exportar PDF', icone: 'exportar', onclick: M.formRelatorio },
       M.NV.admin && { texto: 'Listas e regras', icone: 'editar', href: Casca.link('listas.html' + obraQ) }].filter(Boolean));
   }
@@ -116,7 +118,7 @@ window.PEND_NOVA = function (M) {
     if (foco != null && $('fQ')) { $('fQ').focus(); $('fQ').setSelectionRange(foco, foco); }
     if (scrollY !== rol) scrollTo(0, rol);
   }
-  function telaLista() {
+  function telaLista() { if (VISTA === 'lista') guardarF();
     const its = M.itens(), fech = VISTA === 'fechadas', pediuFech = fech || F.st.has('fechada');
     if (pediuFech && !M.FECH_OK && !M.FECH_FALHOU && !M.buscandoFech) M.pedirFech().then(render);
     const st0 = F.st; if (fech) F.st = new Set(['fechada']);
@@ -171,10 +173,11 @@ window.PEND_NOVA = function (M) {
     const porO = conta(its, 'disciplina'), porP = conta(its, 'pavimento'), n = (a, f) => a.filter(f).length || '', cab = ['Abertas', 'Vencidas', 'Em correção', 'Dizem que corrigiram', 'Para avaliar', 'Fechadas'];
     const tab = (m, ord, t) => `<div class="rolar"><table class="tab"><thead><tr><th>${t}</th>${cab.map(c => `<th class="n">${c}</th>`).join('')}</tr></thead><tbody>${ord.filter(k => m.has(k)).map(k => { const a = m.get(k), v = n(a, M.vencida); return `<tr><td>${esc(k)}</td><td class="n"><b>${n(a, aberta)}</b></td><td class="n">${v ? `<b class="pare">${v}</b>` : ''}</td>${['em_correcao', 'corrigida', 'avaliacao', 'fechada'].map(s => `<td class="n">${n(a, p => p.status === s)}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>`;
     const NUM = [['', ab.length, DELA() ? DELA().trim() + ' abertas' : 'abertas'], ['venc', ab.filter(M.vencida).length, 'vencidas', 'pare'], ...[['em_correcao', 'em correção'], ['corrigida', 'dizem que corrigiram']].map(([s, t]) => ['st:' + s, ab.filter(p => p.status === s).length, t]), ['st:avaliacao', aval.length, 'para avaliar'], ['st:fechada', M.nFechadas(its), 'fechadas'], ['inc', ab.filter(M.incompleta).length, 'sem descrição'], ['blq', blq.length, 'frentes travadas', 'pare']];
+    const vagos = pavs.slice().reverse().filter(nm => nm !== PAV && !aptosDe(nm).length && !ab.some(p => p.pavimento === nm));   // Coroa, Deck…: juntos numa linha
     $('main').innerHTML = `${avisos()}${ABAS()}${M.FECH_OK ? '' : M.avisoFech()}
       <div class="nums caixa">${NUM.filter(([k, v]) => v || !k || k === 'venc').map(([k, v, t, c]) => `<button type="button" data-num="${k}"><b class="${v && c || ''}">${v}</b><span>${t}</span></button>`).join('')}</div>
       <div class="pav2"><section class="secao"><header><h2>O prédio</h2><span class="leg2"><span><i></i>com pendência</span><span><i class="venc"></i>alguma vencida</span></span></header>
-        <div class="predio p12" style="--n:${nMax};--rot:${pavs.some(n => curtoPav(n).length > 3) ? 108 : 44}px">${pavs.slice().reverse().map(nm => { const aps = aptosDe(nm), do_ = ab.filter(p => p.pavimento === nm); return `<button type="button" data-pav="${esc(nm)}" aria-pressed="${nm === PAV}" aria-label="${esc(nm)}: ${pl(do_.length, 'aberta', 'abertas')}, ${pl(do_.filter(M.vencida).length, 'vencida', 'vencidas')}"><b>${esc(curtoPav(nm))}</b>${aps.map(a => { const q = do_.filter(p => p.local_tipo === 'Apartamento' && String(p.unidade).trim() === a); return `<i class="${!q.length ? 'zero' : q.some(M.vencida) ? 'venc' : ''}" title="${esc(a)}"><small>${esc(a.length > 2 ? a.slice(-2) : a)}</small>${q.length || ''}</i>`; }).join('')}${aps.length ? '' : `<span style="grid-column:2/-1;text-align:left" class="fraco">${do_.length ? pl(do_.length, 'aberta', 'abertas') : 'sem pendência'}</span>`}</button>`; }).join('')}</div></section>
+        <div class="predio p12" style="--n:${nMax};--rot:${pavs.some(n => curtoPav(n).length > 3) ? 108 : 44}px">${vagos.length > 1 ? `<p class="fraco" style="padding:4px 0 8px">${esc(vagos.map(curtoPav).join(', '))}: sem pendência</p>` : ''}${pavs.slice().reverse().filter(nm => vagos.length < 2 || !vagos.includes(nm)).map(nm => { const aps = aptosDe(nm), do_ = ab.filter(p => p.pavimento === nm); return `<button type="button" data-pav="${esc(nm)}" aria-pressed="${nm === PAV}" aria-label="${esc(nm)}: ${pl(do_.length, 'aberta', 'abertas')}, ${pl(do_.filter(M.vencida).length, 'vencida', 'vencidas')}"><b>${esc(curtoPav(nm))}</b>${aps.map(a => { const q = do_.filter(p => p.local_tipo === 'Apartamento' && String(p.unidade).trim() === a); return `<i class="${!q.length ? 'zero' : q.some(M.vencida) ? 'venc' : ''}" title="${esc(a)}"><small>${esc(a.length > 2 ? a.slice(-2) : a)}</small>${q.length || ''}</i>`; }).join('')}${aps.length ? '' : `<span style="grid-column:2/-1;text-align:left" class="fraco">${do_.length ? pl(do_.length, 'aberta', 'abertas') : 'sem pendência'}</span>`}</button>`; }).join('')}</div></section>
         <section class="secao" data-pav="${esc(PAV)}"><header><h2>${esc(PAV)}</h2><p class="fraco" style="margin:0">${ps.length ? pl(ps.length, 'aberta', 'abertas') + ', ' + pl(ps.filter(M.vencida).length, 'vencida', 'vencidas') + '. ' : 'Nenhuma pendência' + DELA() + ' aberta. '}${avA ? 'Mais ' + pl(avA, 'sugestão', 'sugestões') + ' para avaliar. ' : ''}${(u => u ? 'Reinspecionado em ' + dm(M.diaLocal(u)) + '.' : 'Ainda não foi reinspecionado.')(ultInsp(its.filter(p => p.pavimento === PAV)))}</p></header>
           <div class="acts" style="margin-block:12px">${ps.some(M.podeReinsp) ? `<button type="button" class="bt principal" id="pRi">${IC('mapa')}Reinspecionar o andar</button>` : ''}${ps.length ? '<button type="button" class="bt" id="pCada">PDF de cada responsável</button>' : ''}${M.podeCriar() ? `<button type="button" class="bt" id="pConf">Conferir este andar</button>` : ''}</div>
           ${KEY ? `<div style="margin-bottom:14px">${M.plantaBox(KEY, noPl.map(p => ({ u: p.ponto.u, v: p.ponto.v, cor: M.COR_ST[M.stK(p)], id: p.id, rot: p.numero ? String(p.numero) : '?', tit: tituloDe(p) + ', ' + M.rotLocal(p) })), false)}<p class="legenda">${M.ANDAMENTO.map(s => `<span><i style="background:${M.COR_ST[s]}"></i>${M.ST[s]}</span>`).join('')}</p>${semPl.length ? `<p class="fraco">${pl(semPl.length, 'pendência sem', 'pendências sem')} lugar marcado na planta: veja na lista abaixo.</p>` : ''}</div>` : ''}
@@ -213,7 +216,8 @@ window.PEND_NOVA = function (M) {
     if (rasc && rasc.rap) { const c = rasc.rap.conf ? lerConf() || { pav: rasc.f.pavimento, feitas: [] } : null; R = { conf: c, f: Object.assign(vazia(), rasc.f), novas: rasc.novas, novoId: rasc.novoId, manual: rasc.prazoManual, fixo: rasc.rap.fixo || {}, muda: !!rasc.rap.muda, foto: 0 }; ir(c ? '#pavimento' : '#rapido'); return; }
     R = null; ir('#rapido');
   }
-  const guardarR = () => M.rascGravar('nova', R.novas.length || R.f.descricao ? { id: null, enc: false, novoId: R.novoId, orig: null, f: R.f, prazoManual: R.manual, fotos: M.rascFotos(R.novas), rap: { conf: !!R.conf, fixo: R.fixo, muda: R.muda } } : null);
+  const cheio = () => !!R && !!(R.novas.length || R.f.descricao.trim() || !R.conf && R.f.comodo);   // há o que perder
+  const guardarR = () => M.rascGravar('nova', cheio() ? { id: null, enc: false, novoId: R.novoId, orig: null, f: R.f, prazoManual: R.manual, fotos: M.rascFotos(R.novas), rap: { conf: !!R.conf, fixo: R.fixo, muda: R.muda } } : null);
   function adivinhar() {
     const f = R.f, g = palpite(f.descricao, tiposOk(), M.itens(), funcAt(), Object.assign({}, R.fixo)); Object.assign(f, g);
     if (f.disciplina === M.A_DEFINIR) f.disciplina = '';
@@ -228,8 +232,8 @@ window.PEND_NOVA = function (M) {
   }
   function telaRegistro() { FIM = null;
     const conf = location.hash === '#pavimento';
-    if (conf && !lerConf()) { topo('Conferir pavimento', 'Escolha o andar', paraLista); const ab = M.itens();
-      $('main').innerHTML = `<p style="max-width:62ch;margin-bottom:16px">Escolha o andar que você vai conferir. O andar e o apartamento ficam marcados, e você registra uma pendência depois da outra.</p><div class="aps" style="max-width:900px">${deCima().map(x => { const ps = ab.filter(p => p.pavimento === x.nome), u = ps.reduce((m, p) => String(p.criado_em) > m ? String(p.criado_em) : m, ''); return `<button type="button" class="larga" data-a="${esc(x.nome)}"><b>${esc(x.nome)}</b><span>${u ? 'último registro ' + dm(M.diaLocal(u)) : 'nada registrado'}</span></button>`; }).join('')}</div>`;
+    if (conf && !lerConf()) { topo('Conferir andar', 'Escolha o andar', paraLista); const ab = M.itens();
+      $('main').innerHTML = `<p style="max-width:62ch;margin-bottom:16px">O andar fica marcado e você registra uma pendência depois da outra.</p><div class="aps" style="max-width:900px">${deCima().map(x => { const ps = ab.filter(p => p.pavimento === x.nome), u = ps.reduce((m, p) => String(p.criado_em) > m ? String(p.criado_em) : m, ''); return `<button type="button" class="larga" data-a="${esc(x.nome)}"><b>${esc(x.nome)}</b><span>${u ? 'último registro ' + dm(M.diaLocal(u)) : 'nada registrado'}</span></button>`; }).join('')}</div>`;
       $('main').querySelectorAll('[data-a]').forEach(b => b.onclick = () => { gravaConf({ pav: b.dataset.a, feitas: [] }); R = null; telaRegistro(); }); return; }
     if (!R || !!R.conf !== conf) novoReg(conf ? lerConf() : null);
     if (window.FotoGeo) FotoGeo.preparar();
@@ -241,15 +245,15 @@ window.PEND_NOVA = function (M) {
     const md0 = ehAp && MODS.get(String(f.unidade).trim()), md = md0 && md0.situacao !== 'original' ? md0 : null, ps = ehAp ? M.persDoApto(f.pavimento, f.unidade) : [], jaN = a => conf ? M.itens().filter(p => conf.feitas.includes(p.id) && p.unidade === a).length : 0;
     const oque = m === 'seg' ? '<b>Vai para a Segurança do Trabalho avaliar</b>' : m === 'sugestao' ? '<b>Vai para a Engenharia avaliar</b>' : f.disciplina ? `<b>Vai para ${esc(f.responsavel && f.responsavel !== '*' ? M.nomeDoFunc(f.responsavel) : f.disciplina)}</b>` : '';
     const vai = !f.tipo ? (f.descricao.trim() ? '<b class="atencao">Diga o tipo de problema</b>' : '<span class="fraco">Escreva o que é e o site sugere para quem vai.</span>') : `${oque || '<b class="atencao">Escolha quem corrige</b>'}${f.prazo ? ', prazo ' + diaTxt(f.prazo) : ''}<br><span class="fraco">${esc(f.tipo)}, prioridade ${esc((M.PRI[f.prioridade] || ['a definir'])[0].toLowerCase())}</span>`;
-    $('main').innerHTML = `<div class="rg"><div><div class="ft1">${fc ? `<img alt="Foto do problema" src="${fc.url}" data-zoom data-geo='${esc(JSON.stringify(fc.geo || {}))}'><div class="sobre"><label class="bt arq">${IC('camera')}Trocar<input type="file" accept="image/*" capture="environment" data-ft="trocar"></label><button type="button" class="bt" id="rMarca">${IC('editar')}Marcar</button><label class="bt arq">${IC('mais')}Mais uma<input type="file" accept="image/*" capture="environment" data-ft="mais"></label></div>`
+    $('main').innerHTML = `<div class="rg"><div><div class="ft1">${fc ? `<img alt="Foto do problema" src="${fc.url}" data-zoom data-geo='${esc(JSON.stringify(fc.geo || {}))}'><div class="sobre"><label class="bt arq">${IC('camera')}Trocar<input type="file" accept="image/*" capture="environment" data-ft="trocar"></label><button type="button" class="bt" id="rMarca">${IC('editar')}Marcar</button><label class="bt arq">${IC('mais')}Outra<input type="file" accept="image/*" capture="environment" data-ft="mais"></label></div>`
         : `<div class="tirar"><label class="bt principal arq">${IC('camera')}Tirar foto<input type="file" accept="image/*" capture="environment" data-ft="mais"></label><label class="bt arq">${IC('imagem')}Da galeria<input type="file" accept="image/*" multiple data-ft="galeria"></label></div>`}</div>
-        ${R.novas.length ? `<div class="minis">${R.novas.length > 1 ? R.novas.map((x, i) => `<button type="button" data-mini="${i}" aria-pressed="${x === fc}" aria-label="Foto ${i + 1}"><img alt="" src="${x.url}"></button>`).join('') : ''}<button type="button" class="bt limpo" style="width:auto;overflow:visible" id="rTira">Tirar esta foto</button></div>` : ''}</div>
+        ${R.novas.length ? `<div class="minis">${R.novas.length > 1 ? R.novas.map((x, i) => `<button type="button" data-mini="${i}" aria-pressed="${x === fc}" aria-label="Foto ${i + 1}"><img alt="" src="${x.url}"></button>`).join('') : ''}<button type="button" class="bt limpo" style="width:auto;height:auto;overflow:visible" id="rTira">Apagar foto</button></div>` : ''}</div>
       <div><div class="r"><h2>Onde ${conf ? '' : `<button type="button" class="bt limpo" id="rAndar">Outro andar</button>`}</h2>${conf ? '' : `<p style="margin-top:-8px"><b>${esc(f.pavimento)}</b></p>`}
-          ${aps.length && locais.includes('Apartamento') ? `<div class="esc rol" role="group" aria-label="Apartamento">${aps.map(a => `<button type="button" data-ap="${esc(a)}" aria-pressed="${ehAp && f.unidade === a}">${esc(a)}${jaN(a) ? ` (${jaN(a)})` : ''}</button>`).join('')}<button type="button" id="rOutro" aria-pressed="${!ehAp}">Outro lugar</button></div>` : ''}
+          ${aps.length && locais.includes('Apartamento') ? `<div class="esc seis" role="group" aria-label="Apartamento">${aps.map(a => `<button type="button" data-ap="${esc(a)}" aria-pressed="${ehAp && f.unidade === a}">${esc(a)}${(n => n ? `<em aria-label="${pl(n, 'registrada', 'registradas')}">${n}</em>` : '')(jaN(a))}</button>`).join('')}<button type="button" id="rOutro" aria-pressed="${!ehAp}">Outro lugar</button></div>` : ''}
           ${!ehAp || !aps.length ? seg('Lugar', locais.filter(l => l !== 'Apartamento' || !aps.length), f.local_tipo, 'local_tipo') : ''}
           ${ehAp && !aps.length ? `<label class="campo"><span>Apartamento</span><input class="entra" id="rUn" value="${esc(f.unidade)}"></label>` : ''}
           ${!ehAp && f.local_tipo ? M.opcoesDo(f.local_tipo).length ? seg(f.local_tipo, M.opcoesDo(f.local_tipo), f.unidade, 'unidade') : `<label class="campo"><span>${f.local_tipo === 'Outro' ? 'Qual lugar?' : 'Detalhe (se precisar)'}</span><input class="entra" id="rUn" value="${esc(f.unidade)}" placeholder="Ex.: perto do elevador"></label>` : ''}
-          ${ehAp && (f.unidade || !aps.length) ? `<div class="esc rol" role="group" aria-label="Cômodo">${M.comodosDe(f.unidade).map(c => `<button type="button" data-k="comodo" data-v="${esc(c)}" aria-pressed="${f.comodo === c}">${esc(c)}</button>`).join('')}</div>` : ''}</div>
+          ${ehAp && (f.unidade || !aps.length) ? `<div class="esc mini" role="group" aria-label="Cômodo">${M.comodosDe(f.unidade).map(c => `<button type="button" data-k="comodo" data-v="${esc(c)}" aria-pressed="${f.comodo === c}">${esc(c)}</button>`).join('')}</div>` : ''}</div>
         <div class="r" style="margin-bottom:12px"><h2>O quê ${conf && R.ant ? '<button type="button" class="bt limpo" id="rIgual">Igual à anterior</button>' : ''}</h2><div class="fala"><textarea class="entra" id="rTxt" aria-label="O que está errado" placeholder="Ex.: vazamento na conexão">${esc(f.descricao)}</textarea>${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button type="button" class="bt limpo" id="rFala" aria-pressed="false" aria-label="Falar em vez de digitar">${IC('microfone')}</button>` : ''}</div></div>
         ${md || ps.length ? `<p style="margin-bottom:12px"><span class="modif">${esc(f.unidade)} é modificado</span> ${esc(md && md.servicos.length ? md.servicos.slice(0, 2).map(s => s.texto || s.servico).join('; ') : ps.map(x => x.titulo).join('; '))} <a href="${Casca.link('apartamento.html' + obraQ + '&ap=' + encodeURIComponent(f.unidade))}">Ver</a></p>` : ''}
         ${ehAp && f.unidade && !md && !ps.length && Casca.naoSei() ? `<p class="pare" style="margin-bottom:12px"><b>${esc(Casca.naoSei())}</b></p>` : ''}
@@ -270,22 +274,22 @@ window.PEND_NOVA = function (M) {
       <button type="button" class="bt" id="mTudo" title="Planta, serviço travado e observações">Mais campos</button></div>`; };
   const soVai = () => { const t = $('rTxt'), a = t.selectionStart, foco = document.activeElement === t; desenharR(); if (foco) { $('rTxt').focus(); $('rTxt').setSelectionRange(a, a); } };
   function ligarR() {
-    const m = $('main'), f = R.f, re = () => { guardarR(); desenharR(); }, q = (id, fn) => { if ($(id)) $(id).onclick = fn; };
+    const m = $('main'), f = R.f, re = () => { guardarR(); desenharR(); Casca.camadas(); }, q = (id, fn) => { if ($(id)) $(id).onclick = fn; };
     M.pintarFotos(m); m.querySelectorAll('[data-p]').forEach(b => b.onclick = () => M.detalhe(b.dataset.p));
     m.querySelectorAll('[data-ft]').forEach(i => i.onchange = e => { const arq = [...e.target.files], como = i.dataset.ft; if (!arq.length) return; M.toast('Preparando a foto…', 4000);
       const alvo = R; M.preparar((async () => { for (const a of arq) try { const { blob, geo } = await M.fotoNova(a, como === 'galeria' ? 'galeria' : 'camera'), x = { fid: M.uuid(), blob, url: URL.createObjectURL(blob), geo }; await M.idbPut('blobs', x.fid, blob);
           if (como === 'trocar' && alvo.novas[alvo.foto]) { const v = alvo.novas[alvo.foto]; alvo.novas[alvo.foto] = x; URL.revokeObjectURL(v.url); M.idbDel('blobs', v.fid).catch(() => {}); } else { alvo.novas.push(x); alvo.foto = alvo.novas.length - 1; } } catch (x) { console.warn(x); M.toast('Não foi possível ler a foto.'); }
         M.fimPreparo(); if (R === alvo && VISTA === 'registro') { lerTxt(); re(); } })()); });
     q('rMarca', async () => { const x = R.novas[R.foto] || R.novas[0]; lerTxt(); if (await M.editarFoto(x)) { await M.idbPut('blobs', x.fid, x.blob); re(); } });
-    q('rTira', () => { const x = R.novas.splice(R.foto, 1)[0]; R.foto = 0; if (x) { URL.revokeObjectURL(x.url); M.idbDel('blobs', x.fid).catch(() => {}); } re(); });
+    q('rTira', async () => { if (!await Casca.pergunta({ titulo: 'Apagar esta foto?', sim: 'Apagar', nao: 'Voltar', perigo: true })) return; lerTxt(); const x = R.novas.splice(R.foto, 1)[0]; R.foto = 0; if (x) { URL.revokeObjectURL(x.url); M.idbDel('blobs', x.fid).catch(() => {}); } re(); });
     m.querySelectorAll('[data-mini]').forEach(b => b.onclick = () => { R.foto = +b.dataset.mini; desenharR(); });
     q('rAndar', () => escolherAndar('Qual andar?', n => { if (n !== f.pavimento) { Object.assign(f, { pavimento: n, unidade: '', comodo: '', ponto: null }); if (!M.locaisDe(n).includes(f.local_tipo)) f.local_tipo = M.locaisDe(n).includes('Apartamento') ? 'Apartamento' : ''; } re(); }));
-    m.querySelectorAll('[data-ap]').forEach(b => b.onclick = () => { lerTxt(); f.local_tipo = 'Apartamento'; if (f.unidade !== b.dataset.ap) { f.unidade = b.dataset.ap; if (!M.comodosDe(f.unidade).includes(f.comodo)) f.comodo = ''; } const rol = b.parentElement.scrollLeft; re(); $('main').querySelector('.rol').scrollLeft = rol; });
+    m.querySelectorAll('[data-ap]').forEach(b => b.onclick = () => { lerTxt(); f.local_tipo = 'Apartamento'; if (f.unidade !== b.dataset.ap) { f.unidade = b.dataset.ap; if (!M.comodosDe(f.unidade).includes(f.comodo)) f.comodo = ''; } re(); });
     q('rOutro', () => { lerTxt(); if (f.local_tipo === 'Apartamento') Object.assign(f, { local_tipo: '', unidade: '', comodo: '' }); re(); });
-    m.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { lerTxt(); const k = b.dataset.k, v = b.dataset.v, rol = [...m.querySelectorAll('.rol')].map(x => x.scrollLeft); if (k === 'local_tipo') { f.unidade = ''; f.comodo = ''; } f[k] = v; if (['prioridade', 'equipe'].includes(k)) { R.fixo[k] = v; adivinhar(); } re(); m.querySelectorAll('.rol').forEach((x, i) => { x.scrollLeft = rol[i] || 0; }); });
+    m.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { lerTxt(); const k = b.dataset.k, v = b.dataset.v; if (k === 'local_tipo') { f.unidade = ''; f.comodo = ''; } f[k] = v; if (['prioridade', 'equipe'].includes(k)) { R.fixo[k] = v; adivinhar(); } re(); });
     if ($('rUn')) $('rUn').oninput = e => { f.unidade = e.target.value; guardarR(); };
     const lerTxt = () => { if ($('rTxt')) f.descricao = $('rTxt').value; };
-    $('rTxt').oninput = () => { lerTxt(); guardarR(); clearTimeout(ligarR.t); ligarR.t = setTimeout(() => { if (VISTA !== 'registro' || !$('rTxt')) return; const a = JSON.stringify([f.tipo, f.disciplina, f.responsavel, f.prazo]); adivinhar(); if (a !== JSON.stringify([f.tipo, f.disciplina, f.responsavel, f.prazo]) || !f.tipo) { guardarR(); soVai(); } }, 450); };
+    $('rTxt').oninput = () => { lerTxt(); guardarR(); Casca.camadas(); clearTimeout(ligarR.t); ligarR.t = setTimeout(() => { if (VISTA !== 'registro' || !$('rTxt')) return; const a = JSON.stringify([f.tipo, f.disciplina, f.responsavel, f.prazo]); adivinhar(); if (a !== JSON.stringify([f.tipo, f.disciplina, f.responsavel, f.prazo]) || !f.tipo) { guardarR(); soVai(); } }, 450); };
     q('rFala', () => falar($('rFala'), $('rTxt')));
     q('rIgual', () => { const a = R.ant; Object.assign(f, { descricao: a.descricao, tipo: a.tipo }); R.fixo = Object.assign({}, a.fixo, { tipo: a.tipo, disciplina: a.disciplina, responsavel: a.responsavel, equipe: a.equipe, prioridade: a.prioridade }); adivinhar(); re(); });
     q('rMuda', () => { lerTxt(); adivinhar(); R.muda = !R.muda; re(); });
@@ -314,7 +318,10 @@ window.PEND_NOVA = function (M) {
       lerTxt(); $('rOk').disabled = true; await M.esperarFotos($('rMsg')); if (R !== alvo) return;
       adivinhar(); const f = R.f, m = M.modoPend(f, null, false), falta = M.faltaPend(f, null, m, R.novas.length).map(x => x === 'foto do antes' ? 'a foto' : x);
       if (!String(f.descricao).trim()) falta.push('dizer o que é');
-      if (falta.length) { if (!R.muda && falta.some(x => /tipo|ofício|corrigir|equipe|prioridade|prazo/.test(x))) R.muda = true; if (falta.some(x => /planta|observações|travado/.test(x))) falta.push('(em Mais campos)'); guardarR(); desenharR(); diz('Falta: ' + falta.join(', ') + '.', 'err'); return; }
+      if (falta.length) { if (!R.muda && falta.some(x => /tipo|ofício|corrigir|equipe|prioridade|prazo/.test(x))) R.muda = true; if (falta.some(x => /planta|observações|travado/.test(x))) falta.push('(em Mais campos)'); guardarR(); desenharR(); diz('Falta: ' + falta.join(', ') + '.', 'err');
+        // leva até o primeiro que falta
+        const on = [[/foto/, '.ft1'], [/apartamento|local|lugar|pavimento/, '[aria-label=Apartamento]'], [/cômodo/, '[aria-label="Cômodo"]'], [/dizer o que/, '#rTxt'], [/tipo/, '#mTipo'], [/ofício/, '#mDisc'], [/corrigir|corrige|responsável/, '#mResp'], [/prazo/, '#mPrazo'], [/prioridade/, '[aria-label=Prioridade]'], [/equipe/, '[aria-label=Equipe]']].find(([x, s]) => falta.some(t => x.test(t)) && $('main').querySelector(s));
+        if (on) { const e = $('main').querySelector(on[1]), c = e.closest('.campo') || e; c.classList.add('falta1'); c.scrollIntoView({ block: 'center', behavior: 'smooth' }); } return; }
       const row = M.linhaPend(f, null, m, null), fotos = R.novas.map(x => Object.assign({ fid: x.fid, tipo: 'antes' }, M.geoDe(x))); R.novas.forEach(x => M.URLS.set(x.fid, x.url));
       await M.enfileirar({ op: 'criar', k: 'criar:' + R.novoId, id: R.novoId, row, fotos }); M.rascGravar('nova', null);
       concluiu(R.novoId);
@@ -343,8 +350,8 @@ window.PEND_NOVA = function (M) {
     $('main').innerHTML = `<div class="fim" data-pronta="${esc(p.id)}"><span class="certo">${IC('ok', 'g')}</span><h1 tabindex="-1">${navigator.onLine ? p.status === 'avaliacao' ? 'Enviada' : 'Registrada' : 'Guardada neste aparelho'}</h1><p style="font-size:calc(19px*var(--letra))" id="pQuem" role="status">${esc(quem)}</p>
       <ul class="lista" style="margin-top:22px;border-top:2px solid"><li>${capa(p)}<div class="corpo">${aptoHtml(p)}<b class="t" style="margin-top:6px">${esc(tituloDe(p))}</b><span class="fraco">${esc([p.comodo, p.pavimento].filter(Boolean).join(', '))}</span></div><button type="button" class="bt limpo" data-p="${esc(p.id)}">Abrir</button></li></ul>
       ${sv.length ? `<div id="trava"><p class="aviso" style="margin-top:20px">Esta pendência trava ${sv.length === 1 ? `<b>${esc(sv[0].toLowerCase())}</b>` : 'algum serviço'} no ${esc(lug)}?</p><div class="esc" style="margin-top:12px">${sv.map(s => `<button type="button" data-tv="${esc(s)}">${sv.length === 1 ? 'Trava' : esc(s)}</button>`).join('')}<button type="button" data-tv="">Não trava</button></div></div>` : ''}
-      <div class="rod fixo"><button type="button" class="bt" id="rOutra">${IC('camera')}Registrar outra</button><button type="button" class="bt principal" id="rPronto">Pronto</button></div></div>`;
-    const m = $('main'); ligarLinhas(m); m.querySelector('h1').focus(); $('rOutra').onclick = () => { R = null; telaRegistro(); scrollTo(0, 0); }; $('rPronto').onclick = () => ir('#');
+      <div class="rod fixo"><button type="button" class="bt" id="rOutra">${IC('camera')}Outra</button><button type="button" class="bt principal" id="rPronto">Pronto</button></div></div>`;
+    const m = $('main'); ligarLinhas(m); m.querySelector('h1').focus({ preventScroll: true }); scrollTo(0, 0); $('rOutra').onclick = () => { R = null; telaRegistro(); scrollTo(0, 0); }; $('rPronto').onclick = () => ir('#');
     m.querySelectorAll('[data-tv]').forEach(b => b.onclick = async () => { if (b.dataset.tv) await M.enfileirar({ op: 'editar', id: p.id, campos: { bloqueios: [{ servico: b.dataset.tv, local: p.local_tipo === 'Apartamento' ? 'Apto ' + p.unidade : M.lugarDe(p) }] }, base: { bloqueios: [] } });
       if ($('trava')) $('trava').innerHTML = `<p style="margin-top:20px" class="fraco">${b.dataset.tv ? 'Marcado: trava ' + esc(b.dataset.tv.toLowerCase()) + '. Ao liberar a frente, o site pede uma justificativa.' : 'Certo, não trava nenhum serviço.'}</p>`; });
   }
@@ -371,7 +378,7 @@ window.PEND_NOVA = function (M) {
     else {
       if (ses && ses.pav && ses.pav !== pav && Object.values(ses.rascs || {}).concat(ses.rasc || []).some(r => r && (r.fotos || []).length) && !await Casca.pergunta({ titulo: 'Começar o ' + pav + '?', texto: 'A reinspeção do ' + ses.pav + ' tem fotos ainda não salvas. Elas serão descartadas.', sim: 'Começar', nao: 'Voltar', perigo: true })) return;
       if (ses && ses.pav !== pav) { for (const r of Object.values(ses.rascs || {}).concat(ses.rasc || [])) for (const x of (r && r.fotos) || []) M.idbDel('blobs', x.fid).catch(() => {}); ses = null; }
-      const todas = its.filter(p => p.pavimento === pav && M.podeReinsp(p)).sort(M.ordReinsp).map(p => p.id), feitos = Object.fromEntries(Object.entries(ses && ses.feitos || {}).filter(([, v]) => v !== 'pulada'));
+      const todas = its.filter(p => p.pavimento === pav && M.podeReinsp(p)).sort(M.ordReinsp).map(p => p.id), feitos = Object.assign({}, ses && ses.feitos);
       const ids = [...new Set((ses ? ses.ids.filter(i => feitos[i] || todas.includes(i)) : []).concat(todas))];
       if (!ids.length) return M.toast('Nada para reinspecionar neste andar.');
       S = { pav, ids, feitos, rascs: Object.assign({}, ses && ses.rasc && ses.rasc.id ? { [ses.rasc.id]: ses.rasc } : {}, ses && ses.rascs) };
@@ -392,7 +399,7 @@ window.PEND_NOVA = function (M) {
     if (!S) { const ses = M.riLer(); if (!ses) return ir('#'); return void reinspecionar(ses.pav, ses.pav ? undefined : ses.ids[0]); }
     const its = M.itens(), ps = S.ids.map(i => its.find(p => p.id === i)).filter(Boolean), so = !S.pav, lug = so ? [] : lugaresDe(S.pav, ps), feitos = ps.filter(p => S.feitos[p.id]).length;
     if (!so && !lug.some(([k, l]) => k === LUG && l.ps.length)) LUG = (lug.find(([, l]) => l.ps.some(p => !S.feitos[p.id])) || lug.find(([, l]) => l.ps.length) || [''])[0];
-    topo(so ? 'Reinspeção' : 'Reinspeção do ' + S.pav, so ? '' : feitos + ' de ' + ps.length + ' feitas', so ? { texto: 'Pendência', href: '#' } : paraLista, []);
+    topo(so ? 'Reinspeção' : 'Reinspeção do ' + S.pav, so ? '' : feitos + ' de ' + ps.length + ' feitas', paraLista, []);
     const aqui = so ? ps : ps.filter(p => M.lugarDe(p) === LUG).sort((a, b) => !!S.feitos[a.id] - !!S.feitos[b.id] || M.ordReinsp(a, b)), KEY = S.pav && M.plantaDe(S.pav), pins = KEY ? ps.filter(p => p.ponto && p.ponto.pav === KEY) : [];
     $('main').innerHTML = `<div class="${so ? '' : 'ri2'}">${so ? '' : `<aside><p><b>${feitos} de ${ps.length}</b> reinspecionadas. Toque no apartamento.</p>
         <div class="aps">${lug.map(([k, l]) => { const falta = l.ps.filter(p => !S.feitos[p.id]).length; return `<button type="button" class="${!l.ps.length ? 'nada' : falta ? '' : 'pronto'} ${l.apto ? '' : 'larga'}" data-l="${esc(k)}" aria-pressed="${k === LUG}" ${l.ps.length ? '' : 'disabled'}>${l.apto ? Casca.selo(l.apto).replace(/^<b class="ap ?/, '<b class="') : `<b>${esc(l.rot)}</b>`}<span>${!l.ps.length ? 'nada' : falta ? 'faltam ' + falta : 'feito'}</span></button>`; }).join('')}</div>
@@ -401,26 +408,26 @@ window.PEND_NOVA = function (M) {
       <div>${so ? '' : `<h2 style="margin-bottom:14px">${esc(LUG)}</h2>`}${aqui.map(inspHtml).join('')}</div></div>`;
     const m = $('main'); M.pintarFotos(m); M.pintarPlantas(m); ligarReinsp(m);
   }
-  const RES = { resolvida: 'Resolvida', continua: 'Continua', sem_correcao: 'Aceita sem correção' };
+  const RES = { resolvida: 'Resolvida', continua: 'Continua', sem_correcao: 'Aceita sem correção' }, ROT = { ...RES, pulada: 'Pulada' };
   function inspHtml(p) {
     if (!VISTO.has(p.id)) VISTO.set(p.id, Math.max(0, ...(p.eventos || []).map(e => +e.id || 0)));
     const feito = S.feitos[p.id], r = S.rascs[p.id] || { res: '', prazo: 'manter', com: '', data: '' }, novas = FOTOS.get(p.id) || [], ur = M.ultReinsp(p), dt = f => f && (f.tirada_em || f.em) ? dm(M.diaLocal(f.tirada_em || f.em)) : '';
     const antes = p.fotos.filter(x => x.tipo === 'antes'), ri = p.fotos.filter(x => x.tipo === 'reinspecao'), dep = p.fotos.filter(x => x.tipo === 'depois'), img = f => `<span class="ph">carregando</span><img data-zoom alt="Foto" data-foto='${esc(JSON.stringify(f))}' hidden>`;
     const outras = antes.slice(1).concat(ri, dep), cab = `<div><h3>${esc(tituloDe(p))}</h3><p>${esc([p.comodo, quemDe(p), p.numero ? 'nº ' + p.numero : ''].filter(Boolean).join(', '))}. ${p.status === 'corrigida' ? 'Diz que corrigiu.' : M.vencida(p) ? '<b class="pare">Venceu ' + dm(p.prazo) + '.</b>' : p.prazo && p.status !== 'fechada' ? 'Prazo ' + dm(p.prazo) + '.' : ''}</p>${ur && !feito ? `<p class="${M.diaLocal(ur.em) === hoje() ? 'atencao' : 'fraco'}">${M.diaLocal(ur.em) === hoje() ? 'Já reinspecionada hoje' : 'Reinspecionada em ' + dm(M.diaLocal(ur.em))}: ${ur.para === 'continua' ? 'continua' : esc(RES[ur.para] || ur.para)}${ur.comentario ? '. ' + esc(ur.comentario) : ''}</p>` : ''}</div>`;
-    if (feito) return `<article class="insp" data-i="${esc(p.id)}">${cab}<p><b class="${feito === 'continua' ? 'pare' : 'certo'}">${RES[feito] || feito}</b>${feito === 'continua' && p.prazo ? ', prazo ' + dm(p.prazo) : ''} <button type="button" class="lnk" data-p="${esc(p.id)}">Abrir</button></p></article>`;
+    if (feito) return `<article class="insp" data-i="${esc(p.id)}">${cab}<p><b class="${feito === 'continua' ? 'pare' : feito === 'pulada' ? 'fraco' : 'certo'}">${ROT[feito] || feito}</b>${feito === 'continua' && p.prazo ? ', prazo ' + dm(p.prazo) : ''} ${feito === 'pulada' ? '<button type="button" class="bt" data-vejo>Ver agora</button>' : ''}<button type="button" class="lnk" data-p="${esc(p.id)}">Abrir</button></p></article>`;
     const f1 = novas[0];
     return `<article class="insp" data-i="${esc(p.id)}">${cab}<div class="par"><figure><figcaption>Antes <span class="fraco">${dt(antes[0])}</span></figcaption><div class="q1">${antes[0] ? img(antes[0]) : 'Sem foto do antes'}</div></figure>
       <figure><figcaption>Hoje <span class="fraco">${f1 ? dm(hoje()) : ''}</span></figcaption>${f1 ? `<div class="q1"><img data-zoom alt="Foto de hoje" src="${f1.url}" data-geo='${esc(JSON.stringify(f1.geo || {}))}'><button type="button" class="bt trocar" data-tira="${f1.fid}">Tirar</button></div>` : `<div class="q1 falta"><label class="bt principal arq">${IC('camera')}Foto<input type="file" accept="image/*" capture="environment" data-ft="camera"></label><label class="bt limpo arq">Da galeria<input type="file" accept="image/*" multiple data-ft="galeria"></label></div>`}</figure></div>
       ${outras.length || novas.length ? `<div class="fotos">${outras.map(f => `<span class="ft" style="width:92px;height:76px">${img(f)}<span class="ft-dt">${dt(f)}</span></span>`).join('')}${novas.slice(1).map(x => `<span class="ft" style="width:92px;height:76px"><img data-zoom alt="Foto de hoje" src="${x.url}"><button type="button" data-tira="${x.fid}" aria-label="Tirar esta foto">×</button></span>`).join('')}${novas.length ? `<label class="bt limpo arq">${IC('mais')}Mais uma foto<input type="file" accept="image/*" capture="environment" data-ft="camera"></label><button type="button" class="bt limpo" data-marca>${IC('editar')}Marcar na foto</button>` : ''}</div>` : ''}
       <div class="esc res" role="group" aria-label="Como está hoje">${Object.entries(RES).map(([k, t]) => `<button type="button" data-r="${k}" aria-pressed="${r.res === k}">${t}</button>`).join('')}</div>
       ${r.res === 'continua' ? `<div class="campo"><span>Prazo</span><div class="esc">${[['manter', 'Manter' + (p.prazo ? ' ' + dm(p.prazo) : '')], ['2', '+2 dias'], ['7', '+7 dias'], ['data', 'Outra data']].map(([k, t]) => `<button type="button" data-pz="${k}" aria-pressed="${r.prazo === k}">${t}</button>`).join('')}</div>${r.prazo === 'data' ? `<input type="date" class="entra" data-data value="${esc(r.data)}" min="${hoje()}" style="max-width:220px" aria-label="Data do prazo">` : ''}</div>` : ''}
-      ${r.res ? `<label class="campo"><span>${r.res === 'sem_correcao' ? 'Por que fica assim?' : 'Comentário (se precisar)'}</span><input class="entra" data-com value="${esc(r.com)}" placeholder="${r.res === 'continua' ? 'Ex.: fizeram só metade' : r.res === 'sem_correcao' ? 'Ex.: dentro da tolerância' : ''}"></label><div class="rod"><button type="button" class="bt principal" data-ok>Salvar</button><span class="msg" role="alert"></span></div>` : ''}</article>`;
+      ${r.res ? `<label class="campo"><span>${r.res === 'sem_correcao' ? 'Por que fica assim?' : 'Comentário (se precisar)'}</span><input class="entra" data-com value="${esc(r.com)}" placeholder="${r.res === 'continua' ? 'Ex.: fizeram só metade' : r.res === 'sem_correcao' ? 'Ex.: dentro da tolerância' : ''}"></label><div class="rod"><button type="button" class="bt principal" data-ok>Salvar</button><span class="msg" role="alert"></span></div>` : S.pav && !novas.length ? '<button type="button" class="bt limpo" data-pula>Pular esta</button>' : ''}</article>`;
   }
   function ligarReinsp(m) {
     m.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { LUG = b.dataset.l; telaReinsp(); if (innerWidth <= 760) m.querySelector('.ri2>div').scrollIntoView({ behavior: 'smooth' }); });
     m.querySelectorAll('[data-pin]').forEach(x => x.onclick = () => { const p = M.itens().find(q => q.id === x.dataset.pin); if (p) { LUG = M.lugarDe(p); telaReinsp(); } });
     m.querySelectorAll('[data-p]').forEach(b => b.onclick = () => M.detalhe(b.dataset.p));
-    if ($('sFim')) $('sFim').onclick = async () => { const n = S.ids.filter(i => !S.feitos[i]).length, fr = S.ids.some(i => !S.feitos[i] && (FOTOS.get(i) || []).length); if (fr && !await Casca.pergunta({ titulo: 'Terminar a reinspeção?', texto: 'Há fotos em pendências que você não salvou. Elas serão descartadas.', sim: 'Terminar', nao: 'Voltar', perigo: true })) return; fimReinsp(n); };
+    if ($('sFim')) $('sFim').onclick = async () => { const n = S.ids.filter(i => !S.feitos[i]).length, fr = S.ids.some(i => !S.feitos[i] && (FOTOS.get(i) || []).length); if (n && !await Casca.pergunta({ titulo: 'Terminar a reinspeção?', texto: (n === 1 ? 'Falta ver 1 pendência.' : 'Faltam ver ' + n + ' pendências.') + (fr ? ' As fotos que você não salvou serão descartadas.' : ''), sim: 'Terminar', nao: 'Voltar', perigo: true })) return; fimReinsp(n); };
     m.querySelectorAll('[data-i]').forEach(el => { const id = el.dataset.i, re = () => { gravarS(); const y = scrollY; telaReinsp(); scrollTo(0, y); };
       el.querySelectorAll('[data-ft]').forEach(i => i.onchange = e => { const arq = [...e.target.files]; if (!arq.length) return; M.toast('Preparando a foto…', 4000); const sessao = S; rascDe(id);
         M.preparar((async () => { for (const a of arq) try { const { blob, geo } = await M.fotoNova(a, i.dataset.ft), x = { fid: M.uuid(), blob, url: URL.createObjectURL(blob), geo }; await M.idbPut('blobs', x.fid, blob); if (!FOTOS.has(id)) FOTOS.set(id, []); FOTOS.get(id).push(x); } catch (x) { console.warn(x); M.toast('Não foi possível ler a foto.'); }
@@ -429,6 +436,7 @@ window.PEND_NOVA = function (M) {
       const mk = el.querySelector('[data-marca]'); if (mk) mk.onclick = async () => { const x = FOTOS.get(id)[0]; if (await M.editarFoto(x)) { await M.idbPut('blobs', x.fid, x.blob); re(); } };
       el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { rascDe(id).res = b.dataset.r; re(); }); el.querySelectorAll('[data-pz]').forEach(b => b.onclick = () => { rascDe(id).prazo = b.dataset.pz; re(); });
       const c = el.querySelector('[data-com]'); if (c) c.oninput = () => { rascDe(id).com = c.value; gravarS(); }; const d = el.querySelector('[data-data]'); if (d) d.onchange = () => { rascDe(id).data = d.value; gravarS(); };
+      const pu = el.querySelector('[data-pula]'), ve = el.querySelector('[data-vejo]'); if (pu) pu.onclick = () => feita(id, 'pulada'); if (ve) ve.onclick = () => { delete S.feitos[id]; re(); };
       const ok = el.querySelector('button[data-ok]'); if (ok) ok.onclick = () => salvarInsp(id, el, ok); });
   }
   async function salvarInsp(id, el, bt) {
@@ -447,19 +455,19 @@ window.PEND_NOVA = function (M) {
   }
   function feita(id, res) {
     VISTO.delete(id); S.feitos[id] = res; delete S.rascs[id]; FOTOS.delete(id);
-    if (!S.pav) { S = null; M.riGravar(null); ir('#'); M.detalhe(id); return M.toast('Reinspeção salva.'); }
+    if (!S.pav) { S = null; M.riGravar(null); DEPOIS = () => M.detalhe(id); ir('#'); return M.toast('Reinspeção salva.'); }
     gravarS(); const its = M.itens(), falta = S.ids.filter(i => !S.feitos[i]).map(i => its.find(p => p.id === i)).filter(Boolean);
-    M.toast((RES[res] || '') + '. ' + (falta.length ? pl(falta.length, 'falta', 'faltam') + ' neste andar.' : 'Andar completo.'), 3000);
+    M.toast((ROT[res] || '') + '. ' + (falta.length ? pl(falta.length, 'falta', 'faltam') + ' neste andar.' : 'Andar completo.'), 3000);
     if (!falta.length) return fimReinsp(0);
     if (!falta.some(p => M.lugarDe(p) === LUG)) { LUG = M.lugarDe(falta[0]); telaReinsp(); if (innerWidth <= 760) $('main').querySelector('.ri2>div').scrollIntoView(); else scrollTo(0, 0); } else telaReinsp();
   }
   function fimReinsp(nFalta) {
-    const ses = S, its = M.itens(), f = ses.feitos, n = k => Object.values(f).filter(x => x === k).length, vistas = its.filter(p => f[p.id]), faltam = ses.ids.filter(i => !f[i]);
+    const ses = S, its = M.itens(), f = ses.feitos, n = k => Object.values(f).filter(x => x === k).length, vistas = its.filter(p => RES[f[p.id]]), faltam = ses.ids.filter(i => !f[i]);
     for (const i of faltam) for (const x of FOTOS.get(i) || []) M.idbDel('blobs', x.fid).catch(() => {}); S = null; FOTOS = new Map(); M.riGravar(null); VISTA = 'reinsp';
     if (!vistas.length) return ir('#');
     topo('Reinspeção do ' + ses.pav, 'Terminada', paraLista); const continuam = its.filter(p => p.pavimento === ses.pav && ['aberta', 'em_correcao'].includes(p.status));
     $('main').innerHTML = `<div class="fim" style="max-width:820px"><span class="certo">${IC('ok', 'g')}</span><h1>${pl(vistas.length, 'pendência reinspecionada', 'pendências reinspecionadas')}</h1>
-      <p style="font-size:calc(19px*var(--letra))">${[n('resolvida') && pl(n('resolvida'), 'resolvida', 'resolvidas'), n('continua') && pl(n('continua'), 'continua', 'continuam'), n('sem_correcao') && pl(n('sem_correcao'), 'aceita sem correção', 'aceitas sem correção'), nFalta && pl(nFalta, 'ficou sem ver', 'ficaram sem ver')].filter(Boolean).join(', ')}.</p>
+      <p style="font-size:calc(19px*var(--letra))">${[n('resolvida') && pl(n('resolvida'), 'resolvida', 'resolvidas'), n('continua') && pl(n('continua'), 'continua', 'continuam'), n('sem_correcao') && pl(n('sem_correcao'), 'aceita sem correção', 'aceitas sem correção'), n('pulada') && pl(n('pulada'), 'pulada', 'puladas'), nFalta && pl(nFalta, 'ficou sem ver', 'ficaram sem ver')].filter(Boolean).join(', ')}.</p>
       <section class="secao"><header><h2>O que ainda falta corrigir</h2></header>${continuam.length ? `<ul class="lista">${porResponsavel(continuam).map(([q, a]) => `<li><div class="corpo"><b class="t">${esc(q)}</b><span class="fraco">${esc([...new Set(a.map(p => p.unidade || M.lugarDe(p)))].join(', '))}</span></div><b>${a.length}</b></li>`).join('')}</ul>` : '<p style="padding-top:12px">Nada em aberto neste andar.</p>'}</section>
       <div class="rod"><button type="button" class="bt principal" id="zRi">${IC('exportar')}PDF da reinspeção</button>${continuam.length ? '<button type="button" class="bt" id="zCada">PDF de cada responsável</button>' : ''}<button type="button" class="bt" id="zFim">Voltar para a lista</button></div></div>`;
     $('zRi').onclick = () => pdfReinsp(ses.pav, hoje(), vistas.map(p => p.id)); if ($('zCada')) $('zCada').onclick = () => pdfsDeCada(M.itens().filter(p => p.pavimento === ses.pav && ['aberta', 'em_correcao'].includes(p.status)), 'aberto', { pav: ses.pav }); $('zFim').onclick = () => ir('#'); scrollTo(0, 0);
@@ -510,19 +518,25 @@ window.PEND_NOVA = function (M) {
   function abrirVista() {
     const v = VISTAS[location.hash] || 'lista'; if (v !== 'registro' && VISTA === 'registro' && R && R.novas.length) guardarR();
     if (v === 'registro' && !M.podeCriar()) return void (location.hash = '#');
-    if (v !== VISTA) scrollTo(0, 0); VISTA = v; FIM = null; if (!$('ovl').hidden && !$('ovl').dataset.form) M.closeSheet();
+    if (v !== VISTA) scrollTo(0, 0); VISTA = v; FIM = null; if (v === 'lista') LISTA_I = Casca.posicao(); if (!$('ovl').hidden && !$('ovl').dataset.form) M.closeSheet();
     if (v === 'registro') { if (R && !R.conf !== (location.hash === '#rapido')) { if (R.novas.length || R.f.descricao) guardarR(); R = null; } if (!R && (M.rascVer() || {}).k === 'nova') M.voltarRasc().then(tem => { if (!tem) telaRegistro(); }); else telaRegistro(); } else if (v === 'reinsp') telaReinsp(); else { topoLista(); render(); }
+    if (DEPOIS) { const d = DEPOIS; DEPOIS = null; d(); } Casca.camadas();
   }
   async function pronta() {
     EU = await Casca.pronta || {}; if (location.hash === '#painel') return location.replace(Casca.link('painel.html' + obraQ));
     // o Início manda já filtrado (?ver=) ou com o andar da conferência (?pav=)
+    try { const g = JSON.parse(sessionStorage.getItem(FK())); if (g && !location.search.match(/[?&](ver|ap)=/)) Object.assign(F, g, { st: new Set(g.st) }); } catch (e) {}
     const q = new URLSearchParams(location.search), ver = q.get('ver'), pav = q.get('pav'), ap = q.get('ap');
     if (ver === 'vencidas') F.venc = true; if (ver === 'avaliar') F.st = new Set(['avaliacao']); if (ver === 'minhas') F.meu = true;
     if (pav && M.CFG.pavimentos.some(x => x.nome === pav)) { PAV = pav; if (location.hash === '#pavimento' && (lerConf() || {}).pav !== pav) gravaConf({ pav, feitas: [] }); }
     if (pav && M.CFG.pavimentos.some(x => x.nome === pav) && location.hash === '#rapido') { try { localStorage.setItem(PK(), pav); } catch (e) {} }
     if (ap) { if (location.hash === '#rapido') APTO = ap; else F.q = ap; }
     if (ver || pav || ap) { q.delete('ap'); q.delete('ver'); q.delete('pav'); history.replaceState(null, '', location.pathname + '?' + q + location.hash); }
-    VISTA = VISTAS[location.hash] || 'lista'; if (!['registro', 'reinsp'].includes(VISTA)) topoLista();
+    VISTA = VISTAS[location.hash] || 'lista'; if (VISTA === 'lista') LISTA_I = Casca.posicao(); if (!['registro', 'reinsp'].includes(VISTA)) topoLista();
+    if (ver === 'reinspecionar' && PAV) setTimeout(() => reinspecionar(PAV), 0);
+    // voltar do celular: registro com algo escrito pergunta antes; o formulário fecha guardando o rascunho
+    Casca.camada({ aberta: () => VISTA === 'registro' && cheio(), fechar: async () => { if ($('rTxt')) R.f.descricao = $('rTxt').value; guardarR(); if (await Casca.pergunta({ titulo: 'Sair do registro?', texto: 'O que você preencheu fica guardado para continuar depois.', sim: 'Sair', nao: 'Continuar aqui' })) Casca.voltarTela(() => ir('#')); } });
+    Casca.camada({ sobre: true, aberta: () => !!$('ovl').dataset.form, fechar: async () => { if (!$('ovl').dataset.mexeu || await Casca.pergunta({ titulo: 'Sair do formulário?', texto: M.rascVer() ? 'O que você preencheu fica guardado para continuar depois.' : 'O que você preencheu será perdido.', sim: 'Sair', nao: 'Continuar aqui' })) M.closeSheet(); } });
     Casca.modificados(M.OBRA).then(m => { MODS = m || MODS; if (VISTA === 'registro' && R) { if ($('rTxt')) soVai(); } else if (VISTA === 'reinsp' && S) telaReinsp(); else render(); }).catch(e => console.warn(e));
     addEventListener('hashchange', abrirVista); window.itemAberto = () => $('ovl').hidden ? '' : $('ovl').dataset.det || '';
     Casca.guardar(async () => { await M.esperarFotos(); if (R && VISTA === 'registro') { if ($('rTxt')) R.f.descricao = $('rTxt').value; guardarR(); } gravarS(); });

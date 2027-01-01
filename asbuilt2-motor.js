@@ -262,6 +262,7 @@ const MENU = {
 };
 function telaBase() {
   const C = $('corpo');
+  if (!S.tipo && soVer()) { C.innerHTML = '<div class="card"><h2>A planta ainda não foi carregada</h2><p class="muted">A Engenharia carrega os arquivos pelo computador. Depois a planta aparece aqui.</p></div>'; return; }
   if (!S.tipo) { C.innerHTML = `<div class="card"><h2>Planta do pavimento tipo</h2><label class="vazio sobre">
       <span class="btn sobre">Escolher a planta (DXF)</span><span class="muted">ou arraste o arquivo para cá. No AutoCAD: Salvar como, tipo DXF.</span>
       <input type="file" id="fDxf" accept=".dxf" aria-label="Planta de arquitetura em DXF"><span class="msg" id="mDxf" role="status"></span></label>
@@ -287,7 +288,7 @@ function telaBase() {
     const n0 = f.desenho.linhas.length; f.desenho.linhas = f.desenho.linhas.filter(l => l.cat !== 'esquadria' || !fs.some(r => sobre(l.a, r) && sobre(l.b, r)));
     f.folhaOk = 1; salvarTipo(); if (f.desenho.linhas.length < n0) toast('Saiu do final ' + f.final + ' uma folha de porta que atravessava o vão.'); }
   if (f.desenho && !f.limpo) { const n = ED_.juntarSobrepostas(f.desenho); f.limpo = 1; salvarTipo(); if (n) toast(pl(n, 'linha repetida saiu', 'linhas repetidas saíram') + ' do desenho do final ' + f.final + '.'); }
-  telaEditor();
+  soVer() ? telaVer(f) : telaEditor();
 }
 /* reparo (uma vez por final): desenhos preparados antes da correção do recorte não tinham trechos inteiros que o filtro do
    vizinho tirava (arcos de porta, laje técnica, sacada). Entram as que faltam, dentro do contorno; o resto do desenho editado fica como está. */
@@ -622,6 +623,21 @@ function infoEd() { const F = finalSel(), D = desenhoSel(), ha = id => [D.linhas
   const n = $('edSelN'); if (n) n.textContent = ED.sel.size ? pl(ED.sel.size, 'selecionado', 'selecionados') : '';
   const tS = ED.sel.size === 1 && (finalSel().gas || []).find(t => ED.sel.has(t.id)), rd = $('edRaio'); if (rd) { rd.hidden = !tS; if (tS) $('edRaioV').value = Math.round((tS.r != null ? tS.r : RAIO_TUBO) * 100); }
   const vl = $('edValL'); if (vl) vl.hidden = !['linha', 'mover', 'copiar'].includes(ED.ferr); }   // medida digitada: só nessas (no teclado do computador dá para digitar direto)
+// no celular (versão nova) a Base é só consulta: escolher o final, arrastar e aproximar; desenhar e importar arquivos ficam no computador
+const soVer = () => !!window.Casca && matchMedia('(max-width:760px),(max-height:500px) and (pointer:coarse)').matches;
+function telaVer(f) {
+  const C = $('corpo'), t = S.tipo; ED.ferr = 'sel'; ED.sel.clear();
+  C.innerHTML = `<div class="ver-base"><div class="fins" role="group" aria-label="Final do apartamento">${t.finais.map(g => `<button class="fin" data-fin="${esc(g.final)}" aria-pressed="${g.final === f.final}">${esc(g.final)}</button>`).join('')}</div>
+    <div class="plano ed-plano" id="plano"><canvas id="cv" aria-label="Planta do final ${esc(f.final)}"></canvas><div class="pov"><button class="ibtn" id="bFit" aria-label="Ver o apartamento inteiro">${ico('enquadrar')}</button></div></div><p class="muted">Final ${esc(f.final)}, do ${Math.min(...f.pavs)}º ao ${Math.max(...f.pavs)}º. Para mudar o desenho, use o computador.</p></div>`;
+  C.querySelectorAll('[data-fin]').forEach(b => b.onclick = () => { S.sel = b.dataset.fin; S.view = null; telaBase(); }); $('bFit').onclick = () => { S.view = null; desenharEd(); };
+  const cv = $('cv'), P = new Map(); let a = null; const meio = () => { const l = [...P.values()], n = l.length; return { x: l.reduce((s, p) => s + p[0], 0) / n, y: l.reduce((s, p) => s + p[1], 0) / n, d: n > 1 ? Math.hypot(l[0][0] - l[1][0], l[0][1] - l[1][1]) : 0 }; };
+  const marca = () => { a = P.size ? { ...meio(), v: { ...S.view } } : null; };
+  cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.offsetX, e.offsetY]); marca(); };
+  cv.onpointermove = e => { if (!P.has(e.pointerId) || !S.view) return; P.set(e.pointerId, [e.offsetX, e.offsetY]); const m = meio(); if (a.d && m.d) S.view.s = Math.max(2, Math.min(2000, a.v.s * m.d / a.d));
+    S.view.cx = a.v.cx - (m.x - a.x) / S.view.s; S.view.cy = a.v.cy + (m.y - a.y) / S.view.s; desenharEd(); };
+  cv.onpointerup = cv.onpointercancel = e => { P.delete(e.pointerId); marca(); };
+  desenharEd();
+}
 function telaEditor() {
   const C = $('corpo'), f = finalSel();
   if (ED.final !== f || ED.tipo !== S.tipo) S.view = null;   // o mesmo final (painel Camadas, IFC importado) continua no zoom em que estava
@@ -1309,6 +1325,7 @@ function telaPrancha() {
         <div class="fld"><label for="pApt">Apartamento</label>${sel('pApt', p.apto, doPav)}</div></div>
       ${Object.keys(S.tipo.disc || {}).length ? `<div class="fld"><label for="pDis">Disciplina</label>${sel('pDis', discPr(), [['', 'Arquitetura']].concat(discDe(finalSel()).map(k => [k, DI_.NOMES[k]])))}</div>` : ''}
       ${discPr() === 'hidraulica' ? `<div class="fld"><label for="pSis">Sistemas na folha</label>${sel('pSis', p.sis === 'todos' ? 'todos' : folhaPr().split(':')[1] || '', folhasDe(f0).filter(sisDe).map(k => [k.split(':')[1], sisDe(k)[0]]).concat([['todos', 'Todos']]))}${cfgPr('formato') === 'a4' && p.sis === 'todos' ? '<p class="msg">Em A4 fica apertado com todos: tire uma folha da água e outra do esgoto.</p>' : ''}</div>` : ''}
+      <details class="pmais"${S.prMais || !matchMedia('(max-width:860px)').matches ? ' open' : ''}><summary>Folha, escala, notas e revisões</summary>
       <div class="topo"><div class="fld"><label for="pFmt">Folha</label>${sel('pFmt', cfgPr('formato'), [['a4', 'A4'], ['a3', 'A3']])}</div>
         <div class="fld"><label for="pOri">Orientação</label>${sel('pOri', cfgPr('orient'), [['auto', 'Automática'], ['paisagem', 'Paisagem'], ['retrato', 'Retrato']])}</div></div>
       <div class="fld"><label for="pCot">Cotas</label>${sel('pCot', cfgPr('cotas'), [['completa', 'Completa: ambientes e shafts'], ['principais', 'Principais: só os ambientes']])}</div>
@@ -1316,13 +1333,14 @@ function telaPrancha() {
       <div class="fld"><label for="pNot">Notas (uma por linha)</label><textarea id="pNot" rows="3">${esc(cfgPr('notas'))}</textarea></div>
       <div class="topo"><div class="fld"><label for="pNum">Número do desenho</label><input id="pNum" value="${esc(S.modelo['num_' + des] || '')}" placeholder="${esc(numPadrao(des))}"></div>
         <div class="fld"><label for="pNor">Norte (graus)</label><input id="pNor" inputmode="decimal" value="${esc(cfgPr('norte'))}" placeholder="vazio: não sai"></div></div>
-      <div class="fld"><span class="l">Revisões desta folha</span>${revs.concat([['', '', '']]).map(r => `<div class="prev">${['Número', 'Data', 'Descrição'].map((n, i) => `<input data-rev="${i}" value="${esc(r[i] || '')}" placeholder="${n}" aria-label="${n} da revisão">`).join('')}</div>`).join('')}<small>A última linha preenchida é a revisão do selo. Linha apagada sai do quadro.</small></div>
+      <div class="fld"><span class="l">Revisões desta folha</span>${revs.concat([['', '', '']]).map(r => `<div class="prev">${['Número', 'Data', 'Descrição'].map((n, i) => `<input data-rev="${i}" value="${esc(r[i] || '')}" placeholder="${n}" aria-label="${n} da revisão">`).join('')}</div>`).join('')}<small>A última linha preenchida é a revisão do selo. Linha apagada sai do quadro.</small></div></details>
       <p class="msg">${med ? 'Última medida desta folha: ' + hoje(med) + '.' : 'Nenhuma medida nesta folha ainda: a data do selo é a de hoje.'}</p>
       <p class="msg" id="pFalta">${falta ? `<b>${falta} de ${tot} itens sem medida.</b> Na folha eles saem com o valor do projeto${semValor(p.apto, f0, folhaPr() || 'cotas') ? MENOS : ''}.` : tot ? `Tudo medido (${pl(tot, 'item', 'itens')}).` : ''}</p>
       <div class="row"><button class="btn" id="pPdf">Baixar PDF</button><span class="msg" id="pMsg" role="status"></span></div>
       <div class="fld"><span class="l">Caderno (um PDF só)</span><div class="row"><button class="btn ghost" id="pCad">${esc(p.apto)}: ${pl(folhasDe(f0).length, 'folha', 'folhas')}</button><button class="btn ghost" id="pCadP">${esc(p.pav)}º pavimento: ${pl(nPav, 'apartamento', 'apartamentos')}</button></div></div>
 </aside>
     <div class="card"><canvas class="folha" id="pCv" aria-label="Pré-visualização da prancha"></canvas></div></div>`;
+  C.querySelector('.pmais').ontoggle = e => { S.prMais = e.target.open; };
   $('pPav').onchange = () => { const fin = p.apto.slice(String(p.pav).length); p.pav = +$('pPav').value; p.apto = p.pav + fin; telaPrancha(); };   // troca o andar, fica o mesmo final
   $('pApt').onchange = () => { p.apto = $('pApt').value; telaPrancha(); }; if ($('pDis')) $('pDis').onchange = () => { p.disc = $('pDis').value; telaPrancha(); };
   if ($('pSis')) $('pSis').onchange = () => { p.sis = $('pSis').value; telaPrancha(); };
@@ -1430,7 +1448,7 @@ function telaModelo() {
     NV.pend = Object.assign(NV.pend, await DB.ler('pend')); NV.ref = await DB.ler('ref') || null;
     if (!podeEditar()) { document.querySelectorAll('[data-aba=base],[data-aba=modelo]').forEach(b => b.hidden = true); S.aba = 'campo'; } }
   // engrenagem: só para quem edita; arquivo (exportar/importar) só sem banco, versões anteriores só com ele
-  if (window.AppObra && AppObra.itemMenu && podeEditar()) for (const [r, f] of Object.entries(MENU)) if (NV.n ? !/\(arquivo\)/.test(r) : !/^Versões/.test(r)) AppObra.itemMenu(r, f);
+  if (window.AppObra && AppObra.itemMenu && podeEditar() && !soVer()) for (const [r, f] of Object.entries(MENU)) if (NV.n ? !/\(arquivo\)/.test(r) : !/^Versões/.test(r)) AppObra.itemMenu(r, f);
   S.modelo = await DB.ler('modelo') || {}; S.unis = await DB.ler('unidadesA') || {}; S.fotos = await DB.ler('fotos') || {}; usarTipo(await DB.ler('tipoA') || null); voltarAMedir(); abas(); tela();
   if (!NV.n) return sinc('só neste navegador');
   sinc('conectado'); if (NV.n.obras && NV.n.obras.obter) NV.n.obras.obter(NV.n.obraId).then(o => { if (o && o.nome) $('subObra').textContent = o.nome; }).catch(() => {});

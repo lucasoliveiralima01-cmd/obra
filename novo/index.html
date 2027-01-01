@@ -77,6 +77,7 @@ input[type=file]::file-selector-button{border:0;background:none;color:var(--acao
   .res .vv{display:block}.res li:not(:first-child) .bt{position:absolute;inset:0;opacity:0;min-height:0}
   .corte .cs{gap:3px;pointer-events:none;grid-template-columns:repeat(var(--nc),minmax(0,1fr))}.cs a{height:44px}
   .secao>header.pr{display:block}
+  .sv1{grid-template-columns:minmax(0,1fr)}.sv1>b{white-space:normal}.sv1>span:empty{display:none}.sv1 .nenhum{grid-column:auto}
   .mais-dois{display:block}
 }
 @media (max-width:390px){.cs a{font-size:calc(15px*var(--letra));letter-spacing:-.03em}}
@@ -103,7 +104,7 @@ if (!OBRA) window.TUTORIAL = [
 else if (!MAIS) window.TUTORIAL = [
   { alvo: '#resolver', titulo: 'O que resolver hoje', texto: 'O mais urgente vem primeiro. O botão leva direto para resolver.' },
   { alvo: '[data-acao=registro]', titulo: 'Registro rápido', texto: 'Achou um problema? Uma foto, o lugar e pronto.' },
-  { alvo: '[data-acao=conferir]', titulo: 'Conferir pavimento', texto: 'Para quando você vai olhar o andar inteiro, um apartamento atrás do outro.' },
+  { alvo: '[data-acao=conferir]', titulo: 'Conferir andar', texto: 'Para quando você vai olhar o andar inteiro, um apartamento atrás do outro.' },
   { alvo: '#predio .corte', titulo: 'O prédio', texto: 'Amarelo é apartamento modificado. Risco vermelho é pendência vencida. Toque para abrir.' },
   { alvo: '.baixo, .lado nav', titulo: 'As ferramentas', texto: 'Ficam sempre aqui, no mesmo lugar.' },
   { alvo: '[data-mais], .lado .pe', titulo: 'Avisos, tutorial e versão clássica', texto: 'Estão em Mais. A versão clássica continua funcionando.' }];
@@ -253,7 +254,7 @@ async function telaMais() {
 async function telaInicio() {
   if (C.perfil === 'almoxarifado') { location.replace(aobra('almoxarifado.html')); return; }
   const K = 'casca_inicio_' + OBRA + '_' + C.email, registra = C.ver('pendencias') && !['consulta'].includes(C.perfil);
-  const acoes = registra ? [{ id: 'registro', texto: 'Registro rápido', icone: 'camera', principal: true, href: aobra('pendencias.html#rapido') }, ...(C.perfil === 'campo' ? [] : [{ id: 'conferir', texto: 'Conferir pavimento', curto: 'Conferir andar', icone: 'andar', href: aobra('pendencias.html#pavimento') }])] : [];
+  const acoes = registra ? [{ id: 'registro', texto: 'Registro rápido', icone: 'camera', principal: true, href: aobra('pendencias.html#rapido') }, ...(C.perfil === 'campo' ? [] : [{ id: 'conferir', texto: 'Conferir andar', icone: 'andar', href: aobra('pendencias.html#pavimento') }])] : [];
   const hoje = new Date(), porExtenso = hoje.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }), data = porExtenso[0].toUpperCase() + porExtenso.slice(1);
   Casca.topo({ titulo: 'O que resolver hoje', cel: C.obra.nome, onde: data, acoes, sino: true });
   $('.cel-topo span').textContent = data.replace('-feira', '');

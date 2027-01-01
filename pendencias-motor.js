@@ -953,7 +953,7 @@ function formPend(id, encaminhar, rasc) {
   const titulo = encaminhar ? 'Encaminhar ' + (ed.numero ? '#' + ed.numero : 'pendência') + ' para correção' : ed ? 'Editar pendência ' + (ed.numero ? '#' + ed.numero : '') : sugere() ? 'Sugerir pendência' : 'Nova pendência';
   openSheet(titulo, '', `<span class="msg" id="pMsg"></span><button class="btn ghost" id="pC" type="button">Cancelar</button><button class="btn" id="pOk" type="button">${BOTAO[modo()] || (ed ? 'Salvar' : 'Registrar')}</button>`, true);
   desenhar(); AO_LARGAR = () => rascLargar(RK, novas);
-  $('pC').onclick = () => { if (novas.length && !confirm('Descartar as fotos tiradas?')) return; AO_LARGAR(); closeSheet(); };
+  $('pC').onclick = () => { if ((novas.length || $('ovl').dataset.mexeu) && !confirm('Descartar o que você preencheu?')) return; AO_LARGAR(); closeSheet(); };
   $('pOk').onclick = async () => { $('pOk').disabled = true; await esperarFotos($('pMsg')); $('pOk').disabled = false;
     desenhar.ler();
     const m = modo(), falta = faltaPend(f, ed, m, novas.length);
@@ -1174,7 +1174,7 @@ function formCorrigida(p, rasc) {
   };
   openSheet('Marcar como corrigida', '', '<span class="msg" id="cMsg"></span><button class="btn ghost" id="cC" type="button">Voltar</button><button class="btn" id="cOk" type="button">Marcar como corrigida</button>', true);
   if (rasc) desenhar.c = rasc.com; desenhar(); AO_LARGAR = () => rascLargar(RK, novas);
-  $('cC').onclick = () => { AO_LARGAR(); delete $('ovl').dataset.form; detalhe(p.id); };
+  $('cC').onclick = () => { if ((novas.length || $('ovl').dataset.mexeu) && !confirm('Descartar o que você preencheu?')) return; AO_LARGAR(); delete $('ovl').dataset.form; detalhe(p.id); };
   $('cOk').onclick = async () => { $('cOk').disabled = true; await esperarFotos($('cMsg')); $('cOk').disabled = false;
     if (!novas.length) { $('cMsg').className = 'msg err'; $('cMsg').textContent = 'Tire ao menos uma foto do depois.'; return; }
     $('cOk').disabled = true;

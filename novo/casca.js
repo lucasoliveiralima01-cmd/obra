@@ -113,7 +113,7 @@ function topo(o) {
   ligar(topoEl, todas); topoEl.querySelector('[data-sobra]').onclick = () => opcoes(ordem.filter(a => { const b = topoEl.querySelector(`[data-ac="${todas.indexOf(a)}"]`); return b && !b.offsetWidth; }).concat(sobraPc, o.menu ? o.menu() : []));
   // celular
   // nos mapas o principal já está na barra do mapa: o resto vai para "Outras opções" e o desenho fica com a tela
-  const noMapa = corpo.classList.contains('mapa'), cel = noMapa ? [] : ac.slice(0, 2), sobra = noMapa ? ac.filter(a => !a.principal) : ac.slice(2);
+  const noMapa = corpo.classList.contains('mapa'), cel = noMapa ? [] : ac.filter(a => !a.menu).slice(0, 2), sobra = ac.filter(a => noMapa ? !a.principal : !cel.includes(a));
   celEl.innerHTML = `${volta && !padrao ? (volta.href ? `<a href="${esc(volta.href)}" aria-label="Voltar para ${esc(volta.texto)}">` : `<button type="button" data-volta aria-label="Voltar para ${esc(volta.texto)}">`) + icone('voltar') + (volta.href ? '</a>' : '</button>') : ''}<div><b role="heading" aria-level="1">${o.cel ? esc(o.cel) : tit}</b><span>${esc(o.sub || (EU.obra || {}).nome || '')}</span></div>${o.sino ? `<button type="button" data-sino aria-label="Avisos">${icone('sino')}</button>` : ''}<button type="button" data-sobra aria-label="Outras opções">${icone('engrenagem')}</button>`;
   if (volta && volta.onclick) D.querySelectorAll('button.volta,[data-volta]').forEach(b => b.onclick = volta.onclick);
   const q = s => celEl.querySelector(s); q('[data-sobra]').onclick = () => opcoes(sobra.concat(o.menu ? o.menu() : [])); if (q('[data-sino]')) q('[data-sino]').onclick = avisos;
@@ -128,6 +128,45 @@ function opcoes(daPagina) {
   const F = { avisos, tutorial: () => tutorial(true), versao: trocarVersao, sair }; ligar(f.el, l, () => f.fechar(true)); f.el.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { f.fechar(true); F[b.dataset.o](); });
 }
 
+/* ---------------- voltar do celular ----------------
+   Cada janela aberta (folha, ficha, foto, desenho no mapa) vale uma entrada no histórico: voltar fecha só ela, perguntando se há algo
+   escrito, e nunca sai da página com o preenchimento. Fechada pelo botão, a entrada fica sobrando e o próximo voltar passa direto por ela.
+   Estado: i = posição, c = quantas janelas. A página pode registrar a dela: Casca.camada({ aberta(), fechar(), sobre }). */
+const CAMADAS = [], empurra = history.pushState.bind(history), troca = history.replaceState.bind(history), posDe = s => ({ i: (s && s.i) || 0, c: (s && s.c) || 0 });
+let pos = posDe(history.state), saindo = false; troca({ ...history.state, ...pos }, '');
+history.pushState = (s, t, u) => { pos = { i: pos.i + 1, c: 0 }; empurra({ ...s, ...pos }, t, u); };
+history.replaceState = (s, t, u) => troca({ ...s, ...pos }, t, u);
+const vis = id => { const e = D.getElementById(id); return e && !e.hidden && e.tagName !== 'DIALOG' ? e : null; }, esc27 = () => D.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+const sairSemSalvar = (titulo, texto) => pergunta({ titulo: titulo || 'Fechar sem salvar?', texto: texto || 'O que você preencheu será perdido.', sim: 'Fechar', nao: 'Continuar aqui', perigo: true });
+function janelas() {   // de baixo para cima
+  const l = CAMADAS.filter(x => !x.sobre && x.aberta()).map(x => x.fechar), b = vis('drawbar'), o = vis('ovl'), v = vis('viewer'), a = D.querySelector('.anot');
+  if (b) l.push(async () => { if (await sairSemSalvar('Parar de desenhar?', 'Os pontos que ainda não foram fechados serão perdidos.')) for (let k = 0; k < 4 && vis('drawbar'); k++) esc27(); });
+  if (o) l.push(async () => { const s = CAMADAS.find(x => x.sobre && x.aberta()); if (s) return s.fechar(); const x = D.getElementById('ovlX'); if (x) return x.click(); if (!o.dataset.mexeu || await sairSemSalvar()) esc27(); });
+  if (v) l.push(() => { const x = D.getElementById('viewerX'); if (x) x.click(); else v.hidden = true; });
+  if (a) l.push(async () => { if (await sairSemSalvar('Sair sem guardar as marcas?', 'O que você desenhou na foto será perdido.')) a.querySelector('[data-a=cancelar]').click(); });
+  for (const d of D.querySelectorAll('dialog[open]')) l.push(async () => { if (d.dataset.mexeu && !d.dataset.guarda && !await sairSemSalvar()) return; if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close(); });
+  return l;
+}
+function camadas() { for (const n = janelas().length; pos.c < n;) { pos = { i: pos.i + 1, c: pos.c + 1 }; empurra({ ...history.state, ...pos }, ''); } }
+// sai desta tela para a anterior, sem parar nas entradas das janelas; sem anterior, faz o que a página mandar
+function voltarTela(senao) { saindo = true; history.go(-(pos.c + 1)); setTimeout(() => { if (saindo) { saindo = false; if (senao) senao(); } }, 400); }
+const voltarPara = i => { if (i < pos.i) { saindo = true; history.go(i - pos.i); setTimeout(() => { saindo = false; }, 400); } };
+addEventListener('popstate', ev => {
+  const de = pos, novo = !ev.state || ev.state.i == null; pos = novo ? { i: de.i + 1, c: 0 } : posDe(ev.state);
+  if (novo) return troca({ ...ev.state, ...pos }, ''); if (saindo) { saindo = false; return; } if (pos.i >= de.i) return;
+  const l = janelas();
+  if (l.length && de.c) { ev.stopImmediatePropagation(); Promise.resolve(l.pop()()).catch(e => console.error(e)).then(() => setTimeout(camadas, 60)); }
+  else if (de.c && pos.i === de.i - 1) { ev.stopImmediatePropagation(); saindo = true; history.go(-(pos.c + 1)); setTimeout(() => { saindo = false; }, 400); }
+});
+addEventListener('DOMContentLoaded', () => { const o = new MutationObserver(camadas); o.observe(corpo, { subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] }); o.observe(corpo, { childList: true }); camadas(); });
+D.addEventListener('input', ev => { const j = ev.target.type !== 'search' && ev.target.closest('dialog,#ovl'); if (j) j.dataset.mexeu = '1'; }, true);
+new MutationObserver(l => l.forEach(m => { if (m.target.id === 'ovl' && m.target.hidden) delete m.target.dataset.mexeu; })).observe(D.documentElement, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+
+// abas que não cabem: a marcada sempre à vista, e a borda esmaecida onde há mais para o lado
+const abasFim = n => { n.toggleAttribute('data-tem-mais', n.scrollLeft + n.clientWidth < n.scrollWidth - 4); n.toggleAttribute('data-tem-antes', n.scrollLeft > 4); };
+let tAbas; const abasVer = () => { clearTimeout(tAbas); tAbas = setTimeout(() => D.querySelectorAll('.abas,.sub').forEach(n => { const a = n.querySelector('[aria-current],[aria-selected=true],[aria-pressed=true]'); if (n._a !== a) { n._a = a; if (a && n.scrollWidth > n.clientWidth) n.scrollLeft = a.offsetLeft - n.offsetLeft - (n.clientWidth - a.offsetWidth) / 2; } if (!n._r) { n._r = 1; n.addEventListener('scroll', () => abasFim(n), { passive: true }); } abasFim(n); }), 30); };
+addEventListener('DOMContentLoaded', () => { new MutationObserver(abasVer).observe(corpo, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-current', 'aria-selected', 'aria-pressed'] }); addEventListener('resize', abasVer); abasVer(); });
+
 /* ---------------- recado, pergunta e folha ---------------- */
 let rec = null, tRec;
 const camada = () => [...D.querySelectorAll('dialog[open]')].pop() || corpo;   // por cima da janela que estiver aberta
@@ -141,11 +180,12 @@ function aviso(texto, o) {
 }
 function folha({ titulo, html, aoFechar, larga, classe }) {
   const d = el('dialog', 'folha' + (larga ? ' larga' : '') + (classe ? ' ' + classe : ''), `<header><h2 tabindex="-1" autofocus>${esc(titulo)}</h2><button type="button" data-fechar aria-label="Fechar">${icone('fechar')}</button></header><div class="dentro">${html || ''}</div>`);
-  d.setAttribute('aria-label', titulo); corpo.append(d); let fechada = false, indo = false;
+  d.setAttribute('aria-label', titulo); if (aoFechar) d.dataset.guarda = '1'; corpo.append(d); let fechada = false, indo = false;
   const fechar = async certo => { if (fechada || indo) return; indo = true;
     if (certo !== true && aoFechar) { try { if (await aoFechar() === false) { indo = false; return; } } catch (e) { console.error(e); indo = false; return; } }
     fechada = true; if (rec && d.contains(rec)) corpo.append(rec); d.close(); d.remove(); };
   d.addEventListener('cancel', ev => { if (ev.target !== d) return; ev.preventDefault(); fechar(); });
+  d.addEventListener('close', () => { if (fechada) return; fechada = true; if (rec && d.contains(rec)) corpo.append(rec); d.remove(); if (aoFechar) aoFechar(); });   // o voltar do Android fecha sozinho na segunda vez
   d.querySelector('[data-fechar]').onclick = () => fechar();
   d.addEventListener('mousedown', ev => { if (ev.target === d && !d.querySelector('input,textarea,select')) { const r = d.getBoundingClientRect(); if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) fechar(); } });
   d.showModal(); return { el: d, fechar };
@@ -294,5 +334,5 @@ const pronta = (async () => {
 })();
 pronta.catch(e => console.warn('casca:', e.message));
 
-window.Casca = { pronta, lerAcessos, semLogin, topo, icone, aviso, pergunta, folha, modificados, naoSei, selo, imprimir, qr, guardar, link, endereco: h => location.origin + V.raiz + h, contar, avisos, sair, trocarVersao, tutorial: () => tutorial(true), verTutoriais, sinal, esc, MENU };
+window.Casca = { camada: x => CAMADAS.push(x), camadas, voltarTela, voltarPara, posicao: () => pos.i, pronta, lerAcessos, semLogin, topo, icone, aviso, pergunta, folha, modificados, naoSei, selo, imprimir, qr, guardar, link, endereco: h => location.origin + V.raiz + h, contar, avisos, sair, trocarVersao, tutorial: () => tutorial(true), verTutoriais, sinal, esc, MENU };
 })();

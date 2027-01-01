@@ -71,17 +71,7 @@ const emUso = (caminho, exceto) => PERS.some(x => x.id !== exceto && (x.arquivos
 const irmas = p => p.status === 'cancelada' ? [] : PERS.filter(x => x.id !== p.id && x.pavimento === p.pavimento && String(x.unidade) === String(p.unidade) && x.status === p.status);
 // texto "por cômodo": linhas "Cômodo: …" (de modificações unificadas) viram blocos com o cômodo em destaque,
 // e linhas com "•", "-" ou ";" viram uma lista
-function textoBlocos(txt, p) {
-  const t = String(txt || '').trim(); if (!t) return '';
-  const coms = [...new Set([...String(p.comodo || '').split(/\s*,\s*/), ...comodosDe(p.unidade)].filter(Boolean))].sort((a, b) => b.length - a.length);
-  const grupos = []; let g = null;
-  t.split(/\n+/).forEach(l => { l = l.trim(); if (!l) return;
-    const c = coms.find(c2 => l.toLowerCase().startsWith(c2.toLowerCase() + ':'));
-    if (c) { g = { c, it: [] }; grupos.push(g); l = l.slice(c.length + 1).trim(); } else if (!g) { g = { c: '', it: [] }; grupos.push(g); }
-    l = l.replace(/^[•\-*–]\s*/, '').replace(/;\s*$/, '').trim(); if (l) g.it.push(l); });
-  if (!grupos.some(x => x.c) && grupos.length === 1 && grupos[0].it.length === 1) return `<p class="tx-p">${esc(grupos[0].it[0])}</p>`;
-  return `<div class="tx">${grupos.map(x => `<div class="tx-b">${x.c ? `<span class="tx-c">${esc(x.c)}</span>` : ''}${x.it.length > 1 ? `<ul>${x.it.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : `<p>${esc(x.it[0] || '')}</p>`}</div>`).join('')}</div>`;
-}
+const textoBlocos = (txt, p) => LO.textoBlocos(txt, [...String(p.comodo || '').split(/\s*,\s*/), ...comodosDe(p.unidade)]);
 const rotLocal = p => [p.pavimento, 'Apto ' + p.unidade, p.comodo].filter(Boolean).join(SEP);
 const ordPav = n => { const i = CFG.pavimentos.findIndex(x => x.nome === n); return i < 0 ? 999 : i; };
 const unidadesDe = pav => ((CFG.pavimentos.find(x => x.nome === pav) || {}).unidades) || [];
@@ -470,7 +460,7 @@ function formPers(id, ini) {
   const grupo = (lista, val, attr) => `<div class="opts" role="group">${lista.map(v => `<button type="button" class="opt" data-f="${attr}" data-v="${esc(v)}" aria-pressed="${val === v}">${esc(v)}</button>`).join('')}</div>`;
   const desenhar = () => {
     const uns = (f.pavimento && unidadesDe(f.pavimento)) || [];
-    $('ovlB').innerHTML = `<div class="fld"><span class="l">Pavimento <span class="req">*</span></span>${grupo(comAtual(CFG.pavimentos.map(x => x.nome), f.pavimento), f.pavimento, 'pavimento')}</div>
+    $('ovlB').innerHTML = `<div class="fld">${NOVA ? `<label for="pPav">Andar <span class="req">*</span></label><select id="pPav"><option value="">Escolha o andar</option>${comAtual(CFG.pavimentos.map(x => x.nome), f.pavimento).slice().reverse().map(v => `<option ${v === f.pavimento ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>` : `<span class="l">Pavimento <span class="req">*</span></span>${grupo(comAtual(CFG.pavimentos.map(x => x.nome), f.pavimento), f.pavimento, 'pavimento')}`}</div>
       <div class="fld"><span class="l">Apartamento <span class="req">*</span></span>${uns.length ? grupo(comAtual(uns, f.unidade), f.unidade, 'unidade') : `<input id="pUn" placeholder="Número do apartamento" value="${esc(f.unidade || '')}">`}</div>
       <div class="fld"><span class="l">Cômodos <span class="muted" style="text-transform:none;letter-spacing:0">(pode marcar mais de um)</span></span>
         <div class="opts" role="group" aria-label="Cômodos">${[...new Set([...comodosDe(f.unidade), ...coms])].map(v => `<button type="button" class="opt" data-com="${esc(v)}" aria-pressed="${coms.includes(v)}">${esc(v)}</button>`).join('')}</div>
@@ -481,7 +471,7 @@ function formPers(id, ini) {
       <div class="fld"><span class="l">Serviços afetados <span class="req">*</span> <span class="muted" style="text-transform:none;letter-spacing:0">${NOVA ? '(cada equipe recebe o aviso com a instrução e confirma que leu)' : '(cada equipe recebe a instrução e confirma que está ciente)'}</span></span>
         <div class="itens">${f.itens.map((i, k) => `<div class="item">
           <select data-is="${k}" aria-label="Serviço"><option value="">Serviço…</option>${comAtual(ativos('servico'), i.servico).map(s => `<option ${s === i.servico ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
-          <select data-io="${k}" aria-label="Equipe (ofício)"><option value="">Equipe (ofício)…</option>${comAtual(ativos('disciplina'), i.oficio).map(s => `<option ${s === i.oficio ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+          <select data-io="${k}" aria-label="Equipe (ofício)"><option value="">${NOVA ? 'Equipe…' : 'Equipe (ofício)…'}</option>${comAtual(ativos('disciplina'), i.oficio).map(s => `<option ${s === i.oficio ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
           <button type="button" class="btn sm ghost" data-irm="${k}" aria-label="Tirar este serviço" ${f.itens.length < 2 ? 'disabled' : ''}>×</button>
           <textarea data-ii="${k}" placeholder="Instrução para a equipe (ex.: montar a estrutura e as placas já com a porta 2 fechada)">${esc(i.instrucao || '')}</textarea>${NOVA ? `<label class="frase"><span>Frase da placa</span><input data-ifr="${k}" maxlength="70" value="${esc(i.frase || '')}" placeholder="Curta. Ex.: Porta do banheiro mudou de lado"></label>` : ''}</div>`).join('')}</div>
         <button type="button" class="btn sm ghost" id="pIAdd" style="justify-self:start">+ Serviço afetado</button></div>
@@ -497,6 +487,7 @@ function formPers(id, ini) {
     B.querySelectorAll('img[data-arq]').forEach(img => NV.blobUrl(img.dataset.arq).then(u => { img.src = u; }).catch(() => {}));
     B.querySelectorAll('[data-com]').forEach(b => b.onclick = () => { const v = b.dataset.com, i = coms.indexOf(v); if (i >= 0) coms.splice(i, 1); else coms.push(v); b.setAttribute('aria-pressed', i < 0); });
     B.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { ler(); const k = b.dataset.f, v = b.dataset.v; if (k === 'pavimento' && f.pavimento !== v) f.unidade = ''; f[k] = f[k] === v ? '' : v; desenhar(); });
+    if ($('pPav')) $('pPav').onchange = e => { const v = e.target.value; ler(); f.pavimento = v; f.unidade = ''; desenhar(); };
     $('pIAdd').onclick = () => { ler(); f.itens.push({ servico: '', oficio: '', instrucao: '' }); desenhar(); };
     B.querySelectorAll('[data-irm]').forEach(b => b.onclick = () => { ler(); f.itens.splice(+b.dataset.irm, 1); desenhar(); });
     B.querySelectorAll('[data-arm]').forEach(b => b.onclick = () => { ler(); tirar.push(f.arquivos.splice(+b.dataset.arm, 1)[0]); desenhar(); });

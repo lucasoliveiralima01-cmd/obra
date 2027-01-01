@@ -167,6 +167,8 @@ table.prev{border-collapse:collapse;width:100%}table.prev th,table.prev td{borde
 .msg{margin-right:auto}.msg.err{color:var(--pare);font-weight:600}
 .rng{display:grid;grid-template-columns:140px 1fr 70px;gap:10px;align-items:center;min-height:44px}.rng input{accent-color:var(--acao);width:100%}
 .chk{display:flex;gap:12px;align-items:flex-start;min-height:44px;padding:9px 0;line-height:1.35}.chk input{width:24px;height:24px;accent-color:var(--acao);flex:none;margin:0}
+.sw20{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:6px}.sw20 button{min-height:42px;padding:0;border:1.5px solid var(--contorno);border-radius:var(--canto);color:#fff;font-weight:700;text-shadow:0 0 3px #000}.sw20 .auto{grid-column:1/-1;background:var(--fundo);color:inherit;text-shadow:none}.sw20 [aria-pressed=true]{outline:3px solid var(--acao);outline-offset:1px}
+.views:has(#empty:not([hidden])) :is(.vbtns,.legend){display:none}
 .hpick{display:flex;flex-wrap:wrap;gap:8px}.hpick button{display:grid;gap:4px;justify-items:center;min-width:76px;padding:6px;border:1.5px solid var(--linha);border-radius:var(--canto);background:var(--fundo);font-weight:600}.hpick button[aria-pressed=true]{border-color:var(--acao);background:var(--escolhido);color:var(--acao)}.hpick canvas{width:58px;height:36px;border-radius:3px}
 #hOpts{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 16px}
 .prevbox{grid-column:1/-1;background:var(--canvas-bg);border-radius:8px;padding:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;place-items:center}.prevbox canvas{max-width:100%;max-height:240px;background:#fff;box-shadow:0 2px 10px #0003}
@@ -191,12 +193,18 @@ table.prev{border-collapse:collapse;width:100%}table.prev th,table.prev td{borde
   .desenhando .pn{display:none}
   .legend{left:8px;bottom:34px;max-width:calc(100% - 16px);padding:5px 9px;gap:2px 10px;font-size:calc(15px*var(--letra))}.legend>.muted,.legend .lbl{display:none!important}.aberta .legend{display:none}
   .vbtns{right:8px;top:8px}.vbtns .ibtn{padding:0 11px}.aberta .vbtns{display:none}
-  .drawbar{bottom:8px;padding:9px 10px}.drawbar .kh,.drawbar .dh:not(.comeco){display:none}
   .overlay{padding:0;place-items:end stretch}.sheet,.sheet.larga{width:100%;max-height:94dvh;border-radius:14px 14px 0 0}.sheet>header{padding:16px 16px 8px}.sheet .body{padding:4px 16px 18px}.sheet>footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom))}.sheet>footer .btn{flex:1;min-width:max-content}.sheet>footer .msg:empty{display:none}.sheet>footer .msg{flex-basis:100%}
   .fg,.agecards{grid-template-columns:1fr}#hOpts{grid-template-columns:1fr 1fr}.rk{grid-template-columns:1fr auto}.rk .gpick{grid-column:1/-1;justify-content:space-between}.rk .rm{justify-self:end;grid-column:2}
   .camr{grid-template-columns:48px minmax(0,1fr) 90px}.camr .mat{grid-column:1/-1}.camr .bt{grid-column:1/-1}.sympal{grid-template-columns:1fr 1fr}
-  .toast{bottom:calc(136px + env(safe-area-inset-bottom))}
+  .toast{bottom:calc(136px + env(safe-area-inset-bottom))}body:has(.drawbar:not([hidden])) .toast{bottom:auto;top:132px}
 }
+@media (max-width:760px),(max-height:500px) and (pointer:coarse){
+  .drawbar{left:0;right:0;bottom:0;transform:none;width:auto;max-width:none;border-width:2px 0 0;border-radius:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:6px}
+  .drawbar .curta{width:100%;text-align:center}.drawbar .who,.drawbar .info,.drawbar .muted,.drawbar .mono,.drawbar:not(.mais) .seg:has([data-o]),.drawbar:not(.mais) .lenin{display:none}
+  .drawbar :is(.btn,.ibtn){min-height:44px;padding:0 12px}.drawbar .seg button{min-height:44px;padding:0 10px}.drawbar .lenin{flex:1}
+  .drawbar:has(.sympal){position:fixed;z-index:12;border-radius:14px 14px 0 0;padding:14px 16px calc(12px + env(safe-area-inset-bottom));max-height:85dvh;box-shadow:0 -8px 40px #0006}.drawbar .sympal{width:100%;max-height:62dvh;grid-template-columns:1fr 1fr}.drawbar:has(.sympal) #dEnd{width:100%}
+}
+@media (max-height:500px) and (pointer:coarse){.cheia .barra-mapa{padding:4px 10px}.cheia #mvCheia span{display:none}.cheia #mvNova:not([hidden]){display:inline-flex!important}.cheia .legend{display:none}}
 /* folhas medidas na tela antes de ir para o papel */
 .medir{position:fixed;left:-9999px;top:0;visibility:hidden}
 /* prévia do papel dentro da janela */

@@ -16,7 +16,8 @@ D.body.insertAdjacentHTML('beforeend', `
 // o motor abre e fecha com "hidden"; aqui vira janela de verdade (foco preso, Esc, por cima de tudo)
 for (const [id, sair] of [['ovl', 'ovlX'], ['scan', 'scanX'], ['viewer', 'viewerX']]) { const d = $(id);
   new MutationObserver(() => { if (!d.hidden && !d.open) d.showModal(); else if (d.hidden && d.open) d.close(); }).observe(d, { attributes: true, attributeFilter: ['hidden'] });
-  d.addEventListener('cancel', ev => { if (ev.target !== d) return; ev.preventDefault(); $(sair).click(); }); }
+  d.addEventListener('cancel', ev => { if (ev.target !== d) return; ev.preventDefault(); $(sair).click(); });
+  d.addEventListener('close', () => { if (!d.hidden) d.showModal(); }); }   // o voltar do Android pode fechar sem perguntar: só some quando o motor fecha
 D.querySelector('#scan label').addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); $('scanF').click(); } });
 
 function varrer(no) { const w = D.createTreeWalker(no, NodeFilter.SHOW_TEXT); let n;
@@ -40,6 +41,8 @@ async function planilha(nome, abas) {
 // abas da página, com o endereço acompanhando (trocar de versão, voltar e recarregar caem no mesmo lugar)
 const abasHtml = (l, atual, nome) => `<nav class="abas" aria-label="${esc(nome)}">${l.map(([k, t, n]) => `<a href="${esc(endereco({ aba: k }))}" data-aba="${k}"${k === atual ? ' aria-current="page"' : ''}>${esc(t)}${n ? `<b class="num">${n}</b>` : ''}</a>`).join('')}</nav>`;
 function endereco(o) { const u = new URLSearchParams(location.search), n = new URLSearchParams(); n.set('obra', u.get('obra') || ''); for (const k in o) if (o[k]) n.set(k, o[k]); return location.pathname + '?' + n; }
-const irPara = o => history.replaceState(null, '', endereco(o));
-window.Material = { varrer, $, esc, limpo, aviso, perguntar, pedir, planilha, abasHtml, endereco, irPara };
+// trocar de aba entra no histórico, para o voltar do celular cair na aba anterior
+const irPara = o => { const u = new URLSearchParams(location.search), outra = u.get('aba') && (u.get('aba') !== o.aba || (u.get('ver') || '') !== (o.ver || '') && u.get('ver')); history[outra ? 'pushState' : 'replaceState'](null, '', endereco(o)); };
+const aoVoltar = fn => addEventListener('popstate', () => { const u = new URLSearchParams(location.search); fn(u.get('aba') || '', u.get('ver') || ''); });
+window.Material = { varrer, $, esc, limpo, aviso, perguntar, pedir, planilha, abasHtml, endereco, irPara, aoVoltar };
 })();

@@ -112,7 +112,7 @@ details.mais{border-top:1px solid var(--linha);padding-top:6px} details.mais sum
 .viewer{position:fixed;inset:0;background:#000e;z-index:40;display:grid;place-items:center;padding:10px;touch-action:none} .viewer img{max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px);object-fit:contain}
 .viewer .vx{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:12px;z-index:2;width:48px;height:48px;border-radius:50%;border:1px solid #ffffff70;background:#0b1822c9;color:#fff;font-size:calc(28px*var(--letra));line-height:1}
 .viewer .vgeo{position:absolute;left:50%;transform:translateX(-50%);bottom:16px;z-index:2;max-width:calc(100vw - 24px);background:#0b1822e0;color:#fff;border-radius:6px;padding:8px 14px;text-align:center} .viewer .vgeo a{color:#8bcbea;font-weight:700;margin-left:8px}
-.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--tinta);color:var(--fundo);padding:12px 18px;border-radius:var(--canto);z-index:50;max-width:min(620px,calc(100% - 32px));font-weight:600}
+.toast{position:fixed;width:max-content;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--tinta);color:var(--fundo);padding:12px 18px;border-radius:var(--canto);z-index:50;max-width:min(620px,calc(100% - 32px));font-weight:600}
 .relmod{display:flex;gap:16px;align-items:center;margin-top:6px} .relmod svg{width:74px;height:102px;border:1px solid var(--linha);flex:none;background:#fff}
 .prog{height:8px;border-radius:4px;background:var(--linha);overflow:hidden;margin-top:6px} .prog i{display:block;height:100%;width:0;background:var(--acao)}
 

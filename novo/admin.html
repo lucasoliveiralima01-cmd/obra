@@ -129,7 +129,7 @@ async function rotear() {
   SUJO = false; AQUI = h; scrollTo(0, 0);
   const u = h.startsWith('p=') ? GENTE.find(x => x.email === h.slice(2)) : null;
   if (u) return ficha(u); if (h === 'convidar') return ficha(null);
-  Casca.topo({ titulo: 'Administração', acoes: [{ texto: 'Convidar pessoa', icone: 'pessoa', principal: true, id: 'convidar', onclick: () => ir('convidar') }] });
+  Casca.topo({ titulo: 'Administração', acoes: [{ texto: 'Convidar pessoa', icone: 'pessoa', principal: true, id: 'convidar', onclick: () => ir('convidar'), menu: !!h && h !== 'pessoas' }] });
   await ({ cargos: telaCargos, avisos: telaAvisos, dados: telaDados, registro: telaRegistro }[h] || telaPessoas)();
 }
 const depois = async (texto, h) => { SUJO = false; try { await carregar(); } catch (e) { falha(e, 'Salvou, mas a lista não atualizou'); } AQUI = null; if (texto) Casca.aviso(texto); if (h && location.hash !== '#' + h) ir(h); else rotear(); };

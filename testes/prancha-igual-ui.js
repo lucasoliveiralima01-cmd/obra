@@ -10,8 +10,9 @@ srv.listen(0, async () => {
   const nav = await chromium.launch(), U = 'http://localhost:' + srv.address().port, falha = m => { console.error('FALHOU:', m); process.exitCode = 1; };
   const gera = async (nome, url, op) => {
     const c = await nav.newContext({ acceptDownloads: true, viewport: { width: 1280, height: 860 }, locale: 'pt-BR', ...op }), p = await c.newPage(), pdf = {}; p.on('pageerror', e => falha(nome + ': ' + e.message)); p.on('dialog', d => d.accept());
+    if (op && op.isMobile) await p.setViewportSize({ width: 1280, height: 860 });   // no celular não se importa: entra em tela de computador e a folha sai em tela de celular
     await p.goto(url); await p.waitForSelector('#fDxf', { state: 'attached' }); await p.click('#bMais'); const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Importar dados (arquivo)' }).click()]); await fc.setFiles(path.join(SAI, 'ab2-dados.json'));
-    await p.waitForSelector('[data-fin]'); await p.click('[data-aba=prancha]'); await p.waitForSelector('#pCv');
+    await p.waitForSelector('[data-fin]'); if (op && op.isMobile) await p.setViewportSize(op.viewport); await p.click('[data-aba=prancha]'); await p.waitForSelector('#pCv');
     const baixa = async (k, b) => { const [d] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click(b)]); pdf[k] = path.join(SAI, 'igual-' + nome + '-' + k + '.pdf'); await d.saveAs(pdf[k]); };
     for (const ap of await p.$$eval('#pApt option', o => o.map(x => x.value))) { await p.selectOption('#pApt', ap); await baixa(ap, '#pPdf'); }
     await baixa('caderno', '#pCad'); await baixa('pavimento', '#pCadP'); await c.close();

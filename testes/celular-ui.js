@@ -1,0 +1,25 @@
+/* Celular: o que só vale em tela pequena. node testes/celular-ui.js [número do laboratório] */
+'use strict';
+const path = require('path'), { chromium } = require('playwright');
+(async () => {
+  const L = await require('./lab/usar.js').ligar(+process.argv[2] || 8), falhas = [], DXF = path.join(require('os').tmpdir(), 'celular-planta.dxf'); require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'gerar-dxf.js'), DXF], { stdio: 'ignore' }); const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+  const exige = (c, t) => { if (!c) throw Error(t); }, caso = async (n, f) => { try { await f(); console.log('ok  ' + n); } catch (e) { falhas.push(n); console.log('FALHOU  ' + n + ': ' + e.message.slice(0, 400)); } };
+  const entrar = async (w, h, guardado) => { const c = await b.newContext({ viewport: { width: w, height: h }, isMobile: w < 900, hasTouch: w < 900, serviceWorkers: 'block', storageState: guardado }); c.setDefaultTimeout(12000);
+    await c.addInitScript(() => { localStorage['obra-versao'] = 'nova'; localStorage['obra-tutorial'] = '"nao"'; }); const p = await c.newPage(); p.erros = []; p.on('pageerror', e => p.erros.push(e.message));
+    if (!guardado) { await p.goto(L.url + '/index.html'); await p.fill('#lEmail', 'admin@t.com'); await p.fill('#lSenha', 'teste'); await p.click('#lOk'); await p.waitForFunction(() => window.Nuvem); } return p; };
+  const pc = await entrar(1366, 800), st = await pc.context().storageState(), Ab = L.url + '/novo/asbuilt2.html?obra=modelo';
+  await caso('as-built no computador: a Base continua editável', async () => { await pc.goto(Ab); await pc.setInputFiles('#fDxf', DXF); await pc.waitForSelector('#edLado'); await pc.waitForFunction(() => /salvo/.test(document.body.innerText)); await pc.waitForTimeout(4000); });
+  await caso('as-built no celular: a Base é só consulta', async () => { const p = await entrar(390, 844, st); await p.goto(Ab); await p.waitForSelector('.ver-base [data-fin]');
+    exige(!await p.locator('#edLado,button[data-ferr],#fDxf').count(), 'apareceu ferramenta de edição'); await p.waitForTimeout(3000); let grav = 0; p.on('request', r => { if (/rest\/v1/.test(r.url()) && /tipoA/.test(r.postData() || '')) grav++; });
+    const fins = await p.locator('.ver-base [data-fin]').count(); await p.locator('.ver-base [data-fin]').last().tap(); exige(await p.locator('.ver-base [data-fin]').last().getAttribute('aria-pressed') === 'true' && fins > 1, 'não trocou de final');
+    const q = await p.locator('#cv').boundingBox(), v = () => p.locator('#cv').evaluate(c => c.toDataURL()), v0 = await v(); await p.mouse.move(q.x + 150, q.y + 150); await p.mouse.down(); await p.mouse.move(q.x + 90, q.y + 100, { steps: 4 }); await p.mouse.up();
+    exige(await v() !== v0, 'arrastar não moveu a planta'); await p.waitForTimeout(3000); exige(!grav, 'consultar gravou a planta de novo'); exige(!p.erros.length, p.erros.join()); });
+  await caso('planejamento no celular: frentes por andar, em lista', async () => { const p = await entrar(360, 640, st); await p.goto(L.url + '/novo/planejamento.html?obra=modelo&aba=frentes'); await p.waitForSelector('#fAndar'); exige(!await p.locator('table:visible').count(), 'a tabela larga continua no celular');
+    const ops = await p.locator('#fAndar option').evaluateAll(o => o.map(x => x.value)); await p.selectOption('#fAndar', ops[ops.length - 1]); await p.waitForSelector('.fr-l'); exige(await p.inputValue('#fAndar') === ops[ops.length - 1], 'não trocou de andar'); });
+  await caso('mapa no celular: desenho enxuto, e deitado em tela cheia com o botão de nova área', async () => { const IFC = require('./lab/ifc.js').predio(); await pc.goto(L.url + '/novo/risco.html?obra=modelo'); await pc.waitForSelector('#fIfc', { state: 'attached' }); await pc.waitForTimeout(1000);
+    await pc.setInputFiles('#fIfc', { name: 'predio.ifc', mimeType: 'text/plain', buffer: Buffer.from(IFC) }); await pc.waitForFunction(() => window.Mapa && Mapa.S.res && document.getElementById('loading').hidden, null, { timeout: 30000 }); await pc.waitForTimeout(3000);
+    const p = await entrar(360, 640, st), alt = () => p.locator('#drawbar').evaluate(e => e.offsetHeight); await p.goto(L.url + '/novo/risco.html?obra=modelo'); await p.waitForFunction(() => window.Mapa && Mapa.S.res && document.getElementById('loading').hidden, null, { timeout: 30000 });
+    await p.click('#mvNova'); await p.waitForSelector('#drawbar .curta'); exige(await alt() <= 110, 'a barra de desenho cobre ' + await alt() + ' px'); await p.click('#dEnd');
+    await p.setViewportSize({ width: 844, height: 390 }); await p.waitForSelector('body.cheia'); exige(await p.locator('#mvNova').isVisible(), 'deitado, sumiu o botão de nova área'); await p.setViewportSize({ width: 360, height: 640 }); await p.waitForSelector('body:not(.cheia)'); });
+  await b.close(); await L.desligar(); console.log(falhas.length ? falhas.length + ' caso(s) com falha.' : 'Celular: nenhum caso falhou.'); process.exit(falhas.length ? 1 : 0);
+})();

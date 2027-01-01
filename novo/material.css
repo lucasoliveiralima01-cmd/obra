@@ -167,7 +167,7 @@ table.es .mut{color:var(--tinta2)}
   .parte{grid-template-columns:1fr 1fr}
   .mat{grid-template-columns:minmax(0,1fr) auto}.mat .n{display:none}
   .mv{grid-template-columns:minmax(0,1fr) auto}.mv .h{grid-column:1/-1}
-  .sub{margin-right:-16px;max-width:none;border-right:0;border-radius:var(--canto) 0 0 var(--canto)}
+  .sub{width:fit-content;max-width:100%}
   .pe-balcao{bottom:calc(64px + env(safe-area-inset-bottom))}
   .levar li{grid-template-columns:minmax(0,1fr) auto}.levar li>div:first-child{grid-column:1/-1}
   .aps{grid-template-columns:1fr 1fr}

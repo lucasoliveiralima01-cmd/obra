@@ -32,12 +32,15 @@ html{scrollbar-gutter:auto}
 .fld>label,.fld>.l{font:600 .92rem var(--f);letter-spacing:0;text-transform:none;color:var(--tinta)}
 .faixa,.card{box-shadow:none}
 
+/* "topo" aqui é só um par de campos; o nome é o mesmo do alto da página na casca */
+.lay .topo{display:grid;height:auto;margin:0;padding:0;border:0;background:none;align-items:start}
 /* celular: a barra de baixo da casca também ocupa espaço */
 @media (max-width:760px){
   .miolo>.topo{display:none}
   .casca.mapa .miolo{height:calc(100vh - 124px);height:calc(100dvh - 124px - env(safe-area-inset-bottom))}
   .toast{bottom:calc(80px + env(safe-area-inset-bottom))}
   #pagina{padding:8px 16px 16px;border:0}
+  .ver-base{display:grid;gap:8px}.ver-base .fins{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.ver-base .fin{min-width:0;min-height:40px;padding:0}.ver-base .ed-plano{height:calc(var(--pag) - 210px);min-height:260px}.ver-base canvas{touch-action:none}
   .cel-topo div>span{display:flex;white-space:nowrap;overflow:hidden}.cel-topo #sub,.cel-topo #sinc{color:var(--barra-fraca)}
   .cel-topo .hctl{flex:none;display:flex;gap:2px}.cel-topo .hbtn{background:none;border:0;color:#fff;min-width:48px;min-height:48px}
 }
